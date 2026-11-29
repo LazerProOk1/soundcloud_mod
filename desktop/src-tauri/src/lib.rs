@@ -63,6 +63,7 @@ use network::server::ServerState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    app::diagnostics::install_early_panic_hook();
     let builder = tauri::Builder::default();
 
     builder
@@ -156,6 +157,7 @@ pub fn run() {
                 static_port,
                 proxy_port,
             }));
+            app::diagnostics::install_panic_hook(&app.handle());
             app::diagnostics::mark_session_started(&app.handle());
             app::diagnostics::start_linux_fd_monitor(&app.handle());
             app.manage(Arc::new(DiscordState {
@@ -166,7 +168,7 @@ pub fn run() {
             track_cache_state.set_app_handle(app.handle().clone());
             app.manage(track_cache_state);
 
-            let audio_state = audio::init();
+            let audio_state = audio::init(app.handle().clone());
             let analyser_buffer = audio_state.analyser_buffer.clone();
             app.manage(audio_state);
             audio::start_tick_emitter(app.handle());
@@ -175,6 +177,7 @@ pub fn run() {
             audio::start_fft_thread(app.handle().clone(), analyser_buffer);
 
             app::tray::setup_tray(app).expect("failed to setup tray");
+            app::diagnostics::log_native(&app.handle(), "INFO", "[Startup] ready");
 
             Ok(())
         })
@@ -226,6 +229,7 @@ pub fn run() {
             import::import_fetch_yandex_likes,
             track_cache::track_ensure_cached,
             track_cache::track_get_cache_info,
+            track_cache::track_get_cache_infos,
             track_cache::track_preload,
             track_cache::track_cache_size,
             track_cache::track_liked_cache_size,
@@ -243,6 +247,11 @@ pub fn run() {
             network::image_cache::image_cache_size,
             network::image_cache::image_cache_clear,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                app::diagnostics::mark_session_ended(app);
+            }
+        });
 }

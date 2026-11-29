@@ -1,10 +1,16 @@
 use std::fs::{self, OpenOptions};
 use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, Sender};
+use std::sync::OnceLock;
 
 use chrono::Local;
 use tauri::{AppHandle, Manager};
 
 const LOG_FILE_NAME: &str = "desktop.log";
+const LOG_ROTATED_NAME: &str = "desktop.log.1";
+/// The log was never rotated and reached 2 MB in two weeks of warnings.
+const LOG_MAX_BYTES: u64 = 2 * 1024 * 1024;
 
 fn log_file_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     let dir = app
@@ -15,8 +21,23 @@ fn log_file_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     Ok(dir.join(LOG_FILE_NAME))
 }
 
+/// Started on the first logged line; until then `append_log_line` writes directly and is the
+/// only place allowed to rotate (a running writer keeps its handle on the rotated file).
+static WRITER: OnceLock<Option<Sender<String>>> = OnceLock::new();
+
+fn rotate_file(path: &Path) {
+    let rotated = path.with_file_name(LOG_ROTATED_NAME);
+    fs::remove_file(&rotated).ok();
+    fs::rename(path, &rotated).ok();
+}
+
 fn append_log_line(app: &AppHandle, line: &str) -> Result<(), String> {
     let path = log_file_path(app)?;
+    // The previous session's log is rotated here, before this session's header goes in: rotating
+    // from the writer thread later would leave SESSION STARTED in desktop.log.1.
+    if WRITER.get().is_none() && fs::metadata(&path).is_ok_and(|meta| meta.len() >= LOG_MAX_BYTES) {
+        rotate_file(&path);
+    }
     let mut file = OpenOptions::new()
         .create(true)
         .append(true)
@@ -36,6 +57,73 @@ pub fn log_native(app: &AppHandle, level: &str, message: impl AsRef<str>) {
     let _ = append_log_line(app, &format_log_line(level, message.as_ref()));
 }
 
+/// Routes a panic into `desktop.log` before the process unwinds: a release build has no
+/// console (windows_subsystem = "windows") and the default hook's output goes nowhere.
+pub fn install_panic_hook(app: &AppHandle) {
+    let handle = app.clone();
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let payload = info
+            .payload()
+            .downcast_ref::<&str>()
+            .map(|text| (*text).to_string())
+            .or_else(|| info.payload().downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "unknown panic".to_string());
+        let location = info
+            .location()
+            .map(|place| format!("{}:{}:{}", place.file(), place.line(), place.column()))
+            .unwrap_or_else(|| "unknown location".to_string());
+        let thread = std::thread::current()
+            .name()
+            .unwrap_or("unnamed")
+            .to_string();
+        // Synchronous on purpose: the log writer thread may not run before the process dies.
+        let _ = append_log_line(
+            &handle,
+            &format_log_line(
+                "PANIC",
+                &format!("{payload} in thread '{thread}' at {location}"),
+            ),
+        );
+        default_hook(info);
+    }));
+}
+
+/// Before `Builder::build` there is no AppHandle, so a panic while plugins initialise would
+/// leave nothing behind. This writes it to a temp file; `install_panic_hook` replaces the hook
+/// with the log-file one once the app exists.
+pub fn install_early_panic_hook() {
+    let path = std::env::temp_dir().join("soundcloud-mod-panic.log");
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let payload = info
+            .payload()
+            .downcast_ref::<&str>()
+            .map(|text| (*text).to_string())
+            .or_else(|| info.payload().downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "unknown panic".to_string());
+        let location = info
+            .location()
+            .map(|place| format!("{}:{}:{}", place.file(), place.line(), place.column()))
+            .unwrap_or_else(|| "unknown location".to_string());
+        let line = format_log_line(
+            "PANIC",
+            &format!("{payload} at {location} (before the app handle existed)"),
+        );
+        if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&path) {
+            let _ = writeln!(file, "{line}");
+        }
+        default_hook(info);
+    }));
+}
+
+pub fn mark_session_ended(app: &AppHandle) {
+    let _ = append_log_line(
+        app,
+        &format_log_line("INFO", "------------ SESSION ENDED ------------------"),
+    );
+}
+
 pub fn mark_session_started(app: &AppHandle) {
     let _ = append_log_line(
         app,
@@ -47,11 +135,75 @@ pub fn mark_session_started(app: &AppHandle) {
             &format_log_line("INFO", &format!("Log file: {}", path.display())),
         );
     }
+    let version = app.package_info().version.to_string();
+    let _ = append_log_line(
+        app,
+        &format_log_line(
+            "INFO",
+            &format!("SoundCloud Mod {version} on {}", std::env::consts::OS),
+        ),
+    );
 }
 
 #[tauri::command]
 pub fn diagnostics_log(app: AppHandle, level: String, message: String) -> Result<(), String> {
-    append_log_line(&app, &format_log_line(&level, &message))
+    let line = format_log_line(&level, &message);
+    let Some(tx) = log_writer(&app) else {
+        return append_log_line(&app, &line);
+    };
+    tx.send(line).map_err(|_| "log writer stopped".to_string())
+}
+
+fn rotate_if_needed(path: &Path, written: u64, file: &mut Option<std::fs::File>) -> u64 {
+    if written < LOG_MAX_BYTES {
+        return written;
+    }
+    *file = None;
+    rotate_file(path);
+    *file = OpenOptions::new().create(true).append(true).open(path).ok();
+    0
+}
+
+fn writer_loop(path: PathBuf, rx: Receiver<String>) {
+    let mut file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .ok();
+    let mut written = fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
+
+    while let Ok(line) = rx.recv() {
+        if file.is_none() {
+            file = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)
+                .ok();
+        }
+        written = rotate_if_needed(&path, written, &mut file);
+        if let Some(handle) = file.as_mut() {
+            if handle.write_all(line.as_bytes()).is_ok() && handle.write_all(b"\n").is_ok() {
+                written += line.len() as u64 + 1;
+            }
+        }
+    }
+}
+
+/// Console lines leave the caller on a channel and are written by one thread with an open
+/// handle: every warning used to open, write and close the file on the main thread, and the
+/// slow-task warnings alone did that thousands of times per session.
+fn log_writer(app: &AppHandle) -> Option<&'static Sender<String>> {
+    WRITER
+        .get_or_init(|| {
+            let path = log_file_path(app).ok()?;
+            let (tx, rx) = std::sync::mpsc::channel::<String>();
+            std::thread::Builder::new()
+                .name("diagnostics-log".into())
+                .spawn(move || writer_loop(path, rx))
+                .ok()?;
+            Some(tx)
+        })
+        .as_ref()
 }
 
 #[cfg(target_os = "linux")]
