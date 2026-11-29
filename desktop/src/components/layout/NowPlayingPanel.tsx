@@ -5,6 +5,7 @@ import { art, fc } from '../../lib/formatters';
 import { useUser } from '../../lib/hooks';
 import { Ellipsis, Music, PanelRight, X } from '../../lib/icons';
 import { getArtistTarget, useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
+import { useMediaQuery } from '../../lib/use-media-query';
 import { openTrackMenu } from '../../lib/useTrackContextMenu';
 import { type Track, usePlayerStore } from '../../stores/player';
 import { useSettingsStore } from '../../stores/settings';
@@ -112,6 +113,8 @@ export const NowPlayingPanel = React.memo(function NowPlayingPanel({
   const title = useDisplayTitle(track ?? ({ title: '' } as Track));
   const artist = useArtistDisplay(track ?? ({} as Track));
 
+  // Narrow windows: the panel floats over the page instead of taking its width.
+  const floating = useMediaQuery('(max-width: 1279px)');
   if (!track) return null;
   const cover = art(track.artwork_url, 't500x500');
   const artistTarget = getArtistTarget(track);
@@ -119,8 +122,19 @@ export const NowPlayingPanel = React.memo(function NowPlayingPanel({
   return (
     <aside
       data-ui="now-playing"
-      className="liquid-panel-heavy animate-panel-slide-in hidden lg:block shrink-0 w-[290px] xl:w-[340px] h-full overflow-y-auto overflow-x-hidden scrollbar-hide"
-      style={{ borderLeft: '1px solid rgba(255,255,255,0.055)', boxShadow: 'none' }}
+      className={`liquid-panel-heavy animate-panel-slide-in overflow-y-auto overflow-x-hidden scrollbar-hide ${
+        floating
+          ? 'absolute top-2 right-2 bottom-2 z-30 w-[300px] rounded-xl now-playing-floating'
+          : 'shrink-0 w-[340px] h-full'
+      }`}
+      style={
+        floating
+          ? undefined
+          : {
+              borderLeft: '1px solid color-mix(in srgb, var(--color-white) 5.5%, transparent)',
+              boxShadow: 'none',
+            }
+      }
     >
       <div className="p-4 space-y-4">
         <div className="flex items-center justify-between gap-2">

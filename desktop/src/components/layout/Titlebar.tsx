@@ -168,19 +168,21 @@ const ImportDialog = React.lazy(() =>
   import('../music/ImportDialog').then((m) => ({ default: m.ImportDialog })),
 );
 
-/** White "Import" pill: move playlists in by link, from Yandex Music or as text. */
+/** Import: move playlists in by link, from Yandex Music or as text. */
 const ImportButton = React.memo(() => {
   const { t } = useTranslation();
   const [open, setOpen] = React.useState(false);
   return (
     <>
+      {/* A secondary action, so a quiet icon button rather than the screen's main white pill. */}
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="hidden md:flex items-center gap-2 h-8 px-3.5 mr-1 rounded-full ui-primary text-[13px] font-bold cursor-pointer hover:scale-[1.04] transition-transform"
+        title={t('import.button')}
+        aria-label={t('import.button')}
+        className={iconBtn}
       >
-        <Import size={15} />
-        {t('import.button')}
+        <Import size={17} />
       </button>
       {open && (
         <React.Suspense fallback={null}>

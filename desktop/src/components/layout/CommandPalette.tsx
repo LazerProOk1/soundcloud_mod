@@ -483,7 +483,7 @@ export const CommandPalette = React.memo(function CommandPalette({
         <Dialog.Overlay className="dialog-overlay fixed inset-0 z-[90] bg-black/55 backdrop-blur-sm" />
         <Dialog.Content
           onKeyDown={handleKeyDown}
-          className="dialog-content app-surface fixed z-[90] top-[16%] left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-[600px] rounded-2xl overflow-hidden"
+          className="palette-content app-surface fixed z-[90] top-[16%] left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-[600px] rounded-2xl overflow-hidden"
         >
           <Dialog.Title className="sr-only">
             {t('commandPalette.title', 'Command Palette')}

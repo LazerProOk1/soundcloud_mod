@@ -27,6 +27,7 @@
   },
   "player": {
     "queue": "Очередь",
+    "more": "Ещё",
     "nowPlaying": "Сейчас играет",
     "nothingPlaying": "Ничего не играет",
     "upNext": "Далее",

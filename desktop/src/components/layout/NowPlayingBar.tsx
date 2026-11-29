@@ -20,6 +20,7 @@ import { art, formatTime } from '../../lib/formatters';
 import { invalidateAllLikesCache, useCurrentTrackHydration, useLiquidGlass } from '../../lib/hooks';
 import {
   audioLines16,
+  Ellipsis,
   Heart,
   listMusic16,
   MicVocal,
@@ -518,6 +519,56 @@ export function NowBarDislikeButton({ trackUrn }: { trackUrn: string }) {
 }
 
 /* ── Isolated control buttons ────────────────────────────────── */
+
+/* Sleep timer, sound tuning and EQ are used rarely, so they live behind "⋯". The button lights
+   up while any of them is on, and a running sleep timer also stays in the bar for its
+   countdown. */
+const useSleepTimerOn = () => {
+  const { endsAt, afterTrack } = useSleepTimer();
+  return endsAt !== null || afterTrack;
+};
+
+const SleepTimerWhileOn = React.memo(() => (useSleepTimerOn() ? <SleepTimerBtn /> : null));
+
+const MoreBtn = React.memo(() => {
+  const { t } = useTranslation();
+  const sleepOn = useSleepTimerOn();
+  const eqEnabled = useSettingsStore((s) => s.eqEnabled);
+  const playbackRate = usePlayerStore((s) => s.playbackRate);
+  const pitchSemitones = usePlayerStore((s) => s.pitchSemitones);
+  const pitchMode = usePlayerStore((s) => s.pitchControlMode);
+  const tuned =
+    Math.abs(playbackRate - 1) >= 0.001 ||
+    (pitchMode === 'manual' && Math.abs(pitchSemitones) >= 0.001);
+  return (
+    <Popover.Root>
+      <Popover.Trigger asChild>
+        <button
+          type="button"
+          title={t('player.more')}
+          aria-label={t('player.more')}
+          className={btnClass(eqEnabled || tuned, 'sm')}
+        >
+          <Ellipsis size={16} />
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          side="top"
+          align="end"
+          sideOffset={10}
+          collisionPadding={12}
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          className="z-[200] flex items-center gap-0.5 rounded-full app-surface p-1 outline-none"
+        >
+          {!sleepOn && <SleepTimerBtn />}
+          <TuningBtn />
+          <EqBtn />
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+});
 
 const btnClass = (active: boolean, size: 'default' | 'sm') =>
   `ui-icon ${size === 'sm' ? 'w-9 h-9' : 'w-10 h-10'} rounded-full flex items-center justify-center transition-all duration-150 ease-[var(--ease-apple)] cursor-pointer active:scale-[0.97] ${
@@ -1284,8 +1335,8 @@ export const NowPlayingBar = React.memo(
       <>
         <div
           data-ui="player-bar"
-          className="liquid-panel-heavy shrink-0 relative z-[50]"
-          style={{ borderTop: '1px solid color-mix(in srgb, var(--color-white) 7%, transparent)' }}
+          // A floating capsule with the same glass and margins as the sidebar and page area.
+          className="liquid-panel-heavy shrink-0 relative z-[50] mx-2 mb-2 rounded-xl overflow-hidden"
         >
           <div className="absolute inset-0 overflow-hidden pointer-events-none">
             <BackgroundGlow />
@@ -1313,12 +1364,11 @@ export const NowPlayingBar = React.memo(
 
               {/* Right: volume + queue */}
               <div className="flex items-center justify-end gap-0.5 flex-1 max-w-[360px] min-w-0">
-                <SleepTimerBtn />
-                <TuningBtn />
-                <EqBtn />
+                <SleepTimerWhileOn />
                 <LyricsBtn />
                 <QueueBtn onClick={onQueueToggle} active={queueOpen} />
                 <NowPlayingPanelButton className={(active) => btnClass(active, 'sm')} />
+                <MoreBtn />
                 <ControlVolumeBtn size="sm" />
                 <VolumeSlider className="w-[60px] md:w-[76px] xl:w-[92px] shrink-0" />
                 <VolumeLabel />

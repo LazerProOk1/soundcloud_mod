@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { art } from '../../lib/formatters';
@@ -18,6 +18,7 @@ import {
   ListMusic,
   PanelLeftClose,
 } from '../../lib/icons';
+import { useMediaQuery } from '../../lib/use-media-query';
 import { useAuthStore } from '../../stores/auth';
 import { useCachedUrnsStore } from '../../stores/cached-urns';
 import { importCounts, useImportsStore } from '../../stores/imports';
@@ -87,8 +88,17 @@ export const Sidebar = React.memo(() => {
     likes.hasNextPage || likes.isLoading
       ? Math.max(user?.public_favorites_count ?? 0, likes.tracks.length)
       : likes.tracks.length;
-  const collapsed = useSettingsStore((s) => s.sidebarCollapsed);
-  const toggleSidebar = useSettingsStore((s) => s.toggleSidebar);
+  const userCollapsed = useSettingsStore((s) => s.sidebarCollapsed);
+  const toggleUserCollapsed = useSettingsStore((s) => s.toggleSidebar);
+  // Below 1100 px the sidebar folds to its icon rail so the page keeps its width. The saved
+  // choice is left alone; in a narrow window the button only opens the panel for now.
+  const narrow = useMediaQuery('(max-width: 1099px)');
+  const [openWhileNarrow, setOpenWhileNarrow] = useState(false);
+  useEffect(() => {
+    if (!narrow) setOpenWhileNarrow(false);
+  }, [narrow]);
+  const collapsed = narrow ? !openWhileNarrow : userCollapsed;
+  const toggleSidebar = narrow ? () => setOpenWhileNarrow((v) => !v) : toggleUserCollapsed;
   const { playlists: own } = useMyPlaylists(50);
   const showLiked = useSettingsStore((s) => s.sidebarLikedPlaylists);
   const { playlists: liked } = useMyLikedPlaylists(50);

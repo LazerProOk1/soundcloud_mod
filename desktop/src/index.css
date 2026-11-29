@@ -172,6 +172,14 @@ body,
   --color-black: #000000;
 }
 
+/* The Now Playing panel floating over the page in narrow windows: a shadow sets it apart.
+   The position is set here because .liquid-panel-heavy (plain CSS) would otherwise beat
+   Tailwind's layered `absolute`. */
+[data-ui="now-playing"].now-playing-floating {
+  position: absolute;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
+}
+
 /* ── Native window glass ───────────────────────────────────────
    html.native-glass: the window has a native material under the webview (macOS vibrancy).
    The painted background turns see-through so the desktop shows through, blurred by the OS,
@@ -396,6 +404,35 @@ textarea:focus-visible {
 }
 .dialog-content[data-state="closed"] {
   animation: dialogContentOut 0.15s var(--ease-apple) forwards;
+}
+/* The command palette sits near the top and centres itself with `translate`; the dialog
+   keyframes above add their own translate(-50%, -50%), which threw it into the top-left
+   corner. Its animation only fades and scales. */
+@keyframes paletteIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes paletteOut {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+.palette-content[data-state="open"] {
+  animation: paletteIn 0.2s var(--ease-apple) forwards;
+}
+.palette-content[data-state="closed"] {
+  animation: paletteOut 0.12s var(--ease-apple) forwards;
 }
 
 /* ── Featured card glass (hero panels, artist headers) ───── */
@@ -1973,7 +2010,8 @@ svg.lucide:not([stroke-width="0"]) {
   display: none;
 }
 .liquid-glass [data-ui="sidebar"],
-.liquid-glass [data-ui="main"] {
+.liquid-glass [data-ui="main"],
+.liquid-glass [data-ui="player-bar"] {
   border-radius: var(--radius-shell);
 }
 .liquid-glass [data-ui="sidebar"] .ui-row-active {

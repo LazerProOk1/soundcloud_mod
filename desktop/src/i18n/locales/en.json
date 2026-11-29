@@ -23,6 +23,7 @@
   },
   "player": {
     "queue": "Queue",
+    "more": "More",
     "nowPlaying": "Now Playing",
     "nothingPlaying": "Nothing playing",
     "upNext": "Up Next",
