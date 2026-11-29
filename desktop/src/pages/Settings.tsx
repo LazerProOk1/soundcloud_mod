@@ -143,8 +143,8 @@ export function Settings() {
     // Breakpoints follow the width of the content area (a container query), not the window:
     // with the sidebar open, a 1000 px window left the settings themselves under 500 px.
     <div className="@container">
-      <div className="mx-auto flex max-w-5xl gap-10 p-6 pb-4">
-        <nav aria-label={t('settings.title')} className="hidden w-52 shrink-0 @4xl:block">
+      <div className="mx-auto flex max-w-5xl gap-8 p-6 pb-4">
+        <nav aria-label={t('settings.title')} className="hidden w-44 shrink-0 @3xl:block">
           <div className="sticky top-6 space-y-0.5">
             {nav.map((item) => navButton(item, false))}
           </div>
@@ -179,7 +179,7 @@ export function Settings() {
           </div>
 
           {/* Narrow windows: the navigation becomes a row of pills. */}
-          <div className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] @4xl:hidden">
+          <div className="sticky top-0 z-10 -mx-2 flex gap-1.5 overflow-x-auto rounded-full bg-black/45 p-1.5 backdrop-blur-xl [scrollbar-width:none] @3xl:hidden">
             {nav.map((item) => navButton(item, true))}
           </div>
 

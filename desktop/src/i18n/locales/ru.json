@@ -28,6 +28,7 @@
   "player": {
     "queue": "Очередь",
     "nowPlaying": "Сейчас играет",
+    "nothingPlaying": "Ничего не играет",
     "upNext": "Далее",
     "clearUpcoming": "Очистить далее",
     "clearQueue": "Очистить очередь",
