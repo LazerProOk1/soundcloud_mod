@@ -122,7 +122,8 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         with:
           projectPath: desktop
-          args: ${{ matrix.args }}
+          # Checks have no updater signing key (only releases do), so skip the signed updater files.
+          args: '${{ matrix.args }} --config {"bundle":{"createUpdaterArtifacts":false}}'
 
       - name: Package Windows Portable ZIP
         if: matrix.job_name == 'windows'
