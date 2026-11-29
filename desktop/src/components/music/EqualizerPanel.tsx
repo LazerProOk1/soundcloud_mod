@@ -95,7 +95,7 @@ const BandSlider = React.memo(function BandSlider({
 
         {/* Thumb */}
         <div
-          className="absolute left-1/2 h-4 w-4 -translate-x-1/2 rounded-full bg-white shadow-[0_2px_8px_rgba(0,0,0,0.45)] will-change-transform"
+          className="on-color absolute left-1/2 h-4 w-4 -translate-x-1/2 rounded-full bg-white shadow-[0_2px_8px_rgba(0,0,0,0.45)] will-change-transform"
           style={{ bottom: `calc(${pct * 100}% - 8px)` }}
         />
       </div>

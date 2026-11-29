@@ -50,7 +50,7 @@ export function CatalogSection({
           {icon && (
             <span
               aria-hidden
-              className="flex size-11 shrink-0 items-center justify-center rounded-2xl text-white"
+              className="on-color flex size-11 shrink-0 items-center justify-center rounded-2xl text-white"
               style={{
                 background: `linear-gradient(135deg, ${from}, ${to})`,
                 boxShadow: `0 10px 24px -10px ${from}`,

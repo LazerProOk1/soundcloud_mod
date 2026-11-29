@@ -57,7 +57,7 @@ const QuickTiles = React.memo(function QuickTiles() {
   const { playlists } = useMyPlaylists(50);
   const gradient = (from: string, to: string, icon: React.ReactNode) => (
     <div
-      className="w-full h-full flex items-center justify-center text-white"
+      className="on-color w-full h-full flex items-center justify-center text-white"
       style={{ background: `linear-gradient(135deg, ${from}, ${to})` }}
     >
       {icon}

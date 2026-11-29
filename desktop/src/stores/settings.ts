@@ -49,6 +49,7 @@ export const THEME_PRESETS: Record<Exclude<ThemePreset, 'custom'>, ThemePresetDe
 
 export type CrossfadeCurve = 'equal' | 'linear' | 'scurve';
 export type PanelStyle = 'flat' | 'gloss' | 'liquid';
+export type ColorTheme = 'dark' | 'light' | 'system';
 export type MusicSourceId = 'soundcloud' | 'zaycev' | 'youtube';
 export interface MusicSource {
   id: MusicSourceId;
@@ -123,6 +124,8 @@ export interface SettingsState {
   /** Liquid Glass (frosted-glass / backdrop-filter) UI effects */
   /** Panel look: flat (opaque), gloss (light frost) or liquid (see-through glass). */
   panelStyle: PanelStyle;
+  /** Light or dark interface; 'system' follows the OS appearance. */
+  colorTheme: ColorTheme;
   /** Show liked playlists under your own in the sidebar. */
   sidebarLikedPlaylists: boolean;
   setSidebarLikedPlaylists: (v: boolean) => void;
@@ -156,6 +159,7 @@ export interface SettingsState {
   setCrossfadeDuration: (secs: number) => void;
   setArtistWaveCollapsed: (v: boolean) => void;
   setPanelStyle: (v: PanelStyle) => void;
+  setColorTheme: (v: ColorTheme) => void;
   resetTheme: () => void;
 }
 
@@ -214,6 +218,7 @@ const DEFAULTS = {
   artistWaveCollapsed: false,
   // Frosted glass by default; Plain and Liquid Glass are opt-in.
   panelStyle: 'gloss' as PanelStyle,
+  colorTheme: 'dark' as ColorTheme,
   sidebarLikedPlaylists: true,
 };
 
@@ -272,6 +277,7 @@ export const useSettingsStore = create<SettingsState>()(
       setCrossfadeDuration: (crossfadeDuration) => set({ crossfadeDuration }),
       setArtistWaveCollapsed: (artistWaveCollapsed) => set({ artistWaveCollapsed }),
       setPanelStyle: (panelStyle) => set({ panelStyle }),
+      setColorTheme: (colorTheme) => set({ colorTheme }),
       setSidebarLikedPlaylists: (sidebarLikedPlaylists) => set({ sidebarLikedPlaylists }),
       resetTheme: () =>
         set({
@@ -366,6 +372,7 @@ export const useSettingsStore = create<SettingsState>()(
         crossfadeKeepAlbums: s.crossfadeKeepAlbums,
         artistWaveCollapsed: s.artistWaveCollapsed,
         panelStyle: s.panelStyle,
+        colorTheme: s.colorTheme,
         sidebarLikedPlaylists: s.sidebarLikedPlaylists,
       }),
     },

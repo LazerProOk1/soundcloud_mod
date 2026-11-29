@@ -116,7 +116,9 @@ export const TrackCard = React.memo(
               0 2px 6px rgba(0,0,0,0.14),
               0 10px 24px rgba(0,0,0,0.22)
               `,
-            background: glass ? 'rgba(255,255,255,0.035)' : 'rgba(18,18,22,0.95)',
+            background: glass
+              ? 'color-mix(in srgb, var(--color-white) 3.5%, transparent)'
+              : 'var(--classic-panel)',
             /* --artwork-radius drives clip-path in .glass-artwork CSS class */
             ['--artwork-radius' as string]: '32px',
           }}

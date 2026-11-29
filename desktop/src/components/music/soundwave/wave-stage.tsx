@@ -113,15 +113,19 @@ export const WaveStage = React.memo(function WaveStage({
           else ctx.lineTo(x, y);
         }
         const grad = ctx.createLinearGradient(0, 0, w, 0);
+        // A canvas cannot read CSS variables per stroke: ink on the light theme, white on dark.
+        const ink = document.documentElement.classList.contains('theme-light')
+          ? '18,18,24'
+          : '255,255,255';
         const played = 0.85 - k * 0.45;
         const rest = 0.22 - k * 0.12;
-        grad.addColorStop(0, `rgba(255,255,255,${rest})`);
+        grad.addColorStop(0, `rgba(${ink},${rest})`);
         if (progress > 0) {
-          grad.addColorStop(Math.max(0, progress - 0.001), `rgba(255,255,255,${played})`);
-          grad.addColorStop(Math.min(1, progress + 0.001), `rgba(255,255,255,${rest})`);
+          grad.addColorStop(Math.max(0, progress - 0.001), `rgba(${ink},${played})`);
+          grad.addColorStop(Math.min(1, progress + 0.001), `rgba(${ink},${rest})`);
         }
-        grad.addColorStop(1, `rgba(255,255,255,${rest})`);
-        ctx.strokeStyle = progress > 0 ? grad : `rgba(255,255,255,${rest})`;
+        grad.addColorStop(1, `rgba(${ink},${rest})`);
+        ctx.strokeStyle = progress > 0 ? grad : `rgba(${ink},${rest})`;
         ctx.lineWidth = l === 0 ? 2 : 1.25;
         ctx.stroke();
       }

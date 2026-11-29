@@ -1,3 +1,4 @@
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
@@ -155,6 +156,30 @@ export default function App() {
     root.toggle('no-glass', panelStyle === 'flat');
     root.toggle('liquid-glass', panelStyle === 'liquid');
   }, [panelStyle]);
+
+  // Light / dark: the native window theme follows too, so macOS vibrancy and the traffic
+  // lights switch with the interface. 'system' hands the choice to the OS (setTheme(null)),
+  // after which prefers-color-scheme reflects it.
+  const colorTheme = useSettingsStore((s) => s.colorTheme);
+  useEffect(() => {
+    const root = document.documentElement.classList;
+    const media = window.matchMedia('(prefers-color-scheme: light)');
+    const apply = () =>
+      root.toggle(
+        'theme-light',
+        colorTheme === 'light' || (colorTheme === 'system' && media.matches),
+      );
+    if ('__TAURI_INTERNALS__' in window) {
+      void getCurrentWindow()
+        .setTheme(colorTheme === 'system' ? null : colorTheme)
+        .catch(() => {})
+        .finally(apply);
+    } else {
+      apply();
+    }
+    media.addEventListener('change', apply);
+    return () => media.removeEventListener('change', apply);
+  }, [colorTheme]);
 
   // macOS gives the window a native vibrancy material (tauri.macos.conf.json), so the painted
   // background can let it through. Other platforms keep the opaque background for now.

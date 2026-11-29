@@ -61,7 +61,7 @@ const FsContent = React.memo(({ track, visible, onClose }: FsContentProps) => {
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[9000] flex flex-col items-center justify-center overflow-hidden"
+      className="on-color fixed inset-0 z-[9000] flex flex-col items-center justify-center overflow-hidden"
       style={{
         transform: visible ? 'translateY(0)' : 'translateY(100%)',
         transition: 'transform 0.42s cubic-bezier(0.16,1,0.3,1)',

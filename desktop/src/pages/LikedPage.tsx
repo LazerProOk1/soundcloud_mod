@@ -24,7 +24,7 @@ export function LikedPage() {
       title={t('library.likedTracks')}
       tile={
         <div
-          className="w-full h-full flex items-center justify-center text-white"
+          className="on-color w-full h-full flex items-center justify-center text-white"
           style={{ background: 'linear-gradient(135deg, #4f46e5, #a5b4fc)' }}
         >
           <Heart size={72} fill="currentColor" />

@@ -10,7 +10,12 @@ import {
   sanitizeFontName,
 } from '../../lib/interface-font';
 import { UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_STEP } from '../../lib/ui-scale';
-import { type MusicSourceId, type PanelStyle, useSettingsStore } from '../../stores/settings';
+import {
+  type ColorTheme,
+  type MusicSourceId,
+  type PanelStyle,
+  useSettingsStore,
+} from '../../stores/settings';
 import { PILL_BTN } from '../ui/buttonClass';
 import { LiquidSwitch } from '../ui/LiquidSwitch';
 import { RANGE_CLS } from '../ui/rangeClass';
@@ -22,6 +27,22 @@ const inputCls =
   'bar-control h-9 flex-1 min-w-0 rounded-full border border-transparent px-4 text-[13px] text-white/85 outline-none placeholder:text-white/35 focus:border-white/25';
 
 const PANEL_STYLES: PanelStyle[] = ['liquid', 'gloss', 'flat'];
+const COLOR_THEMES: ColorTheme[] = ['dark', 'light', 'system'];
+
+const ColorThemeRow = React.memo(function ColorThemeRow() {
+  const { t } = useTranslation();
+  const colorTheme = useSettingsStore((s) => s.colorTheme);
+  const setColorTheme = useSettingsStore((s) => s.setColorTheme);
+  return (
+    <SettingRow title={t('settings.colorTheme')} desc={t('settings.colorThemeDesc')} stacked>
+      <Segmented
+        value={colorTheme}
+        options={COLOR_THEMES.map((id) => ({ id, label: t(`settings.colorTheme_${id}`) }))}
+        onChange={setColorTheme}
+      />
+    </SettingRow>
+  );
+});
 
 const LiquidGlassRow = React.memo(function LiquidGlassRow() {
   const { t } = useTranslation();
@@ -230,6 +251,7 @@ export const InterfaceSection = React.memo(function InterfaceSection() {
   const { t } = useTranslation();
   return (
     <SettingsSection id="interface" title={t('settings.interface')}>
+      <ColorThemeRow />
       <LiquidGlassRow />
       <SidebarRow />
       <SourceRow />

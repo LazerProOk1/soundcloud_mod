@@ -140,7 +140,7 @@ export const DynamicBackground = React.memo(({ blendMode = false }: DynamicBackg
           position: 'absolute',
           inset: 0,
           background:
-            'radial-gradient(ellipse 110% 110% at 50% 50%, transparent 32%, rgba(6,6,9,0.68) 100%)',
+            'radial-gradient(ellipse 110% 110% at 50% 50%, transparent 32%, var(--bg-vignette) 100%)',
           pointerEvents: 'none',
         }}
       />

@@ -542,7 +542,7 @@ export function SoundWavePage() {
         // The visible area between the title bar and the player bar, so the wave card fits
         // on screen at launch instead of pushing past the bottom edge.
         minHeight: 'calc(100vh - 150px)',
-        background: '#07070c',
+        background: 'var(--page-base)',
       }}
     >
       {/* ── Blurred artwork backdrop ──────────────────────────── */}
@@ -600,7 +600,7 @@ export function SoundWavePage() {
         className="absolute inset-0 pointer-events-none"
         style={{
           background:
-            'radial-gradient(ellipse 110% 70% at 50% 55%, rgba(8,8,12,0.18) 0%, rgba(8,8,12,0.72) 100%)',
+            'radial-gradient(ellipse 110% 70% at 50% 55%, var(--page-vignette-in) 0%, var(--page-vignette-out) 100%)',
         }}
       />
 
@@ -625,7 +625,7 @@ export function SoundWavePage() {
                     isWaveTrack ? 'is-active' : ''
                   }`}
                   style={{
-                    color: isWaveTrack ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.5)',
+                    color: isWaveTrack ? 'var(--text-1)' : 'var(--text-3)',
                   }}
                 >
                   <span
@@ -633,7 +633,7 @@ export function SoundWavePage() {
                       isPlaying && currentTrack ? 'animate-pulse' : ''
                     }`}
                     style={{
-                      background: isWaveTrack ? 'var(--color-accent)' : 'rgba(255,255,255,0.35)',
+                      background: isWaveTrack ? 'var(--color-accent)' : 'var(--text-decor)',
                     }}
                   />
                   {isWaveTrack

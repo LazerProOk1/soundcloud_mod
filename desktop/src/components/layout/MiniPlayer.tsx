@@ -277,6 +277,8 @@ function MiniPlayerInner() {
   return (
     <div
       data-tauri-drag-region
+      // The mini bar is always dark glass, in both themes.
+      className="on-color"
       style={{
         width: '100vw',
         height: '100vh',

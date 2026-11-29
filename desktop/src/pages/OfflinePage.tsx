@@ -251,7 +251,7 @@ export const OfflinePage = React.memo(() => {
       title={activeSection === 'likes' ? t('offline.likesTitle') : t('offline.cachedTitle')}
       tile={
         <div
-          className="w-full h-full flex items-center justify-center text-white"
+          className="on-color w-full h-full flex items-center justify-center text-white"
           style={{ background: 'linear-gradient(135deg, #15803d, #86efac)' }}
         >
           {activeSection === 'likes' ? (

@@ -131,11 +131,8 @@ function MenuPanel({ target }: { target: TrackMenuTarget }) {
         visibility: placement ? 'visible' : 'hidden',
         transformOrigin: placement?.origin,
         maxHeight: `calc(100vh - ${EDGE * 2}px)`,
-        border: '0.5px solid rgba(255,255,255,0.12)',
-        background:
-          blur > 0
-            ? 'linear-gradient(168deg, rgba(30,29,36,0.82), rgba(12,11,15,0.9))'
-            : 'linear-gradient(168deg, rgba(28,27,34,0.98), rgba(12,11,15,0.99))',
+        border: '0.5px solid color-mix(in srgb, var(--color-white) 12%, transparent)',
+        background: blur > 0 ? 'var(--menu-fill)' : 'var(--menu-fill-solid)',
         backdropFilter: blur > 0 ? `blur(${blur}px) saturate(1.6)` : undefined,
         WebkitBackdropFilter: blur > 0 ? `blur(${blur}px) saturate(1.6)` : undefined,
         boxShadow:

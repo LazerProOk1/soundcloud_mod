@@ -215,7 +215,7 @@ const AmbientGlow = React.memo(() => {
       className="absolute inset-0 z-[3] pointer-events-none"
       style={{
         background:
-          'radial-gradient(ellipse 100% 100% at 50% 50%, transparent 40%, rgba(0,0,0,0.48) 100%)',
+          'radial-gradient(ellipse 100% 100% at 50% 50%, transparent 40%, var(--bg-vignette-idle) 100%)',
         contain: 'strict',
       }}
     />

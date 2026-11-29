@@ -668,7 +668,7 @@ export const PlaybackRateSlider = React.memo(() => {
         <Slider.Track className="relative h-1 grow rounded-full bg-white/[0.12]">
           <Slider.Range className="absolute h-full rounded-full bg-accent" />
         </Slider.Track>
-        <Slider.Thumb className="block h-3.5 w-3.5 rounded-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.5)] outline-none" />
+        <Slider.Thumb className="on-color block h-3.5 w-3.5 rounded-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.5)] outline-none" />
       </Slider.Root>
       {/* 1.00x tick mark */}
       <div className="relative mt-1 h-2 w-full pointer-events-none">
@@ -773,7 +773,7 @@ export const PitchSlider = React.memo(() => {
         <Slider.Track className="relative h-1 grow rounded-full bg-white/[0.12]">
           <Slider.Range className="absolute h-full rounded-full bg-accent" />
         </Slider.Track>
-        <Slider.Thumb className="block h-3.5 w-3.5 rounded-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.5)] outline-none data-[disabled]:opacity-0" />
+        <Slider.Thumb className="on-color block h-3.5 w-3.5 rounded-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.5)] outline-none data-[disabled]:opacity-0" />
       </Slider.Root>
       {/* 0 semi tick */}
       <div className="relative mt-1 h-2 w-full pointer-events-none">
@@ -1285,7 +1285,7 @@ export const NowPlayingBar = React.memo(
         <div
           data-ui="player-bar"
           className="liquid-panel-heavy shrink-0 relative z-[50]"
-          style={{ borderTop: '1px solid rgba(255,255,255,0.07)' }}
+          style={{ borderTop: '1px solid color-mix(in srgb, var(--color-white) 7%, transparent)' }}
         >
           <div className="absolute inset-0 overflow-hidden pointer-events-none">
             <BackgroundGlow />

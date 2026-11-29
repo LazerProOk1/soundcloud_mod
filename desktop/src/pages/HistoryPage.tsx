@@ -33,7 +33,7 @@ export function HistoryPage() {
       title={t('library.history')}
       tile={
         <div
-          className="w-full h-full flex items-center justify-center text-white"
+          className="on-color w-full h-full flex items-center justify-center text-white"
           style={{ background: 'linear-gradient(135deg, #0f766e, #5eead4)' }}
         >
           <Clock size={72} />
