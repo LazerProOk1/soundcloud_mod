@@ -124,6 +124,48 @@ body,
   overflow: hidden;
 }
 
+/* ── Design tokens ─────────────────────────────────────────────
+   Glass comes in three thicknesses. Every glass surface takes its fill, blur and rim from
+   here, so a platform (or a panel style) changes the material by changing tokens only.
+     thin     chips and floating controls over content
+     regular  the shell: sidebar, page area, player, now playing
+     thick    dialogs, menus and the queue, which must stay readable over anything
+   Text: --text-1/2/3 carry meaning and stay readable; --text-decor is for decoration only. */
+:root {
+  --glass-thin-fill: rgba(255, 255, 255, 0.06);
+  --glass-regular-fill: rgba(10, 10, 14, 0.42);
+  --glass-thick-fill: rgba(18, 18, 24, 0.66);
+  --glass-thin-blur: blur(16px) saturate(150%);
+  --glass-regular-blur: blur(24px) saturate(165%);
+  --glass-thick-blur: blur(32px) saturate(140%);
+  --glass-rim-light: rgba(255, 255, 255, 0.12);
+  --glass-rim-dark: rgba(0, 0, 0, 0.5);
+
+  /* Concentric corners: an inner radius is the outer one minus the gap between them. */
+  --radius-window: 16px;
+  --radius-shell: 22px;
+  --radius-inner: 14px;
+  --radius-control: 999px;
+
+  --text-1: rgba(255, 255, 255, 0.92);
+  --text-2: rgba(255, 255, 255, 0.64);
+  --text-3: rgba(255, 255, 255, 0.46);
+  --text-decor: rgba(255, 255, 255, 0.28);
+}
+
+/* ── Native window glass ───────────────────────────────────────
+   html.native-glass: the window has a native material under the webview (macOS vibrancy).
+   The painted background turns see-through so the desktop shows through, blurred by the OS,
+   and the shell panels get a lighter tint because the material already darkens and blurs.
+   Plain (.no-glass) keeps the opaque background. */
+html.native-glass:not(.no-glass) #root {
+  background: transparent;
+}
+html.native-glass:not(.no-glass) {
+  --app-base: rgba(6, 6, 9, 0.38);
+  --glass-regular-fill: rgba(12, 12, 16, 0.34);
+}
+
 /* ── Mini-player ──────────────────────────────────────────────── */
 /* Note: removed full-screen mix-blend-mode: overlay SVG feTurbulence overlay
    on #root::after — avoids full-viewport compositor blend pass every frame. */
@@ -1866,9 +1908,9 @@ svg.lucide:not([stroke-width="0"]) {
    paint: rasterised once, recomposited for free.
    ══════════════════════════════════════════════════════════════ */
 .liquid-glass {
-  --lg-filter: blur(24px) saturate(165%);
+  --lg-filter: var(--glass-regular-blur);
   --lg-rim:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -1px 0 rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 var(--glass-rim-light), inset 0 -1px 0 var(--glass-rim-dark),
     inset -1px 0 0 rgba(0, 0, 0, 0.24), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
   /* Static frosted grain, a 160px tile rendered once. */
   --lg-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .03 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -1881,7 +1923,7 @@ svg.lucide:not([stroke-width="0"]) {
 }
 .liquid-glass .liquid-panel-heavy,
 .liquid-glass .app-surface {
-  background-color: rgba(10, 10, 14, 0.42) !important;
+  background-color: var(--lg-fill, var(--glass-regular-fill)) !important;
   background-image: var(--lg-grain), var(--lg-light) !important;
   border-color: transparent !important;
   backdrop-filter: var(--lg-filter);
@@ -1897,6 +1939,11 @@ svg.lucide:not([stroke-width="0"]) {
    page area: one tint, grain and the cover's light in the corner, so panels read as one
    material. (A cover-coloured wash from the top made the sidebar light at the top and black
    at the bottom.) A light top hairline and a cover-tinted shadow, no sheen. */
+/* Dialogs, menus and the queue sit over anything, so they use the thick glass. */
+.liquid-glass .app-surface {
+  --lg-fill: var(--glass-thick-fill);
+  --lg-filter: var(--glass-thick-blur);
+}
 .liquid-glass .liquid-panel-heavy {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.16),
@@ -1908,10 +1955,10 @@ svg.lucide:not([stroke-width="0"]) {
 }
 .liquid-glass [data-ui="sidebar"],
 .liquid-glass [data-ui="main"] {
-  border-radius: 22px;
+  border-radius: var(--radius-shell);
 }
 .liquid-glass [data-ui="sidebar"] .ui-row-active {
-  border-radius: 14px;
+  border-radius: var(--radius-inner);
   background: rgba(255, 255, 255, 0.1);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.16),

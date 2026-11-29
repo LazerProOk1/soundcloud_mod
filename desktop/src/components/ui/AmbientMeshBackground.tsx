@@ -10,7 +10,8 @@ import React from 'react';
 import { usePlayerStore } from '../../stores/player';
 import { useSettingsStore } from '../../stores/settings';
 
-const BASE = 'rgba(6, 6, 9, 0.96)';
+// --app-base is see-through when the window has a native glass material (index.css).
+const BASE = 'var(--app-base, rgba(6, 6, 9, 0.96))';
 
 export const AmbientMeshBackground = React.memo(function AmbientMeshBackground() {
   const hasArtwork = usePlayerStore((s) => !!s.currentTrack?.artwork_url);

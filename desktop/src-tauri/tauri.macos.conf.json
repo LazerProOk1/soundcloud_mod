@@ -16,7 +16,14 @@
           "y": 24
         },
         "transparent": true,
-        "visible": false
+        "visible": false,
+        "theme": "Dark",
+        "windowEffects": {
+          "effects": [
+            "underWindowBackground"
+          ],
+          "state": "followsWindowActiveState"
+        }
       }
     ]
   }

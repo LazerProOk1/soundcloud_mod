@@ -13,6 +13,7 @@ import { ApiError } from './lib/api';
 import { CHECK_UPDATES } from './lib/constants';
 import { WifiOff } from './lib/icons';
 import { resumeImports } from './lib/link-import';
+import { isMac } from './lib/platform';
 import { initSleepTimer } from './lib/sleep-timer';
 import { checkForAppUpdate, type GithubRelease } from './lib/update-check';
 import { getAppMode, useAppStatusStore } from './stores/app-status';
@@ -154,6 +155,15 @@ export default function App() {
     root.toggle('no-glass', panelStyle === 'flat');
     root.toggle('liquid-glass', panelStyle === 'liquid');
   }, [panelStyle]);
+
+  // macOS gives the window a native vibrancy material (tauri.macos.conf.json), so the painted
+  // background can let it through. Other platforms keep the opaque background for now.
+  useEffect(() => {
+    document.documentElement.classList.toggle(
+      'native-glass',
+      isMac() && '__TAURI_INTERNALS__' in window,
+    );
+  }, []);
 
   useEffect(() => {
     void useCachedUrnsStore.getState().hydrate();
