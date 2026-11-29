@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { LogicalSize } from '@tauri-apps/api/dpi';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { isMac } from './platform';
 
 export async function toggleWindowFullscreen() {
   const currentWindow = getCurrentWindow();
@@ -34,6 +35,8 @@ export async function enterMiniPlayer(): Promise<void> {
   await win.setSize(new LogicalSize(MINI_W, MINI_H));
   await win.setAlwaysOnTop(true);
   await win.setResizable(false);
+  // The native traffic lights would cover the mini bar.
+  if (isMac()) await win.setDecorations(false);
   await win.center();
   // Квадратные углы: DWM не должен скруглять мини-плеер
   void invoke('set_window_corner_preference', { round: false }).catch(() => {});
@@ -43,6 +46,10 @@ export async function exitMiniPlayer(): Promise<void> {
   const win = getCurrentWindow();
 
   await win.setAlwaysOnTop(false);
+  if (isMac()) {
+    await win.setDecorations(true);
+    await win.setTitleBarStyle('overlay');
+  }
   await win.setResizable(true);
   await win.setMinSize(new LogicalSize(FULL_MIN_W, FULL_MIN_H));
 
