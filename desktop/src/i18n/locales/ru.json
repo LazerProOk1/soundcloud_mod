@@ -287,7 +287,6 @@
     "myWave": "Моя волна",
     "updateWave": "Обновить волну",
     "startWave": "Запустить волну",
-    "nowPlayingOther": "Сейчас играет: {{title}}",
     "statusLive": "В эфире",
     "statusStandby": "Готово",
     "coldTitle": "Волна ещё настраивается",

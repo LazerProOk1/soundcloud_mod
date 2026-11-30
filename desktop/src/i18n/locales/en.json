@@ -265,7 +265,6 @@
     "myWave": "My Wave",
     "updateWave": "Update wave",
     "startWave": "Start wave",
-    "nowPlayingOther": "Playing now: {{title}}",
     "statusLive": "Live",
     "statusStandby": "Ready",
     "coldTitle": "Your wave is still warming up",
