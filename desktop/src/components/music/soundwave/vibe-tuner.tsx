@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Activity, Compass, Headphones, Moon, Sparkles, Zap } from '../../../lib/icons';
-import { WAVE_VIBES, type WaveMode, type WaveVibeId } from '../../../lib/wave-vibes';
+import { WAVE_VIBES, type WaveVibeId } from '../../../lib/wave-vibes';
+import { useHorizontalWheel } from '../../ui/useHorizontalWheel';
 
 const VIBE_ICON: Record<WaveVibeId, React.ReactNode> = {
   all: <Sparkles size={13} />,
@@ -14,70 +15,43 @@ const VIBE_ICON: Record<WaveVibeId, React.ReactNode> = {
 
 interface VibeTunerProps {
   vibe: WaveVibeId;
-  mode: WaveMode;
   onVibeChange: (vibe: WaveVibeId) => void;
-  onModeChange: (mode: WaveMode) => void;
-  compact?: boolean;
 }
 
-export const VibeTuner = React.memo(function VibeTuner({
-  vibe,
-  mode,
-  onVibeChange,
-  onModeChange,
-  compact = false,
-}: VibeTunerProps) {
+/**
+ * Mood chips in one row that scrolls sideways instead of wrapping onto a second line. The wave's
+ * character (familiar / discovery) lives in the tune dialog.
+ */
+export const VibeTuner = React.memo(function VibeTuner({ vibe, onVibeChange }: VibeTunerProps) {
   const { t } = useTranslation();
+  const rowRef = useRef<HTMLDivElement>(null);
+  useHorizontalWheel(rowRef);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2.5">
-      {/* Mood pills */}
-      <div className="flex items-center gap-1.5 flex-wrap">
-        {WAVE_VIBES.map((item) => {
-          const active = vibe === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onVibeChange(item.id)}
-              aria-pressed={active}
-              data-vibe-active={active}
-              className={`inline-flex items-center gap-1.5 rounded-full font-semibold transition-colors duration-200 cursor-pointer select-none ${
-                compact ? 'h-7 px-2.5 text-[11.5px]' : 'h-8 px-3.5 text-[12.5px]'
-              } ${active ? 'ui-primary' : 'bar-control text-white/75 hover:text-white'}`}
-            >
-              <span className="shrink-0" style={{ color: active ? '#000' : item.tint }}>
-                {VIBE_ICON[item.id]}
-              </span>
-              <span>{t(`soundwave.vibes.${item.id}`)}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Mode switch: Familiar vs Discovery */}
-      <div
-        role="group"
-        aria-label={t('soundwave.modeLabel')}
-        className="ui-track inline-flex items-center rounded-full p-0.5 shrink-0"
-      >
-        {(['similar', 'diverse'] as const).map((m) => {
-          const active = mode === m;
-          return (
-            <button
-              key={m}
-              type="button"
-              onClick={() => onModeChange(m)}
-              aria-pressed={active}
-              className={`rounded-full font-semibold transition-all duration-200 cursor-pointer select-none ${
-                compact ? 'px-2.5 py-1 text-[10.5px]' : 'px-3 py-1 text-[11px]'
-              } ${active ? 'ui-selected' : 'text-white/60 hover:text-white'}`}
-            >
-              {t(`soundwave.modes.${m}`)}
-            </button>
-          );
-        })}
-      </div>
+    <div
+      ref={rowRef}
+      className="scrollbar-hide -mx-1 flex items-center gap-1.5 overflow-x-auto px-1 py-0.5"
+    >
+      {WAVE_VIBES.map((item) => {
+        const active = vibe === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => onVibeChange(item.id)}
+            aria-pressed={active}
+            data-vibe-active={active}
+            className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold transition-colors duration-200 cursor-pointer select-none ${
+              active ? 'ui-primary' : 'bar-control text-white/75 hover:text-white'
+            }`}
+          >
+            <span className="shrink-0" style={{ color: active ? '#000' : item.tint }}>
+              {VIBE_ICON[item.id]}
+            </span>
+            <span>{t(`soundwave.vibes.${item.id}`)}</span>
+          </button>
+        );
+      })}
     </div>
   );
 });

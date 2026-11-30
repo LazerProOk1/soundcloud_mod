@@ -265,15 +265,8 @@
     "myWave": "My Wave",
     "updateWave": "Update wave",
     "startWave": "Start wave",
-    "statusLive": "Live",
-    "statusStandby": "Ready",
     "coldTitle": "Your wave is still warming up",
     "coldDesc": "Like a few tracks and we'll tune this radio to your taste",
-    "modeLabel": "Wave character",
-    "modes": {
-      "similar": "Familiar",
-      "diverse": "Discovery"
-    },
     "vibes": {
       "all": "All vibes",
       "focus": "Focus",

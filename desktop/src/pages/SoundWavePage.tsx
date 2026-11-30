@@ -601,43 +601,17 @@ export function SoundWavePage() {
         className="relative z-10 flex flex-col flex-1 justify-between max-w-[1040px] w-full mx-auto px-6 md:px-10 py-4 gap-3"
         style={{ isolation: 'isolate' }}
       >
-        {/* ── Top Bar: Brand + Live Pill + Filters + Refresh ── */}
-        <header className="flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 bg-white text-black">
-              <AudioLines size={18} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="soundwave-title text-[20px] font-bold tracking-tight leading-none">
-                  {t('soundwave.myWave', 'My Wave')}
-                </h1>
-                <span
-                  className={`bar-control inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-[0.14em] ${
-                    isWaveTrack ? 'is-active' : ''
-                  }`}
-                  style={{
-                    color: isWaveTrack ? 'var(--text-1)' : 'var(--text-3)',
-                  }}
-                >
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      isPlaying && currentTrack ? 'animate-pulse' : ''
-                    }`}
-                    style={{
-                      background: isWaveTrack ? 'var(--color-accent)' : 'var(--text-decor)',
-                    }}
-                  />
-                  {isWaveTrack
-                    ? t('soundwave.statusLive', 'Live')
-                    : t('soundwave.statusStandby', 'Ready')}
-                </span>
-              </div>
-              <p className="text-[11.5px] text-white/45 mt-1">{t('soundwave.tagline')}</p>
-            </div>
+        {/* ── Title, then the two header actions: tune (character, languages, filters) and
+             refresh. The playing state shows on the cover and in the player bar. ── */}
+        <header className="flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <h1 className="soundwave-title text-[20px] font-bold tracking-tight leading-none">
+              {t('soundwave.myWave', 'My Wave')}
+            </h1>
+            <p className="text-[11.5px] text-white/45 mt-1 truncate">{t('soundwave.tagline')}</p>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setTuneOpen(true)}
@@ -650,20 +624,16 @@ export function SoundWavePage() {
               type="button"
               onClick={handleRefresh}
               disabled={spinning}
-              className="bar-control press flex items-center gap-2 h-8 px-3.5 rounded-full text-[12px] font-semibold text-white/85 hover:text-white cursor-pointer disabled:opacity-40 select-none"
+              aria-label={t('soundwave.updateWave', 'Update wave')}
+              title={t('soundwave.updateWave', 'Update wave')}
+              className="bar-control press flex items-center justify-center h-8 w-8 rounded-full text-white/85 hover:text-white cursor-pointer disabled:opacity-40 select-none"
             >
-              <RefreshCw size={12} className={spinning ? 'animate-spin' : ''} />
-              {t('soundwave.updateWave', 'Update wave')}
+              <RefreshCw size={13} className={spinning ? 'animate-spin' : ''} />
             </button>
           </div>
         </header>
 
-        <VibeTuner
-          vibe={waveVibe}
-          mode={waveMode}
-          onVibeChange={setWaveVibe}
-          onModeChange={setWaveMode}
-        />
+        <VibeTuner vibe={waveVibe} onVibeChange={setWaveVibe} />
 
         {/* ── The wave card: title on top, cover on the living horizon with play on it,
              dotted spectrum, progress and the action row (old card + new stage). ── */}

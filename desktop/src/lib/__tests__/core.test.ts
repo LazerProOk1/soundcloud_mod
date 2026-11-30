@@ -190,17 +190,13 @@ test('en and ru locale files stay structurally valid and aligned on updated sect
     assert.ok(en.home[key], `Missing en.home.${key}`);
     assert.ok(ru.home[key], `Missing ru.home.${key}`);
   }
-  for (const key of ['startWave', 'statusLive', 'statusStandby', 'modeLabel']) {
+  for (const key of ['startWave']) {
     assert.ok(en.soundwave[key], `Missing en.soundwave.${key}`);
     assert.ok(ru.soundwave[key], `Missing ru.soundwave.${key}`);
   }
   for (const vibe of WAVE_VIBES) {
     assert.ok(en.soundwave.vibes?.[vibe.id], `Missing en.soundwave.vibes.${vibe.id}`);
     assert.ok(ru.soundwave.vibes?.[vibe.id], `Missing ru.soundwave.vibes.${vibe.id}`);
-  }
-  for (const mode of ['similar', 'diverse']) {
-    assert.ok(en.soundwave.modes?.[mode], `Missing en.soundwave.modes.${mode}`);
-    assert.ok(ru.soundwave.modes?.[mode], `Missing ru.soundwave.modes.${mode}`);
   }
   assert.ok(en.settings.liquidGlass);
   assert.ok(en.settings.panelStyleDesc_liquid);
