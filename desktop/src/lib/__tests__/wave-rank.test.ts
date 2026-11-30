@@ -71,6 +71,18 @@ test('mixIn puts one familiar track after every two others', () => {
   );
 });
 
+test('mixIn keeps the extra tracks left over when the base runs out', () => {
+  // An empty YouTube Music radio must not empty the wave of server tracks.
+  assert.deepEqual(
+    mixIn([], [t('A', 'a'), t('B', 'b')]).map((x) => x.urn),
+    ['A', 'B'],
+  );
+  assert.deepEqual(
+    mixIn([t('1', 'a'), t('2', 'b')], [t('L', 'l'), t('M', 'm'), t('N', 'n')]).map((x) => x.urn),
+    ['1', '2', 'L', 'M', 'N'],
+  );
+});
+
 test('a track heard in the wave rests for four days', () => {
   const t = (n: number) => ({ urn: `t${n}`, user: { urn: `a${n}` } });
   const pool = Array.from({ length: 20 }, (_, i) => t(i));
