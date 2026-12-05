@@ -67,11 +67,16 @@ const Row = React.memo(function Row({ to, title, subtitle, collapsed, tile }: Ro
   );
 });
 
-const gradientTile = (from: string, to: string, icon: React.ReactNode) => (
-  <div
-    className="w-full h-full flex items-center justify-center text-white"
-    style={{ background: `linear-gradient(135deg, ${from}, ${to})` }}
-  >
+// One tile family: the wave keeps the brand gradient, every other built-in list is a quiet
+// dark tile, so the playlist covers below carry the colour.
+const brandTile = (icon: React.ReactNode) => (
+  <div className="w-full h-full flex items-center justify-center text-white bg-[linear-gradient(135deg,#ff7a1a,#e63b00)]">
+    {icon}
+  </div>
+);
+
+const plainTile = (icon: React.ReactNode, tint = 'text-white/80') => (
+  <div className={`w-full h-full flex items-center justify-center bg-[#282828] ${tint}`}>
     {icon}
   </div>
 );
@@ -147,7 +152,7 @@ export const Sidebar = React.memo(() => {
           title={t('nav.soundwave')}
           subtitle={t('sidebar.waveSubtitle')}
           collapsed={collapsed}
-          tile={gradientTile('#ff5500', '#a21caf', <AudioLines size={20} />)}
+          tile={brandTile(<AudioLines size={20} />)}
         />
         <Row
           to="/liked"
@@ -156,20 +161,20 @@ export const Sidebar = React.memo(() => {
             likedCount ? t('sidebar.playlistTracks', { count: likedCount }) : t('sidebar.playlist')
           }
           collapsed={collapsed}
-          tile={gradientTile('#4f46e5', '#a5b4fc', <Heart size={18} fill="currentColor" />)}
+          tile={plainTile(<Heart size={18} fill="currentColor" />, 'text-accent')}
         />
         <Row
           to="/history"
           title={t('library.history')}
           collapsed={collapsed}
-          tile={gradientTile('#0f766e', '#5eead4', <Clock size={18} />)}
+          tile={plainTile(<Clock size={18} />)}
         />
         <Row
           to="/offline"
           title={t('nav.offline')}
           subtitle={cachedCount > 0 ? t('sidebar.cachedCount', { count: cachedCount }) : undefined}
           collapsed={collapsed}
-          tile={gradientTile('#15803d', '#86efac', <Download size={18} />)}
+          tile={plainTile(<Download size={18} />)}
         />
 
         {playlists.length + imports.length > 0 && !collapsed && (
@@ -188,7 +193,7 @@ export const Sidebar = React.memo(() => {
                   : t('import.sidebarProgress', { done: c.done, total: c.total })
               }
               collapsed={collapsed}
-              tile={gradientTile('#ff5500', '#7c3aed', <Download size={18} />)}
+              tile={plainTile(<Download size={18} />)}
             />
           );
         })}

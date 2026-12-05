@@ -518,11 +518,11 @@ textarea:focus-visible {
 /* ── Synced lyrics lines ─────────────────────────────────── */
 .lyric-line {
   cursor: pointer;
-  padding: 10px 0;
-  line-height: 1.32;
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  padding: 12px 0;
+  line-height: 1.18;
+  font-size: clamp(28px, 1.6vw + 14px, 46px);
+  font-weight: 800;
+  letter-spacing: -0.025em;
   color: rgba(255, 255, 255, 0.3);
   transform-origin: left center;
   transform: scale(0.96);
@@ -546,7 +546,8 @@ textarea:focus-visible {
 
 .lyric-line[data-state="active"] {
   color: #fff;
-  transform: scale(1.04);
+  transform: scale(1);
+  text-shadow: 0 0 24px rgba(255, 255, 255, 0.28);
   filter: none;
   animation: lyric-in 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -597,12 +598,64 @@ textarea:focus-visible {
     color 0.22s ease,
     transform 0.45s var(--spring-bouncy);
 }
+/* The sung word fills left to right: --wp (0..1) is set per frame on the current word. The soft
+   edge of the gradient keeps the boundary from looking like a hard cut. */
+.lyrics-word-mode .lyric-line[data-state="active"] {
+  text-shadow: none;
+}
 .lyrics-word-mode .lyric-line[data-state="active"] .lyric-w {
-  color: rgba(255, 255, 255, 0.38);
+  color: transparent;
+  background-image: linear-gradient(
+    90deg,
+    #fff calc(var(--wp, 0) * 100% - 10%),
+    rgba(255, 255, 255, 0.36) calc(var(--wp, 0) * 100% + 10%)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
 }
 .lyrics-word-mode .lyric-line[data-state="active"] .lyric-w[data-lit] {
-  color: #fff;
   transform: translateY(-2px);
+  filter: drop-shadow(0 0 calc(var(--wp, 1) * 10px) rgba(255, 255, 255, 0.45));
+}
+
+/* Lyrics backdrop: two blurred copies of the cover turning in opposite directions. Only
+   transform animates, so the blur is rasterised once and the GPU just moves the layers. */
+.lyrics-ambience {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #08080a;
+}
+.lyrics-ambience img {
+  position: absolute;
+  width: 140%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  filter: blur(72px) saturate(2) brightness(1.05);
+  opacity: 0.85;
+  border-radius: 50%;
+  will-change: transform;
+}
+.lyrics-ambience img:first-child {
+  left: -40%;
+  top: -55%;
+  animation: lyrics-drift 48s linear infinite;
+}
+.lyrics-ambience img:last-child {
+  right: -45%;
+  bottom: -70%;
+  opacity: 0.7;
+  animation: lyrics-drift 64s linear infinite reverse;
+}
+@keyframes lyrics-drift {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lyrics-ambience img {
+    animation: none;
+  }
 }
 
 /* Instrumental break: three dots fill up, seconds count down. Collapsed until it plays. */
@@ -2053,4 +2106,93 @@ html:not(.liquid-glass) .glass-artwork::after {
     transform: scale(1);
     opacity: 0;
   }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   STUDIO — the default solid look (html.no-glass).
+   Black window, #121212 panels with even 8px gutters, one quiet elevation step for controls.
+   Colour comes from the playing cover only: a soft wash at the top of the page that scrolls
+   away with the content, like a playlist header. No blobs, rims or glows elsewhere.
+   ══════════════════════════════════════════════════════════════ */
+.no-glass {
+  --classic-panel: #121212;
+  --classic-elev: #1f1f1f;
+  --classic-elev-2: #2a2a2a;
+  --classic-line: rgba(255, 255, 255, 0.08);
+}
+.no-glass .dynamic-bg-root {
+  display: none;
+}
+.no-glass [data-ui="sidebar"],
+.no-glass [data-ui="main"],
+.no-glass [data-ui="now-playing"] {
+  border-radius: 10px !important;
+}
+.no-glass [data-ui="main"] {
+  background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--art-glow, #2a2a2a) 60%, #121212) 0,
+      #121212 380px
+    )
+    #121212 !important;
+  background-attachment: local !important;
+}
+.no-glass [data-ui="player-bar"] {
+  background: #000 !important;
+  border-top: 0 !important;
+}
+.no-glass [data-ui="player-bar"] > .absolute.inset-0 {
+  display: none;
+}
+.no-glass .bar-control {
+  background: var(--classic-elev);
+}
+.no-glass .bar-control:hover {
+  background: var(--classic-elev-2);
+}
+.no-glass .ui-card {
+  background: #181818;
+}
+.no-glass .ui-row-active {
+  background: #232323;
+}
+.no-glass .ui-icon:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.no-glass [data-ui="now-playing"] {
+  margin: 8px 8px 8px 0;
+  height: auto !important;
+  border-left: 0 !important;
+}
+/* Now Playing: a blurred copy of the cover glows around the artwork. */
+.np-ambience {
+  position: absolute;
+  inset: 6% -6% -10%;
+  width: 112%;
+  height: 104%;
+  object-fit: cover;
+  filter: blur(42px) saturate(1.7);
+  opacity: 0.55;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .np-ambience {
+    transition: opacity 0.6s ease;
+  }
+}
+/* The wave hero sits straight on the page wash: no tile around it. */
+.no-glass .wave-card {
+  background: transparent;
+  box-shadow: none;
+}
+/* Tighter geometry than the glass styles: covers 8px, large panels and dialogs 12px. */
+.no-glass .glass-artwork,
+.no-glass [class*="rounded-[32px]"],
+.no-glass [class*="rounded-[28px]"] {
+  border-radius: 8px !important;
+}
+.no-glass .glass-featured,
+.no-glass .rounded-3xl,
+.no-glass [class*="rounded-[40px]"] {
+  border-radius: 12px !important;
 }

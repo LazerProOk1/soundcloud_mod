@@ -177,7 +177,7 @@ const ImportButton = React.memo(() => {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="hidden md:flex items-center gap-2 h-8 px-3.5 mr-1 rounded-full ui-primary text-[13px] font-bold cursor-pointer hover:scale-[1.04] transition-transform"
+        className="hidden md:flex items-center gap-2 h-8 px-3.5 mr-1 rounded-full bar-control text-white/85 hover:text-white text-[13px] font-bold cursor-pointer"
       >
         <Import size={15} />
         {t('import.button')}
