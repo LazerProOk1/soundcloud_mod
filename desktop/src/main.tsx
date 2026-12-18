@@ -6,22 +6,17 @@ import ReactDOM from 'react-dom/client';
 import './lib/report';
 import App from './App';
 import { AppErrorBoundary, CrashScreen } from './components/AppErrorBoundary';
-import { changeAppLanguage, ensureLocaleLoaded } from './i18n';
+import { changeAppLanguage } from './i18n';
 import { setupCacheMaintenance } from './lib/cache';
 import { setServerPorts } from './lib/constants';
 import { trackedInvoke as invoke, setupUiWatchdog } from './lib/diagnostics';
 import { queryClient } from './lib/query-client';
+import { startupStep, waitForHydration } from './lib/startup-runtime';
 import { initUiScale } from './lib/ui-scale';
+import { useAuthStore } from './stores/auth';
 import './index.css';
 import { installPressRipple } from './lib/press-ripple';
 import { useSettingsStore } from './stores/settings';
-
-// Sync language from persisted settings → i18n after tauriStorage rehydration
-useSettingsStore.persist.onFinishHydration((state) => {
-  if (state.language) {
-    void changeAppLanguage(state.language);
-  }
-});
 
 function scheduleAfterFirstPaint(task: () => void) {
   requestAnimationFrame(() => {
@@ -39,7 +34,7 @@ function startDeferredRuntime() {
   scheduleAfterFirstPaint(() => {
     setupUiWatchdog();
     setupCacheMaintenance();
-    void import('./lib/scproxy');
+    void initUiScale().catch((error) => console.warn('[Startup] zoom unavailable:', error));
     void import('./lib/tray');
     void import('./lib/audio');
     void import('./lib/discord');
@@ -49,12 +44,11 @@ function startDeferredRuntime() {
 /** Set by bootstrap right before React takes over, so a late failure does not mount twice. */
 let appRendered = false;
 
-async function showStartupFailure(error: unknown) {
+function showStartupFailure(error: unknown) {
   console.error('[Startup] bootstrap failed:', error);
   const root = document.getElementById('root');
   if (!root || appRendered) return;
-  // The locale is best effort here: i18n may be the step that failed.
-  await ensureLocaleLoaded(useSettingsStore.getState().language).catch(() => undefined);
+  // Render immediately, even when loading the locale was itself the failure.
   ReactDOM.createRoot(root).render(<CrashScreen error={error} />);
 }
 
@@ -67,14 +61,18 @@ async function bootstrap() {
     ReactDOM.createRoot(root).render(<TrayMenu />);
     return;
   }
-  await initUiScale();
-  await useSettingsStore.persist.rehydrate();
-
-  const settings = useSettingsStore.getState();
-  await changeAppLanguage(settings.language);
-
-  const [staticPort, proxyPort] = await invoke<[number, number]>('get_server_ports');
-  setServerPorts(staticPort, proxyPort);
+  // Persist starts both reads on import. Do not start a second settings read or wait
+  // on optional window zoom before the user can see the shell. Auth and settings
+  // must really be hydrated; proceeding with empty defaults could overwrite local data.
+  const [ports] = await Promise.all([
+    startupStep('native services', invoke<[number, number]>('get_server_ports')),
+    waitForHydration(useAuthStore.persist, 'saved session'),
+    waitForHydration(useSettingsStore.persist, 'saved settings'),
+    // Install capture listeners before any first-frame <img> can fail.
+    startupStep('artwork handlers', import('./lib/scproxy')),
+  ]);
+  setServerPorts(...ports);
+  await startupStep('language', changeAppLanguage(useSettingsStore.getState().language));
 
   installPressRipple();
   appRendered = true;

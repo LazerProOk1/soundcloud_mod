@@ -24,6 +24,19 @@ export function isDirectArtworkUrl(url: string): boolean {
   }
 }
 
+/** Older SoundCloud artwork may exist at -large but not at the requested square size. */
+export function originalArtworkSize(url: string): string | null {
+  if (!isDirectArtworkUrl(url)) return null;
+  const target = new URL(url);
+  const original = target.pathname.replace(
+    /-t(?:50x50|67x67|80x80|120x120|200x200|240x240|300x300|500x500|1080x1080)(?=\.(?:jpe?g|png|webp)$)/i,
+    '-large',
+  );
+  if (original === target.pathname) return null;
+  target.pathname = original;
+  return target.href;
+}
+
 const WHITELIST = [
   'localhost',
   '127.0.0.1',

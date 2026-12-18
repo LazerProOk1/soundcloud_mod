@@ -6,7 +6,7 @@ import { subscribeAudioFft } from '../../../lib/audio-fft';
  * The living "horizon" of My Wave: a few monochrome wave lines across the stage that
  * breathe with the music (FFT energy), the played part of the track drawn brighter,
  * and the cover nudged by the bass (`--bass` CSS variable on `pulseTarget`).
- * Calm idle motion when nothing plays; static with reduced motion.
+ * Draw once while idle or with reduced motion; resize and visibility changes redraw it.
  */
 export const WaveStage = React.memo(function WaveStage({
   active,
@@ -132,7 +132,7 @@ export const WaveStage = React.memo(function WaveStage({
         // Slow float with the music; the cover sways a little.
         target.style.setProperty('--sway', (Math.sin(phase * 0.6) * (2 + amp * 6)).toFixed(2));
       }
-      if (!reduced || active) schedule();
+      if (active && !reduced) schedule();
     };
 
     const io = new IntersectionObserver((entries) => {
@@ -144,10 +144,13 @@ export const WaveStage = React.memo(function WaveStage({
         schedule();
       }
     });
+    const resize = new ResizeObserver(schedule);
+    resize.observe(canvas);
     io.observe(canvas);
     schedule();
 
     return () => {
+      resize.disconnect();
       io.disconnect();
       if (raf) cancelAnimationFrame(raf);
     };
