@@ -1,4 +1,15 @@
 {
+  "routeState": {
+    "sections": "Sections",
+    "catalogUnavailable": "Could not load catalog information. You can still browse the shelves or search for a track.",
+    "surpriseUnavailable": "No random release or artist could be opened. Try again or pick one from the catalog.",
+    "loading": "Loading page…",
+    "missing": "This page isn’t here",
+    "missingHint": "The link may have changed. You can return to your wave and keep listening.",
+    "error": "This page couldn’t load",
+    "errorHint": "Retry the request or return to your wave.",
+    "home": "Back to my wave"
+  },
   "nav": {
     "home": "Home",
     "search": "Search",
@@ -22,6 +33,12 @@
     "cachedCount_other": "{{count}} tracks on disk"
   },
   "player": {
+    "muteVolume": "Mute sound",
+    "restoreVolume": "Restore sound",
+    "openEq": "Equalizer",
+    "openFullscreen": "Open fullscreen player",
+    "studioReorder": "Reorder {{title}}",
+    "studioRemove": "Remove {{title}} from queue",
     "queue": "Queue",
     "nowPlaying": "Now Playing",
     "nothingPlaying": "Nothing playing",
@@ -96,6 +113,17 @@
     "transferSession": "Transfer session to another device"
   },
   "search": {
+    "studioTitle": "Search",
+    "studioDescription": "Find tracks, playlists and people, or open a SoundCloud link.",
+    "studioIdleTitle": "What do you want to hear?",
+    "studioLoading": "Searching…",
+    "studioLoadingHint": "Your music keeps playing while we fetch matches.",
+    "studioNoResultsHint": "Try a different spelling, a shorter query, or another category.",
+    "studioSearchError": "Search couldn’t load",
+    "studioSearchErrorHint": "Retry this query. You don’t need to retype it.",
+    "studioResolving": "Opening SoundCloud link…",
+    "studioLinkError": "Couldn’t open this link",
+    "studioLinkHint": "Check that the link opens in SoundCloud, then try again.",
     "placeholder": "Search tracks, playlists, users...",
     "pressEnterToOpen": "Press Enter to open the link",
     "tracks": "Tracks",
@@ -267,10 +295,20 @@
   },
   "soundwave": {
     "next": "Next",
-    "tagline": "Your personal radio — picked just for you",
+    "tagline": "Set the mood and play a mix shaped by what you listen to.",
     "myWave": "My Wave",
     "updateWave": "Update wave",
     "startWave": "Start wave",
+    "cancelStart": "Cancel starting the wave",
+    "preparingStart": "Getting your wave ready…",
+    "startTimedOut": "Wave start timed out.",
+    "studioFindTrack": "Find music",
+    "studioPreview": "From your wave",
+    "studioPaused": "Paused",
+    "studioPreparing": "Getting your wave ready",
+    "studioPreparingHint": "Start now and we’ll play the first selection as soon as it arrives.",
+    "studioEmpty": "No tracks in this wave",
+    "studioEmptyHint": "Try another vibe or refresh your mix.",
     "nowPlayingOther": "Playing now: {{title}}",
     "statusLive": "Live",
     "statusStandby": "Ready",

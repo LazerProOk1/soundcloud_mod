@@ -8,17 +8,10 @@ interface GlassHeroPanelProps {
 
 /**
  * Hero block for profile / artist / album pages. Flat on the page (no glass card,
- * frame or glow), like the list pages; only a gentle rise when it appears.
+ * frame or glow), with a shared listening-surface inset.
  */
 function GlassHeroPanelImpl({ className, children }: GlassHeroPanelProps) {
-  return (
-    <div
-      className={`relative ${className ?? ''}`}
-      style={{ animation: 'hub-rise 600ms cubic-bezier(0.2,0.8,0.2,1) both', isolation: 'isolate' }}
-    >
-      {children}
-    </div>
-  );
+  return <div className={`studio-entity-identity relative ${className ?? ''}`}>{children}</div>;
 }
 
 export const GlassHeroPanel = memo(GlassHeroPanelImpl);

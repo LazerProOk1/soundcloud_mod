@@ -40,18 +40,18 @@ export function IdentityHub({ user, webProfiles, isOwnProfile }: IdentityHubProp
 
   return (
     <GlassHeroPanel>
-      <div className="flex flex-col lg:flex-row gap-8 items-center lg:items-end">
+      <div className="studio-identity-grid">
         <AvatarArtifact username={user.username} avatarUrl={user.avatar_url} />
 
-        <div className="flex-1 min-w-0 flex flex-col gap-4 text-center lg:text-left">
-          <div className="flex flex-wrap items-center gap-2 justify-center lg:justify-start">
+        <div className="studio-identity-copy">
+          <div className="flex flex-wrap items-center gap-2 justify-start">
             {user.verified && <VerifiedBadge title={t('user.verifiedArtist')} />}
             {user.plan && user.plan !== 'Free' && <ProChip plan={user.plan} />}
             {formattedDate && <InfoChip icon={<Calendar size={12} />}>{formattedDate}</InfoChip>}
             {country && <InfoChip icon={<Globe size={12} />}>{country}</InfoChip>}
           </div>
 
-          <div className="flex flex-col items-center lg:items-start gap-2">
+          <div className="flex flex-col items-start gap-2">
             <h1 className="text-5xl md:text-7xl font-black leading-[0.95] tracking-tight text-white break-words max-w-full">
               {user.username}
             </h1>
@@ -67,7 +67,7 @@ export function IdentityHub({ user, webProfiles, isOwnProfile }: IdentityHubProp
           )}
 
           {webProfiles && webProfiles.length > 0 && (
-            <div className="flex flex-wrap gap-2 justify-center lg:justify-start">
+            <div className="flex flex-wrap gap-2 justify-start">
               {webProfiles.map((link) => (
                 <a
                   key={link.id}
@@ -83,14 +83,14 @@ export function IdentityHub({ user, webProfiles, isOwnProfile }: IdentityHubProp
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-3 pt-1 justify-center lg:justify-start">
+          <div className="flex flex-wrap items-center gap-3 pt-1 justify-start">
             {!isOwnProfile && <FollowBtn userUrn={user.urn} />}
             {user.permalink_url && <CopyLinkButton url={user.permalink_url} />}
           </div>
         </div>
       </div>
 
-      <div className="mt-6 flex flex-wrap gap-2 justify-center lg:justify-start">
+      <div className="studio-identity-stats flex flex-wrap gap-2 justify-start">
         <StatOrb
           icon={<Users size={14} />}
           value={user.followers_count}

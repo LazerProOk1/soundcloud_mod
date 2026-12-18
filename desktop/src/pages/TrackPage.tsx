@@ -7,6 +7,7 @@ import { AddToPlaylistDialog } from '../components/music/AddToPlaylistDialog';
 import { SoundWaveSimilarBlock } from '../components/music/soundwave/similar-block';
 import { TrackTitleArtist } from '../components/music/TrackTitleArtist';
 import { CopyIconAction } from '../components/ui/CopyIconAction';
+import { StudioRouteState } from '../components/ui/StudioRouteState';
 import { api } from '../lib/api';
 import { getCurrentTime, preloadTrack } from '../lib/audio';
 import { downloadTrack } from '../lib/cache';
@@ -419,7 +420,11 @@ export const TrackPage = React.memo(() => {
   const [descExpanded, setDescExpanded] = useState(false);
   const openLyrics = useLyricsStore((s) => s.openPanel);
 
-  const { data: track, isLoading } = useQuery({
+  const {
+    data: track,
+    isLoading,
+    refetch,
+  } = useQuery({
     queryKey: ['track', urn],
     queryFn: () => api<Track>(`/tracks/${encodeURIComponent(urn!)}`),
     enabled: !!urn,
@@ -458,13 +463,8 @@ export const TrackPage = React.memo(() => {
   const relatedTracks = useMemo(() => relatedData?.collection ?? [], [relatedData]);
   const favoriters = useMemo(() => favoritersData?.collection ?? [], [favoritersData]);
 
-  if (isLoading || !track) {
-    return (
-      <div className="h-full flex items-center justify-center">
-        <Loader2 size={24} className="text-white/15 animate-spin" />
-      </div>
-    );
-  }
+  if (isLoading) return <StudioRouteState pending />;
+  if (!track) return <StudioRouteState retry={() => void refetch()} />;
 
   const cover = art(track.artwork_url, 't500x500');
   const tags = parseTags(track.tag_list);
@@ -479,9 +479,9 @@ export const TrackPage = React.memo(() => {
   };
 
   return (
-    <div className="p-6 pb-4 space-y-7">
+    <div className="studio-page studio-track space-y-7">
       {/* ── Hero ─────────────────────────────────────── */}
-      <section className="relative rounded-3xl overflow-hidden glass-featured">
+      <section className="studio-entity-hero relative overflow-hidden">
         {/* Blurred bg */}
         {cover && (
           <div className="absolute inset-0 pointer-events-none">

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PlaylistCard } from '../components/music/PlaylistCard';
@@ -29,10 +29,29 @@ function isSoundCloudUrl(input: string): boolean {
 /* ── Resolve Card ────────────────────────────────────────── */
 
 function ResolveCard({ url, onDone }: { url: string; onDone: () => void }) {
+  const [attempt, setAttempt] = useState(0);
+  return (
+    <ResolveAttempt
+      key={attempt}
+      url={url}
+      onDone={onDone}
+      retry={() => setAttempt((next) => next + 1)}
+    />
+  );
+}
+
+function ResolveAttempt({
+  url,
+  onDone,
+  retry,
+}: {
+  url: string;
+  onDone: () => void;
+  retry: () => void;
+}) {
   const navigate = useNavigate();
   const [state, setState] = useState<'loading' | 'error' | 'success'>('loading');
-  const [errorMsg, setErrorMsg] = useState('');
-
+  const { t } = useTranslation();
   useEffect(() => {
     let cancelled = false;
     setState('loading');
@@ -50,15 +69,13 @@ function ResolveCard({ url, onDone }: { url: string; onDone: () => void }) {
         } else if (kind === 'user') {
           navigate(`/user/${encodeURIComponent(urn)}`);
         } else {
-          setErrorMsg(`Unknown resource: ${kind}`);
           setState('error');
+          return;
         }
         onDone();
       })
-      .catch((e) => {
-        if (cancelled) return;
-        setErrorMsg(e?.body ? 'Link not found' : 'Failed to resolve');
-        setState('error');
+      .catch(() => {
+        if (!cancelled) setState('error');
       });
 
     return () => {
@@ -67,29 +84,64 @@ function ResolveCard({ url, onDone }: { url: string; onDone: () => void }) {
   }, [url, navigate, onDone]);
 
   return (
-    <div className="max-w-lg mx-auto mt-12 animate-fade-in-up">
-      <div className="ui-card rounded-3xl p-6">
-        <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-accent/10 flex items-center justify-center shrink-0">
-            <ExternalLink size={20} className="text-accent" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-[13px] font-semibold text-white/80">
-              {state === 'loading'
-                ? 'Resolving link...'
-                : state === 'error'
-                  ? 'Could not resolve'
-                  : 'Redirecting...'}
-            </p>
-            <p className="text-[11px] text-white/30 truncate mt-0.5">{url.trim()}</p>
-          </div>
-          {state === 'loading' && (
-            <Loader2 size={20} className="text-accent animate-spin shrink-0" />
-          )}
-        </div>
-        {state === 'error' && <p className="text-[12px] text-red-400/70 mt-3 pl-16">{errorMsg}</p>}
+    <SearchFeedback
+      title={t(state === 'error' ? 'search.studioLinkError' : 'search.studioResolving')}
+      description={state === 'error' ? t('search.studioLinkHint') : url}
+      loading={state !== 'error'}
+      retry={state === 'error' ? retry : undefined}
+    />
+  );
+}
+
+function SearchFeedback({
+  title,
+  description,
+  loading = false,
+  retry,
+}: {
+  title: string;
+  description: string;
+  loading?: boolean;
+  retry?: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="studio-feedback" role={retry ? 'alert' : 'status'} aria-busy={loading}>
+      {loading ? (
+        <Loader2 className="animate-spin" size={23} aria-hidden="true" />
+      ) : (
+        <SearchIcon size={23} aria-hidden="true" />
+      )}
+      <div>
+        <h2>{title}</h2>
+        <p>{description}</p>
+        {retry && (
+          <button className="studio-control" type="button" onClick={retry}>
+            {t('common.retry')}
+          </button>
+        )}
       </div>
     </div>
+  );
+}
+
+function SearchResultState({ loading = false, retry }: { loading?: boolean; retry?: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <SearchFeedback
+      loading={loading}
+      retry={retry}
+      title={t(
+        loading ? 'search.studioLoading' : retry ? 'search.studioSearchError' : 'search.noResults',
+      )}
+      description={t(
+        loading
+          ? 'search.studioLoadingHint'
+          : retry
+            ? 'search.studioSearchErrorHint'
+            : 'search.studioNoResultsHint',
+      )}
+    />
   );
 }
 
@@ -106,7 +158,7 @@ const SearchHistory = React.memo(function SearchHistory({
   if (queries.length === 0) return null;
 
   return (
-    <div className="max-w-2xl mx-auto animate-fade-in-up">
+    <div className="studio-search-history">
       <div className="flex items-center justify-between mb-3 px-1">
         <span className="text-[12px] font-semibold text-white/30 uppercase tracking-wider">
           {t('search.history')}
@@ -151,7 +203,6 @@ const SearchHistory = React.memo(function SearchHistory({
 /* ── Isolated Search Results ──────────────────────────────── */
 
 const SearchTracksTab = React.memo(function SearchTracksTab({ query }: { query: string }) {
-  const { t } = useTranslation();
   const tracksQuery = useSearchTracks(query);
   const sentinelRef = useInfiniteScroll(
     !!tracksQuery.hasNextPage,
@@ -160,17 +211,13 @@ const SearchTracksTab = React.memo(function SearchTracksTab({ query }: { query: 
   );
 
   return (
-    <div className="min-h-[400px]">
+    <div className="studio-search-results">
       {tracksQuery.isLoading ? (
-        <div className="flex justify-center py-20">
-          <Loader2 size={32} className="animate-spin text-white/20" />
-        </div>
-      ) : tracksQuery.isError ? (
-        <div className="py-20 text-center text-red-400/60 text-sm">
-          {t('search.error', 'Search failed. Try again.')}
-        </div>
+        <SearchResultState loading />
+      ) : tracksQuery.isError && tracksQuery.tracks.length === 0 ? (
+        <SearchResultState retry={() => void tracksQuery.refetch()} />
       ) : tracksQuery.tracks.length === 0 ? (
-        <div className="py-20 text-center text-white/30">{t('search.noResults')}</div>
+        <SearchResultState />
       ) : (
         <VirtualList
           items={tracksQuery.tracks}
@@ -183,7 +230,7 @@ const SearchTracksTab = React.memo(function SearchTracksTab({ query }: { query: 
           )}
         />
       )}
-      <div ref={sentinelRef} className="h-20 flex items-center justify-center mt-6">
+      <div ref={sentinelRef} className="min-h-6 flex items-center justify-center mt-4">
         {tracksQuery.isFetchingNextPage && (
           <Loader2 size={24} className="text-white/20 animate-spin" />
         )}
@@ -193,7 +240,6 @@ const SearchTracksTab = React.memo(function SearchTracksTab({ query }: { query: 
 });
 
 const SearchPlaylistsTab = React.memo(function SearchPlaylistsTab({ query }: { query: string }) {
-  const { t } = useTranslation();
   const playlistsQuery = useSearchPlaylists(query);
   const sentinelRef = useInfiniteScroll(
     !!playlistsQuery.hasNextPage,
@@ -202,26 +248,13 @@ const SearchPlaylistsTab = React.memo(function SearchPlaylistsTab({ query }: { q
   );
 
   return (
-    <div className="min-h-[400px]">
+    <div className="studio-search-results">
       {playlistsQuery.isLoading ? (
-        <div className="flex justify-center py-20">
-          <Loader2 size={32} className="animate-spin text-white/20" />
-        </div>
-      ) : playlistsQuery.isError ? (
-        <div className="py-20 flex flex-col items-center gap-4">
-          <div className="text-white/25 text-sm">
-            {t('search.playlistsUnavailable', 'Поиск по плейлистам временно недоступен')}
-          </div>
-          <button
-            type="button"
-            onClick={() => playlistsQuery.refetch()}
-            className="px-4 py-2 rounded-full text-[12px] font-medium bar-control text-white/50 hover:text-white/80 transition-all duration-200 cursor-pointer"
-          >
-            {t('common.retry', 'Повторить')}
-          </button>
-        </div>
+        <SearchResultState loading />
+      ) : playlistsQuery.isError && playlistsQuery.playlists.length === 0 ? (
+        <SearchResultState retry={() => void playlistsQuery.refetch()} />
       ) : playlistsQuery.playlists.length === 0 ? (
-        <div className="py-20 text-center text-white/30">{t('search.noResults')}</div>
+        <SearchResultState />
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6">
           {playlistsQuery.playlists.map((p, i) => (
@@ -229,7 +262,7 @@ const SearchPlaylistsTab = React.memo(function SearchPlaylistsTab({ query }: { q
           ))}
         </div>
       )}
-      <div ref={sentinelRef} className="h-20 flex items-center justify-center mt-6">
+      <div ref={sentinelRef} className="min-h-6 flex items-center justify-center mt-4">
         {playlistsQuery.isFetchingNextPage && (
           <Loader2 size={24} className="text-white/20 animate-spin" />
         )}
@@ -239,7 +272,6 @@ const SearchPlaylistsTab = React.memo(function SearchPlaylistsTab({ query }: { q
 });
 
 const SearchUsersTab = React.memo(function SearchUsersTab({ query }: { query: string }) {
-  const { t } = useTranslation();
   const usersQuery = useSearchUsers(query);
   const sentinelRef = useInfiniteScroll(
     !!usersQuery.hasNextPage,
@@ -248,17 +280,13 @@ const SearchUsersTab = React.memo(function SearchUsersTab({ query }: { query: st
   );
 
   return (
-    <div className="min-h-[400px]">
+    <div className="studio-search-results">
       {usersQuery.isLoading ? (
-        <div className="flex justify-center py-20">
-          <Loader2 size={32} className="animate-spin text-white/20" />
-        </div>
-      ) : usersQuery.isError ? (
-        <div className="py-20 text-center text-red-400/60 text-sm">
-          {t('search.error', 'Search failed. Try again.')}
-        </div>
+        <SearchResultState loading />
+      ) : usersQuery.isError && usersQuery.users.length === 0 ? (
+        <SearchResultState retry={() => void usersQuery.refetch()} />
       ) : usersQuery.users.length === 0 ? (
-        <div className="py-20 text-center text-white/30">{t('search.noResults')}</div>
+        <SearchResultState />
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
           {usersQuery.users.map((u, i) => (
@@ -266,7 +294,7 @@ const SearchUsersTab = React.memo(function SearchUsersTab({ query }: { query: st
           ))}
         </div>
       )}
-      <div ref={sentinelRef} className="h-20 flex items-center justify-center mt-6">
+      <div ref={sentinelRef} className="min-h-6 flex items-center justify-center mt-4">
         {usersQuery.isFetchingNextPage && (
           <Loader2 size={24} className="text-white/20 animate-spin" />
         )}
@@ -277,12 +305,7 @@ const SearchUsersTab = React.memo(function SearchUsersTab({ query }: { query: st
 
 const SearchEmpty = React.memo(function SearchEmpty() {
   const { t } = useTranslation();
-  return (
-    <div className="flex flex-col items-center justify-center h-[400px] text-white/20">
-      <SearchIcon size={48} className="mb-4 opacity-50" />
-      <p className="text-sm font-medium">{t('search.hint')}</p>
-    </div>
-  );
+  return <SearchFeedback title={t('search.studioIdleTitle')} description={t('search.hint')} />;
 });
 
 /* ── Search Page ──────────────────────────────────────────── */
@@ -363,29 +386,34 @@ export const Search = React.memo(() => {
   const showHistory = !inputValue && !resolveUrl && historyQueries.length > 0;
   const showEmpty = !inputValue && !resolveUrl && historyQueries.length === 0;
 
+  const finishResolve = useCallback(() => {
+    setInputValue('');
+    setResolveUrl(null);
+  }, []);
+
   return (
-    <div className="p-6 pb-4 space-y-8">
-      {/* Search Input */}
-      <div className="relative max-w-2xl mx-auto">
-        <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none">
-          {isUrl ? (
-            <ExternalLink size={20} className="text-accent" />
-          ) : (
-            <SearchIcon size={20} className="text-white/40" />
-          )}
+    <section className="studio-page studio-search" aria-labelledby="studio-search-title">
+      <header className="studio-page-heading">
+        <div>
+          <h1 id="studio-search-title">{t('search.studioTitle')}</h1>
+          <p>{t('search.studioDescription')}</p>
         </div>
+      </header>
+      <div className="studio-search-form">
+        {isUrl ? (
+          <ExternalLink size={21} aria-hidden="true" />
+        ) : (
+          <SearchIcon size={21} aria-hidden="true" />
+        )}
         <input
-          type="text"
+          type="search"
+          aria-label={t('search.placeholder')}
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
           placeholder={t('search.placeholder')}
-          className={`h-12 w-full rounded-full bar-control pl-12 pr-12 text-[16px] text-white transition-colors placeholder:text-white/35 ${
-            isUrl
-              ? 'outline outline-[var(--color-accent)]'
-              : 'outline-none focus:outline focus:outline-white/25'
-          }`}
+          className="[&::-webkit-search-cancel-button]:hidden"
           autoFocus
         />
         {inputValue && (
@@ -395,36 +423,23 @@ export const Search = React.memo(() => {
               setInputValue('');
               setResolveUrl(null);
             }}
-            className="absolute inset-y-0 right-4 flex items-center text-white/30 hover:text-white cursor-pointer transition-colors"
+            aria-label={t('common.clear')}
+            className="studio-control studio-square"
           >
             <X size={18} />
           </button>
         )}
-        {isUrl && !resolveUrl && (
-          <div className="absolute -bottom-7 left-0 text-[11px] text-accent/60 flex items-center gap-1.5">
-            <ExternalLink size={10} />
-            {t('search.pressEnterToOpen')}
-          </div>
-        )}
       </div>
+      {isUrl && !resolveUrl && <p className="studio-search-hint">{t('search.pressEnterToOpen')}</p>}
 
       {/* Tabs */}
       {debouncedQuery && (
-        <div className="flex justify-center">
+        <div className="studio-search-tabs">
           <Segmented value={activeTab} options={[...tabs]} onChange={setActiveTab} />
         </div>
       )}
 
-      {/* Resolve */}
-      {resolveUrl && (
-        <ResolveCard
-          url={resolveUrl}
-          onDone={() => {
-            setInputValue('');
-            setResolveUrl(null);
-          }}
-        />
-      )}
+      {resolveUrl && <ResolveCard url={resolveUrl} onDone={finishResolve} />}
 
       {/* History (when input is empty) */}
       {showHistory && <SearchHistory onSelect={handleHistorySelect} />}
@@ -442,6 +457,6 @@ export const Search = React.memo(() => {
       {!resolveUrl && debouncedQuery && activeTab === 'users' && (
         <SearchUsersTab query={debouncedQuery} />
       )}
-    </div>
+    </section>
   );
 });

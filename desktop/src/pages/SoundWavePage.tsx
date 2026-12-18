@@ -1,9 +1,6 @@
 /**
- * SoundWavePage — immersive full-screen SoundWave player.
- *
- * Layers: a soft background built from the artwork's dominant colours, the glass
- * stage (cover, artist, progress, transport), the wave tuning dialog (languages,
- * hide-liked, refresh) and the "Next in the wave" strip.
+ * The Home listening stage. Recommendation state is separate from whichever
+ * track is already playing elsewhere in the client.
  */
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -13,13 +10,11 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/shallow';
-import { ControlVolumeBtn, ProgressSlider } from '../components/layout/NowPlayingBar';
 import { useClusterWave } from '../components/music/cluster';
 import { LikeButton } from '../components/music/LikeButton';
 import { LiveSpectrumCanvas } from '../components/music/LiveSpectrumCanvas';
 import { useInfiniteWave } from '../components/music/soundwave/use-infinite-wave';
 import { VibeTuner } from '../components/music/soundwave/vibe-tuner';
-import { WaveStage } from '../components/music/soundwave/wave-stage';
 import { WaveTuneDialog } from '../components/music/soundwave/wave-tune-dialog';
 import { rgbToCss, useArtworkColor } from '../hooks/useArtworkColor';
 import { api } from '../lib/api';
@@ -50,6 +45,7 @@ import {
 } from '../lib/icons';
 import { isUrnLiked } from '../lib/likes';
 import { matchOnSoundCloud } from '../lib/link-import';
+import { getSessionRevision } from '../lib/live-session';
 import {
   getArtistDisplay,
   getDisplayTitle,
@@ -91,6 +87,15 @@ function preferQuality(list: Track[]): Track[] {
 }
 
 const NO_TRACKS: Track[] = [];
+const WAVE_START_TIMEOUT_MS = 8_000;
+type StartIntent = {
+  trackUrn: string | undefined;
+  playing: boolean;
+  filterKey: string;
+  session: number;
+  expires: number;
+  timer: ReturnType<typeof setTimeout>;
+};
 function _registerWave(urns: string[]) {
   for (const u of urns) _waveUrns.add(u);
 }
@@ -150,9 +155,8 @@ export function SoundWavePage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  // "Start wave" pressed before the pool loaded: start it once the tracks arrive.
-  const startPending = useRef(false);
-  const [startQueued, setStartQueued] = useState(false);
+  const startPending = useRef<StartIntent | null>(null);
+  const [startStatus, setStartStatus] = useState<'idle' | 'pending' | 'timeout'>('idle');
   const selectedLanguages = useSettingsStore((s) => s.soundwaveLanguages);
   const setSelectedLanguages = useSettingsStore((s) => s.setSoundwaveLanguages);
   const hideLiked = useSettingsStore((s) => s.soundwaveHideLiked);
@@ -166,15 +170,14 @@ export function SoundWavePage() {
   const setWaveMode = useSettingsStore((s) => s.setSoundwaveMode);
 
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const currentUrn = currentTrack?.urn;
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const isBuffering = usePlayerStore((s) => s.isBuffering);
   const queue = usePlayerStore((s) => s.queue);
-  const togglePlay = usePlayerStore((s) => s.togglePlay);
   const openLyricsPanel = useLyricsStore((s) => s.openPanel);
   const playerNext = usePlayerStore((s) => s.next);
   const queryClient = useQueryClient();
   const [tuneOpen, setTuneOpen] = useState(false);
-  const coverRef = useRef<HTMLButtonElement>(null);
   const allTracksRef = useRef<Track[]>([]);
 
   const [refreshSeed, setRefreshSeed] = useState(0);
@@ -204,8 +207,11 @@ export function SoundWavePage() {
   /* Fallback: liked → related pool */
   const likedQuery = useLikedTracks(60);
   // Radio seeds come from the whole library, not only the latest likes.
-  const allLiked = useLikedTracks(ALL_LIKES_PAGE_SIZE, true).tracks;
-  const { data: relatedPool } = useRelatedPool(likedQuery.tracks);
+  const { tracks: allLiked, isFetching: allLikedFetching } = useLikedTracks(
+    ALL_LIKES_PAGE_SIZE,
+    true,
+  );
+  const { data: relatedPool, isFetching: relatedFetching } = useRelatedPool(likedQuery.tracks);
   const localRecs = useRecommendedTracks(relatedPool, 40);
 
   const backendWorking = rawClusters.length > 0 || rawAllTracks.length > 0;
@@ -235,7 +241,7 @@ export function SoundWavePage() {
     .slice(0, 3)
     .map((s) => s.urn)
     .join(',');
-  const { data: seedRelated = [] } = useQuery({
+  const { data: seedRelated = [], isFetching: seedFetching } = useQuery({
     queryKey: ['wave-seeds', seedKey],
     enabled: isAuthenticated && seedKey.length > 0,
     staleTime: 10 * 60_000,
@@ -272,7 +278,7 @@ export function SoundWavePage() {
     return out;
   }, [allLiked, seeds, refreshSeed]);
   const ytmKey = ytmSeeds.map((s) => s.urn).join(',');
-  const { data: ytmData = NO_TRACKS } = useQuery({
+  const { data: ytmData = NO_TRACKS, isFetching: ytmFetching } = useQuery({
     queryKey: ['wave-ytm', ytmKey],
     enabled: isAuthenticated && useYtm && ytmSeeds.length > 0,
     staleTime: 30 * 60_000,
@@ -396,8 +402,8 @@ export function SoundWavePage() {
   }, [currentTrack]);
 
   const wavePreview = allTracks[0] ?? null;
-  // Show what is actually playing; the wave preview only when nothing plays.
-  const displayTrack = currentTrack ?? wavePreview ?? null;
+  // An unrelated track keeps its own transport in the dock; the Wave shows a preview.
+  const displayTrack = isWaveTrack ? currentTrack : wavePreview;
 
   /* Upcoming tracks preview (from active wave queue or initial wave pool) */
   const upNextTracks = useMemo(() => {
@@ -412,7 +418,6 @@ export function SoundWavePage() {
   const artworkUrl = art(displayTrack?.artwork_url, 't500x500');
   const colors = useArtworkColor(artworkUrl);
   const dom = colors?.dominant;
-  const sec = colors?.secondary;
 
   const artistDisplay = useArtistDisplay(displayTrack ?? ({} as Track));
   const displayTitle = useDisplayTitle(displayTrack ?? ({} as Track));
@@ -432,39 +437,107 @@ export function SoundWavePage() {
     toast.success(t('soundwave.moreLikeThisDone'));
   };
 
-  const handleStartWave = useCallback(() => {
-    // Still loading: remember the click and start as soon as the pool arrives.
-    if (allTracks.length === 0) {
-      startPending.current = true;
-      setStartQueued(true);
-      return;
-    }
-    startPending.current = false;
-    setStartQueued(false);
+  const filterKey = `${stableLanguages.join(',')}|${waveVibe}|${waveMode}|${hideLiked}|${hideVariants}|${useYtm}`;
+  const gatheringWave =
+    isFetching ||
+    seedFetching ||
+    (!backendWorking && (likedQuery.isFetching || relatedFetching)) ||
+    (!hideLiked && waveMode === 'similar' && likedQuery.isFetching) ||
+    (useYtm && (allLikedFetching || ytmFetching));
+
+  const clearStartIntent = useCallback((status: 'idle' | 'timeout' = 'idle') => {
+    if (startPending.current) clearTimeout(startPending.current.timer);
+    startPending.current = null;
+    setStartStatus(status);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (startPending.current) clearTimeout(startPending.current.timer);
+      startPending.current = null;
+    },
+    [],
+  );
+
+  const playWave = useCallback(() => {
+    if (allTracks.length === 0) return;
+    clearStartIntent();
     _waveUrns.clear();
     _registerWave(allTracks.map((tr) => tr.urn));
     usePlayerStore.getState().play(allTracks[0], allTracks);
-  }, [allTracks]);
+  }, [allTracks, clearStartIntent]);
 
-  // Changing language / vibe / mode while the wave plays restarts it with the new mix
-  // (once the re-filtered pool is ready), instead of finishing the old queue.
-  const filterKey = `${stableLanguages.join(',')}|${waveVibe}|${waveMode}|${hideLiked}|${hideVariants}`;
+  const handleStartWave = useCallback(() => {
+    if (startPending.current) {
+      clearStartIntent();
+      return;
+    }
+    if (allTracks.length > 0) {
+      playWave();
+      return;
+    }
+    if (!gatheringWave) return;
+    const player = usePlayerStore.getState();
+    startPending.current = {
+      trackUrn: player.currentTrack?.urn,
+      playing: player.isPlaying,
+      filterKey,
+      session: getSessionRevision(),
+      expires: Date.now() + WAVE_START_TIMEOUT_MS,
+      timer: setTimeout(() => clearStartIntent('timeout'), WAVE_START_TIMEOUT_MS),
+    };
+    setStartStatus('pending');
+  }, [allTracks.length, clearStartIntent, filterKey, gatheringWave, playWave]);
+
+  useEffect(() => {
+    const intent = startPending.current;
+    if (!intent) return;
+    const player = usePlayerStore.getState();
+    if (
+      !isAuthenticated ||
+      getSessionRevision() !== intent.session ||
+      currentUrn !== intent.trackUrn ||
+      isPlaying !== intent.playing ||
+      player.currentTrack?.urn !== intent.trackUrn ||
+      player.isPlaying !== intent.playing ||
+      filterKey !== intent.filterKey
+    ) {
+      clearStartIntent();
+    } else if (Date.now() >= intent.expires) {
+      // Timers can be throttled while the window is hidden.
+      clearStartIntent('timeout');
+    } else if (allTracks.length > 0) {
+      playWave();
+    } else if (!gatheringWave) {
+      clearStartIntent();
+    }
+  }, [
+    allTracks.length,
+    clearStartIntent,
+    currentUrn,
+    filterKey,
+    gatheringWave,
+    isAuthenticated,
+    isPlaying,
+    playWave,
+  ]);
+
+  // Retune the active wave, but a settings change must never undo a manual pause.
   const prevFilterKey = useRef(filterKey);
   const restartPending = useRef(false);
   useEffect(() => {
-    if (!startPending.current || allTracks.length === 0) return;
-    handleStartWave();
-  }, [allTracks, handleStartWave]);
-  useEffect(() => {
-    if (prevFilterKey.current === filterKey) return;
+    const filterChanged = prevFilterKey.current !== filterKey;
     prevFilterKey.current = filterKey;
-    if (isWaveTrack) restartPending.current = true;
-  }, [filterKey, isWaveTrack]);
-  useEffect(() => {
+    if (!isWaveTrack || !isPlaying) {
+      restartPending.current = false;
+      return;
+    }
+    if (filterChanged) restartPending.current = true;
     if (!restartPending.current || allTracks.length === 0) return;
     restartPending.current = false;
-    handleStartWave();
-  }, [allTracks, handleStartWave]);
+    const player = usePlayerStore.getState();
+    if (player.isPlaying && player.currentTrack?.urn === currentUrn) playWave();
+  }, [allTracks.length, currentUrn, filterKey, isPlaying, isWaveTrack, playWave]);
 
   // "More like this": once the seed's related tracks arrive, the rest of the queue is rebuilt
   // around them (the current track keeps playing).
@@ -514,15 +587,17 @@ export function SoundWavePage() {
   // The big button controls whatever is playing (shown in the centre); with nothing
   // playing it starts the wave.
   const handlePlayPause = useCallback(() => {
-    if (currentTrack) togglePlay();
-    else if (allTracks.length > 0) handleStartWave();
-  }, [currentTrack, allTracks.length, togglePlay, handleStartWave]);
+    const player = usePlayerStore.getState();
+    if (player.currentTrack && _waveUrns.has(player.currentTrack.urn)) player.togglePlay();
+    else handleStartWave();
+  }, [handleStartWave]);
 
   const handleRefresh = useCallback(() => {
+    clearStartIntent();
     setIsRefreshing(true);
     setRefreshSeed((s) => s + 1);
     setTimeout(() => setIsRefreshing(false), 700);
-  }, []);
+  }, [clearStartIntent]);
 
   const artistTarget = displayTrack?.enrichment?.primary_artist?.id
     ? `/artist/${encodeURIComponent(displayTrack.enrichment.primary_artist.id)}`
@@ -533,399 +608,254 @@ export function SoundWavePage() {
   if (!isAuthenticated) return null;
 
   const spinning = isRefreshing || isFetching || isLoading;
-  const playingHere = isPlaying && !!currentTrack;
+  const playingHere = isPlaying && isWaveTrack;
+  const startQueued = startStatus === 'pending';
+  const canStart = startQueued || gatheringWave || allTracks.length > 0;
+  const startLabel = t(startQueued ? 'soundwave.cancelStart' : 'soundwave.startWave');
+
+  const status = playingHere
+    ? 'live'
+    : isWaveTrack
+      ? 'paused'
+      : displayTrack
+        ? 'ready'
+        : gatheringWave
+          ? 'loading'
+          : 'empty';
 
   return (
-    <div
-      className="relative w-full flex flex-col overflow-hidden"
-      style={{
-        // The visible area between the title bar and the player bar, so the wave card fits
-        // on screen at launch instead of pushing past the bottom edge.
-        minHeight: 'calc(100vh - 150px)',
-        background: '#07070c',
-      }}
+    <section
+      className="studio-page studio-wave"
+      aria-labelledby="wave-title"
+      data-wave-state={status}
     >
-      {/* ── Blurred artwork backdrop ──────────────────────────── */}
-      {artworkUrl && (
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 pointer-events-none"
-          style={{
-            backgroundImage: `url(${artworkUrl})`,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
-            filter: 'blur(32px) saturate(1.5)',
-            transform: 'scale(1.16) translateZ(0)',
-            opacity: 0.36,
-            transition: 'background-image 1.2s ease-out',
-          }}
-        />
-      )}
+      <header className="studio-page-heading">
+        <div>
+          <h1 id="wave-title">{t('soundwave.myWave')}</h1>
+          <p>{t('soundwave.tagline')}</p>
+        </div>
+        <div className="studio-actions">
+          <button type="button" className="studio-control" onClick={() => setTuneOpen(true)}>
+            <SlidersHorizontal size={16} aria-hidden="true" />
+            {t('waveTune.open')}
+          </button>
+          <button
+            type="button"
+            className="studio-control"
+            onClick={handleRefresh}
+            disabled={spinning}
+          >
+            <RefreshCw size={16} aria-hidden="true" className={spinning ? 'animate-spin' : ''} />
+            {t('soundwave.updateWave')}
+          </button>
+        </div>
+      </header>
 
-      {/* ── Soft Liquid Glass ambient orbs (blur-free smooth gradients) ─ */}
-      <div
-        aria-hidden="true"
-        className="wave-blob absolute pointer-events-none"
-        style={{
-          width: '120%',
-          height: '78%',
-          top: '-22%',
-          left: '-15%',
-          borderRadius: '50%',
-          background: dom
-            ? `radial-gradient(ellipse at center, ${rgbToCss(dom, 0.22)} 0%, ${rgbToCss(dom, 0.07)} 42%, transparent 70%)`
-            : 'none',
-          transition: 'background 1.2s ease-out',
-        }}
-      />
-      <div
-        aria-hidden="true"
-        className="wave-blob absolute pointer-events-none"
-        style={{
-          width: '105%',
-          height: '68%',
-          bottom: '-18%',
-          right: '-18%',
-          borderRadius: '50%',
-          background: sec
-            ? `radial-gradient(ellipse at center, ${rgbToCss(sec, 0.14)} 0%, ${rgbToCss(sec, 0.05)} 42%, transparent 70%)`
-            : 'none',
-          transition: 'background 1.2s ease-out',
-        }}
-      />
-
-      {/* ── Subtle vignette for glass legibility ──────────────── */}
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          background:
-            'radial-gradient(ellipse 110% 70% at 50% 55%, rgba(8,8,12,0.18) 0%, rgba(8,8,12,0.72) 100%)',
-        }}
-      />
-
-      {/* ═══════════════ CONTENT ═══════════════ */}
-      <div
-        className="relative z-10 flex flex-col flex-1 justify-between max-w-[1040px] w-full mx-auto px-6 md:px-10 py-4 gap-3"
-        style={{ isolation: 'isolate' }}
-      >
-        {/* ── Top Bar: Brand + Live Pill + Filters + Refresh ── */}
-        <header className="flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 bg-white text-black">
-              <AudioLines size={18} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="soundwave-title text-[20px] font-bold tracking-tight leading-none">
-                  {t('soundwave.myWave', 'My Wave')}
-                </h1>
-                <span
-                  className={`bar-control inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-[0.14em] ${
-                    isWaveTrack ? 'is-active' : ''
-                  }`}
-                  style={{
-                    color: isWaveTrack ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.5)',
-                  }}
-                >
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      isPlaying && currentTrack ? 'animate-pulse' : ''
-                    }`}
-                    style={{
-                      background: isWaveTrack ? 'var(--color-accent)' : 'rgba(255,255,255,0.35)',
-                    }}
-                  />
-                  {isWaveTrack
-                    ? t('soundwave.statusLive', 'Live')
-                    : t('soundwave.statusStandby', 'Ready')}
-                </span>
-              </div>
-              <p className="text-[11.5px] text-white/45 mt-1">{t('soundwave.tagline')}</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={() => setTuneOpen(true)}
-              className="bar-control press flex items-center gap-2 h-8 px-3.5 rounded-full text-[12px] font-semibold text-white/85 hover:text-white cursor-pointer"
-            >
-              <SlidersHorizontal size={13} />
-              {t('waveTune.open')}
-            </button>
-            <button
-              type="button"
-              onClick={handleRefresh}
-              disabled={spinning}
-              className="bar-control press flex items-center gap-2 h-8 px-3.5 rounded-full text-[12px] font-semibold text-white/85 hover:text-white cursor-pointer disabled:opacity-40 select-none"
-            >
-              <RefreshCw size={12} className={spinning ? 'animate-spin' : ''} />
-              {t('soundwave.updateWave', 'Update wave')}
-            </button>
-          </div>
-        </header>
-
+      <div className="studio-wave-filters">
         <VibeTuner
           vibe={waveVibe}
           mode={waveMode}
           onVibeChange={setWaveVibe}
           onModeChange={setWaveMode}
         />
+      </div>
 
-        {/* ── The wave card: title on top, cover on the living horizon with play on it,
-             dotted spectrum, progress and the action row (old card + new stage). ── */}
-        <section
-          className="wave-card relative my-auto flex w-full flex-col items-center gap-3 rounded-[32px] px-5 py-4 md:px-10 md:py-5"
-          // Look per interface style lives in index.css (.wave-card); the cover colour only
-          // tints the Liquid Glass glow.
-          style={{ '--wave-glow': dom ? rgbToCss(dom, 0.16) : 'transparent' } as CSSProperties}
-        >
-          {/* Artist (headline) · title · length · why it's here */}
-          <div className="w-full max-w-3xl text-center">
-            {displayTrack ? (
-              <div key={displayTrack.urn} className="track-swap-text">
+      <div
+        className="studio-wave-stage"
+        style={{ '--wave-paper': dom ? rgbToCss(dom, 0.19) : 'transparent' } as CSSProperties}
+      >
+        <div className="studio-wave-sheet" aria-hidden="true">
+          <svg viewBox="0 0 640 160" preserveAspectRatio="none">
+            <path d="M0 94H640 M0 110H640 M0 126H640" className="sheet-rule" />
+            <path d="M0 110 C80 110 86 83 152 83 S243 129 309 129 S378 51 441 51 S514 110 640 110" />
+            <path d="M0 113 C95 113 101 95 160 95 S244 116 312 116 S394 69 456 69 S538 113 640 113" />
+          </svg>
+        </div>
+        <div className="studio-wave-copy">
+          {displayTrack ? (
+            <div className="studio-wave-details">
+              {isWaveTrack ? (
+                <span className="studio-wave-status">
+                  <i aria-hidden="true" />
+                  {t(playingHere ? 'soundwave.statusLive' : 'soundwave.studioPaused')}
+                </span>
+              ) : (
+                <span className="studio-wave-status">{t('soundwave.studioPreview')}</span>
+              )}
+              <h2>
                 <button
                   type="button"
-                  onClick={artistTarget ? () => navigate(artistTarget) : undefined}
-                  disabled={!artistTarget}
-                  className="mx-auto block max-w-full truncate pb-[0.12em] font-extrabold leading-[1.2] tracking-tight text-white hover:opacity-85 cursor-pointer disabled:cursor-default disabled:hover:opacity-100"
-                  // No glow: `truncate` clips it into a visible box around the title.
-                  style={{ fontSize: 'clamp(24px, 3.4vw, 42px)' }}
+                  onClick={() => navigate(`/track/${encodeURIComponent(displayTrack.urn)}`)}
                 >
-                  {artistDisplay.primary}
+                  {displayTitle}
                 </button>
-                <div className="mt-1 flex items-center justify-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/track/${encodeURIComponent(displayTrack.urn)}`)}
-                    className="max-w-xl truncate text-[17px] font-semibold text-white/75 hover:text-white cursor-pointer"
-                  >
-                    {displayTitle}
-                  </button>
-                  {displayTrack.duration > 0 && (
-                    <span className="shrink-0 text-[13px] tabular-nums text-white/35">
-                      · {dur(displayTrack.duration)}
-                    </span>
-                  )}
-                </div>
-                {!isWaveTrack && currentTrack ? (
-                  // Something else is playing: a small pill starts the wave instead of a big block.
-                  <button
-                    type="button"
-                    onClick={handleStartWave}
-                    title={t('soundwave.nowPlayingOther', { title: currentTrack.title })}
-                    className="press mx-auto mt-2 flex h-8 select-none items-center gap-1.5 rounded-full ui-primary px-3.5 text-[12.5px] font-bold cursor-pointer disabled:opacity-40"
-                  >
-                    {startQueued && allTracks.length === 0 ? (
-                      <Loader2 size={12} className="animate-spin" />
-                    ) : (
-                      <Play size={12} fill="currentColor" strokeWidth={0} />
-                    )}
-                    {t('soundwave.startWave')}
+              </h2>
+              <div className="studio-wave-credit">
+                {artistTarget ? (
+                  <button type="button" onClick={() => navigate(artistTarget)}>
+                    {artistDisplay.primary}
                   </button>
                 ) : (
-                  <p className="mt-1.5 flex items-center justify-center gap-1.5 text-[13px] text-white/45">
-                    <Sparkles size={13} />
-                    {isUrnLiked(displayTrack.urn) || displayTrack.user_favorite
-                      ? t('waveTune.reasonLiked')
-                      : t('waveTune.reasonNew')}
-                  </p>
+                  <span>{artistDisplay.primary}</span>
                 )}
+                {displayTrack.duration > 0 && <time>{dur(displayTrack.duration)}</time>}
               </div>
-            ) : isLoading ? (
-              <div className="flex flex-col items-center gap-3 py-2">
-                <div className="h-12 w-64 animate-pulse rounded-2xl bg-white/10" />
-                <div className="h-4 w-40 animate-pulse rounded-lg bg-white/[0.06]" />
-              </div>
-            ) : (
-              <div className="py-2">
-                <p className="text-[18px] font-semibold text-white/70">
-                  {t('soundwave.coldTitle')}
-                </p>
-                <p className="mt-1 text-[13px] text-white/40">{t('soundwave.coldDesc')}</p>
-              </div>
-            )}
-          </div>
-
-          {/* Prev · cover with play on it · next, over the wave horizon */}
-          <div className="relative flex w-full items-center justify-center gap-6 md:gap-12">
-            <WaveStage active={isPlaying && !!currentTrack} pulseTarget={coverRef} />
-            <button
-              type="button"
-              onClick={handlePrev}
-              disabled={!currentTrack}
-              aria-label={t('kb.prevTrack')}
-              className="press relative z-10 flex h-12 w-12 items-center justify-center rounded-full bar-control text-white/75 hover:text-white cursor-pointer disabled:opacity-30 disabled:cursor-default"
-            >
-              <SkipBack size={20} fill="currentColor" />
-            </button>
-            <button
-              type="button"
-              key={displayTrack?.urn ?? 'none'}
-              onClick={handlePlayPause}
-              aria-label={isPlaying && currentTrack ? t('kb.playPause') : t('soundwave.startWave')}
-              ref={coverRef}
-              style={{
-                // Tilt toward the cursor, an occasional idle tilt (CSS), bass pulse and sway.
-                transform:
-                  'perspective(700px) rotateY(calc(var(--tx, 0deg) + var(--idle-x, 0deg) + var(--bass, 0) * var(--dip-x, 12deg))) rotateX(calc(var(--ty, 0deg) + var(--idle-y, 0deg) + var(--bass, 0) * var(--dip-y, -12deg))) translateY(calc(var(--sway, 0) * 1px)) scale(calc(1 + var(--bass, 0) * 0.06))',
-                transition: 'transform 0.12s linear, box-shadow 1.2s ease-out',
-                boxShadow: dom
-                  ? `0 24px 64px ${rgbToCss(dom, 0.5)}, 0 8px 24px rgba(0,0,0,0.55)`
-                  : '0 24px 64px rgba(0,0,0,0.55)',
-              }}
-              onPointerMove={(e) => {
-                const r = e.currentTarget.getBoundingClientRect();
-                const x = (e.clientX - r.left) / r.width - 0.5;
-                const y = (e.clientY - r.top) / r.height - 0.5;
-                e.currentTarget.style.setProperty('--tx', `${(x * 16).toFixed(2)}deg`);
-                e.currentTarget.style.setProperty('--ty', `${(-y * 16).toFixed(2)}deg`);
-              }}
-              onPointerLeave={(e) => {
-                e.currentTarget.style.setProperty('--tx', '0deg');
-                e.currentTarget.style.setProperty('--ty', '0deg');
-              }}
-              className="np-cover-img group/art relative z-10 size-[clamp(132px,calc(100vh-640px),220px)] shrink-0 overflow-hidden rounded-3xl bg-white/[0.06] ring-1 ring-white/15 cursor-pointer disabled:cursor-default"
-            >
-              {artworkUrl ? (
-                <img
-                  src={artworkUrl}
-                  alt={displayTitle}
-                  className="h-full w-full object-cover"
-                  decoding="async"
-                />
-              ) : (
-                <span className="flex h-full w-full items-center justify-center">
-                  <AudioLines size={40} className="text-white/25" />
-                </span>
-              )}
-              {/* Play on the cover: always shown when paused, on hover while playing. */}
-              <span
-                className={`absolute inset-0 flex items-center justify-center transition-[background-color,opacity] duration-300 ${
-                  playingHere
-                    ? 'bg-black/0 opacity-0 group-hover/art:bg-black/30 group-hover/art:opacity-100'
-                    : 'bg-black/25 opacity-100'
-                }`}
-              >
-                <span className="play-fab flex h-14 w-14 items-center justify-center rounded-full bg-white text-black shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition-transform duration-200 group-hover/art:scale-110">
-                  {isBuffering && currentTrack ? (
-                    <Loader2 size={24} className="animate-spin" />
-                  ) : playingHere ? (
-                    <Pause size={24} fill="currentColor" strokeWidth={0} />
-                  ) : (
-                    <Play size={24} fill="currentColor" strokeWidth={0} className="ml-0.5" />
-                  )}
-                </span>
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={playerNext}
-              disabled={!currentTrack}
-              aria-label={t('kb.nextTrack')}
-              className="press relative z-10 flex h-12 w-12 items-center justify-center rounded-full bar-control text-white/75 hover:text-white cursor-pointer disabled:opacity-30 disabled:cursor-default"
-            >
-              <SkipForward size={20} fill="currentColor" />
-            </button>
-          </div>
-
-          {/* Dotted spectrum, progress and actions */}
-          {currentTrack && (
-            <div className="flex w-full max-w-2xl flex-col gap-2">
-              <LiveSpectrumCanvas active={isPlaying} bars={56} height={18} variant="dots" />
-              <ProgressSlider />
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <ControlVolumeBtn size="sm" />
-                  <button
-                    type="button"
-                    onClick={handleNotThis}
-                    disabled={!isWaveTrack}
-                    className="press flex h-10 items-center gap-2 rounded-full bar-control px-4 text-[13px] font-semibold text-white/85 hover:text-white cursor-pointer disabled:opacity-35 disabled:cursor-default"
-                  >
-                    <ThumbsDown size={15} />
-                    {t('soundwave.notThis')}
-                  </button>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleMoreLikeThis}
-                    disabled={!isWaveTrack}
-                    className="press flex h-10 items-center gap-2 rounded-full bar-control px-4 text-[13px] font-semibold text-white/85 hover:text-white cursor-pointer disabled:opacity-35 disabled:cursor-default"
-                  >
-                    <ThumbsUp size={15} />
-                    {t('soundwave.moreLikeThis')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openLyricsPanel({ tab: 'lyrics', rightPanelOpen: true })}
-                    title={t('kb.lyrics')}
-                    aria-label={t('kb.lyrics')}
-                    className="flex h-10 w-10 items-center justify-center rounded-full ui-icon text-white/60 hover:text-white cursor-pointer"
-                  >
-                    <MicVocal size={17} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openLyricsPanel({ tab: 'comments', rightPanelOpen: true })}
-                    title={t('track.comments')}
-                    aria-label={t('track.comments')}
-                    className="flex h-10 w-10 items-center justify-center rounded-full ui-icon text-white/60 hover:text-white cursor-pointer"
-                  >
-                    <MessageCircle size={17} />
-                  </button>
-                  <LikeButton
-                    key={currentTrack.urn}
-                    track={currentTrack}
-                    variant="always"
-                    size={18}
-                    className="h-10 w-10"
-                  />
-                </div>
-              </div>
+              <p className="studio-wave-reason">
+                <Sparkles size={14} aria-hidden="true" />
+                {t(
+                  isUrnLiked(displayTrack.urn) || displayTrack.user_favorite
+                    ? 'waveTune.reasonLiked'
+                    : 'waveTune.reasonNew',
+                )}
+              </p>
+            </div>
+          ) : (
+            <div className="studio-wave-details">
+              <h2>{t(gatheringWave ? 'soundwave.studioPreparing' : 'soundwave.studioEmpty')}</h2>
+              <p className="studio-wave-explanation">
+                {t(gatheringWave ? 'soundwave.studioPreparingHint' : 'soundwave.studioEmptyHint')}
+              </p>
             </div>
           )}
-        </section>
 
-        {/* ── Up next: a compact "Next" row of chips, like a queue preview ── */}
-        {upNextTracks.length > 0 && (
-          <footer className="flex flex-wrap items-center justify-center gap-2 shrink-0">
-            <span className="text-[13px] font-semibold text-white/60 mr-1">
-              {t('soundwave.next', 'Next')}
-            </span>
-            {upNextTracks.slice(0, 3).map((tr, i) => {
-              const thumb = art(tr.artwork_url, 't67x67');
-              return (
-                <button
-                  key={`${tr.urn}-${i}`}
-                  type="button"
-                  onClick={() => handlePlayFromWave(tr)}
-                  title={`${tr.user?.username ?? ''} — ${tr.title}`}
-                  className="wave-next-chip flex items-center gap-2 h-9 pl-1 pr-3.5 rounded-full bar-control cursor-pointer max-w-[240px]"
-                  style={{ animationDelay: `${i * 60}ms` }}
-                >
-                  {thumb ? (
-                    <img
-                      src={thumb}
-                      alt=""
-                      className="w-7 h-7 rounded-full object-cover shrink-0"
-                      decoding="async"
-                      loading="lazy"
-                    />
-                  ) : (
-                    <span className="w-7 h-7 rounded-full bg-white/[0.08] shrink-0 flex items-center justify-center">
-                      <AudioLines size={12} className="text-white/40" />
-                    </span>
-                  )}
-                  <span className="text-[13px] font-medium text-white/90 truncate">{tr.title}</span>
-                </button>
-              );
-            })}
-          </footer>
+          <div className="studio-wave-controls">
+            {status === 'empty' && (
+              <button
+                type="button"
+                className="studio-control studio-cta"
+                onClick={() => navigate('/search')}
+              >
+                {t('soundwave.studioFindTrack')}
+              </button>
+            )}
+            {isWaveTrack && (
+              <button
+                type="button"
+                className="studio-control studio-square"
+                onClick={handlePrev}
+                aria-label={t('kb.prevTrack')}
+                title={t('kb.prevTrack')}
+              >
+                <SkipBack size={18} fill="currentColor" aria-hidden="true" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handlePlayPause}
+              disabled={!isWaveTrack && !canStart}
+              aria-label={isWaveTrack ? t('kb.playPause') : startLabel}
+              className={status === 'empty' ? 'studio-control' : 'studio-control studio-cta'}
+            >
+              {(isBuffering && isWaveTrack) || startQueued ? (
+                <Loader2 size={17} className="animate-spin" aria-hidden="true" />
+              ) : playingHere ? (
+                <Pause size={17} fill="currentColor" aria-hidden="true" />
+              ) : (
+                <Play size={17} fill="currentColor" aria-hidden="true" />
+              )}
+              {isWaveTrack ? t(playingHere ? 'track.pause' : 'track.play') : startLabel}
+            </button>
+            {isWaveTrack && (
+              <button
+                type="button"
+                className="studio-control studio-square"
+                onClick={playerNext}
+                aria-label={t('kb.nextTrack')}
+                title={t('kb.nextTrack')}
+              >
+                <SkipForward size={18} fill="currentColor" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <p role="status" className="studio-wave-feedback">
+            {startQueued
+              ? t('soundwave.preparingStart')
+              : startStatus === 'timeout'
+                ? t('soundwave.startTimedOut')
+                : ''}
+          </p>
+        </div>
+
+        <div className="studio-wave-art">
+          {artworkUrl ? (
+            <img key={artworkUrl} src={artworkUrl} alt="" decoding="async" />
+          ) : (
+            <div className="studio-wave-art-placeholder" aria-hidden="true">
+              <AudioLines strokeWidth={1.3} />
+            </div>
+          )}
+        </div>
+
+        {currentTrack && isWaveTrack && (
+          <div className="studio-wave-tools">
+            <div className="studio-wave-spectrum" aria-hidden="true">
+              {playingHere && <LiveSpectrumCanvas active bars={56} height={18} variant="dots" />}
+            </div>
+            <div className="studio-actions">
+              <button type="button" className="studio-control" onClick={handleNotThis}>
+                <ThumbsDown size={16} aria-hidden="true" /> {t('soundwave.notThis')}
+              </button>
+              <button type="button" className="studio-control" onClick={handleMoreLikeThis}>
+                <ThumbsUp size={16} aria-hidden="true" /> {t('soundwave.moreLikeThis')}
+              </button>
+              <button
+                type="button"
+                onClick={() => openLyricsPanel({ tab: 'lyrics', rightPanelOpen: true })}
+                aria-label={t('kb.lyrics')}
+                title={t('kb.lyrics')}
+                className="studio-control studio-square"
+              >
+                <MicVocal size={17} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => openLyricsPanel({ tab: 'comments', rightPanelOpen: true })}
+                aria-label={t('track.comments')}
+                title={t('track.comments')}
+                className="studio-control studio-square"
+              >
+                <MessageCircle size={17} aria-hidden="true" />
+              </button>
+              <LikeButton
+                key={currentTrack.urn}
+                track={currentTrack}
+                variant="always"
+                size={18}
+                className="studio-control studio-square"
+              />
+            </div>
+          </div>
         )}
       </div>
+
+      {upNextTracks.length > 0 && (
+        <section className="studio-wave-next" aria-labelledby="wave-next-title">
+          <h2 id="wave-next-title">{t('soundwave.next')}</h2>
+          <ol>
+            {upNextTracks.slice(0, 3).map((tr, index) => {
+              const thumb = art(tr.artwork_url, 't67x67');
+              return (
+                <li key={`${tr.urn}-${index}`}>
+                  <button type="button" onClick={() => handlePlayFromWave(tr)}>
+                    <span className="studio-wave-thumb" aria-hidden="true">
+                      {thumb ? (
+                        <img src={thumb} alt="" decoding="async" loading="lazy" />
+                      ) : (
+                        <AudioLines size={17} />
+                      )}
+                    </span>
+                    <span className="studio-wave-next-credit">
+                      <strong>{getDisplayTitle(tr)}</strong>
+                      <span>{getArtistDisplay(tr).primary}</span>
+                    </span>
+                    {tr.duration > 0 && <time>{dur(tr.duration)}</time>}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      )}
       <WaveTuneDialog
         open={tuneOpen}
         onOpenChange={setTuneOpen}
@@ -943,6 +873,6 @@ export function SoundWavePage() {
           if (!isWaveTrack || !isPlaying) handleStartWave();
         }}
       />
-    </div>
+    </section>
   );
 }

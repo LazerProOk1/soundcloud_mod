@@ -66,11 +66,11 @@ function AlbumHeroImpl({ album }: { album: AlbumDetail }) {
 
   return (
     <GlassHeroPanel>
-      <div className="flex flex-col lg:flex-row gap-8 items-center lg:items-end">
+      <div className="studio-identity-grid">
         <AlbumCoverArtifact title={album.title} coverUrl={album.cover_url} />
 
-        <div className="flex-1 min-w-0 flex flex-col gap-4 text-center lg:text-left">
-          <div className="flex flex-wrap items-center gap-2 justify-center lg:justify-start">
+        <div className="studio-identity-copy">
+          <div className="flex flex-wrap items-center gap-2 justify-start">
             <InfoChip icon={<Disc3 size={12} />}>{kindLabel}</InfoChip>
           </div>
 
@@ -79,7 +79,7 @@ function AlbumHeroImpl({ album }: { album: AlbumDetail }) {
           </h1>
 
           {(album.primary_artist || featured.length > 0) && (
-            <div className="flex flex-wrap gap-2 justify-center lg:justify-start items-center">
+            <div className="flex flex-wrap gap-2 justify-start items-center">
               {album.primary_artist && (
                 <ArtistChip
                   id={album.primary_artist.id}
@@ -100,7 +100,7 @@ function AlbumHeroImpl({ album }: { album: AlbumDetail }) {
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2 justify-center lg:justify-start">
+          <div className="flex flex-wrap items-center gap-2 justify-start">
             {album.release_year && (
               <InfoChip icon={<Calendar size={12} />}>{album.release_year}</InfoChip>
             )}
@@ -120,7 +120,7 @@ function AlbumHeroImpl({ album }: { album: AlbumDetail }) {
             )}
           </div>
 
-          <div className="pt-1 flex justify-center lg:justify-start">
+          <div className="pt-1 flex justify-start">
             <AlbumPlayButton tracks={album.tracks} />
           </div>
         </div>

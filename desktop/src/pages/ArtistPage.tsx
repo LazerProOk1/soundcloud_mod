@@ -9,10 +9,10 @@ import { ArtistTracksTab, type TracksView } from '../components/artist/ArtistTra
 import type { ArtistTabId, TracksSort } from '../components/artist/types';
 import { useArtistDetail } from '../components/artist/useArtistData';
 import { ArtistSoundWave } from '../components/artist/wave/ArtistSoundWave';
+import { StudioRouteState } from '../components/ui/StudioRouteState';
 import { USER_PAGE_KEYFRAMES } from '../components/user/keyframes';
 import { type TabDescriptor, TabDock } from '../components/user/TabDock';
 import { artistAuraForId } from '../lib/aura';
-import { Loader2 } from '../lib/icons';
 
 export function ArtistPage() {
   const { id } = useParams<{ id: string }>();
@@ -51,41 +51,30 @@ export function ArtistPage() {
     return out;
   }, [artist, t]);
 
-  if (detail.isLoading || (!artist && !detail.error)) {
-    return (
-      <div className="relative w-full min-h-screen flex items-center justify-center">
-        <Loader2 size={28} className="text-white/30 animate-spin" />
-      </div>
-    );
-  }
-
-  if (detail.error || !artist) {
-    return (
-      <div className="relative w-full min-h-screen flex items-center justify-center text-white/40 text-sm">
-        {t('common.error')}
-      </div>
-    );
-  }
+  if (detail.isLoading) return <StudioRouteState pending />;
+  if (!artist) return <StudioRouteState retry={() => void detail.refetch()} />;
 
   return (
     <>
       <style>{USER_PAGE_KEYFRAMES}</style>
       <div className="relative w-full min-h-screen">
         <div
-          className="relative z-10 w-full max-w-[1480px] mx-auto px-4 md:px-8 pt-10 md:pt-16 pb-32"
+          className="studio-page studio-artist relative z-10 w-full pb-20"
           style={{ isolation: 'isolate' }}
         >
           <ArtistHero artist={artist} />
 
-          <div className="mt-8">
-            <ArtistSoundWave artistId={artist.id} artistName={artist.name} aura={aura} />
+          <div className="studio-identity-tabset">
+            <TabDock<ArtistTabId>
+              tabs={tabs}
+              active={tab}
+              onChange={setTab}
+              scope="artist"
+              label={t('routeState.sections')}
+            />
           </div>
 
-          <div className="mt-10 mb-8">
-            <TabDock<ArtistTabId> tabs={tabs} active={tab} onChange={setTab} />
-          </div>
-
-          <div>
+          <div id="artist-panel" role="tabpanel" tabIndex={0} aria-labelledby={`artist-tab-${tab}`}>
             {tab === 'tracks' && (
               <ArtistTracksTab
                 artistId={artist.id}
@@ -109,6 +98,10 @@ export function ArtistPage() {
             {tab === 'albums' && <ArtistAlbumsTab artistId={artist.id} />}
             {tab === 'related' && <ArtistRelatedTab related={artist.related_artists} />}
             {tab === 'about' && <ArtistAboutTab artist={artist} />}
+          </div>
+
+          <div className="mt-8">
+            <ArtistSoundWave artistId={artist.id} artistName={artist.name} aura={aura} />
           </div>
         </div>
       </div>

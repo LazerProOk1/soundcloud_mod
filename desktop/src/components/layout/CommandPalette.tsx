@@ -59,14 +59,17 @@ export const CommandPalette = React.memo(function CommandPalette({
   open,
   onOpenChange,
   onOpenQueue,
+  onToggleSidebar,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onOpenQueue: () => void;
+  onToggleSidebar: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -89,7 +92,6 @@ export const CommandPalette = React.memo(function CommandPalette({
     if (open) {
       setQuery('');
       setActiveIndex(0);
-      requestAnimationFrame(() => inputRef.current?.focus());
     }
   }, [open]);
 
@@ -340,7 +342,7 @@ export const CommandPalette = React.memo(function CommandPalette({
         keywords: ['sidebar', 'collapse', 'expand', 'панель', 'меню'],
         shortcut: '[',
         icon: <PanelLeftClose size={15} />,
-        run: () => settings.toggleSidebar(),
+        run: onToggleSidebar,
       },
       {
         id: 'app-liquid-glass',
@@ -404,6 +406,7 @@ export const CommandPalette = React.memo(function CommandPalette({
     shuffle,
     repeat,
     onOpenQueue,
+    onToggleSidebar,
     eqEnabled,
     eqPreset,
     normalizeVolume,
@@ -483,6 +486,16 @@ export const CommandPalette = React.memo(function CommandPalette({
         <Dialog.Overlay className="dialog-overlay fixed inset-0 z-[90] bg-black/55 backdrop-blur-sm" />
         <Dialog.Content
           onKeyDown={handleKeyDown}
+          onOpenAutoFocus={(event) => {
+            triggerRef.current =
+              document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            event.preventDefault();
+            inputRef.current?.focus();
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            triggerRef.current?.focus();
+          }}
           className="palette-content app-surface fixed z-[90] top-[16%] left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-[600px] rounded-2xl overflow-hidden"
         >
           <Dialog.Title className="sr-only">
@@ -501,6 +514,7 @@ export const CommandPalette = React.memo(function CommandPalette({
             <input
               ref={inputRef}
               type="text"
+              aria-label={t('commandPalette.title')}
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);

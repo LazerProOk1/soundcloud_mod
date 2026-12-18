@@ -13,6 +13,7 @@ import { trackedInvoke as invoke, setupUiWatchdog } from './lib/diagnostics';
 import { queryClient } from './lib/query-client';
 import { initUiScale } from './lib/ui-scale';
 import './index.css';
+import './studio.css';
 import { installPressRipple } from './lib/press-ripple';
 import { useSettingsStore } from './stores/settings';
 

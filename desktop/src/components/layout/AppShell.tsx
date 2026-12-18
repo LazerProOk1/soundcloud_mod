@@ -1,25 +1,22 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Outlet, useNavigate } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useShallow } from 'zustand/shallow';
 import { getCurrentTime, getDuration, handlePrev, seek } from '../../lib/audio';
 import { getWallpaperUrl } from '../../lib/cache';
-import { art } from '../../lib/formatters';
 import { isMac } from '../../lib/platform';
 import { useLyricsPrefetch } from '../../lib/useLyricsPrefetch';
 import { toggleWindowFullscreen } from '../../lib/window';
 import { useLyricsStore } from '../../stores/lyrics';
 import { usePlayerStore } from '../../stores/player';
 import { useSettingsStore } from '../../stores/settings';
-import { DynamicBackgroundConnected } from '../DynamicBackground/DynamicBackground';
 import { TrackContextMenu } from '../music/track-menu/TrackContextMenu';
-import { AmbientMeshBackground } from '../ui/AmbientMeshBackground';
 import { CommandPalette } from './CommandPalette';
 import { NowPlayingBar } from './NowPlayingBar';
 import { NowPlayingPanel } from './NowPlayingPanel';
 import { ScrollReset } from './ScrollReset';
-import { Sidebar } from './Sidebar';
+import { Sidebar, useLibraryRail } from './Sidebar';
 import { Titlebar } from './Titlebar';
 
 const LyricsPanel = lazy(() =>
@@ -202,26 +199,6 @@ const CustomBackground = React.memo(() => {
   );
 });
 
-const AmbientGlow = React.memo(() => {
-  const artwork = usePlayerStore((s) => art(s.currentTrack?.artwork_url, 't500x500'));
-  // DynamicBackground paints artwork colour blobs whenever artwork is active;
-  // only render the fallback edge vignette when idle to avoid stacking blurs.
-  if (artwork) {
-    return null;
-  }
-  return (
-    <div
-      aria-hidden="true"
-      className="absolute inset-0 z-[3] pointer-events-none"
-      style={{
-        background:
-          'radial-gradient(ellipse 100% 100% at 50% 50%, transparent 40%, rgba(0,0,0,0.48) 100%)',
-        contain: 'strict',
-      }}
-    />
-  );
-});
-
 const StableOutlet = React.memo(() => <Outlet />);
 
 /* ── Helpers ───────────────────────────────────────────────── */
@@ -249,15 +226,21 @@ export const AppShell = React.memo(() => {
   const onQueueToggle = useCallback(() => setQueueOpen((v) => !v), []);
   const onQueueClose = useCallback(() => setQueueOpen(false), []);
   const onQueueOpen = useCallback(() => setQueueOpen(true), []);
-  const nowPlayingPanel = useSettingsStore((s) => s.nowPlayingPanel);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const toggleDetails = useCallback(() => setDetailsOpen((value) => !value), []);
+  const closeDetails = useCallback(() => setDetailsOpen(false), []);
   const navigate = useNavigate();
+  const location = useLocation();
+  const { collapsed, toggleCollapsed } = useLibraryRail();
 
   // Keep mutable refs so the keydown handler is registered exactly once and never re-added.
   const navigateRef = useRef(navigate);
+  const toggleRailRef = useRef(toggleCollapsed);
   const queueOpenRef = useRef(queueOpen);
   const kbOpenRef = useRef(kbOpen);
   const commandPaletteOpenRef = useRef(commandPaletteOpen);
   navigateRef.current = navigate;
+  toggleRailRef.current = toggleCollapsed;
   queueOpenRef.current = queueOpen;
   kbOpenRef.current = kbOpen;
   commandPaletteOpenRef.current = commandPaletteOpen;
@@ -270,6 +253,9 @@ export const AppShell = React.memo(() => {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing) return;
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      if (target?.closest('[role="dialog"][data-state="open"], [aria-modal="true"]')) return;
       const inInput = isInputEl(e.target);
       // e.code = physical key (layout-independent), e.key = character
       const code = e.code;
@@ -303,6 +289,9 @@ export const AppShell = React.memo(() => {
       }
 
       if (inInput) return;
+      if (code === 'Space' && target?.closest('button, a[href], [role="button"], summary')) return;
+      if (code.startsWith('Arrow') && target?.closest('[role="slider"], [role="tab"], select'))
+        return;
 
       const player = usePlayerStore.getState();
 
@@ -361,7 +350,7 @@ export const AppShell = React.memo(() => {
           setQueueOpen((v) => !v);
           break;
         case 'BracketLeft':
-          useSettingsStore.getState().toggleSidebar();
+          toggleRailRef.current();
           break;
         case 'Escape':
           if (commandPaletteOpenRef.current) {
@@ -374,6 +363,7 @@ export const AppShell = React.memo(() => {
           }
           if (useLyricsStore.getState().open) useLyricsStore.getState().close();
           else if (queueOpenRef.current) setQueueOpen(false);
+          else setDetailsOpen(false);
           break;
       }
     };
@@ -396,33 +386,34 @@ export const AppShell = React.memo(() => {
 
   return (
     <div
-      className="flex flex-col h-screen relative overflow-hidden"
+      className="studio-shell flex flex-col h-screen relative overflow-hidden"
       style={{ isolation: 'isolate' }}
     >
-      {/* Living mesh gradient — bottom of the visual stack (z-index: 0 inside isolated root).
-          Glass panels refract this light; without it they look like dark slabs. */}
-      <AmbientMeshBackground />
       <CustomBackground />
-      {/* DynamicBackground: artwork colour blobs — sits above wallpaper, below content */}
-      <DynamicBackgroundConnected />
-      <AmbientGlow />
       <Titlebar />
       <TrackContextMenu />
       <div className="flex flex-1 min-h-0 relative z-10" style={{ isolation: 'isolate' }}>
-        <Sidebar />
+        <Sidebar collapsed={collapsed} toggleCollapsed={toggleCollapsed} />
         <main
           ref={mainRef}
           data-ui="main"
-          className="flex-1 overflow-y-auto overflow-x-hidden min-w-0 m-2 rounded-xl bg-black/20"
+          className="studio-main flex-1 overflow-y-auto overflow-x-hidden min-w-0"
         >
           <ScrollReset target={mainRef} />
           <div key={location.pathname} className="page-enter min-h-full">
             <StableOutlet />
           </div>
         </main>
-        {nowPlayingPanel && <NowPlayingPanel onOpenQueue={onQueueOpen} />}
+        {detailsOpen && (
+          <NowPlayingPanel onOpenQueue={onQueueOpen} overlay onClose={closeDetails} />
+        )}
       </div>
-      <NowPlayingBar onQueueToggle={onQueueToggle} queueOpen={queueOpen} />
+      <NowPlayingBar
+        onQueueToggle={onQueueToggle}
+        queueOpen={queueOpen}
+        detailsOpen={detailsOpen}
+        onDetailsToggle={toggleDetails}
+      />
       {queueOpen && (
         <Suspense fallback={null}>
           <QueuePanel open={queueOpen} onClose={onQueueClose} />
@@ -438,6 +429,7 @@ export const AppShell = React.memo(() => {
         open={commandPaletteOpen}
         onOpenChange={setCommandPaletteOpen}
         onOpenQueue={onQueueOpen}
+        onToggleSidebar={toggleCollapsed}
       />
     </div>
   );

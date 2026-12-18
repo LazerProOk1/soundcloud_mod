@@ -1,15 +1,6 @@
-/**
- * FullscreenPlayer
- *
- * Full-screen overlay that opens when the user clicks the artwork thumbnail
- * in the NowPlayingBar. Shows large artwork, track info, and playback controls.
- *
- * Opens with a bottom-sheet slide-up animation; closes with slide-down.
- * Dynamic background derives from useArtworkColor (same blobs as DynamicBackground).
- */
-
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+/** Fullscreen listening surface: artwork, one transport, and an intentional exit. */
+import * as Dialog from '@radix-ui/react-dialog';
+import React, { useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { rgbToCss, useArtworkColor } from '../../hooks/useArtworkColor';
@@ -28,11 +19,10 @@ import { LiveSpectrumCanvas } from './LiveSpectrumCanvas';
 
 interface FsContentProps {
   track: Track;
-  visible: boolean;
   onClose: () => void;
 }
 
-const FsContent = React.memo(({ track, visible, onClose }: FsContentProps) => {
+const FsContent = React.memo(({ track, onClose }: FsContentProps) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const openLyricsPanel = useLyricsStore((s) => s.openPanel);
@@ -59,192 +49,141 @@ const FsContent = React.memo(({ track, visible, onClose }: FsContentProps) => {
     [navigate, onClose],
   );
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[9000] flex flex-col items-center justify-center overflow-hidden"
-      style={{
-        transform: visible ? 'translateY(0)' : 'translateY(100%)',
-        transition: 'transform 0.42s cubic-bezier(0.16,1,0.3,1)',
-        background: 'rgb(8,8,10)',
-      }}
-    >
-      {/* Dynamic colour backdrop */}
-      {artworkLg && (
-        <>
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              backgroundImage: `url(${artworkLg})`,
-              backgroundSize: 'cover',
-              backgroundPosition: 'center',
-              filter: 'blur(32px) saturate(1.5)',
-              transform: 'scale(1.12) translateZ(0)',
-              opacity: 0.28,
-            }}
-          />
-          {colors && (
-            <>
-              <div
-                aria-hidden="true"
-                className="absolute pointer-events-none"
-                style={{
-                  width: '68vw',
-                  height: '68vh',
-                  top: '-14vh',
-                  left: '-12vw',
-                  borderRadius: '50%',
-                  background: `radial-gradient(ellipse at center, ${rgbToCss(colors.dominant, 0.34)} 0%, ${rgbToCss(colors.dominant, 0.12)} 42%, transparent 72%)`,
-                }}
-              />
-              <div
-                aria-hidden="true"
-                className="absolute pointer-events-none"
-                style={{
-                  width: '58vw',
-                  height: '58vh',
-                  bottom: '-10vh',
-                  right: '-10vw',
-                  borderRadius: '50%',
-                  background: `radial-gradient(ellipse at center, ${rgbToCss(colors.secondary, 0.28)} 0%, ${rgbToCss(colors.secondary, 0.1)} 42%, transparent 72%)`,
-                }}
-              />
-            </>
-          )}
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              background:
-                'radial-gradient(ellipse 120% 120% at 50% 50%, rgba(6,6,9,0.55) 0%, rgba(6,6,9,0.88) 100%)',
-            }}
-          />
-        </>
-      )}
+  const opener = useRef<HTMLElement | null>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
 
-      {/* Close button */}
-      <button
-        type="button"
-        onClick={onClose}
-        className="ui-icon absolute top-5 right-5 z-20 w-10 h-10 rounded-full flex items-center justify-center text-white/50 hover:text-white cursor-pointer"
-      >
-        <X size={18} />
-      </button>
-
-      {/* ── Content ────────────────────────────────────────────── */}
-      <div className="relative z-10 flex flex-col items-center gap-6 w-full max-w-sm px-6">
-        {/* Artwork */}
-        <div
-          className="glass-artwork rounded-[32px] overflow-hidden"
-          style={{
-            width: 280,
-            height: 280,
-            flexShrink: 0,
-            ['--artwork-radius' as string]: '32px',
-            boxShadow: colors
-              ? `0 24px 80px ${rgbToCss(colors.dominant, 0.55)}, 0 8px 32px rgba(0,0,0,0.6)`
-              : '0 24px 80px rgba(0,0,0,0.6)',
-            transition: 'box-shadow 1s ease-out',
+  return (
+    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Content
+          className="studio-dialog studio-full-player fixed inset-0 z-[70] overflow-y-auto"
+          style={
+            {
+              '--full-paper': colors ? rgbToCss(colors.dominant, 0.18) : 'transparent',
+            } as React.CSSProperties
+          }
+          aria-describedby={undefined}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            opener.current =
+              document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            closeButton.current?.focus();
+          }}
+          onCloseAutoFocus={(event) => {
+            if (useLyricsStore.getState().open) event.preventDefault();
+            else if (opener.current?.isConnected) {
+              event.preventDefault();
+              opener.current.focus();
+            }
           }}
         >
-          {artworkLg ? (
-            <img
-              src={artworkLg}
-              alt={track.title}
-              className="w-full h-full object-cover"
-              decoding="async"
-            />
-          ) : (
-            <div className="w-full h-full bg-white/[0.06]" />
-          )}
-        </div>
+          <Dialog.Title className="sr-only">{t('nowPlaying.title')}</Dialog.Title>
+          <Dialog.Close asChild>
+            <button
+              type="button"
+              ref={closeButton}
+              aria-label={t('kb.close')}
+              className="studio-control studio-square absolute top-4 right-4 z-20"
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </Dialog.Close>
+          <div className="studio-full-layout">
+            <div className="studio-full-art">
+              {artworkLg ? (
+                <img
+                  src={artworkLg}
+                  alt={track.title}
+                  className="w-full h-full object-cover"
+                  decoding="async"
+                />
+              ) : (
+                <div className="w-full h-full bg-white/[0.06]" />
+              )}
+            </div>
 
-        {/* Track info */}
-        <div className="text-center min-w-0 w-full px-4">
-          <p
-            className="text-[17px] font-semibold text-white/95 leading-tight truncate cursor-pointer hover:text-white transition-colors"
-            onClick={() => navigateAndClose(`/track/${encodeURIComponent(track.urn)}`)}
-          >
-            {displayTitle}
-          </p>
-          <p
-            className={`text-[13px] text-white/45 mt-1 truncate transition-colors ${
-              artistTarget ? 'cursor-pointer hover:text-white/70' : ''
-            }`}
-            onClick={artistTarget ? () => navigateAndClose(artistTarget) : undefined}
-          >
-            {artistDisplay.primary}
-          </p>
-        </div>
+            <div className="studio-full-copy">
+              <h2>
+                <button
+                  type="button"
+                  onClick={() => navigateAndClose(`/track/${encodeURIComponent(track.urn)}`)}
+                >
+                  {displayTitle}
+                </button>
+              </h2>
+              {artistTarget ? (
+                <button
+                  type="button"
+                  className="studio-full-credit"
+                  onClick={() => navigateAndClose(artistTarget)}
+                >
+                  {artistDisplay.primary}
+                </button>
+              ) : (
+                <p className="studio-full-credit">{artistDisplay.primary}</p>
+              )}
+              <div className="studio-full-timeline">
+                {isPlaying && <LiveSpectrumCanvas active bars={36} height={16} />}
+                <ProgressSlider />
+                <ProgressTime />
+              </div>
 
-        {/* Like */}
-        <LikeButton
-          track={track}
-          variant="always"
-          size={22}
-          className="w-12 h-12"
-          aria-label={t('tray.like')}
-        />
+              {/* Playback controls */}
+              <div className="studio-actions">
+                <button
+                  type="button"
+                  onClick={handlePrev}
+                  aria-label={t('kb.prevTrack')}
+                  className="studio-control studio-square"
+                >
+                  <SkipBack size={22} fill="currentColor" />
+                </button>
 
-        {/* Progress slider */}
-        <div className="w-full space-y-2">
-          <LiveSpectrumCanvas
-            active={isPlaying}
-            bars={36}
-            height={20}
-            className="max-w-[260px] mx-auto opacity-80"
-          />
-          <ProgressSlider />
-          <div className="flex justify-center">
-            <ProgressTime />
+                <button
+                  type="button"
+                  onClick={togglePlay}
+                  aria-label={t(isPlaying ? 'track.pause' : 'track.play')}
+                  className="studio-control studio-cta studio-square"
+                >
+                  <PopIcon on={isPlaying}>{isPlaying ? pauseBlack22 : playBlack22}</PopIcon>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={next}
+                  aria-label={t('kb.nextTrack')}
+                  className="studio-control studio-square"
+                >
+                  <SkipForward size={22} fill="currentColor" />
+                </button>
+              </div>
+
+              <div className="studio-actions studio-full-extra">
+                <LikeButton
+                  track={track}
+                  variant="always"
+                  size={18}
+                  className="studio-control studio-square"
+                  aria-label={t('tray.like')}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    openLyricsPanel({ tab: 'lyrics', rightPanelOpen: true });
+                    onClose();
+                  }}
+                  className="studio-control"
+                >
+                  {t('player.openLyrics')}
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
-
-        {/* Playback controls */}
-        <div className="flex items-center gap-4">
-          <button
-            type="button"
-            onClick={handlePrev}
-            className="ui-icon press w-12 h-12 rounded-full flex items-center justify-center text-white/70 hover:text-white cursor-pointer"
-          >
-            <SkipBack size={22} fill="currentColor" />
-          </button>
-
-          <button
-            type="button"
-            onClick={togglePlay}
-            className="ui-primary press w-16 h-16 rounded-full flex items-center justify-center hover:scale-105 cursor-pointer"
-          >
-            <PopIcon on={isPlaying}>{isPlaying ? pauseBlack22 : playBlack22}</PopIcon>
-          </button>
-
-          <button
-            type="button"
-            onClick={next}
-            className="ui-icon press w-12 h-12 rounded-full flex items-center justify-center text-white/70 hover:text-white cursor-pointer"
-          >
-            <SkipForward size={22} fill="currentColor" />
-          </button>
-        </div>
-
-        {/* Open lyrics link */}
-        <button
-          type="button"
-          onClick={() => {
-            openLyricsPanel({ tab: 'lyrics', rightPanelOpen: true });
-            onClose();
-          }}
-          className="bar-control press h-8 rounded-full px-4 text-[12px] font-semibold text-white/70 hover:text-white cursor-pointer"
-        >
-          {t('player.openLyrics')}
-        </button>
-      </div>
-    </div>,
-    document.body,
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 });
-
-/* ── FullscreenPlayer (outer, manages mount/unmount) ────────── */
 
 interface FullscreenPlayerProps {
   open: boolean;
@@ -252,35 +191,6 @@ interface FullscreenPlayerProps {
 }
 
 export const FullscreenPlayer = React.memo(({ open, onClose }: FullscreenPlayerProps) => {
-  const currentTrack = usePlayerStore((s) => s.currentTrack);
-
-  const [mounted, setMounted] = useState(false);
-  const [visible, setVisible] = useState(false);
-  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    if (open) {
-      setMounted(true);
-      requestAnimationFrame(() => requestAnimationFrame(() => setVisible(true)));
-    } else {
-      setVisible(false);
-      closeTimerRef.current = setTimeout(() => setMounted(false), 420);
-    }
-    return () => {
-      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
-    };
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.code === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [open, onClose]);
-
-  if (!mounted || !currentTrack) return null;
-
-  return <FsContent track={currentTrack} visible={visible} onClose={onClose} />;
+  const track = usePlayerStore((s) => s.currentTrack);
+  return open && track ? <FsContent track={track} onClose={onClose} /> : null;
 });

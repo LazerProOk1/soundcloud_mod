@@ -87,27 +87,29 @@ function TrackShelf({ tracks, loading }: { tracks: Track[]; loading: boolean }) 
 function DiscoverHero() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { data: summary } = useDiscoverSummary();
+  const catalog = useDiscoverSummary();
+  const summary = catalog.data;
   const [surprising, setSurprising] = useState(false);
+  const [surpriseFailed, setSurpriseFailed] = useState(false);
 
   const surprise = async () => {
     if (surprising) return;
     setSurprising(true);
+    setSurpriseFailed(false);
     const kind = Math.random() < 0.5 ? 'album' : 'artist';
     const id = await fetchDiscoverRandom(kind);
     setSurprising(false);
     if (id) navigate(`/${kind}/${encodeURIComponent(id)}`);
+    else setSurpriseFailed(true);
   };
 
   const button =
     'press inline-flex h-10 items-center gap-2 rounded-full bar-control px-4 text-[13px] font-semibold text-white/85 hover:text-white cursor-pointer';
 
   return (
-    <section className="flex flex-wrap items-end justify-between gap-4 pt-1">
+    <section className="studio-page-heading studio-discover-heading">
       <div>
-        <h1 className="text-[32px] font-extrabold leading-tight tracking-tight text-white">
-          {t('nav.discover')}
-        </h1>
+        <h1 className="text-white">{t('nav.discover')}</h1>
         <p className="mt-1 text-[14px] text-white/50">
           {summary
             ? t('discover.stats', {
@@ -142,6 +144,24 @@ function DiscoverHero() {
           {t('nav.soundwave')}
         </button>
       </div>
+      {catalog.isError && !summary && (
+        <div className="studio-catalog-note" role="status">
+          <span>{t('routeState.catalogUnavailable')}</span>
+          <button
+            type="button"
+            className="studio-control"
+            disabled={catalog.isFetching}
+            onClick={() => void catalog.refetch()}
+          >
+            {t('common.retry')}
+          </button>
+        </div>
+      )}
+      {surpriseFailed && (
+        <p className="studio-catalog-note" role="status">
+          {t('routeState.surpriseUnavailable')}
+        </p>
+      )}
     </section>
   );
 }
@@ -568,7 +588,7 @@ export function Discover() {
   useBatchTrackHydration(likedTracks);
 
   return (
-    <div className="p-6 pb-4 space-y-10">
+    <div className="studio-page studio-discover space-y-10">
       <DiscoverHero />
       <SpotlightShelf />
       <FreshShelf />

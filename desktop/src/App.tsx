@@ -9,6 +9,7 @@ import { ReAuthOverlay } from './components/ReAuthOverlay';
 import { ThemeProvider } from './components/ThemeProvider';
 import { AppTooltip } from './components/ui/AppTooltip';
 import { LiquidGlassDefs } from './components/ui/LiquidGlassDefs';
+import { StudioRouteState } from './components/ui/StudioRouteState';
 import { ApiError } from './lib/api';
 import { CHECK_UPDATES } from './lib/constants';
 import { WifiOff } from './lib/icons';
@@ -457,6 +458,7 @@ export default function App() {
                     </RouteLoader>
                   }
                 />
+                <Route path="*" element={<StudioRouteState missing />} />
               </Route>
             </Routes>
           </>
