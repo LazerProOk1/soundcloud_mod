@@ -10,6 +10,7 @@ use tauri::AppHandle;
 use crate::app::diagnostics;
 use crate::audio::analyser::AnalyserBuffer;
 use crate::audio::device::open_device_sink;
+use crate::audio::output_policy::OutputSelection;
 use crate::audio::types::{AudioThreadCmd, EqParams, LyricsTimingLine, MediaCmd};
 
 pub struct LyricsTimelineState {
@@ -113,16 +114,15 @@ pub fn init(app: AppHandle) -> AudioState {
                 reconnected_for_thread.store(true, Ordering::Release);
             }
 
+            let mut selected = OutputSelection::default();
             loop {
                 match cmd_rx.recv() {
                     Ok(AudioThreadCmd::SwitchDevice { name, reply }) => {
                         // Open the new device before dropping the current one, so a failed
                         // switch keeps playing instead of leaving the app without output.
-                        match open_device_sink(
-                            name.as_deref(),
-                            &cmd_tx_for_thread,
-                            &error_flag_for_thread,
-                        ) {
+                        match selected.switch_to(name, |id| {
+                            open_device_sink(id, &cmd_tx_for_thread, &error_flag_for_thread)
+                        }) {
                             Ok(new_sink) => {
                                 let mixer = new_sink.mixer().clone();
                                 *mixer_for_thread.lock().unwrap() = mixer.clone();
@@ -132,7 +132,7 @@ pub fn init(app: AppHandle) -> AudioState {
                                 reply.send(Ok(mixer)).ok();
                             }
                             Err(error) => {
-                                error_flag_for_thread.store(true, Ordering::Relaxed);
+                                // Opening a different device failed; the active output is unchanged.
                                 diagnostics::log_native(
                                     &app,
                                     "WARN",
@@ -144,7 +144,9 @@ pub fn init(app: AppHandle) -> AudioState {
                     }
                     Ok(AudioThreadCmd::Reconnect) => {
                         std::thread::sleep(Duration::from_millis(500));
-                        match open_device_sink(None, &cmd_tx_for_thread, &error_flag_for_thread) {
+                        match selected.reconnect(|id| {
+                            open_device_sink(id, &cmd_tx_for_thread, &error_flag_for_thread)
+                        }) {
                             Ok(new_sink) => {
                                 *mixer_for_thread.lock().unwrap() = new_sink.mixer().clone();
                                 drop(std::mem::replace(&mut device_sink, new_sink));
@@ -168,6 +170,15 @@ pub fn init(app: AppHandle) -> AudioState {
         })
         .expect("failed to spawn audio thread");
 
+    state_for_output(shared_mixer, cmd_tx, device_error_flag, reconnected_flag)
+}
+
+pub(super) fn state_for_output(
+    shared_mixer: Arc<Mutex<Mixer>>,
+    cmd_tx: std::sync::mpsc::Sender<AudioThreadCmd>,
+    device_error_flag: Arc<AtomicBool>,
+    reconnected_flag: Arc<AtomicBool>,
+) -> AudioState {
     AudioState {
         player: Mutex::new(None),
         mixer: shared_mixer,

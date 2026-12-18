@@ -8,6 +8,7 @@ import { CacheSection } from '../components/settings/CacheSection';
 import { GeneralSection } from '../components/settings/GeneralSection';
 import { InterfaceSection } from '../components/settings/InterfaceSection';
 import { DiscordSection, PlaybackSection } from '../components/settings/PlaybackSection';
+import { matchSettingsGroup } from '../components/settings/settings-search';
 import { TransitionsSection } from '../components/settings/TransitionsSection';
 import {
   AudioLines,
@@ -23,6 +24,7 @@ import {
   Volume2,
   X,
 } from '../lib/icons';
+import { isMac } from '../lib/platform';
 
 /** Side navigation, in page order. `id` matches the section's `SettingsSection id`. */
 const NAV: Array<{ id: string; labelKey: string; icon: React.ReactNode }> = [
@@ -61,6 +63,7 @@ function goTo(id: string, setActive: (id: string) => void) {
 export function Settings() {
   const { t } = useTranslation();
   const rootRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [active, setActive] = useState(NAV[0].id);
@@ -70,17 +73,71 @@ export function Settings() {
     [],
   );
 
-  // Search: hide every section whose text doesn't contain all the typed words.
+  // Keep the controls mounted: filtering must not reset sliders, dialogs or live settings.
   useEffect(() => {
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    const next = new Set<string>();
-    for (const section of sections()) {
-      const match = words.every((w) => section.textContent?.toLowerCase().includes(w));
-      section.hidden = !match;
-      if (!match) next.add(section.dataset.settingsId ?? '');
-    }
-    setHidden(next);
-  }, [query, sections]);
+    const groups = sections();
+    const filter = () => {
+      const next = new Set<string>();
+      for (const section of groups) {
+        const id = section.dataset.settingsId ?? '';
+        const item = NAV.find((entry) => entry.id === id);
+        const container = section.querySelector<HTMLElement>(':scope > [data-settings-rows]');
+        // About uses custom markup; its first block is also its heading/action bar.
+        const header = section.firstElementChild;
+        const rows = [...(container ?? section).children].filter(
+          (el): el is HTMLElement => el instanceof HTMLElement && el !== header,
+        );
+        const heading = `${item ? t(item.labelKey) : ''} ${header?.textContent ?? ''}`;
+        const matches = matchSettingsGroup(
+          query,
+          heading,
+          rows.length ? rows.map((row) => row.textContent ?? '') : [''],
+        );
+        rows.forEach((row, i) => {
+          row.hidden = !matches[i];
+        });
+        section.hidden = !matches.some(Boolean);
+        if (section.hidden) next.add(id);
+      }
+      setHidden((prev) =>
+        prev.size === next.size && [...next].every((id) => prev.has(id)) ? prev : next,
+      );
+    };
+    filter();
+    if (!query.trim()) return;
+    // Conditional rows and fetched labels can change while the user is still searching.
+    const observer = new MutationObserver(filter);
+    for (const section of groups)
+      observer.observe(section, { childList: true, characterData: true, subtree: true });
+    return () => observer.disconnect();
+  }, [query, sections, t]);
+
+  useEffect(() => {
+    const findInSettings = (e: KeyboardEvent) => {
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        !(e.ctrlKey || e.metaKey) ||
+        e.altKey ||
+        e.shiftKey
+      )
+        return;
+      if (e.code !== 'KeyF' && e.key.toLowerCase() !== 'f') return;
+      if (
+        document.querySelector(
+          '[aria-modal="true"], [role="dialog"][data-state="open"], dialog[open]',
+        )
+      )
+        return;
+      const field = searchRef.current;
+      if (!field || field.closest('[inert], [aria-hidden="true"]')) return;
+      e.preventDefault();
+      field.focus();
+      field.select();
+    };
+    window.addEventListener('keydown', findInSettings);
+    return () => window.removeEventListener('keydown', findInSettings);
+  }, []);
 
   // Scroll spy: the active item is the last section whose top has passed the upper third.
   // Re-run when the search hides sections, so the highlight never points at a hidden one.
@@ -143,8 +200,8 @@ export function Settings() {
     // Breakpoints follow the width of the content area (a container query), not the window:
     // with the sidebar open, a 1000 px window left the settings themselves under 500 px.
     <div className="@container">
-      <div className="mx-auto flex max-w-5xl gap-10 p-6 pb-4">
-        <nav aria-label={t('settings.title')} className="hidden w-52 shrink-0 @4xl:block">
+      <div className="mx-auto flex max-w-5xl gap-8 p-6 pb-4">
+        <nav aria-label={t('settings.title')} className="hidden w-44 shrink-0 @3xl:block">
           <div className="sticky top-6 space-y-0.5">
             {nav.map((item) => navButton(item, false))}
           </div>
@@ -159,17 +216,37 @@ export function Settings() {
               className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/35"
             />
             <input
+              ref={searchRef}
               type="search"
+              aria-label={t('settings.searchPlaceholder')}
+              aria-keyshortcuts="Control+F Meta+F"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && query) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setQuery('');
+                }
+              }}
               placeholder={t('settings.searchPlaceholder')}
-              className="bar-control h-10 w-full rounded-full border border-transparent pl-10 pr-10 text-[13px] text-white/85 outline-none placeholder:text-white/35 focus:border-white/25 [&::-webkit-search-cancel-button]:hidden"
+              className="bar-control h-10 w-full rounded-full border border-transparent pl-10 pr-14 text-[13px] text-white/85 outline-none placeholder:text-white/35 focus:border-white/25 [&::-webkit-search-cancel-button]:hidden"
             />
+            {!query && (
+              <kbd
+                aria-hidden="true"
+                className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[11px] text-white/45"
+              >
+                {isMac() ? '⌘ F' : 'Ctrl F'}
+              </kbd>
+            )}
             {query && (
               <button
                 type="button"
-                onClick={() => setQuery('')}
+                onClick={() => {
+                  setQuery('');
+                  searchRef.current?.focus();
+                }}
                 aria-label={t('common.clear')}
                 className="absolute right-3 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center ui-icon rounded-full text-white/45 hover:text-white cursor-pointer"
               >
@@ -179,12 +256,12 @@ export function Settings() {
           </div>
 
           {/* Narrow windows: the navigation becomes a row of pills. */}
-          <div className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] @4xl:hidden">
+          <div className="sticky top-0 z-10 -mx-2 flex gap-1.5 overflow-x-auto rounded-full bg-black/45 p-1.5 backdrop-blur-xl [scrollbar-width:none] @3xl:hidden">
             {nav.map((item) => navButton(item, true))}
           </div>
 
           {nothingFound && (
-            <p className="py-10 text-center text-[13px] text-white/30">
+            <p role="status" className="py-10 text-center text-[13px] text-white/30">
               {t('settings.searchEmpty')}
             </p>
           )}

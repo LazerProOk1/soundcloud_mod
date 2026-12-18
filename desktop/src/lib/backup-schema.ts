@@ -1,3 +1,6 @@
+import { normalizePresetName } from './eq-presets.ts';
+import { EQ_BAND_COUNT, EQ_MAX_GAIN, EQ_MIN_GAIN } from './equalizer.ts';
+
 export const BACKUP_FORMAT = 'soundcloud-mod-backup' as const;
 export const BACKUP_VERSION = 1 as const;
 
@@ -17,6 +20,8 @@ export const SETTINGS_BACKUP_KEYS = [
   'eqEnabled',
   'eqGains',
   'eqPreset',
+  'eqCustomPresets',
+  'musicSources',
   'normalizeVolume',
   'highQualityStreaming',
   'skipSilence',
@@ -101,6 +106,40 @@ export function parseProfileBackupPayload(raw: unknown): ProfileBackupPayload | 
   const settings: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(raw.settings)) {
     if (allowedKeys.has(key) && typeof value !== 'function') {
+      // A malformed optional field must not replace the usable value in the settings store.
+      if (
+        key === 'eqCustomPresets' &&
+        !(
+          Array.isArray(value) &&
+          value.every(
+            (p) =>
+              isPlainObject(p) &&
+              typeof p.id === 'string' &&
+              p.id.startsWith('custom:') &&
+              typeof p.name === 'string' &&
+              normalizePresetName(p.name) &&
+              Array.isArray(p.gains) &&
+              p.gains.length === EQ_BAND_COUNT &&
+              p.gains.every((g) => typeof g === 'number' && g >= EQ_MIN_GAIN && g <= EQ_MAX_GAIN),
+          )
+        )
+      )
+        continue;
+      if (
+        key === 'musicSources' &&
+        !(
+          Array.isArray(value) &&
+          value.length > 0 &&
+          value.every(
+            (s) =>
+              isPlainObject(s) &&
+              (s.id === 'soundcloud' || s.id === 'zaycev' || s.id === 'youtube') &&
+              typeof s.enabled === 'boolean',
+          ) &&
+          new Set(value.map((s) => s.id)).size === value.length
+        )
+      )
+        continue;
       settings[key] = value;
     }
   }

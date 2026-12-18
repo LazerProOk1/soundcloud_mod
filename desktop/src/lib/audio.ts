@@ -38,6 +38,7 @@ import {
   rememberRefusedMirror,
 } from './refused-tracks';
 import { reportProblem } from './report';
+import { pauseAfterTrack, useSleepTimer } from './sleep-timer';
 import { getArtistDisplay, getDisplayTitle } from './track-display';
 import { dedupeSongs, isVariant } from './track-variants';
 import { rankWave } from './wave-rank';
@@ -859,6 +860,7 @@ async function hydrateTrackMetadata(track: Track, gen: number) {
 
 function handleTrackEnd() {
   const state = usePlayerStore.getState();
+  if (!state.isPlaying || pauseAfterTrack()) return;
   if (state.repeat === 'one') {
     // rodio sink is empty after track ends — must reload
     if (state.currentTrack) void loadTrack(state.currentTrack);
@@ -937,6 +939,7 @@ tauriListen<number>('audio:tick', (event) => {
     crossfadeSecs > 0 &&
     !crossfading &&
     !handoffPending &&
+    !useSleepTimer.getState().afterTrack &&
     player.isPlaying &&
     player.repeat !== 'one' &&
     cachedDuration > crossfadeSecs * 2
