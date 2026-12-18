@@ -337,6 +337,36 @@ textarea:focus-visible {
   animation: dialogContentOut 0.15s var(--ease-apple) forwards;
 }
 
+/* The command palette sits near the top and centres itself with `translate`; the dialog
+   keyframes above add their own translate(-50%, -50%), which threw it into the top-left
+   corner. Its animation only fades and scales. */
+@keyframes paletteIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes paletteOut {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+.palette-content[data-state="open"] {
+  animation: paletteIn 0.2s var(--ease-apple) forwards;
+}
+.palette-content[data-state="closed"] {
+  animation: paletteOut 0.12s var(--ease-apple) forwards;
+}
+
 /* ── Featured card glass (hero panels, artist headers) ───── */
 .glass-featured {
   position: relative;
