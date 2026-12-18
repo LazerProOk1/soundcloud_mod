@@ -1,4 +1,5 @@
 import {
+  imageCacheOrigin,
   isDirectArtworkUrl,
   isWhitelistedAssetUrl,
   originalArtworkSize,
@@ -55,6 +56,9 @@ document.addEventListener(
           expected: source,
           remaining: [toImageCacheUrl(source), ...(original ? [toImageCacheUrl(original)] : [])],
         };
+      } else {
+        const origin = imageCacheOrigin(source);
+        if (origin) attempt = { expected: source, remaining: [origin] };
       }
     }
     const next = attempt?.remaining.shift();

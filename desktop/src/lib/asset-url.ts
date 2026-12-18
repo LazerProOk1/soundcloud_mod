@@ -24,6 +24,16 @@ export function isDirectArtworkUrl(url: string): boolean {
   }
 }
 
+/** Resize only a known SoundCloud artwork filename, never a path component or token. */
+export function resizeArtwork(url: string, size: string): string {
+  if (!isDirectArtworkUrl(url)) return url;
+  const target = new URL(url);
+  const resized = target.pathname.replace(/-large(?=\.(?:jpe?g|png|webp)$)/i, () => `-${size}`);
+  if (resized === target.pathname) return url;
+  target.pathname = resized;
+  return target.href;
+}
+
 /** Older SoundCloud artwork may exist at -large but not at the requested square size. */
 export function originalArtworkSize(url: string): string | null {
   if (!isDirectArtworkUrl(url)) return null;
@@ -127,6 +137,32 @@ export function toImageCacheUrl(url: string, { bypassCache = false } = {}): stri
   }
 
   return `scproxy://localhost/img/${encoded}`;
+}
+
+/** Recover the origin of a URL rewritten by proxiedAssetUrl before reaching an img. */
+export function imageCacheOrigin(url: string): string | null {
+  try {
+    const cache = new URL(url);
+    const match = /^\/img\/([^/]+)$/.exec(cache.pathname);
+    if (!match) return null;
+    const payload: unknown = JSON.parse(atob(decodeURIComponent(match[1])));
+    if (!Array.isArray(payload) || typeof payload[0] !== 'string') return null;
+    const origin = payload[0];
+    const target = new URL(origin);
+    if (
+      (target.protocol !== 'https:' && target.protocol !== 'http:') ||
+      target.username ||
+      target.password ||
+      isWhitelistedAssetUrl(origin)
+    ) {
+      return null;
+    }
+    // Prove it is the exact current app endpoint, port, shard and payload, not a
+    // remote path that merely looks like /img/... or the generic proxy endpoint.
+    return toImageCacheUrl(origin) === url ? origin : null;
+  } catch {
+    return null;
+  }
 }
 
 export function proxiedAssetUrl(
