@@ -163,6 +163,16 @@ fn source_bytes_or_cached(state: &AudioState) -> Option<Arc<[u8]>> {
     Some(data)
 }
 
+pub(super) fn can_reload_current_track(state: &AudioState) -> bool {
+    state.source_bytes.lock().unwrap().is_some()
+        || state
+            .stream_final_path
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|path| path.is_file())
+}
+
 pub fn reload_current_track(state: &AudioState) -> Result<(), String> {
     suppress_ended_temporarily(state);
     let bytes = source_bytes_or_cached(state);

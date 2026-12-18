@@ -26,7 +26,7 @@ export interface ListeningStats {
 const DAY_MS = 86_400_000;
 
 /**
- * Totals and leaders over the listening history. `days` limits the window (0 = everything),
+ * Totals and leaders over the listening history. `days` limits the window through `now` (0 = everything),
  * `top` is how many leaders each list keeps. Durations are milliseconds, as in `Track`.
  */
 export function summarizeListening(
@@ -34,9 +34,10 @@ export function summarizeListening(
   { now = Date.now(), days = 30, top = 3 }: { now?: number; days?: number; top?: number } = {},
 ): ListeningStats {
   const cutoff = days > 0 ? now - days * DAY_MS : Number.NEGATIVE_INFINITY;
+  const end = days > 0 ? now : Number.POSITIVE_INFINITY;
   const recent = entries.filter((entry) => {
     const playedAt = Date.parse(entry.playedAt);
-    return Number.isFinite(playedAt) && playedAt >= cutoff;
+    return Number.isFinite(playedAt) && playedAt >= cutoff && playedAt <= end;
   });
 
   const artists = new Map<string, ListeningArtist>();

@@ -1042,6 +1042,7 @@ const EditTrackInfoDialog = React.memo(function EditTrackInfoDialog({
 
 const TrackInfo = React.memo(({ onArtworkClick }: { onArtworkClick?: () => void }) => {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const artworkSmall = art(currentTrack?.artwork_url, 't200x200');
 
@@ -1050,7 +1051,7 @@ const TrackInfo = React.memo(({ onArtworkClick }: { onArtworkClick?: () => void 
       <div className="flex items-center gap-3.5 w-[260px] md:w-[320px] xl:w-[400px] min-w-0 shrink">
         <div className="w-12 h-12 rounded-[10px] bg-white/[0.03] ring-1 ring-white/[0.04] shrink-0" />
         <p className="text-[12px] text-white/18 font-medium select-none truncate">
-          Nothing playing
+          {t('player.nothingPlaying')}
         </p>
       </div>
     );

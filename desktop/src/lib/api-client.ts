@@ -6,17 +6,9 @@ import { API_HOSTS } from './constants';
 import { logHttpError, logHttpFailure, trackAsync } from './diagnostics';
 import { markHealthy, markUnhealthy, pickHealthy } from './host-health';
 
-// ─── Session ────────────────────────────────────────────────
+import { getSessionId, getSessionRevision } from './live-session';
 
-let sessionId: string | null = null;
-
-export function setSessionId(id: string | null) {
-  sessionId = id;
-}
-
-export function getSessionId() {
-  return sessionId;
-}
+export { getSessionId, setSessionId } from './live-session';
 
 // ─── Error ──────────────────────────────────────────────────
 
@@ -48,20 +40,14 @@ function fetchWithTimeout(
   // Forward an external AbortSignal (e.g. TanStack Query's cancellation) to our controller
   // so that navigation away from a page aborts the in-flight request immediately.
   const externalSignal = options.signal as AbortSignal | undefined | null;
-  if (externalSignal) {
-    if (externalSignal.aborted) {
-      clearTimeout(timer);
-      controller.abort(externalSignal.reason);
-    } else {
-      externalSignal.addEventListener('abort', () => controller.abort(externalSignal.reason), {
-        once: true,
-      });
-    }
-  }
+  const forwardAbort = () => controller.abort(externalSignal?.reason);
+  if (externalSignal?.aborted) forwardAbort();
+  else externalSignal?.addEventListener('abort', forwardAbort, { once: true });
 
-  return fetch(url, { ...options, signal: controller.signal }).finally(() =>
-    clearTimeout(timer),
-  ) as Promise<Response>;
+  return fetch(url, { ...options, signal: controller.signal }).finally(() => {
+    clearTimeout(timer);
+    externalSignal?.removeEventListener('abort', forwardAbort);
+  });
 }
 
 function handleApiError(err: ApiError): void {
@@ -118,6 +104,8 @@ async function _apiRequestInner<T>(
   if (useAppStatusStore.getState().offlineBypass) {
     throw new Error('Offline mode');
   }
+  const revision = getSessionRevision();
+  const sessionId = getSessionId();
   // Защита от попадания строки "undefined"/"null" в header при апгрейдах формата API.
   if (sessionId && sessionId !== 'undefined' && sessionId !== 'null') {
     headers.set('x-session-id', sessionId);
@@ -137,12 +125,15 @@ async function _apiRequestInner<T>(
       fetchWithTimeout(url, { ...fetchOptions, headers }, timeoutMs),
     );
 
+    if (revision !== getSessionRevision()) throw new DOMException('Session changed', 'AbortError');
     markHealthy(base);
     useAppStatusStore.getState().setBackendReachable(true);
 
     if (!res.ok) {
       const body = await res.text();
       const err = new ApiError(res.status, body);
+      if (revision !== getSessionRevision())
+        throw new DOMException('Session changed', 'AbortError');
       logHttpError(label, res.status, url, body);
 
       // 429: rate-limit — fail fast, auth-recovery counts hits and triggers
@@ -171,6 +162,7 @@ async function _apiRequestInner<T>(
     const ct = res.headers.get('content-type');
     const reply = await (ct?.includes('application/json') ? res.json() : (res.text() as T));
 
+    if (revision !== getSessionRevision()) throw new DOMException('Session changed', 'AbortError');
     if (typeof reply === 'string') {
       try {
         return JSON.parse(reply) as T;
@@ -180,14 +172,14 @@ async function _apiRequestInner<T>(
     return reply;
   } catch (error) {
     // Already handled ApiError — rethrow
-    if (error instanceof ApiError) throw error;
+    if (revision !== getSessionRevision()) throw new DOMException('Session changed', 'AbortError');
+    if (error instanceof ApiError || fetchOptions.signal?.aborted) throw error;
     // Network error / timeout: this host is down. A read is tried once more on the next
     // healthy host (writes are not: the first may have reached the server).
     logHttpFailure(label, url, error);
     markUnhealthy(base);
-    const cancelled = (fetchOptions.signal as AbortSignal | null | undefined)?.aborted;
     const next = pickHealthy(API_HOSTS);
-    if (!cancelled && next !== base && method.toUpperCase() === 'GET' && !ctx.retried) {
+    if (next !== base && method.toUpperCase() === 'GET' && !ctx.retried) {
       return _apiRequestInner<T>(path, _options, timeoutMs, { ...ctx, retried: true });
     }
     useAppStatusStore.getState().setBackendReachable(false);
