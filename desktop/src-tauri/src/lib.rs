@@ -250,6 +250,14 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen {
+                has_visible_windows: false,
+                ..
+            } = &event
+            {
+                app::tray::show_main(app);
+            }
             if let tauri::RunEvent::Exit = event {
                 app::diagnostics::mark_session_ended(app);
             }

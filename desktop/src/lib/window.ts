@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { LogicalSize } from '@tauri-apps/api/dpi';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { isMac } from './platform';
 
 export async function toggleWindowFullscreen() {
   const currentWindow = getCurrentWindow();
@@ -22,20 +23,23 @@ export async function enterMiniPlayer(): Promise<void> {
   const win = getCurrentWindow();
 
   // Save current logical size before shrinking
-  const size = await win.outerSize();
+  const mac = isMac();
+  const size = mac ? await win.innerSize() : await win.outerSize();
   const scale = await win.scaleFactor();
   savedSize = {
     width: Math.round(size.width / scale),
     height: Math.round(size.height / scale),
   };
 
+  // The native Mac traffic lights would cover the mini bar.
+  if (mac) await win.setDecorations(false);
   // Remove minimum size constraints so we can go smaller than the default 800×470
   await win.setMinSize(new LogicalSize(MINI_W, MINI_H));
   await win.setSize(new LogicalSize(MINI_W, MINI_H));
   await win.setAlwaysOnTop(true);
   await win.setResizable(false);
   await win.center();
-  // Квадратные углы: DWM не должен скруглять мини-плеер
+  // Use compact corners for the Windows mini player.
   void invoke('set_window_corner_preference', { round: false }).catch(() => {});
 }
 
@@ -43,6 +47,10 @@ export async function exitMiniPlayer(): Promise<void> {
   const win = getCurrentWindow();
 
   await win.setAlwaysOnTop(false);
+  if (isMac()) {
+    await win.setDecorations(true);
+    await win.setTitleBarStyle('overlay');
+  }
   await win.setResizable(true);
   await win.setMinSize(new LogicalSize(FULL_MIN_W, FULL_MIN_H));
 
@@ -50,6 +58,6 @@ export async function exitMiniPlayer(): Promise<void> {
   await win.setSize(new LogicalSize(width, height));
   await win.center();
   savedSize = null;
-  // Вернуть системные скругления для основного окна
+  // Restore system corners on the main Windows window.
   void invoke('set_window_corner_preference', { round: true }).catch(() => {});
 }

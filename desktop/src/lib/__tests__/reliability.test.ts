@@ -7,6 +7,7 @@ import { buildProfileBackupPayload, parseProfileBackupPayload } from '../backup-
 const hosts = ['https://one.invalid', 'https://two.invalid'];
 const state = {
   hosts,
+  mac: false,
   disk: new Map<string, string>(),
   reachable: true,
   owner: null as string | null,
@@ -18,7 +19,7 @@ const modules: Record<string, string> = {
   sonner: 'export const toast={error:()=>{}}',
   './constants':
     'export const API_HOSTS=t.hosts, IMAGE_HOSTS=["https://covers.invalid"], getProxyPort=()=>3080',
-  './platform': 'export const isMac=()=>false',
+  './platform': 'export const isMac=()=>t.mac',
   '@tauri-apps/plugin-http': 'export const fetch=(...args)=>t.fetch(...args)',
   '../stores/app-status':
     'export const useAppStatusStore={getState:()=>({setBackendReachable:b=>t.reachable=b})}',
@@ -121,6 +122,24 @@ test('direct CDN artwork gets one native-cache retry, including attribute assign
   img.value = 'http://localhost:3080/local.png';
   img.fire('error');
   assert.equal(img.src, 'http://localhost:3080/local.png');
+});
+
+test('Mac retries an unavailable resized cover using the low-res original; no infinite retries', async () => {
+  await load('scproxy');
+  state.mac = true;
+  try {
+    const img = new TestImage();
+    img.value = 'https://i1.sndcdn.com/artworks-123-t300x300.jpg?tag=1';
+    assert.equal(img.fire('error'), true);
+    assert.match(img.src, /^scproxy:\/\/localhost\/img\//);
+    const decodeTarget = () => JSON.parse(atob(decodeURIComponent(img.src.split('/img/')[1])))[0];
+    assert.match(decodeTarget(), /-t300x300\.jpg/);
+    assert.equal(img.fire('error'), true);
+    assert.equal(decodeTarget(), 'https://i1.sndcdn.com/artworks-123-large.jpg?tag=1');
+    assert.equal(img.fire('error'), false);
+  } finally {
+    state.mac = false;
+  }
 });
 
 test('cancelling a request during navigation is not a host or connectivity failure', async () => {
