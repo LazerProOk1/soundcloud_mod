@@ -46,5 +46,9 @@ regex = { version = "1", default-features = false, features = ["std"] }
 bytes = "1"
 tauri-plugin-updater = "2"
 
+[target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
+# Keep this compatible with the project's pinned Tauri 2.10 dependency tree.
+tauri-plugin-global-shortcut = "=2.3.1"
+
 [profile.release]
 lto = true

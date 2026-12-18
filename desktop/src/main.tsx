@@ -43,6 +43,9 @@ function startDeferredRuntime() {
     void import('./lib/tray');
     void import('./lib/audio');
     void import('./lib/discord');
+    void import('./lib/global-shortcut-runtime').then(({ restoreGlobalShortcuts }) =>
+      restoreGlobalShortcuts(),
+    );
   });
 }
 
