@@ -8,10 +8,12 @@ import { CacheSection } from '../components/settings/CacheSection';
 import { GeneralSection } from '../components/settings/GeneralSection';
 import { InterfaceSection } from '../components/settings/InterfaceSection';
 import { DiscordSection, PlaybackSection } from '../components/settings/PlaybackSection';
+import { ShortcutsSection } from '../components/settings/ShortcutsSection';
 import { matchSettingsGroup } from '../components/settings/settings-search';
 import { TransitionsSection } from '../components/settings/TransitionsSection';
 import {
   AudioLines,
+  Command,
   Download,
   Globe,
   Info,
@@ -32,6 +34,7 @@ const NAV: Array<{ id: string; labelKey: string; icon: React.ReactNode }> = [
   { id: 'appearance', labelKey: 'settings.appearance', icon: <Palette size={16} /> },
   { id: 'interface', labelKey: 'settings.interface', icon: <SlidersHorizontal size={16} /> },
   { id: 'playback', labelKey: 'settings.playback', icon: <Volume2 size={16} /> },
+  { id: 'shortcuts', labelKey: 'shortcuts.title', icon: <Command size={16} /> },
   { id: 'transitions', labelKey: 'settings.navTransitions', icon: <AudioLines size={16} /> },
   { id: 'discord', labelKey: 'settings.navDiscord', icon: <MessageCircle size={16} /> },
   { id: 'cache', labelKey: 'settings.cache', icon: <Download size={16} /> },
@@ -269,6 +272,7 @@ export function Settings() {
           <AppearanceSection />
           <InterfaceSection />
           <PlaybackSection />
+          <ShortcutsSection />
           <TransitionsSection />
           <DiscordSection />
           <CacheSection />

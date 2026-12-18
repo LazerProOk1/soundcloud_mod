@@ -330,6 +330,40 @@
     "skipNotCached": "Offline mode: track is not on disk, skipping",
     "goOffline": "Go offline"
   },
+  "shortcuts": {
+    "title": "Global shortcuts",
+    "description": "Control playback even when another app is active. Nothing is assigned by default. Use Ctrl, Alt or Super (Cmd on Mac), optionally with Shift, plus A–Z, 0–9, Numpad0–9 or F1–F12.",
+    "placeholder": "Ctrl+Shift+Numpad2",
+    "actions": {
+      "toggle": "Play / pause",
+      "next": "Next track",
+      "like": "Like current track",
+      "playlist": "Add current track to playlist"
+    },
+    "apply": "Apply",
+    "clear": "Clear",
+    "active": "Active: {{key}}",
+    "inactive": "Not active",
+    "destination": "Shortcut destination",
+    "destinationDesc": "Pick one of your own playlists. The shortcut uses this playlist without opening the window.",
+    "noPlaylist": "No playlist selected",
+    "loadMore": "Load more playlists",
+    "loading": "Checking desktop shortcut support…",
+    "signIn": "Sign in to like tracks or choose a playlist.",
+    "playlistMissing": "Choose your playlist in Settings → Global shortcuts first.",
+    "liked": "Current track liked",
+    "added": "Track added to your shortcut playlist",
+    "alreadyAdded": "That track is already in your shortcut playlist",
+    "actionFailed": "Couldn't finish the shortcut action. Check the connection and try again.",
+    "errors": {
+      "invalid": "Use the supported format, for example Ctrl+Shift+Numpad2.",
+      "conflict": "Couldn't register this combination. The system or another app may already use it.",
+      "duplicate": "This combination is already assigned to another playback action.",
+      "unregister": "Couldn't release the old combination. Restart the app before trying again.",
+      "storage": "Couldn't save shortcut settings on this device.",
+      "unavailable": "Global shortcuts require Windows, macOS or a Linux X11 session. They aren't available on Wayland."
+    }
+  },
   "settings": {
     "reportProblem": "Report a problem",
     "suggestIdea": "Suggest an idea",
