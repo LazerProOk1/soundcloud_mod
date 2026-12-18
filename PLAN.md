@@ -29,3 +29,10 @@ Each lane starts from the same commit, rather than the previous lane's working t
 2. Run frontend lint, type-check/build and unit tests on the **combined tree**. Run native crate tests and build a release-mode desktop executable. Record toolchain, host and actual commands; do not equate TypeScript success with a native build.
 3. Exercise changes through the desktop entry point where possible. Record which platform, whether external network/audio was available, and what was simulated. Do not require personal credentials.
 4. Record the results, unresolved issues and exact lane SHAs in [PROGRESS.md](PROGRESS.md); refresh `origin/main` before promoting. Do not force-push, publish a tag or use signing credentials for this integration. If required gates cannot run, report that instead of calling the build verified.
+
+## Owned-playlist append safety
+
+From `main@917ffd6`, isolate the ordinary Add to playlist dialog and its shared append
+mutation in `fix/verify-playlist-before-append`. Use a complete, verified owned list for
+any replacement; never infer it from previews, one page, or a request failure. Keep the
+global-shortcuts and macOS candidate branches separate.
