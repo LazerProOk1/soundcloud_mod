@@ -203,8 +203,14 @@ export function SoundWavePage() {
 
   /* Fallback: liked → related pool */
   const likedQuery = useLikedTracks(60);
-  // Radio seeds come from the whole library, not only the latest likes.
-  const allLiked = useLikedTracks(ALL_LIKES_PAGE_SIZE, true).tracks;
+  const allLikesQuery = useLikedTracks(ALL_LIKES_PAGE_SIZE, true);
+  // Start one radio batch from page one, then refine once when the full library arrives.
+  // A new seed key for each intermediate page also starts new native requests.
+  const radioLikes = !useYtm
+    ? NO_TRACKS
+    : allLikesQuery.hasNextPage
+      ? (allLikesQuery.data?.pages[0]?.collection ?? NO_TRACKS)
+      : allLikesQuery.tracks;
   const { data: relatedPool } = useRelatedPool(likedQuery.tracks);
   const localRecs = useRecommendedTracks(relatedPool, 40);
 
@@ -258,7 +264,7 @@ export function SoundWavePage() {
   /* "New" like Justify: YouTube Music radio of a few of your tracks, matched on
      SoundCloud. Much closer to your taste than SoundCloud's own recommendations. */
   const ytmSeeds = useMemo(() => {
-    const liked = [...allLiked]
+    const liked = [...radioLikes]
       .map((tr) => ({ tr, k: hashKey(`${tr.urn}:ytm:${refreshSeed}`) }))
       .sort((a, b) => a.k - b.k)
       .map((x) => x.tr);
@@ -270,7 +276,7 @@ export function SoundWavePage() {
       if (!out.some((o) => o.urn === tr.urn)) out.push(tr);
     }
     return out;
-  }, [allLiked, seeds, refreshSeed]);
+  }, [radioLikes, seeds, refreshSeed]);
   const ytmKey = ytmSeeds.map((s) => s.urn).join(',');
   const { data: ytmData = NO_TRACKS } = useQuery({
     queryKey: ['wave-ytm', ytmKey],
