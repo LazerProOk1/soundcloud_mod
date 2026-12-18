@@ -11,9 +11,16 @@ executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$plist")
 [[ "$identifier" == com.lazerprook1.soundcloudmod ]]
 bin="$app/Contents/MacOS/$executable"
 [[ -x "$bin" && "$(uname -m)" == "$arch" ]]
-lipo -verify_arch "$arch" "$bin"
+lipo "$bin" -verify_arch "$arch"
+name=$(/usr/libexec/PlistBuddy -c 'Print CFBundleName' "$plist")
+icon=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIconFile' "$plist")
+case "$icon" in *.icns) ;; *) icon="$icon.icns" ;; esac
+[[ "$name" == 'SoundCloud Mod' && -s "$app/Contents/Resources/$icon" ]]
+printf 'Bundle name: %s; icon: %s\n' "$name" "$icon"
+shasum -a 256 "$app/Contents/Resources/$icon"
 codesign --verify --strict "$app"
-linked=$(otool -L "$bin")
+# otool's first line names the inspected executable itself.
+linked=$(otool -L "$bin" | sed '1d')
 if grep -E '/(opt/homebrew|usr/local|Users/runner)/' <<<"$linked"; then
   echo 'The packaged app depends on a build-machine library.' >&2
   exit 1

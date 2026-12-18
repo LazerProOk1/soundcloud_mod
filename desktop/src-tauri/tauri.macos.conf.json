@@ -8,9 +8,15 @@
         "height": 800,
         "minWidth": 800,
         "minHeight": 470,
-        "decorations": false,
+        "decorations": true,
         "transparent": false,
-        "visible": false
+        "visible": false,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": {
+          "x": 18,
+          "y": 24
+        }
       }
     ]
   },

@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "macos-window",
+  "description": "The local main webview hides and restores native titlebar controls in mini mode.",
+  "platforms": [
+    "macOS"
+  ],
+  "windows": [
+    "main"
+  ],
+  "local": true,
+  "permissions": [
+    "core:window:allow-set-decorations",
+    "core:window:allow-set-title-bar-style"
+  ]
+}

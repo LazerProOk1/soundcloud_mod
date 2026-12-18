@@ -45,6 +45,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop/src-tauri -> target
+          cache-on-failure: true
           key: macos-preview-${{ matrix.arch }}
       - name: Locate static Opus
         run: |
@@ -74,3 +75,7 @@ jobs:
           path: artifacts/*.app.zip
           if-no-files-found: error
           retention-days: 14
+      - name: Exercise native normal, mini and restored windows
+        if: matrix.arch == 'arm64'
+        working-directory: desktop
+        run: bash ../scripts/check-macos-window.sh
