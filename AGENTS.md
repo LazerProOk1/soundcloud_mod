@@ -12,7 +12,7 @@ pnpm biome ci src/                                                   # Lint & fo
 pnpm build                                                           # tsc --noEmit + Vite bundle
 node --experimental-strip-types --test src/lib/__tests__/*.test.ts   # Pure TS unit tests (Node 22+)
 pnpm tauri dev                                                       # Full desktop hot-reload
-pnpm tauri build                                                     # Release bundle (NSIS / DEB / AppImage / RPM)
+pnpm tauri build --no-bundle                                         # Release-mode executable; no signed updater artifacts
 
 # Rust desktop crate (run from desktop/src-tauri/)
 cargo test --lib
@@ -31,13 +31,13 @@ cargo clippy --all-targets
 - **`tauri dev` restarts the app** when anything under `src-tauri/` changes, and editing a locale JSON
   reloads the page: both stop playback. Batch such edits when someone is listening.
 
-## Docs
+## Project documents
 
-- `PLAN.md` (repo root, local only — excluded via `.git/info/exclude`) — the live backlog, if present. Read it
-  before picking up work; remove finished items and add new findings as you go.
-- `NOTES.md` (repo root, local only) — working notes: gotchas found the hard way, where things live, what a
-  branch is in the middle of. Read it at the start; add what the next person would otherwise rediscover.
-- `docs/audit-2026-11-17.md` (local only, like `PLAN.md`) — historical audit report, if present.
+- [SPEC.md](SPEC.md): current product boundaries and observable acceptance criteria.
+- [PLAN.md](PLAN.md): integration base, isolated branches, file ownership and merge gates.
+- [PROGRESS.md](PROGRESS.md): what is verified at which revision, pending checks and handoff.
+- Keep all three tracked. Update the plan when scope changes and the progress log when there is new evidence.
+  Local scratch notes, if present, are not the project record.
 
 ## Architecture & Directory Map
 
@@ -45,8 +45,8 @@ cargo clippy --all-targets
 - `desktop/src/components/` — Liquid Glass UI (`layout/`, `ui/`, `music/soundwave/`, `user/`, `artist/`, `album/`).
 - `desktop/src/lib/` — Audio bridge (`audio.ts`), disk/offline cache (`cache.ts`, `offline-index.ts`), streaming (`streaming.ts`), preset wallpapers (`wallpapers.ts`), JSON backup (`backup.ts`), aura helpers (`aura.ts`, `color.ts`), React Query hooks (`hooks.ts`).
 - `desktop/src/stores/` — Zustand stores (`auth.ts`, `player.ts`, `settings.ts`, `app-status.ts`).
-- `desktop/src-tauri/src/` — Native Rust engine: `audio/` (`rodio`, Symphonia/Opus, 10-band EQ, ReplayGain, FFT), `track_cache/` (LRU + protected likes + HLS/progressive downloader), `network/` (image cache), `discord_rpc.rs`.
-- `.github/workflows/ci.yml` & `desktop/src-tauri/tauri.conf.json` — CI checks and Windows (NSIS + Portable ZIP) / Ubuntu (DEB, AppImage, RPM) / Flatpak packaging.
+- `desktop/src-tauri/src/` — Native Rust engine: `audio/` (`rodio`, Symphonia/Opus, 10-band EQ, ReplayGain, FFT), `track_cache/` (LRU + protected likes + HLS/progressive downloader), `network/` (image cache), `discord/` (rich presence), `app/` (diagnostics, native lifecycle) and `import/`.
+- `.github/workflows/ci.yml` — pull-request/manual checks and desktop packaging tests. `.github/workflows/release.yml`, `.github/flatpak/` and `desktop/src-tauri/tauri.conf.json` own release packaging. A frontend bundle alone is not a desktop installer.
 
 ## Coding Conventions
 
@@ -86,9 +86,13 @@ second copy of an existing helper is the most common mistake here. Known buildin
 
 ## Branches
 
-- New features go on `feature/<short-name>` and reach `main` through a pull request; CI (lint, build,
-  tests) runs on it. Small fixes and polish may go straight to `main`.
-- Never force-push `main`; keep a feature branch rebased on it before review.
+- Start from the fetched integration base. Do not mix existing experimental branches with new work.
+- Use isolated `docs/`, `fix/`, `refactor/` or `feat/` branches with a single owner per path;
+  consult [PLAN.md](PLAN.md) before touching a shared interface. Do not commit implementation lanes to `main`.
+- An independent reviewer integrates only examined diffs, resolves conflicts, reruns the checks on the combined tree
+  and records exact results in [PROGRESS.md](PROGRESS.md). Never force-push a branch shared with others.
+- Verify upstream licenses at the source revision before reusing code or assets. If permission is absent,
+  compare public behavior and implement independently; do not copy source, art or branding.
 
 ## Commits
 
@@ -105,8 +109,7 @@ optional body, an optional footer.
 - **footer:** `BREAKING CHANGE: <what breaks>` for incompatible changes (persisted store schema, backend API,
   removed setting); `Co-Authored-By:` trailers go last.
 - One logical change per commit; do not mix a refactor with a behaviour change.
-- Author every commit as `LazerProOk1 <139680797+LazerProOk1@users.noreply.github.com>`:
-  `git commit --author="LazerProOk1 <139680797+LazerProOk1@users.noreply.github.com>" -m "..."`
+- Use the authenticated contributor identity. Keep authorship intact when integrating others’ commits.
 - **Releases** are an annotated tag `vX.Y.Z` whose message is the release intro in Markdown; create it with
   `git tag -a vX.Y.Z --cleanup=verbatim -F notes.md`, or git strips every `#` heading line.
 
@@ -116,7 +119,7 @@ optional body, an optional footer.
    crate you touched, when the toolchain can build it).
 2. Edited JSON (`locales/*.json`, `tauri.conf.json`, `biome.json`) parses, and both locales have the same keys.
 3. UI changes were looked at in the running app, or the summary says they were not.
-4. `PLAN.md` (when present) reflects what was finished or found.
+4. `PLAN.md` and `PROGRESS.md` distinguish pending work, locally verified changes and published commits.
 5. The summary lists anything that was not verified.
 
 ## Boundaries
