@@ -22,41 +22,55 @@ pub fn open_device_sink(
 ) -> Result<MixerDeviceSink, String> {
     use cpal::traits::{DeviceTrait, HostTrait};
 
-    let sent = Arc::new(AtomicBool::new(false));
-    let sent_clone = sent.clone();
-    let tx = reconnect_tx.clone();
-    let err_flag = error_flag.clone();
-    let error_cb = move |err: cpal::StreamError| {
-        eprintln!("[audio] stream error: {err}");
-        err_flag.store(true, Ordering::Relaxed);
-        if !sent_clone.swap(true, Ordering::Relaxed) {
-            tx.send(AudioThreadCmd::Reconnect).ok();
-        }
+    let host = cpal::default_host();
+    let device = if let Some(id) = device_id {
+        host.output_devices()
+            .map_err(|e| format!("Failed to list audio outputs: {e}"))?
+            .find(|dev| dev.id().ok().is_some_and(|value| value.to_string() == id))
+            .ok_or_else(|| format!("Device '{id}' not found"))?
+    } else {
+        host.default_output_device()
+            .ok_or_else(|| "No default audio output".to_string())?
     };
 
-    if let Some(id) = device_id {
-        let host = cpal::default_host();
-        if let Ok(devices) = host.output_devices() {
-            for dev in devices {
-                if dev.id().ok().map(|d| d.to_string()).as_deref() == Some(id) {
-                    let mut sink = DeviceSinkBuilder::from_device(dev)
-                        .map_err(|e| format!("Failed to open device '{}': {}", id, e))?
-                        .with_error_callback(error_cb)
-                        .open_stream()
-                        .map_err(|e| format!("Failed to open device '{}': {}", id, e))?;
-                    sink.log_on_drop(false);
-                    return Ok(sink);
-                }
-            }
-        }
-        return Err(format!("Device '{}' not found", id));
-    }
+    let default_channels = if cfg!(windows) {
+        device
+            .default_output_config()
+            .ok()
+            .map(|config| config.channels())
+    } else {
+        None
+    };
 
-    let mut sink = DeviceSinkBuilder::from_default_device()
-        .map_err(|e| format!("No audio output: {}", e))?
-        .with_error_callback(error_cb)
-        .open_stream()
-        .map_err(|e| format!("No audio output: {}", e))?;
+    let opened = crate::audio::output_policy::open_channel_layout(
+        cfg!(windows),
+        default_channels,
+        |channels| {
+            let builder = DeviceSinkBuilder::from_device(device.clone())?;
+            let builder = match channels {
+                Some(count) => builder.with_channels(count),
+                None => builder,
+            };
+            let tx = reconnect_tx.clone();
+            let err_flag = error_flag.clone();
+            let sent = AtomicBool::new(false);
+            builder
+                .with_error_callback(move |err: cpal::StreamError| {
+                    eprintln!("[audio] stream error: {err}");
+                    err_flag.store(true, Ordering::Relaxed);
+                    if !sent.swap(true, Ordering::Relaxed) {
+                        tx.send(AudioThreadCmd::Reconnect).ok();
+                    }
+                })
+                .open_stream()
+        },
+    );
+    let mut sink = opened.map_err(|e| {
+        format!(
+            "Failed to open audio output '{}': {e}",
+            device_id.unwrap_or("default")
+        )
+    })?;
     sink.log_on_drop(false);
     Ok(sink)
 }
