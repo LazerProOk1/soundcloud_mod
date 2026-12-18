@@ -529,23 +529,22 @@ export function SoundWavePage() {
     playWave,
   ]);
 
-  // Changing language / vibe / mode while the wave plays restarts it with the new mix.
+  // Retune the active wave, but a settings change must never undo a manual pause.
   const prevFilterKey = useRef(filterKey);
   const restartPending = useRef(false);
   useEffect(() => {
-    if (prevFilterKey.current === filterKey) return;
+    const filterChanged = prevFilterKey.current !== filterKey;
     prevFilterKey.current = filterKey;
-    if (isWaveTrack) restartPending.current = true;
-  }, [filterKey, isWaveTrack]);
-  useEffect(() => {
-    if (!isWaveTrack) {
+    if (!isWaveTrack || !isPlaying) {
       restartPending.current = false;
       return;
     }
+    if (filterChanged) restartPending.current = true;
     if (!restartPending.current || allTracks.length === 0) return;
     restartPending.current = false;
-    playWave();
-  }, [allTracks, isWaveTrack, playWave]);
+    const player = usePlayerStore.getState();
+    if (player.isPlaying && player.currentTrack?.urn === currentUrn) playWave();
+  }, [allTracks.length, currentUrn, filterKey, isPlaying, isWaveTrack, playWave]);
 
   // "More like this": once the seed's related tracks arrive, the rest of the queue is rebuilt
   // around them (the current track keeps playing).
