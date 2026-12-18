@@ -293,6 +293,9 @@
     "myWave": "Моя волна",
     "updateWave": "Обновить волну",
     "startWave": "Запустить волну",
+    "cancelStart": "Отменить запуск волны",
+    "preparingStart": "Готовим вашу волну…",
+    "startTimedOut": "Волна не успела запуститься.",
     "nowPlayingOther": "Сейчас играет: {{title}}",
     "statusLive": "В эфире",
     "statusStandby": "Готово",
@@ -825,6 +828,8 @@
   },
   "trackList": {
     "loadFailed": "Не удалось загрузить треки",
+    "loadMoreFailed": "Часть треков не загрузилась.",
+    "retryMore": "Загрузить остальные треки ещё раз",
     "meta_one": "{{count}} трек, {{duration}}",
     "meta_few": "{{count}} трека, {{duration}}",
     "meta_many": "{{count}} треков, {{duration}}",

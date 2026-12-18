@@ -2,7 +2,7 @@ name: macOS preview
 
 on:
   pull_request:
-    branches: [main, feat/macos-build]
+    branches: [main, feat/macos-build, integration/macos-followups]
   workflow_dispatch:
 
 permissions:
@@ -79,7 +79,19 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:1478/ >/dev/null
-          swift scripts/check-macos-webkit.swift http://127.0.0.1:1478/
+          # Reuse the exact synthetic IPC from the Chromium radio regression.
+          python3 - desktop/tests/soundwave/check-radio-budget.py "$RUNNER_TEMP/radio-fixture.js" <<'PYTHON'
+          import ast
+          import pathlib
+          import sys
+
+          module = ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          values = [item.value for item in module.body if isinstance(item, ast.Assign)
+                    and any(isinstance(target, ast.Name) and target.id == "FIXTURE" for target in item.targets)]
+          (fixture,) = values
+          pathlib.Path(sys.argv[2]).write_text(ast.literal_eval(fixture), encoding="utf-8")
+          PYTHON
+          swift scripts/check-macos-webkit.swift http://127.0.0.1:1478/ "$RUNNER_TEMP/radio-fixture.js"
       - name: Exercise native normal, mini and restored windows
         working-directory: desktop
         run: bash ../scripts/check-macos-window.sh
