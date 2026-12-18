@@ -1,0 +1,35 @@
+/* One ink layer: preserve the font's kerning, wrapping and natural reading direction. */
+.lyrics-word-mode .lyric-line[data-state="active"] .lyric-segment {
+  color: white;
+}
+@supports ((background-clip: text) or (-webkit-background-clip: text)) {
+  .lyrics-word-mode .lyric-line[data-state="active"] .lyric-segment {
+    background-image: linear-gradient(
+      var(--lyric-ink-direction, to right),
+      #fff var(--lyric-progress, 0%),
+      rgb(255 255 255 / 48%) var(--lyric-progress, 0%)
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+}
+.lyric-line:dir(rtl) {
+  --lyric-ink-direction: to left;
+}
+@media (forced-colors: active) {
+  .lyrics-word-mode .lyric-line[data-state="active"] .lyric-segment {
+    background: none;
+    color: CanvasText;
+  }
+  .lyric-segment[data-sung] {
+    text-decoration: underline;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lyrics-word-mode .lyric-line[data-state="active"] .lyric-w,
+  .lyrics-word-mode .lyric-line[data-state="active"] .lyric-w[data-lit] {
+    transform: none;
+    transition: none;
+  }
+}

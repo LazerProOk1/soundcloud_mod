@@ -34,6 +34,8 @@ import {
 } from '../../lib/icons';
 import { setTrackDisliked, setTrackLiked } from '../../lib/like-toggle';
 import { useLiked } from '../../lib/likes';
+import { readLocalLrc, type TimedLyricWord, wordFill } from '../../lib/lyric-timing';
+import './lyric-timing.css';
 import { lrclibGet, lrclibSearch } from '../../lib/lrclib';
 import {
   type LyricLine,
@@ -451,13 +453,21 @@ const LyricsSourceBadge = React.memo(
   ({
     source,
     hasSynced,
+    sourceWords = false,
+    estimate = false,
+    toggleEstimate,
+    fileControls,
     onSearch,
     copyText,
     offset = 0,
     onOffset,
   }: {
-    source: LyricsSource;
+    source: LyricsSource | 'local';
     hasSynced: boolean;
+    sourceWords?: boolean;
+    estimate?: boolean;
+    toggleEstimate?: () => void;
+    fileControls: React.ReactNode;
     onSearch: () => void;
     copyText: string;
     offset?: number;
@@ -466,10 +476,16 @@ const LyricsSourceBadge = React.memo(
     const { t } = useTranslation();
     const wordMode = useSettingsStore((s) => s.lyricsWordMode);
     const setWordMode = useSettingsStore((s) => s.setLyricsWordMode);
-    const label = source === 'self_gen' ? t('track.selfGenerated') : SOURCE_LABELS[source];
+    const label =
+      source === 'local'
+        ? 'LRC'
+        : source === 'self_gen'
+          ? t('track.selfGenerated')
+          : SOURCE_LABELS[source];
+    const showingWords = sourceWords ? wordMode : estimate;
     return (
-      <div className="flex items-center justify-between px-12 pt-3 pb-0">
-        <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap gap-1 items-center justify-between px-12 pt-3 pb-0">
+        <div className="flex flex-wrap items-center gap-1.5">
           {label ? (
             <span className="text-[10px] font-semibold text-white/20 ui-card px-2 py-0.5 rounded-full">
               {label}
@@ -480,16 +496,18 @@ const LyricsSourceBadge = React.memo(
           {hasSynced && (
             <button
               type="button"
-              onClick={() => setWordMode(!wordMode)}
-              aria-pressed={wordMode}
+              onClick={sourceWords ? () => setWordMode(!wordMode) : toggleEstimate}
+              aria-pressed={showingWords}
+              title={t(sourceWords ? 'track.lyricsTimedHint' : 'track.lyricsEstimateHint')}
               // On: a white pill like every other toggle; off: the plain chip.
               className={`text-[11px] font-semibold px-2.5 py-1 rounded-full cursor-pointer ${
-                wordMode ? 'ui-primary' : 'bar-control text-white/60 hover:text-white'
+                showingWords ? 'ui-primary' : 'bar-control text-white/60 hover:text-white'
               }`}
             >
-              {t('track.lyricsWordMode')}
+              {t(sourceWords ? 'track.lyricsWordMode' : 'track.lyricsEstimate')}
             </button>
           )}
+          {fileControls}
           <button
             type="button"
             onClick={() => {
@@ -564,6 +582,7 @@ interface LyricItem {
   sweep: number;
   /** Words with the point (0..1 of the sweep) where each one lights up. */
   words: { text: string; at: number }[];
+  timed?: TimedLyricWord[];
 }
 
 function buildItems(lines: LyricLine[]): LyricItem[] {
@@ -601,236 +620,276 @@ function buildItems(lines: LyricLine[]): LyricItem[] {
     // Sweep over the line's slot, but not slower than a relaxed singing pace
     // (a line followed by a long silence shouldn't crawl).
     const sweep = Math.max(0.4, Math.min(end - line.time, 0.6 + total * 0.13));
-    out.push({ time: line.time, end, text, gap: false, sweep, words });
+    out.push({ time: line.time, end, text, gap: false, sweep, words, timed: line.words });
   }
   return out;
 }
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
-const SyncedLyrics = React.memo(({ lines, offset }: { lines: LyricLine[]; offset: number }) => {
-  const items = useMemo(
-    () => buildItems(offset ? lines.map((l) => ({ ...l, time: l.time + offset })) : lines),
-    [lines, offset],
-  );
-  const wordMode = useSettingsStore((s) => s.lyricsWordMode);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const manualScrollRef = useRef(false);
-  const syncRef = useRef<((jump?: boolean) => void) | null>(null);
+const SyncedLyrics = React.memo(
+  ({
+    lines,
+    offset,
+    wordMode,
+    estimate,
+  }: {
+    lines: LyricLine[];
+    offset: number;
+    wordMode: boolean;
+    estimate: boolean;
+  }) => {
+    const items = useMemo(
+      () => buildItems(offset ? lines.map((l) => ({ ...l, time: l.time + offset })) : lines),
+      [lines, offset],
+    );
+    const containerRef = useRef<HTMLDivElement>(null);
+    const manualScrollRef = useRef(false);
+    const syncRef = useRef<((jump?: boolean) => void) | null>(null);
 
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
+    useEffect(() => {
+      const container = containerRef.current;
+      if (!container) return;
 
-    const lineEls = Array.from(container.querySelectorAll<HTMLElement>('.lyric-line'));
-    let active = -1;
-    let litCount = -1;
-    let manualTimer: ReturnType<typeof setTimeout> | undefined;
-    manualScrollRef.current = false;
+      const lineEls = Array.from(container.querySelectorAll<HTMLElement>('.lyric-line'));
+      let active = -1;
+      let segments: NodeListOf<HTMLElement> | undefined;
+      let litCount = -1;
+      let manualTimer: ReturnType<typeof setTimeout> | undefined;
+      manualScrollRef.current = false;
 
-    const markManual = () => {
-      manualScrollRef.current = true;
-      clearTimeout(manualTimer);
-      manualTimer = setTimeout(() => {
-        manualScrollRef.current = false;
-        syncRef.current?.(true);
-      }, LYRIC_MANUAL_SCROLL_MS);
-    };
-    container.addEventListener('wheel', markManual, { passive: true });
-    container.addEventListener('touchstart', markManual, { passive: true });
+      const markManual = () => {
+        manualScrollRef.current = true;
+        clearTimeout(manualTimer);
+        manualTimer = setTimeout(() => {
+          manualScrollRef.current = false;
+          syncRef.current?.(true);
+        }, LYRIC_MANUAL_SCROLL_MS);
+      };
+      container.addEventListener('wheel', markManual, { passive: true });
+      container.addEventListener('touchstart', markManual, { passive: true });
 
-    void invoke('audio_set_lyrics_timeline', {
-      lines: items.map((item) => ({ timeSecs: item.time })),
-    });
-
-    // Active item from the real playback position, so it's right after opening the
-    // panel mid-track, after a seek and after clicking a line.
-    const itemAt = (t: number) => {
-      let lo = 0;
-      let hi = items.length - 1;
-      let found = -1;
-      while (lo <= hi) {
-        const mid = (lo + hi) >> 1;
-        if (items[mid].time <= t + 0.05) {
-          found = mid;
-          lo = mid + 1;
-        } else {
-          hi = mid - 1;
-        }
-      }
-      return found;
-    };
-
-    // Per-frame detail of the active item: word sweep or gap dots + countdown.
-    const paintActive = (t: number) => {
-      if (active < 0) return;
-      const item = items[active];
-      const el = lineEls[active];
-      if (!el) return;
-      if (item.gap) {
-        const p = clamp01((t - item.time) / (item.end - item.time));
-        const dots = el.querySelectorAll<HTMLElement>('.lyric-gap-dots > i');
-        dots.forEach((dot, i) => {
-          dot.style.setProperty('--fill', String(clamp01(p * dots.length - i)));
-        });
-        const count = el.querySelector<HTMLElement>('.lyric-gap-count');
-        const left = String(Math.max(1, Math.ceil(item.end - t)));
-        if (count && count.textContent !== left) count.textContent = left;
-        return;
-      }
-      if (!wordMode) return;
-      const p = clamp01((t - item.time) / item.sweep);
-      let n = 0;
-      while (n < item.words.length && item.words[n].at <= p) n++;
-      if (n === litCount) return;
-      litCount = n;
-      const words = el.querySelectorAll<HTMLElement>('.lyric-w');
-      words.forEach((w, i) => {
-        if (i < n) w.setAttribute('data-lit', '');
-        else w.removeAttribute('data-lit');
+      void invoke('audio_set_lyrics_timeline', {
+        lines: items.map((item) => ({ timeSecs: item.time })),
       });
-    };
 
-    const sync = (jump = false) => {
-      if (lineEls.length === 0) return;
-      // Small lead so a line lights up as it's sung, not after the transition.
-      const t = getCurrentTime() + LYRIC_LEAD_SECS;
-      const idx = itemAt(t);
-      const prev = active;
-      if (idx !== prev || jump) {
-        // A break that stops being active forgets its progress: no frozen "●●○ 1" left behind.
-        if (prev >= 0 && prev !== idx && items[prev]?.gap && lineEls[prev]) {
-          for (const dot of lineEls[prev].querySelectorAll<HTMLElement>('.lyric-gap-dots > i')) {
-            dot.style.removeProperty('--fill');
+      // Active item from the real playback position, so it's right after opening the
+      // panel mid-track, after a seek and after clicking a line.
+      const itemAt = (t: number) => {
+        let lo = 0;
+        let hi = items.length - 1;
+        let found = -1;
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1;
+          if (items[mid].time <= t) {
+            found = mid;
+            lo = mid + 1;
+          } else {
+            hi = mid - 1;
           }
-          const count = lineEls[prev].querySelector<HTMLElement>('.lyric-gap-count');
-          if (count) count.textContent = '';
         }
-        active = idx;
-        litCount = -1;
-        for (let i = 0; i < lineEls.length; i++) {
-          let state: string;
-          if (i === idx) state = 'active';
-          else if (i === idx - 1) state = 'past-near';
-          else if (i === idx + 1) state = 'next-near';
-          else if (idx >= 0 && i < idx) state = 'past';
-          else state = 'next';
-          if (lineEls[i].dataset.state !== state) lineEls[i].dataset.state = state;
-          // Depth: blur and fade grow with the distance from the sung line.
-          const d = idx >= 0 ? String(Math.min(Math.abs(i - idx), 6)) : '3';
-          if (lineEls[i].style.getPropertyValue('--d') !== d)
-            lineEls[i].style.setProperty('--d', d);
+        return found;
+      };
+
+      // Per-frame detail of the active item: word sweep or gap dots + countdown.
+      const paintActive = (t: number) => {
+        if (active < 0) return;
+        const item = items[active];
+        const el = lineEls[active];
+        if (!el) return;
+        if (item.gap) {
+          const p = clamp01((t - item.time) / (item.end - item.time));
+          const dots = el.querySelectorAll<HTMLElement>('.lyric-gap-dots > i');
+          dots.forEach((dot, i) => {
+            dot.style.setProperty('--fill', String(clamp01(p * dots.length - i)));
+          });
+          const count = el.querySelector<HTMLElement>('.lyric-gap-count');
+          const left = String(Math.max(1, Math.ceil(item.end - t)));
+          if (count && count.textContent !== left) count.textContent = left;
+          return;
         }
-        if (idx >= 0 && !manualScrollRef.current) {
-          const el = lineEls[idx];
-          const top = el.offsetTop - container.clientHeight / 2 + el.clientHeight / 2;
-          // Next line: the view moves at once and the lines catch up on a spring, each a
-          // little later the farther it is from the sung one (a wave). Opening or jumping
-          // snaps instead.
-          const smooth = !jump && prev >= 0 && Math.abs(idx - prev) <= 2;
-          if (smooth && !REDUCED_MOTION.matches) waveScroll(container, lineEls, idx, top);
-          else container.scrollTo({ top, behavior: 'auto' });
+        if (item.timed && wordMode) {
+          const elapsed = t - item.time;
+          for (let i = 0; segments && i < segments.length; i++) {
+            const fill = wordFill(item.timed[i], elapsed, REDUCED_MOTION.matches);
+            const ink = `${Math.round(fill * 100)}%`;
+            const segment = segments[i];
+            if (segment.style.getPropertyValue('--lyric-progress') !== ink)
+              segment.style.setProperty('--lyric-progress', ink);
+            segment.toggleAttribute('data-sung', elapsed >= item.timed[i].start);
+          }
+          return;
         }
-      }
-      paintActive(t);
-    };
-    syncRef.current = sync;
-    sync(true);
+        if (!estimate) return;
+        const p = clamp01((t - item.time) / item.sweep);
+        let n = 0;
+        while (n < item.words.length && item.words[n].at <= p) n++;
+        if (n === litCount) return;
+        litCount = n;
+        const words = el.querySelectorAll<HTMLElement>('.lyric-w');
+        words.forEach((w, i) => {
+          if (i < n) w.setAttribute('data-lit', '');
+          else w.removeAttribute('data-lit');
+        });
+      };
 
-    // Position ticks keep it right while paused/seeking; rAF makes the word sweep
-    // and the gap dots move smoothly while playing.
-    const unsubTime = subscribe(() => sync());
-    let raf = 0;
-    const frame = () => {
-      sync();
-      raf = requestAnimationFrame(frame);
-    };
-    // Only the word sweep needs frame-rate updates. Without word mode the 20 Hz
-    // position ticks are plenty, so the loop stays off; it also stops while the
-    // window is hidden.
-    const stopFrames = () => {
-      cancelAnimationFrame(raf);
-      raf = 0;
-    };
-    const applyState = () => {
-      const paused = !usePlayerStore.getState().isPlaying;
-      container.classList.toggle('lyrics-paused', paused);
-      stopFrames();
-      if (!paused && wordMode && !document.hidden) raf = requestAnimationFrame(frame);
-    };
-    applyState();
-    const unsubPlayer = usePlayerStore.subscribe((s, prev) => {
-      if (s.isPlaying !== prev.isPlaying) applyState();
-    });
-    const onVisibilityChange = () => applyState();
-    document.addEventListener('visibilitychange', onVisibilityChange);
+      const sync = (jump = false) => {
+        if (lineEls.length === 0) return;
+        // Small lead so a line lights up as it's sung, not after the transition.
+        const t = getCurrentTime();
+        const early = itemAt(t + LYRIC_LEAD_SECS);
+        // Do not anticipate a source-timed syllable or cut off the end of one.
+        const now = itemAt(t);
+        const idx = items[early]?.timed || items[now]?.timed ? now : early;
+        const prev = active;
+        if (idx !== prev || jump) {
+          // A break that stops being active forgets its progress: no frozen "●●○ 1" left behind.
+          if (prev >= 0 && prev !== idx && items[prev]?.gap && lineEls[prev]) {
+            for (const dot of lineEls[prev].querySelectorAll<HTMLElement>('.lyric-gap-dots > i')) {
+              dot.style.removeProperty('--fill');
+            }
+            const count = lineEls[prev].querySelector<HTMLElement>('.lyric-gap-count');
+            if (count) count.textContent = '';
+          }
+          active = idx;
+          segments = items[idx]?.timed
+            ? lineEls[idx]?.querySelectorAll<HTMLElement>('.lyric-segment')
+            : undefined;
+          litCount = -1;
+          for (let i = 0; i < lineEls.length; i++) {
+            let state: string;
+            if (i === idx) state = 'active';
+            else if (i === idx - 1) state = 'past-near';
+            else if (i === idx + 1) state = 'next-near';
+            else if (idx >= 0 && i < idx) state = 'past';
+            else state = 'next';
+            if (lineEls[i].dataset.state !== state) lineEls[i].dataset.state = state;
+            // Depth: blur and fade grow with the distance from the sung line.
+            const d = idx >= 0 ? String(Math.min(Math.abs(i - idx), 6)) : '3';
+            if (lineEls[i].style.getPropertyValue('--d') !== d)
+              lineEls[i].style.setProperty('--d', d);
+          }
+          if (idx >= 0 && !manualScrollRef.current) {
+            const el = lineEls[idx];
+            const top = el.offsetTop - container.clientHeight / 2 + el.clientHeight / 2;
+            // Next line: the view moves at once and the lines catch up on a spring, each a
+            // little later the farther it is from the sung one (a wave). Opening or jumping
+            // snaps instead.
+            const smooth = !jump && prev >= 0 && Math.abs(idx - prev) <= 2;
+            if (smooth && !REDUCED_MOTION.matches) waveScroll(container, lineEls, idx, top);
+            else container.scrollTo({ top, behavior: 'auto' });
+          }
+        }
+        paintActive(t);
+      };
+      syncRef.current = sync;
+      sync(true);
 
-    return () => {
-      container.removeEventListener('wheel', markManual);
-      container.removeEventListener('touchstart', markManual);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      clearTimeout(manualTimer);
-      stopFrames();
-      void invoke('audio_clear_lyrics_timeline');
-      unsubTime();
-      syncRef.current = null;
-      unsubPlayer();
+      // Position ticks keep it right while paused/seeking; rAF makes the word sweep
+      // and the gap dots move smoothly while playing.
+      const unsubTime = subscribe(() => sync());
+      let raf = 0;
+      const frame = () => {
+        sync();
+        raf = requestAnimationFrame(frame);
+      };
+      // Only the word sweep needs frame-rate updates. Without word mode the 20 Hz
+      // position ticks are plenty, so the loop stays off; it also stops while the
+      // window is hidden.
+      const stopFrames = () => {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      };
+      const applyState = () => {
+        const paused = !usePlayerStore.getState().isPlaying;
+        container.classList.toggle('lyrics-paused', paused);
+        stopFrames();
+        if (!paused && (wordMode || estimate) && !document.hidden && !REDUCED_MOTION.matches)
+          raf = requestAnimationFrame(frame);
+      };
+      applyState();
+      REDUCED_MOTION.addEventListener('change', applyState);
+      const unsubPlayer = usePlayerStore.subscribe((s, prev) => {
+        if (s.isPlaying !== prev.isPlaying) applyState();
+      });
+      const onVisibilityChange = () => applyState();
+      document.addEventListener('visibilitychange', onVisibilityChange);
+
+      return () => {
+        container.removeEventListener('wheel', markManual);
+        container.removeEventListener('touchstart', markManual);
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+        clearTimeout(manualTimer);
+        stopFrames();
+        REDUCED_MOTION.removeEventListener('change', applyState);
+        void invoke('audio_clear_lyrics_timeline');
+        unsubTime();
+        syncRef.current = null;
+        unsubPlayer();
+      };
+    }, [items, wordMode, estimate]);
+
+    const jumpTo = (time: number) => {
+      manualScrollRef.current = false;
+      seek(time);
+      syncRef.current?.(true);
     };
-  }, [items, wordMode]);
 
-  const jumpTo = (time: number) => {
-    manualScrollRef.current = false;
-    seek(time);
-    syncRef.current?.(true);
-  };
-
-  return (
-    <div
-      ref={containerRef}
-      className={`flex-1 overflow-y-auto scrollbar-hide px-12 py-16 relative ${wordMode ? 'lyrics-word-mode' : ''}`}
-      style={{
-        maskImage: 'linear-gradient(transparent 0%, black 10%, black 90%, transparent 100%)',
-      }}
-    >
-      <div className="flex flex-col gap-2">
-        {items.map((item) =>
-          item.gap ? (
-            <div
-              key={`g-${item.time}`}
-              className="lyric-line lyric-gap"
-              onClick={() => jumpTo(Math.max(item.time, item.end - 0.6))}
-            >
-              <span className="lyric-gap-dots">
-                <i />
-                <i />
-                <i />
-              </span>
-              <span className="lyric-gap-count" />
-            </div>
-          ) : (
-            <div
-              key={`l-${item.time}-${item.text}`}
-              className="lyric-line"
-              onClick={() => jumpTo(item.time)}
-            >
-              <span className="lyric-fill">
-                {wordMode
-                  ? item.words.map((w, j) => (
-                      <React.Fragment key={w.at}>
-                        <span className="lyric-w">{w.text}</span>
-                        {j < item.words.length - 1 ? ' ' : ''}
-                      </React.Fragment>
-                    ))
-                  : item.text}
-              </span>
-            </div>
-          ),
-        )}
+    return (
+      <div
+        ref={containerRef}
+        className={`flex-1 overflow-y-auto scrollbar-hide px-12 py-16 relative ${wordMode || estimate ? 'lyrics-word-mode' : ''}`}
+        style={{
+          maskImage: 'linear-gradient(transparent 0%, black 10%, black 90%, transparent 100%)',
+        }}
+      >
+        <div className="flex flex-col gap-2">
+          {items.map((item) =>
+            item.gap ? (
+              <div
+                key={`g-${item.time}`}
+                className="lyric-line lyric-gap"
+                onClick={() => jumpTo(Math.max(item.time, item.end - 0.6))}
+              >
+                <span className="lyric-gap-dots">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                <span className="lyric-gap-count" />
+              </div>
+            ) : (
+              <div
+                key={`l-${item.time}-${item.text}`}
+                dir="auto"
+                className="lyric-line"
+                onClick={() => jumpTo(item.time)}
+              >
+                <span className="lyric-fill">
+                  {wordMode && item.timed
+                    ? item.timed.map((w) => (
+                        <span className="lyric-segment" key={w.start}>
+                          {w.text}
+                        </span>
+                      ))
+                    : estimate && !item.timed
+                      ? item.words.map((w, j) => (
+                          <React.Fragment key={w.at}>
+                            <span className="lyric-w">{w.text}</span>
+                            {j < item.words.length - 1 ? ' ' : ''}
+                          </React.Fragment>
+                        ))
+                      : item.text}
+                </span>
+              </div>
+            ),
+          )}
+        </div>
+        <div className="h-[40vh]" />
       </div>
-      <div className="h-[40vh]" />
-    </div>
-  );
-});
+    );
+  },
+);
 
 /* ── Plain lyrics ─────────────────────────────────────────── */
 
@@ -1175,6 +1234,11 @@ const SplitDivider = React.memo(
 
 const LyricsPane = React.memo(({ track }: { track: Track }) => {
   const { t } = useTranslation();
+  const [localLines, setLocalLines] = useState<LyricLine[] | null>(null);
+  const [estimate, setEstimate] = useState(false);
+  const pickSerial = useRef(0);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const wordMode = useSettingsStore((s) => s.lyricsWordMode);
   const [isEditing, setIsEditing] = useState(false);
   const [manualQuery, setManualQuery] = useState<{ artist: string; title: string } | null>(null);
   // Must be unconditional — hooks cannot be called after conditional returns
@@ -1191,7 +1255,7 @@ const LyricsPane = React.memo(({ track }: { track: Track }) => {
     setIsEditing(false);
   }, [track.urn]);
 
-  const { data: lyrics, isLoading } = useQuery({
+  const { data: remoteLyrics, isLoading } = useQuery({
     queryKey: manualQuery
       ? ['lyrics', 'search', manualQuery.artist, manualQuery.title, track.duration]
       : lyricsQueryKey(track),
@@ -1257,6 +1321,9 @@ const LyricsPane = React.memo(({ track }: { track: Track }) => {
         initialTitle={initialTitle}
         onCancel={() => setIsEditing(false)}
         onSubmit={(artist, title) => {
+          pickSerial.current++;
+          setLocalLines(null);
+          setEstimate(false);
           // Clear the disk cache so manual search doesn't return stale wrong lyrics
           void forgetLyrics(track.urn);
           if (onDisk) {
@@ -1273,9 +1340,58 @@ const LyricsPane = React.memo(({ track }: { track: Track }) => {
     );
   }
 
-  if (isLoading) {
+  const fileControls = (
+    <>
+      <input
+        ref={fileInput}
+        type="file"
+        accept=".lrc"
+        hidden
+        onChange={async (event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (!file) return;
+          const id = ++pickSerial.current;
+          const imported = await readLocalLrc(file).catch(() => null);
+          if (id !== pickSerial.current) return;
+          if (!imported) {
+            toast.error(t('track.lyricsFileError'));
+            return;
+          }
+          setEstimate(false);
+          setLocalLines(imported);
+        }}
+      />
+      <button
+        type="button"
+        className="bar-control text-[11px] font-semibold px-2.5 py-1 rounded-full text-white/70 hover:text-white cursor-pointer"
+        title={t('track.lyricsFileHint')}
+        onClick={() => fileInput.current?.click()}
+      >
+        {t('track.lyricsFileOpen')}
+      </button>
+      {localLines && (
+        <button
+          type="button"
+          className="bar-control text-[11px] px-2 py-1 rounded-full text-white/70 hover:text-white cursor-pointer"
+          onClick={() => {
+            pickSerial.current++;
+            setLocalLines(null);
+            setEstimate(false);
+          }}
+        >
+          {t('track.lyricsFileClear')}
+        </button>
+      )}
+    </>
+  );
+  const lyrics = localLines
+    ? { source: 'local' as const, synced: localLines, plain: null }
+    : remoteLyrics;
+  if (isLoading && !localLines) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-3">
+        {fileControls}
         <Loader2 size={24} className="animate-spin text-white/15" />
         <p className="text-[13px] text-white/25">{t('track.lyricsLoading')}</p>
       </div>
@@ -1283,17 +1399,27 @@ const LyricsPane = React.memo(({ track }: { track: Track }) => {
   }
 
   if (lyrics?.synced && lyrics.synced.length > 0) {
+    const sourceWords = lyrics.synced.some((line) => !!line.words?.length);
     return (
       <>
         <LyricsSourceBadge
           source={lyrics.source}
           hasSynced={true}
+          sourceWords={sourceWords}
+          estimate={estimate}
+          toggleEstimate={() => setEstimate(!estimate)}
+          fileControls={fileControls}
           onSearch={startSearch}
           copyText={lyrics.synced.map((l) => l.text).join('\n')}
           offset={offset}
           onOffset={(v) => setOverride(track.urn, { lyricsOffset: Math.round(v * 10) / 10 })}
         />
-        <SyncedLyrics lines={lyrics.synced} offset={offset} />
+        <SyncedLyrics
+          lines={lyrics.synced}
+          offset={offset}
+          wordMode={sourceWords && wordMode}
+          estimate={!sourceWords && estimate}
+        />
       </>
     );
   }
@@ -1304,6 +1430,7 @@ const LyricsPane = React.memo(({ track }: { track: Track }) => {
         <LyricsSourceBadge
           source={lyrics.source}
           hasSynced={false}
+          fileControls={fileControls}
           onSearch={startSearch}
           copyText={lyrics.plain}
         />
@@ -1322,6 +1449,7 @@ const LyricsPane = React.memo(({ track }: { track: Track }) => {
       >
         <Search size={14} />
       </button>
+      {fileControls}
       <MicVocal size={40} className="text-white/[0.06]" />
       <p className="text-[15px] text-white/30 font-medium">{t('track.lyricsNotFound')}</p>
       <p className="text-[12px] text-white/15 leading-relaxed max-w-[300px]">
@@ -1696,7 +1824,7 @@ export const LyricsPanel = React.memo(() => {
             {tab === 'comments' ? (
               <TimedCommentsRail trackUrn={track.urn} />
             ) : (
-              <LyricsPane track={track} />
+              <LyricsPane key={track.urn} track={track} />
             )}
           </div>
         </div>
