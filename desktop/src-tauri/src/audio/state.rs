@@ -132,7 +132,7 @@ pub fn init(app: AppHandle) -> AudioState {
                                 reply.send(Ok(mixer)).ok();
                             }
                             Err(error) => {
-                                error_flag_for_thread.store(true, Ordering::Relaxed);
+                                // Opening a different device failed; the active output is unchanged.
                                 diagnostics::log_native(
                                     &app,
                                     "WARN",
@@ -170,6 +170,15 @@ pub fn init(app: AppHandle) -> AudioState {
         })
         .expect("failed to spawn audio thread");
 
+    state_for_output(shared_mixer, cmd_tx, device_error_flag, reconnected_flag)
+}
+
+pub(super) fn state_for_output(
+    shared_mixer: Arc<Mutex<Mixer>>,
+    cmd_tx: std::sync::mpsc::Sender<AudioThreadCmd>,
+    device_error_flag: Arc<AtomicBool>,
+    reconnected_flag: Arc<AtomicBool>,
+) -> AudioState {
     AudioState {
         player: Mutex::new(None),
         mixer: shared_mixer,
