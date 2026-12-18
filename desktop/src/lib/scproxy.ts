@@ -1,61 +1,76 @@
-import { isWhitelistedAssetUrl, toImageCacheUrl, toScproxyUrl } from './asset-url';
+import {
+  isDirectArtworkUrl,
+  isWhitelistedAssetUrl,
+  toImageCacheUrl,
+  toScproxyUrl,
+} from './asset-url';
 
-type PatchedImage = HTMLImageElement & {
-  __origSrc?: string;
-  __proxyRetryStage?: number;
-  __skipProxyOnce?: boolean;
-};
-
-// Hook <img>.src — route through permanent image cache, store original URL
-// to enable retry on error.
+// Retry URLs belong to a particular source, not to the lifetime of a recycled image.
+const attempts = new WeakMap<HTMLImageElement, { expected: string; remaining: string[] }>();
+const hiddenByRecovery = new WeakMap<HTMLImageElement, string>();
 const imgSrcDesc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')!;
-Object.defineProperty(HTMLImageElement.prototype, 'src', {
-  set(url: string) {
-    const img = this as PatchedImage;
-    if (img.__skipProxyOnce) {
-      img.__skipProxyOnce = false;
-      imgSrcDesc.set!.call(this, url);
-      return;
-    }
 
+function restoreDisplay(img: HTMLImageElement) {
+  const previous = hiddenByRecovery.get(img);
+  if (previous !== undefined) {
+    if (img.style.display === 'none') img.style.display = previous;
+    hiddenByRecovery.delete(img);
+  }
+}
+
+Object.defineProperty(HTMLImageElement.prototype, 'src', {
+  set(this: HTMLImageElement, url: string) {
+    restoreDisplay(this);
+    attempts.delete(this);
     if (url?.startsWith('http') && !isWhitelistedAssetUrl(url)) {
-      img.__origSrc = url;
-      img.__proxyRetryStage = 0;
-      url = toImageCacheUrl(url);
+      const first = toImageCacheUrl(url);
+      attempts.set(this, {
+        expected: first,
+        remaining: [toImageCacheUrl(url, { bypassCache: true }), url],
+      });
+      imgSrcDesc.set!.call(this, first);
+    } else {
+      imgSrcDesc.set!.call(this, url);
     }
-    imgSrcDesc.set!.call(this, url);
   },
   get() {
     return imgSrcDesc.get!.call(this);
   },
 });
 
-// Global: hide broken images (proxy error, CDN blocked, etc.)
 document.addEventListener(
   'error',
-  (e) => {
-    if (e.target instanceof HTMLImageElement) {
-      const img = e.target as PatchedImage;
-      const originalUrl = img.__origSrc;
-      const retryStage = img.__proxyRetryStage ?? 0;
-
-      if (originalUrl && retryStage === 0) {
-        img.__proxyRetryStage = 1;
-        img.style.removeProperty('display');
-        imgSrcDesc.set!.call(img, toImageCacheUrl(originalUrl, { bypassCache: true }));
-        return;
-      }
-
-      if (originalUrl && retryStage === 1) {
-        img.__proxyRetryStage = 2;
-        img.__skipProxyOnce = true;
-        img.style.removeProperty('display');
-        imgSrcDesc.set!.call(img, originalUrl);
-        return;
-      }
-
-      img.style.display = 'none';
+  (event) => {
+    const img = event.target;
+    if (!(img instanceof HTMLImageElement)) return;
+    const source = img.currentSrc || img.src;
+    let attempt = attempts.get(img);
+    if (attempt?.expected !== source) {
+      // React/markup may use setAttribute instead of the JS src setter.
+      attempt = isDirectArtworkUrl(source)
+        ? { expected: source, remaining: [toImageCacheUrl(source)] }
+        : undefined;
     }
+    const next = attempt?.remaining.shift();
+    if (next && attempt) {
+      // The failed attempt is internal: let component onError run only after retries are exhausted.
+      event.stopPropagation();
+      restoreDisplay(img);
+      attempt.expected = next;
+      attempts.set(img, attempt);
+      imgSrcDesc.set!.call(img, next);
+      return;
+    }
+    if (!hiddenByRecovery.has(img)) hiddenByRecovery.set(img, img.style.display);
+    img.style.display = 'none';
+  },
+  true,
+);
+
+document.addEventListener(
+  'load',
+  (event) => {
+    if (event.target instanceof HTMLImageElement) restoreDisplay(event.target);
   },
   true,
 );

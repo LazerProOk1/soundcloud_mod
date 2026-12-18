@@ -1,6 +1,29 @@
 import { getProxyPort, IMAGE_HOSTS } from './constants';
 import { isMac } from './platform';
 
+const ARTWORK_HOSTS = [
+  'i.sndcdn.com',
+  'i1.sndcdn.com',
+  'i2.sndcdn.com',
+  'i3.sndcdn.com',
+  'i4.sndcdn.com',
+];
+
+export function isDirectArtworkUrl(url: string): boolean {
+  try {
+    const target = new URL(url);
+    return (
+      (target.protocol === 'https:' || target.protocol === 'http:') &&
+      !target.username &&
+      !target.password &&
+      !target.port &&
+      ARTWORK_HOSTS.includes(target.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 const WHITELIST = [
   'localhost',
   '127.0.0.1',
@@ -19,11 +42,7 @@ const WHITELIST = [
   'scnative.space',
   'unpkg.com',
   // SoundCloud CDN — load artwork directly, bypassing the image proxy
-  'i1.sndcdn.com',
-  'i.sndcdn.com',
-  'i2.sndcdn.com',
-  'i3.sndcdn.com',
-  'i4.sndcdn.com',
+  ...ARTWORK_HOSTS,
 ];
 const RETRY_BYPASS_CACHE_PARAM = '__scproxy_bust';
 const LOCAL_PROXY_SHARDS = 20;
