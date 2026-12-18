@@ -23,22 +23,10 @@ export function ListeningStatsPanel({ entries }: { entries: HistoryEntry[] }) {
     [entries, statsWindow],
   );
 
-  const metric = (value: number, label: string) => (
-    <div
-      key={label}
-      className="flex min-w-[92px] flex-col gap-0.5 rounded-xl bg-white/[0.04] px-4 py-2.5"
-    >
-      <span className="text-[18px] font-semibold tabular-nums text-white">{value}</span>
-      <span className="text-[11px] uppercase tracking-wide text-white/40">{label}</span>
-    </div>
-  );
-
   return (
-    <section className="ui-card flex flex-col gap-4 rounded-2xl p-5">
+    <section className="workspace-listening-panel">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-[15px] font-semibold text-white">
-          {t('stats.title', 'Listening totals')}
-        </h2>
+        <p className="workspace-caption">{t('stats.scope')}</p>
         <Segmented
           value={statsWindow}
           onChange={setStatsWindow}
@@ -50,22 +38,20 @@ export function ListeningStatsPanel({ entries }: { entries: HistoryEntry[] }) {
       </div>
 
       {stats.plays === 0 ? (
-        <p className="text-[13px] text-white/45">
+        <p className="workspace-caption">
           {t('stats.empty', 'Nothing played in this period yet.')}
         </p>
       ) : (
         <>
-          <div className="flex flex-wrap gap-2">
-            {metric(stats.plays, t('stats.plays', 'plays'))}
-            {metric(stats.minutes, t('stats.minutes', 'minutes'))}
-            {metric(stats.artists, t('stats.artists', 'artists'))}
+          <div className="workspace-metrics">
+            <p>{t('stats.playCount', { count: stats.plays })}</p>
+            <p>{t('stats.minuteCount', { count: stats.minutes })}</p>
+            <p>{t('stats.artistCount', { count: stats.artists })}</p>
           </div>
 
           <div className="grid gap-5 md:grid-cols-2">
             <div className="flex flex-col gap-1">
-              <span className="text-[11px] uppercase tracking-wide text-white/35">
-                {t('stats.topArtists', 'Top artists')}
-              </span>
+              <h3 className="workspace-caption font-medium">{t('stats.topArtists')}</h3>
               {stats.topArtists.map((artist) => (
                 <button
                   key={artist.urn ?? artist.name}
@@ -87,9 +73,7 @@ export function ListeningStatsPanel({ entries }: { entries: HistoryEntry[] }) {
             </div>
 
             <div className="flex flex-col gap-1">
-              <span className="text-[11px] uppercase tracking-wide text-white/35">
-                {t('stats.topTracks', 'Top tracks')}
-              </span>
+              <h3 className="workspace-caption font-medium">{t('stats.topTracks')}</h3>
               {stats.topTracks.map((track) => (
                 <button
                   key={track.urn}

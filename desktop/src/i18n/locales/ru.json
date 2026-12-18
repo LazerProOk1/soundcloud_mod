@@ -111,6 +111,10 @@
     "clearHistory": "Очистить"
   },
   "track": {
+    "tablePlay": "Включить {{title}}",
+    "tablePause": "Приостановить {{title}}",
+    "tableLike": "Лайк: {{title}}",
+    "tableRemove": "Убрать {{title}}",
     "comments": "Комментарии",
     "related": "Похожие треки",
     "addComment": "Написать комментарий...",
@@ -174,6 +178,8 @@
     "editInfoSuggest": "Исправить название для поиска"
   },
   "playlist": {
+    "editRequiresComplete": "Редактировать плейлист можно только после загрузки всех треков.",
+    "reorderTrack": "Изменить порядок: {{title}}",
     "removeTrack": "Удалить из плейлиста",
     "trackRemoved": "Трек удалён",
     "reordered": "Порядок треков сохранён",
@@ -225,6 +231,16 @@
     "profile": "Профиль"
   },
   "library": {
+    "clearHistoryConfirm": "Удалится только история прослушивания. Сохранённые треки и плейлисты останутся.",
+    "clearHistoryFailed": "Не удалось очистить историю. Можно повторить попытку.",
+    "accountRequired": "Войдите, чтобы открыть медиатеку.",
+    "collectionCount_one": "{{count}} объект сохранён",
+    "collectionCount_few": "{{count}} объекта сохранено",
+    "collectionCount_many": "{{count}} объектов сохранено",
+    "collectionCount_other": "{{count}} объектов сохранено",
+    "loadFailed": "Не удалось загрузить медиатеку.",
+    "partialLoad": "Часть медиатеки не загрузилась. Материалы ниже по-прежнему доступны.",
+    "sortLabel": "Сменить порядок сортировки",
     "tracksCount_one": "{{value}} трек",
     "tracksCount_few": "{{value}} трека",
     "tracksCount_many": "{{value}} треков",
@@ -335,6 +351,8 @@
     "moreLikeThisDone": "Учтём — будет больше такого"
   },
   "offline": {
+    "noDownloadedLikes": "На этом устройстве нет скачанных треков из лайков.",
+    "noDownloadedTracks": "На этом устройстве нет скачанных треков.",
     "playlistNotSaved": "Этот плейлист ещё не открывали онлайн, поэтому его копии нет на диске",
     "pageTitle": "Офлайн-режим",
     "pageDesc": "Эта страница загружается с сервера. Скачанные треки и лайки есть в офлайн-медиатеке.",
@@ -357,6 +375,11 @@
     "goOffline": "Включить офлайн-режим"
   },
   "settings": {
+    "backupScope": "Сессия входа в SoundCloud в файл не попадает.",
+    "currentAccount": "Текущий профиль SoundCloud",
+    "accountUnavailable": "Профиль недоступен",
+    "accountUnavailableDesc": "Имя профиля появится после подключения.",
+    "hostStatusHelp": "Здесь показана пауза перед повторной попыткой, а не проверка соединения.",
     "reportProblem": "Сообщить о проблеме",
     "suggestIdea": "Предложить идею",
     "reportShort": "Сообщить",
@@ -466,8 +489,8 @@
     "upToDate": "У вас актуальная версия (v{{version}})",
     "streamingStatus": "Серверы стриминга",
     "streamServer": "Сервер {{n}}",
-    "hostHealthy": "Доступен",
-    "hostCooldown": "Пауза",
+    "hostHealthy": "Без паузы",
+    "hostCooldown": "Повтор отложен",
     "hostsReset": "Статус серверов стриминга сброшен",
     "whatsNewTitle": "Что нового в v{{version}}",
     "whatsNewItems": [
@@ -824,6 +847,9 @@
     "settings": "Настройки"
   },
   "trackList": {
+    "description": "Описание плейлиста",
+    "duration": "Длительность",
+    "loadedCount": "Загружено {{count}} из {{total}}",
     "loadFailed": "Не удалось загрузить треки",
     "meta_one": "{{count}} трек, {{duration}}",
     "meta_few": "{{count}} трека, {{duration}}",
@@ -865,12 +891,22 @@
     "quit": "Закрыть SoundCloud Mod"
   },
   "stats": {
+    "scope": "Подсчитано по последним записям: не более 200.",
+    "playCount_one": "{{count}} прослушивание",
+    "playCount_few": "{{count}} прослушивания",
+    "playCount_many": "{{count}} прослушиваний",
+    "playCount_other": "{{count}} прослушиваний",
+    "minuteCount_one": "{{count}} минута",
+    "minuteCount_few": "{{count}} минуты",
+    "minuteCount_many": "{{count}} минут",
+    "minuteCount_other": "{{count}} минут",
+    "artistCount_one": "{{count}} исполнитель",
+    "artistCount_few": "{{count}} исполнителя",
+    "artistCount_many": "{{count}} исполнителей",
+    "artistCount_other": "{{count}} исполнителей",
     "title": "Итоги прослушивания",
     "window30": "30 дней",
-    "windowAll": "Всё время",
-    "plays": "прослушиваний",
-    "minutes": "минут",
-    "artists": "артистов",
+    "windowAll": "Все загруженные",
     "topArtists": "Топ артистов",
     "topTracks": "Топ треков",
     "empty": "За этот период пока ничего не играло.",

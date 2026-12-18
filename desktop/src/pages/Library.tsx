@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import '../library-workspace.css';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PlaylistTile } from '../components/layout/Sidebar';
 import { TrackTableRow } from '../components/music/TrackTableRow';
@@ -16,7 +17,6 @@ import {
 } from '../lib/hooks';
 import {
   ArrowLeft,
-  ChevronRight,
   Clock,
   Download,
   Heart,
@@ -56,19 +56,30 @@ const VIEW_KEY = 'sc-library-view';
 function useAllPages(q: {
   hasNextPage?: boolean;
   isFetchingNextPage?: boolean;
-  fetchNextPage: () => unknown;
+  isFetchNextPageError?: boolean;
+  fetchNextPage: (options?: { cancelRefetch?: boolean }) => unknown;
 }) {
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = q;
   useEffect(() => {
-    if (q.hasNextPage && !q.isFetchingNextPage) void q.fetchNextPage();
-  }, [q.hasNextPage, q.isFetchingNextPage, q.fetchNextPage]);
+    if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError)
+      void fetchNextPage({ cancelRefetch: false });
+  }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
 }
 
 /* ── Page ─────────────────────────────────────────────────── */
 
 export const Library = React.memo(() => {
+  const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const [params] = useSearchParams();
-  if (!user) return null;
+  if (!user)
+    return (
+      <div className="workspace-page">
+        <p className="workspace-inner workspace-caption" role="status">
+          {t('library.accountRequired')}
+        </p>
+      </div>
+    );
   return params.get('show') === 'dislikes' ? <DislikesView /> : <Collection />;
 });
 
@@ -95,6 +106,13 @@ function Collection() {
   useAllPages(follows);
   const imports = useImportsStore((s) => s.jobs);
   const loading = own.isLoading || liked.isLoading || follows.isLoading;
+  const failed = [own, liked, follows].filter((source) => source.isError);
+  const retry = () => {
+    for (const source of failed) {
+      if (source.isFetchNextPageError) void source.fetchNextPage({ cancelRefetch: false });
+      else void source.refetch();
+    }
+  };
 
   const items = useMemo(() => {
     const out: Item[] = [];
@@ -188,104 +206,122 @@ function Collection() {
   };
 
   return (
-    <div className="px-8 py-8">
-      <header className="mb-6">
-        <h1 className="text-[34px] font-extrabold tracking-tight text-white">
-          {t('sidebar.myLibrary')}
-        </h1>
-        <p className="mt-1 text-[14px] text-white/55">
-          {(['playlist', 'artist', 'album'] as const)
-            .filter((k) => counts[k] > 0)
-            .map((k) => t(`library.count.${k}`, { count: counts[k] }))
-            .join(' · ')}
-        </p>
-      </header>
-
-      <div className="flex flex-wrap items-center gap-2 mb-6">
-        {chips.map((c) =>
-          c.id === 'all' || counts[c.id] > 0 ? (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => setFilter(c.id)}
-              className={`h-9 px-4 rounded-full text-[13px] font-semibold cursor-pointer transition-colors ${
-                filter === c.id ? 'ui-selected' : 'bar-control text-white'
-              }`}
-            >
-              {c.label}
-            </button>
-          ) : null,
-        )}
-        <div className="flex-1" />
-        <div className="relative w-[240px] max-w-full">
-          <SearchIcon
-            size={15}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-white/35 pointer-events-none"
-          />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('library.searchHere')}
-            className="h-9 w-full rounded-full bar-control pl-9 pr-8 text-[13px] text-white outline-none placeholder:text-white/35 focus:outline focus:outline-white/25"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery('')}
-              title={t('common.clear')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-white/40 hover:text-white cursor-pointer"
-            >
-              <X size={14} />
-            </button>
+    <div className="workspace-page">
+      <div className="workspace-inner">
+        <header className="workspace-library-header">
+          <h1 className="workspace-title">{t('sidebar.myLibrary')}</h1>
+          {items.length > 0 && (
+            <p className="workspace-caption">
+              {t('library.collectionCount', { count: items.length })}
+            </p>
           )}
+        </header>
+
+        <MoreLinks />
+        <div className="workspace-toolrow">
+          <div className="workspace-filters">
+            {chips.map((chip) =>
+              chip.id === 'all' || counts[chip.id] > 0 ? (
+                <button
+                  key={chip.id}
+                  type="button"
+                  aria-pressed={filter === chip.id}
+                  onClick={() => setFilter(chip.id)}
+                  className="workspace-filter"
+                >
+                  {chip.label}
+                </button>
+              ) : null,
+            )}
+          </div>
+          <div className="workspace-search">
+            <SearchIcon
+              aria-hidden="true"
+              size={15}
+              className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-white/55"
+            />
+            <input
+              type="search"
+              aria-label={t('library.searchHere')}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && query) {
+                  event.stopPropagation();
+                  setQuery('');
+                }
+              }}
+              placeholder={t('library.searchHere')}
+              className="workspace-input ps-9 pe-9"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label={t('common.clear')}
+                className="workspace-action absolute end-0 top-0"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            aria-label={t('library.sortLabel')}
+            onClick={() => setSort(sort === 'recent' ? 'az' : 'recent')}
+            className="workspace-action"
+          >
+            {sort === 'recent' ? t('library.sortRecent') : t('library.sortAz')}
+          </button>
+          <div className="flex items-center gap-1">
+            {(['grid', 'list'] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => setViewSaved(v)}
+                aria-pressed={view === v}
+                aria-label={t(v === 'grid' ? 'library.viewGrid' : 'library.viewList')}
+                className="workspace-action"
+              >
+                {v === 'grid' ? <LayoutGrid size={15} /> : <List size={15} />}
+              </button>
+            ))}
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setSort(sort === 'recent' ? 'az' : 'recent')}
-          className="h-9 px-4 rounded-full bar-control text-[13px] font-semibold text-white cursor-pointer"
-        >
-          {sort === 'recent' ? t('library.sortRecent') : t('library.sortAz')}
-        </button>
-        <div className="flex rounded-full ui-track p-0.5">
-          {(['grid', 'list'] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              onClick={() => setViewSaved(v)}
-              title={t(v === 'grid' ? 'library.viewGrid' : 'library.viewList')}
-              className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer ${
-                view === v ? 'ui-selected' : 'text-white/60 hover:text-white'
-              }`}
-            >
-              {v === 'grid' ? <LayoutGrid size={15} /> : <List size={15} />}
+
+        {failed.length > 0 && (
+          <div className="workspace-error">
+            <p role="status">{t(items.length ? 'library.partialLoad' : 'library.loadFailed')}</p>
+            <button type="button" className="workspace-action" onClick={retry}>
+              {t('common.retry')}
             </button>
-          ))}
-        </div>
+          </div>
+        )}
+
+        {loading && items.length === 0 ? (
+          <div className="workspace-state" role="status" aria-label={t('common.loading')}>
+            <Loader2 size={28} className="animate-spin" />
+          </div>
+        ) : shown.length === 0 ? (
+          failed.length ? null : (
+            <p className="workspace-state" role="status">
+              {q ? t('library.noMatches') : t('library.empty')}
+            </p>
+          )
+        ) : view === 'grid' ? (
+          <div className="workspace-cover-grid">
+            {shown.map((item) => (
+              <GridCard key={item.key} item={item} />
+            ))}
+          </div>
+        ) : (
+          <div className="flex flex-col">
+            {shown.map((item) => (
+              <ListRow key={item.key} item={item} />
+            ))}
+          </div>
+        )}
       </div>
-
-      {loading && items.length === 0 ? (
-        <div className="flex justify-center py-20 text-white/30">
-          <Loader2 size={28} className="animate-spin" />
-        </div>
-      ) : shown.length === 0 ? (
-        <p className="py-20 text-center text-[14px] text-white/40">
-          {q ? t('library.noMatches') : t('library.empty')}
-        </p>
-      ) : view === 'grid' ? (
-        <div className="grid gap-x-4 gap-y-6 grid-cols-[repeat(auto-fill,minmax(168px,1fr))]">
-          {shown.map((item) => (
-            <GridCard key={item.key} item={item} />
-          ))}
-        </div>
-      ) : (
-        <div className="flex flex-col">
-          {shown.map((item) => (
-            <ListRow key={item.key} item={item} />
-          ))}
-        </div>
-      )}
-
-      <MoreLinks />
     </div>
   );
 }
@@ -296,7 +332,7 @@ function Cover({ item, className }: { item: Item; className: string }) {
   if (item.kind === 'import') {
     return (
       <div
-        className={`${className} flex items-center justify-center bg-gradient-to-br from-[#ff5500] to-[#7c3aed] text-white`}
+        className={`${className} flex items-center justify-center bg-[var(--work-panel)] text-[var(--work-key)]`}
       >
         <Download size={28} />
       </div>
@@ -320,35 +356,29 @@ function Cover({ item, className }: { item: Item; className: string }) {
 
 function GridCard({ item }: { item: Item }) {
   return (
-    <Link
-      to={item.to}
-      className="group block p-2 -m-2 rounded-xl hover:bg-white/[0.05] transition-colors"
-    >
+    <Link to={item.to} className="workspace-record">
       <Cover
         item={item}
-        className={`aspect-square w-full shadow-[0_8px_24px_rgba(0,0,0,0.35)] ${
+        className={`aspect-square w-full border border-[var(--work-line)] ${
           item.kind === 'artist' ? 'rounded-full' : 'rounded-lg'
         }`}
       />
-      <p className="mt-3 truncate text-[14px] font-semibold text-white">{item.title}</p>
-      <p className="mt-0.5 truncate text-[13px] text-white/50">{item.subtitle}</p>
+      <p className="workspace-record-title mt-3">{item.title}</p>
+      <p className="workspace-caption mt-0.5 truncate">{item.subtitle}</p>
     </Link>
   );
 }
 
 function ListRow({ item }: { item: Item }) {
   return (
-    <Link
-      to={item.to}
-      className="flex items-center gap-3 h-14 px-2 rounded-lg hover:bg-white/[0.05] transition-colors"
-    >
+    <Link to={item.to} className="workspace-record-detail">
       <Cover
         item={item}
         className={`w-11 h-11 shrink-0 ${item.kind === 'artist' ? 'rounded-full' : 'rounded-md'}`}
       />
       <span className="min-w-0">
-        <span className="block truncate text-[14px] font-medium text-white">{item.title}</span>
-        <span className="block truncate text-[13px] text-white/50">{item.subtitle}</span>
+        <span className="workspace-record-title">{item.title}</span>
+        <span className="workspace-caption block truncate">{item.subtitle}</span>
       </span>
     </Link>
   );
@@ -373,22 +403,18 @@ function MoreLinks() {
       label: t('library.dislikes'),
       count: dislikes,
     },
+    { to: '/offline', icon: <Download size={16} />, label: t('nav.offline') },
   ];
   return (
-    <div className="mt-12 pt-6 border-t border-white/[0.06] flex flex-wrap gap-2">
+    <nav aria-label={t('sidebar.myLibrary')} className="workspace-destinations">
       {links.map((l) => (
-        <Link
-          key={l.to}
-          to={l.to}
-          className="flex items-center gap-2 h-10 pl-3 pr-3.5 rounded-full bar-control text-[13px] font-semibold text-white"
-        >
+        <Link key={l.to} to={l.to} className="workspace-destination">
           <span className="text-white/70">{l.icon}</span>
           {l.label}
           {l.count ? <span className="text-white/45 tabular-nums">{l.count}</span> : null}
-          <ChevronRight size={14} className="text-white/40" />
         </Link>
       ))}
-    </div>
+    </nav>
   );
 }
 
@@ -425,38 +451,35 @@ function DislikesView() {
   }, [server.tracks, local]);
   useDislikedCount(); // re-render when a dislike is removed
   return (
-    <div className="px-8 py-8">
-      <Link
-        to="/library"
-        className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-white/60 hover:text-white mb-4"
-      >
-        <ArrowLeft size={15} />
-        {t('sidebar.myLibrary')}
-      </Link>
-      <h1 className="text-[34px] font-extrabold tracking-tight text-white mb-6">
-        {t('library.dislikes')}
-      </h1>
-      {tracks.length === 0 ? (
-        <p className="py-20 text-center text-[14px] text-white/40">{t('library.noDislikes')}</p>
-      ) : (
-        <div className="flex flex-col gap-1">
-          {tracks.map((track, i) => (
-            <div key={track.urn} className="flex items-center gap-2">
-              <div className="flex-1 min-w-0">
-                <DislikeRow track={track} index={i} />
+    <div className="workspace-page">
+      <div className="workspace-inner">
+        <Link to="/library" className="workspace-destination mb-3">
+          <ArrowLeft size={15} />
+          {t('sidebar.myLibrary')}
+        </Link>
+        <h1 className="workspace-title mb-5">{t('library.dislikes')}</h1>
+        {tracks.length === 0 ? (
+          <p className="workspace-state">{t('library.noDislikes')}</p>
+        ) : (
+          <div className="flex flex-col gap-1">
+            {tracks.map((track, i) => (
+              <div key={track.urn} className="flex items-center gap-2">
+                <div className="flex-1 min-w-0">
+                  <DislikeRow track={track} index={i} />
+                </div>
+                <button
+                  type="button"
+                  title={t('library.undislike')}
+                  onClick={() => void toggleDislike(qc, track, false)}
+                  className="shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-white/40 hover:text-white ui-icon cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
               </div>
-              <button
-                type="button"
-                title={t('library.undislike')}
-                onClick={() => void toggleDislike(qc, track, false)}
-                className="shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-white/40 hover:text-white ui-icon cursor-pointer"
-              >
-                <X size={16} />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

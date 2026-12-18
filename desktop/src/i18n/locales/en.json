@@ -107,6 +107,10 @@
     "clearHistory": "Clear all"
   },
   "track": {
+    "tablePlay": "Play {{title}}",
+    "tablePause": "Pause {{title}}",
+    "tableLike": "Like {{title}}",
+    "tableRemove": "Remove {{title}}",
     "comments": "Comments",
     "related": "Related Tracks",
     "addComment": "Add a comment...",
@@ -170,6 +174,8 @@
     "editInfoSuggest": "Fix the title for the search"
   },
   "playlist": {
+    "editRequiresComplete": "Editing is unavailable until every track has loaded.",
+    "reorderTrack": "Reorder {{title}}",
     "removeTrack": "Remove from playlist",
     "trackRemoved": "Track removed",
     "reordered": "Track order saved",
@@ -213,6 +219,14 @@
     "profile": "Profile"
   },
   "library": {
+    "clearHistoryConfirm": "This removes your listening history, not saved tracks or playlists.",
+    "clearHistoryFailed": "Could not clear the history. You can try again.",
+    "accountRequired": "Sign in to open your library.",
+    "collectionCount_one": "{{count}} item saved",
+    "collectionCount_other": "{{count}} items saved",
+    "loadFailed": "Could not load your library.",
+    "partialLoad": "Some of your library could not be loaded. The items shown are still available.",
+    "sortLabel": "Change sort order",
     "tracksCount_one": "{{value}} track",
     "tracksCount_other": "{{value}} tracks",
     "usersCount_one": "{{value}} user",
@@ -313,6 +327,8 @@
     "moreLikeThisDone": "Got it — more like this"
   },
   "offline": {
+    "noDownloadedLikes": "No liked tracks downloaded on this device.",
+    "noDownloadedTracks": "No tracks downloaded on this device.",
     "playlistNotSaved": "This playlist was never opened online, so there is no copy on disk",
     "pageTitle": "Offline mode",
     "pageDesc": "This page loads from the server. Your downloaded tracks and likes are in the offline library.",
@@ -331,6 +347,11 @@
     "goOffline": "Go offline"
   },
   "settings": {
+    "backupScope": "Does not include your SoundCloud sign-in session.",
+    "currentAccount": "Current SoundCloud profile",
+    "accountUnavailable": "Profile unavailable",
+    "accountUnavailableDesc": "The profile name will appear when you are connected.",
+    "hostStatusHelp": "Status shows retry delays, not a live connection test.",
     "reportProblem": "Report a problem",
     "suggestIdea": "Suggest an idea",
     "reportShort": "Report",
@@ -440,8 +461,8 @@
     "upToDate": "You are on the latest version (v{{version}})",
     "streamingStatus": "Streaming endpoints",
     "streamServer": "Server {{n}}",
-    "hostHealthy": "Ready",
-    "hostCooldown": "Cooldown",
+    "hostHealthy": "Not paused",
+    "hostCooldown": "Waiting to retry",
     "hostsReset": "Streaming host health reset",
     "whatsNewTitle": "What's new in v{{version}}",
     "whatsNewItems": [
@@ -794,6 +815,9 @@
     "settings": "Settings"
   },
   "trackList": {
+    "description": "Playlist description",
+    "duration": "Duration",
+    "loadedCount": "{{count}} of {{total}} tracks loaded",
     "loadFailed": "Could not load the tracks",
     "meta_one": "{{count}} track, {{duration}}",
     "meta_other": "{{count}} tracks, {{duration}}",
@@ -829,12 +853,16 @@
     "quit": "Quit SoundCloud Mod"
   },
   "stats": {
+    "scope": "Based on up to 200 recent entries.",
+    "playCount_one": "{{count}} play",
+    "playCount_other": "{{count}} plays",
+    "minuteCount_one": "{{count}} minute",
+    "minuteCount_other": "{{count}} minutes",
+    "artistCount_one": "{{count}} artist",
+    "artistCount_other": "{{count}} artists",
     "title": "Listening totals",
     "window30": "30 days",
-    "windowAll": "All time",
-    "plays": "plays",
-    "minutes": "minutes",
-    "artists": "artists",
+    "windowAll": "All loaded",
     "topArtists": "Top artists",
     "topTracks": "Top tracks",
     "empty": "Nothing played in this period yet.",

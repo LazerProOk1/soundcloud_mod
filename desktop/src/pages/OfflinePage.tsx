@@ -101,7 +101,7 @@ export const OfflinePage = React.memo(() => {
   const [loading, setLoading] = useState(true);
   const [pendingStats, setPendingStats] = useState<PendingStats>(EMPTY_STATS);
   const [syncing, setSyncing] = useState(false);
-  const [activeSection, setActiveSection] = useState<OfflineSectionKey>('likes');
+  const [selectedSection, setSelectedSection] = useState<OfflineSectionKey | null>(null);
   const bgFetchDone = useRef(false);
 
   useEffect(() => {
@@ -201,24 +201,6 @@ export const OfflinePage = React.memo(() => {
     };
   }, [appMode]);
 
-  useEffect(() => {
-    if (
-      activeSection === 'likes' &&
-      state.likedTracks.length === 0 &&
-      state.cachedTracks.length > 0
-    ) {
-      setActiveSection('cached');
-    }
-
-    if (
-      activeSection === 'cached' &&
-      state.cachedTracks.length === 0 &&
-      state.likedTracks.length > 0
-    ) {
-      setActiveSection('likes');
-    }
-  }, [activeSection, state.cachedTracks.length, state.likedTracks.length]);
-
   const handleSync = useCallback(() => {
     if (appMode !== 'online') return;
 
@@ -240,16 +222,19 @@ export const OfflinePage = React.memo(() => {
     () => buildPlayableQueue(state.likedTracks, state.cachedUrns),
     [state.likedTracks, state.cachedUrns],
   );
+  // Pick a useful first view, but never override a person's explicit tab choice
+  // when the network or local cache later reports an empty list.
+  const activeSection =
+    selectedSection ??
+    (likedPlayable.length === 0 && state.cachedTracks.length > 0 ? 'cached' : 'likes');
   const tracks = activeSection === 'likes' ? likedPlayable : state.cachedTracks;
 
   const chip = (key: OfflineSectionKey, label: string, count: number) => (
     <button
       type="button"
-      onClick={() => setActiveSection(key)}
+      onClick={() => setSelectedSection(key)}
       aria-pressed={activeSection === key}
-      className={`h-8 px-3.5 rounded-full text-[13px] font-semibold cursor-pointer transition-colors ${
-        activeSection === key ? 'ui-selected' : 'bar-control text-white/80'
-      }`}
+      className="workspace-filter"
     >
       {label} · {count}
     </button>
@@ -260,10 +245,7 @@ export const OfflinePage = React.memo(() => {
       kind={t('nav.offline')}
       title={activeSection === 'likes' ? t('offline.likesTitle') : t('offline.cachedTitle')}
       tile={
-        <div
-          className="w-full h-full flex items-center justify-center text-white"
-          style={{ background: 'linear-gradient(135deg, #15803d, #86efac)' }}
-        >
+        <div className="workspace-icon-tile">
           {activeSection === 'likes' ? (
             <Heart size={72} fill="currentColor" />
           ) : (
@@ -298,6 +280,9 @@ export const OfflinePage = React.memo(() => {
         </div>
       }
       tracks={tracks}
+      emptyMessage={t(
+        activeSection === 'likes' ? 'offline.noDownloadedLikes' : 'offline.noDownloadedTracks',
+      )}
       isLoading={loading}
       actions={
         <div className="flex items-center gap-2 ml-2">

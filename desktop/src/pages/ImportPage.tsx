@@ -33,7 +33,15 @@ export function ImportPage() {
   }, [job?.rows]);
 
   if (!job) {
-    return <p className="p-10 text-white/60">{t('import.page.gone')}</p>;
+    return (
+      <div className="workspace-page">
+        <div className="workspace-inner">
+          <p role="status" className="workspace-state">
+            {t('import.page.gone')}
+          </p>
+        </div>
+      </div>
+    );
   }
 
   const { found, done, total } = importCounts(job);
@@ -56,7 +64,7 @@ export function ImportPage() {
       kind={t('import.page.kind')}
       title={job.title}
       tile={
-        <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#ff5500] to-[#7c3aed] text-white">
+        <div className="workspace-icon-tile">
           <Download size={56} />
         </div>
       }

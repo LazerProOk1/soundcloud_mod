@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { cancelPreload, preloadTrack } from '../../lib/audio';
 import { art, dur } from '../../lib/formatters';
 import { Music, Trash2 } from '../../lib/icons';
@@ -35,6 +36,7 @@ export const TrackTableRow = React.memo(function TrackTableRow({
   /** The list hides its album column (hardly any track has one). */
   noAlbum?: boolean;
 }) {
+  const { t } = useTranslation();
   const { isThis, isThisPlaying, togglePlay } = useTrackPlay(track, queue);
   const title = useDisplayTitle(track);
   const artist = useArtistDisplay(track);
@@ -55,6 +57,7 @@ export const TrackTableRow = React.memo(function TrackTableRow({
       <button
         type="button"
         onClick={togglePlay}
+        aria-label={t(isThisPlaying ? 'track.tablePause' : 'track.tablePlay', { title })}
         className="w-8 h-8 flex items-center justify-center text-[14px] tabular-nums text-white/50 cursor-pointer"
       >
         {isThisPlaying ? (
@@ -65,9 +68,14 @@ export const TrackTableRow = React.memo(function TrackTableRow({
           </span>
         ) : (
           <>
-            <span className={`group-hover:hidden ${isThis ? 'text-accent' : ''}`}>{index + 1}</span>
+            <span
+              className={`group-hover:hidden group-focus-within:hidden ${isThis ? 'text-accent' : ''}`}
+            >
+              {index + 1}
+            </span>
             <svg
-              className="hidden group-hover:block"
+              className="hidden group-hover:block group-focus-within:block"
+              aria-hidden="true"
               width="14"
               height="14"
               viewBox="0 0 24 24"
@@ -106,18 +114,23 @@ export const TrackTableRow = React.memo(function TrackTableRow({
 
       {!noAlbum && <p className="truncate text-[13px] text-white/55">{album}</p>}
 
-      <LikeButton track={track} />
+      <LikeButton
+        track={track}
+        title={t('track.tableLike', { title })}
+        className="focus-visible:opacity-100"
+      />
 
       {onRemove ? (
-        <span className="flex items-center justify-end">
-          <span className="text-[13px] tabular-nums text-white/55 group-hover:hidden">
+        <span className="relative flex h-8 items-center justify-end focus-within:[&>span]:invisible">
+          <span className="text-[13px] tabular-nums text-white/55 group-hover:invisible">
             {dur(track.duration)}
           </span>
           <button
             type="button"
             onClick={() => onRemove(track)}
             title={removeLabel}
-            className="hidden group-hover:flex w-8 h-8 items-center justify-center rounded-full text-white/50 hover:text-red-400 hover:bg-red-500/10 cursor-pointer"
+            aria-label={t('track.tableRemove', { title })}
+            className="absolute end-0 top-0 flex size-8 items-center justify-center rounded-md text-white/70 hover:text-red-400 hover:bg-red-500/10 cursor-pointer opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
           >
             <Trash2 size={15} />
           </button>
