@@ -812,6 +812,8 @@
     "cancelDownload": "Cancel download"
   },
   "window": {
+    "openMiniPlayer": "Open mini player",
+    "exitMiniPlayer": "Restore main window",
     "maximize": "Maximize",
     "restore": "Restore down",
     "minimize": "Minimize",

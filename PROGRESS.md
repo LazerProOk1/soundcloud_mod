@@ -35,3 +35,21 @@ pnpm tauri dev
 These commands use main after integration. To try the candidate **before** merge, insert `git switch integration/reviewed-soundcloud` after changing directories. For an optimized Windows binary without installer/updater signing, run `pnpm tauri build --no-bundle` in `desktop/`; find the compiled EXE in `src-tauri/target/release/`. Opening Vite in a regular browser will not start the native audio engine. The configured external API must be reachable for online playback.
 
 On Ubuntu, install Git/Node/pnpm/Rust and the WebKitGTK 4.1, Ayatana AppIndicator, librsvg and ALSA development packages as in [.github/workflows/ci.yml](.github/workflows/ci.yml), plus the standard C/C++ toolchain, pkg-config, cmake and OpenSSL development headers. Then use the same clone, install and `pnpm tauri dev` commands in a graphical desktop session.
+
+## Artwork follow-up (#14)
+
+- The report shows missing covers in the Windows 1.4.2 track table but supplies no image URLs or
+  request outcomes. The newer main/preview already retry regular SoundCloud CDN failures.
+- On `32b84b8`, regressions reproduce the remaining cases: a cover already routed by `art()` had
+  no recovery if the cache failed, and size formatting could rewrite a directory or a query
+  instead of a SoundCloud artwork filename. The follow-up gives the app's cache URLs one retry
+  at their original source and preserves non-CDN and query URLs.
+- From `desktop/`: `node --experimental-strip-types --test src/lib/__tests__/*.test.ts` (86 pass),
+  TypeScript/Vite production build and Biome CI pass. The tests exercise both Windows-style
+  loopback and Mac custom-scheme URL routing with fixtures. Windows installer and a personal
+  Mac account/network were not used; the issue remains open.
+- Production `/liked` was opened in Chromium on Linux with synthetic Tauri IPC and all external
+  responses intercepted: a pre-routed cover recovered after a cache failure, and a genuinely
+  unavailable cover stopped retrying. In Windows-style routing the CDN resize also recovered via
+  the cached small variant. Mac-style URL routing was simulated here; the earlier preview's
+  separate WKWebView check covers its native protocol.
