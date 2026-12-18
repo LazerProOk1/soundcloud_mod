@@ -1,3 +1,4 @@
+import '../library-workspace.css';
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -181,17 +182,9 @@ export function Settings() {
       type="button"
       onClick={() => goTo(item.id, setActive)}
       aria-current={active === item.id ? 'true' : undefined}
-      className={`press flex shrink-0 items-center gap-3 rounded-full text-left text-[13px] font-semibold cursor-pointer ${
-        compact ? 'h-8 px-3.5' : 'h-9 w-full px-3'
-      } ${
-        active === item.id
-          ? 'bar-control is-active text-white'
-          : 'ui-icon text-white/55 hover:text-white'
-      }`}
+      className={`workspace-settings-link shrink-0 text-start ${compact ? '' : 'w-full'}`}
     >
-      {!compact && (
-        <span className={active === item.id ? 'text-[var(--color-accent)]' : ''}>{item.icon}</span>
-      )}
+      {!compact && <span aria-hidden="true">{item.icon}</span>}
       {t(item.labelKey)}
     </button>
   );
@@ -199,16 +192,19 @@ export function Settings() {
   return (
     // Breakpoints follow the width of the content area (a container query), not the window:
     // with the sidebar open, a 1000 px window left the settings themselves under 500 px.
-    <div className="@container">
-      <div className="mx-auto flex max-w-5xl gap-8 p-6 pb-4">
-        <nav aria-label={t('settings.title')} className="hidden w-44 shrink-0 @3xl:block">
+    <div className="workspace-page @container">
+      <div className="workspace-inner workspace-settings-body flex gap-6 @5xl:gap-9">
+        <nav
+          aria-label={t('settings.title')}
+          className="workspace-settings-nav hidden w-44 shrink-0 @3xl:block"
+        >
           <div className="sticky top-6 space-y-0.5">
             {nav.map((item) => navButton(item, false))}
           </div>
         </nav>
 
-        <div ref={rootRef} className="min-w-0 max-w-2xl flex-1 space-y-6">
-          <h1 className="syne text-3xl text-white">{t('settings.title')}</h1>
+        <div ref={rootRef} className="workspace-settings-main w-full flex-1 space-y-5">
+          <h1 className="workspace-title">{t('settings.title')}</h1>
 
           <div className="relative">
             <Search
@@ -230,7 +226,7 @@ export function Settings() {
                 }
               }}
               placeholder={t('settings.searchPlaceholder')}
-              className="bar-control h-10 w-full rounded-full border border-transparent pl-10 pr-14 text-[13px] text-white/85 outline-none placeholder:text-white/35 focus:border-white/25 [&::-webkit-search-cancel-button]:hidden"
+              className="workspace-input h-11 ps-10 pe-14"
             />
             {!query && (
               <kbd
@@ -256,12 +252,12 @@ export function Settings() {
           </div>
 
           {/* Narrow windows: the navigation becomes a row of pills. */}
-          <div className="sticky top-0 z-10 -mx-2 flex gap-1.5 overflow-x-auto rounded-full bg-black/45 p-1.5 backdrop-blur-xl [scrollbar-width:none] @3xl:hidden">
+          <div className="workspace-settings-mobile sticky top-0 z-10 flex gap-1 overflow-x-auto @3xl:hidden">
             {nav.map((item) => navButton(item, true))}
           </div>
 
           {nothingFound && (
-            <p role="status" className="py-10 text-center text-[13px] text-white/30">
+            <p role="status" className="workspace-state">
               {t('settings.searchEmpty')}
             </p>
           )}

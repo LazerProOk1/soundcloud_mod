@@ -61,17 +61,18 @@ export const AboutSection = React.memo(function AboutSection() {
       <section
         id="settings-about"
         data-settings-id="about"
+        aria-labelledby="settings-about-title"
         className="settings-section space-y-6 scroll-mt-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="text-[22px] font-bold tracking-tight text-white">SoundCloud Mod</h3>
+              <h2 id="settings-about-title">SoundCloud Mod</h2>
               <span className="bar-control rounded-full px-2 py-0.5 text-[12px] font-semibold tabular-nums text-white/70">
                 v{APP_VERSION}
               </span>
             </div>
-            <p className="mt-1 text-[12px] text-white/40">
+            <p className="workspace-settings-description mt-1 text-[13px]">
               {isTauri
                 ? t('settings.envDesktop', 'Tauri Native Desktop')
                 : t('settings.envBrowser', 'Web Preview Mode')}
@@ -122,42 +123,37 @@ export const AboutSection = React.memo(function AboutSection() {
         {/* Streaming host status */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <p className="flex items-center gap-2 text-[13px] font-medium text-white/50">
+            <h3 className="flex items-center gap-2 text-[14px] font-medium">
               <Wifi size={14} />
-              {t('settings.streamingStatus', 'Streaming endpoints')}
-            </p>
-            <button
-              type="button"
-              onClick={handleResetHosts}
-              className="text-[12px] text-white/40 hover:text-white transition-colors cursor-pointer"
-            >
+              {t('settings.streamingStatus')}
+            </h3>
+            <button type="button" onClick={handleResetHosts} className="workspace-action">
               {t('settings.reset')}
             </button>
           </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <p className="workspace-settings-description text-[13px]">
+            {t('settings.hostStatusHelp')}
+          </p>
+          <ul className="workspace-host-list">
             {API_HOSTS.map((url, i) => {
-              const healthy = isHealthy(url);
+              const paused = !isHealthy(url);
               return (
-                <div
-                  key={url}
-                  className="flex items-center justify-between gap-3 rounded-xl ui-card px-3.5 py-2.5"
-                >
+                <li key={url} className="workspace-host-row">
                   <p className="min-w-0 truncate text-[13px] font-semibold text-white/85">
                     {/* Numbered, not named: the hosts themselves aren't worth showing. */}
                     {t('settings.streamServer', { n: i + 1 })}
                   </p>
                   <span className="flex shrink-0 items-center gap-1.5 text-[12px] font-medium text-white/60">
                     <span
-                      className={`h-1.5 w-1.5 rounded-full ${healthy ? 'bg-emerald-400' : 'bg-amber-400'}`}
+                      aria-hidden="true"
+                      className={`h-1.5 w-1.5 rounded-full ${paused ? 'bg-amber-400' : 'bg-white/35'}`}
                     />
-                    {healthy
-                      ? t('settings.hostHealthy', 'Ready')
-                      : t('settings.hostCooldown', 'Cooldown')}
+                    {paused ? t('settings.hostCooldown') : t('settings.hostHealthy')}
                   </span>
-                </div>
+                </li>
               );
             })}
-          </div>
+          </ul>
         </div>
 
         {/* What's new */}
