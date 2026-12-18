@@ -825,6 +825,8 @@
   },
   "trackList": {
     "loadFailed": "Не удалось загрузить треки",
+    "loadMoreFailed": "Часть треков не загрузилась.",
+    "retryMore": "Загрузить остальные треки ещё раз",
     "meta_one": "{{count}} трек, {{duration}}",
     "meta_few": "{{count}} трека, {{duration}}",
     "meta_many": "{{count}} треков, {{duration}}",
