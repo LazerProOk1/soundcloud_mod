@@ -3,6 +3,7 @@
 set -euo pipefail
 app=${1:?expected a path to the packaged .app}
 arch=${2:?expected arm64 or x86_64}
+expected_icon=${3:?expected the project icon source path}
 [[ "${RUNNER_OS:-}" == macOS && "${GITHUB_ACTIONS:-}" == true ]]
 [[ -d "$app" ]] || { echo "Missing app: $app" >&2; exit 1; }
 plist="$app/Contents/Info.plist"
@@ -16,6 +17,10 @@ name=$(/usr/libexec/PlistBuddy -c 'Print CFBundleName' "$plist")
 icon=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIconFile' "$plist")
 case "$icon" in *.icns) ;; *) icon="$icon.icns" ;; esac
 [[ "$name" == 'SoundCloud Mod' && -s "$app/Contents/Resources/$icon" ]]
+cmp -s "$expected_icon" "$app/Contents/Resources/$icon" || {
+  echo 'The packaged icon differs from the project icon.' >&2
+  exit 1
+}
 printf 'Bundle name: %s; icon: %s\n' "$name" "$icon"
 shasum -a 256 "$app/Contents/Resources/$icon"
 codesign --verify --strict "$app"

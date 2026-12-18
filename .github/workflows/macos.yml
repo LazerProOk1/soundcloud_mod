@@ -68,14 +68,25 @@ jobs:
           zip="artifacts/soundcloud-mod-macos-$ARCH.app.zip"
           ditto -c -k --keepParent "$app" "$zip"
           ditto -x -k "$zip" "$RUNNER_TEMP/preview"
-          bash scripts/check-macos-app.sh "$RUNNER_TEMP/preview/SoundCloud Mod.app" "$ARCH"
+          bash scripts/check-macos-app.sh "$RUNNER_TEMP/preview/SoundCloud Mod.app" "$ARCH" desktop/src-tauri/icons/icon.icns
+      - name: Exercise first-run, failed startup and artwork in real WKWebView
+        run: |
+          python3 -m http.server 1478 --bind 127.0.0.1 --directory desktop/dist > "$RUNNER_TEMP/webkit-fixture-http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for _ in {1..30}; do
+            curl -fsS http://127.0.0.1:1478/ >/dev/null && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:1478/ >/dev/null
+          swift scripts/check-macos-webkit.swift http://127.0.0.1:1478/
+      - name: Exercise native normal, mini and restored windows
+        working-directory: desktop
+        run: bash ../scripts/check-macos-window.sh
+      # Don't surface the preview ZIP if any smoke check was red.
       - uses: actions/upload-artifact@v4
         with:
           name: macos-preview-${{ matrix.arch }}
           path: artifacts/*.app.zip
           if-no-files-found: error
           retention-days: 14
-      - name: Exercise native normal, mini and restored windows
-        if: matrix.arch == 'arm64'
-        working-directory: desktop
-        run: bash ../scripts/check-macos-window.sh
