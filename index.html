@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#141918">
+<title>Форма звука · интерактивная презентация проекта SoundCloud Mod</title><meta name="description" content="Неофициальный настольный клиент SoundCloud. Измени форму звука в интерактивной лаборатории, послушай синтез и выбери сборку для своего компьютера.">
+<link rel="icon" href="./mark.svg" type="image/svg+xml"><link rel="stylesheet" href="./style.css"><script defer src="./app.js"></script>
+</head><body><a class="skip" href="#instrument">К инструменту</a>
+<div class="dark"><div class="shell">
+<header class="mast"><a class="brand" href="#top" aria-label="Форма звука, начало"><svg aria-hidden="true" viewBox="0 0 42 38" class="mark"><use href="./icons.svg#mark"/></svg><span>Форма <b>/</b> <em>Signal lab</em></span></a>
+<nav aria-label="Основная навигация"><a href="#instrument">Лаборатория</a><a href="#features">Плеер</a><a class="gh" href="https://github.com/LazerProOk1/soundcloud_mod">GitHub <i>↗</i></a></nav></header>
+<main id="top"><div class="hero">
+<div class="intro"><p class="edition"><span class="lamp"></span> Презентация SoundCloud Mod</p>
+<h1>Форма <br>звука<span class="dot">.</span></h1>
+<p class="intro-copy">Твоя музыка из SoundCloud. Эквалайзер, тексты и офлайн-медиатека в одном плеере для компьютера.</p>
+<div class="actions"><a href="#download" class="button bright">Скачать приложение <svg aria-hidden="true"><use href="./icons.svg#down"/></svg></a><a href="#instrument" class="textlink">Крутить волну <span aria-hidden="true">↘</span></a></div>
+</div>
+<figure id="instrument" class="specimen" aria-label="Генеративная трёхмерная проекция звуковой волны">
+<div class="fig-top"><span><span class="cross">✳</span> <b>SCM</b> / Signal studies</span><span>FIG. <b id="fig-number">01</b></span></div>
+<div class="plot" id="plot"><div class="plot-grid" aria-hidden="true"></div><img class="poster" src="./instrument.svg" width="720" height="515" alt="" aria-hidden="true"><canvas id="scope" aria-hidden="true"></canvas></div>
+<figcaption><span class="spec-num" id="fig-ratio">2 : 3</span><div><b id="fig-name">Орбита</b><span id="fig-caption">Проекция гармонического узла</span></div><div class="axis-mark"><span class="drag-indicator" aria-hidden="true"></span> Тяни фигуру</div></figcaption>
+</figure></div>
+<section class="instrument" aria-labelledby="inst-title"><div class="instrument-lead"><div class="small-tag"><i></i> Signal lab</div><h2 id="inst-title">Пульт волны</h2><p>Меняй тембр и фазу. Синтез звучит только по нажатию.</p></div>
+<div class="instrument-controls"><div class="preset-field"><span class="field-label">01 / Фигура</span><div class="switches" role="group" aria-label="Фигура волны"><button type="button" class="chip" data-preset="orbit" aria-pressed="true">Орбита</button><button type="button" class="chip" data-preset="spiral" aria-pressed="false">Спираль</button><button type="button" class="chip" data-preset="pulse" aria-pressed="false">Пульс</button></div></div>
+<div class="phase-field"><label class="field-label" for="phase">02 / <span>Фаза</span></label><div class="slide"><input type="range" id="phase" aria-label="Фаза волны" min="0" max="360" step="1" value="34"><output for="phase" id="phase-value">34°</output></div></div>
+<div class="sound-field"><span class="field-label">03 / Синтез</span><button type="button" class="sound" id="sound" aria-label="Включить звук" aria-pressed="false"><svg aria-hidden="true"><use id="sound-icon" href="./icons.svg#play"/></svg><span id="sound-label">Послушать</span></button></div></div>
+<div id="audio-status" role="status"></div><noscript>Для пульта нужен JavaScript. Скачать приложение можно ниже.</noscript></section></main>
+</div></div>
+<section id="features" class="paper" aria-labelledby="feat-title"><div class="shell">
+<div class="section-kicker"><span>01</span> Устройство плеера</div>
+<div class="feature-layout"><div><h2 id="feat-title">По ту сторону <br>волны.</h2><p class="section-desc">В лаборатории играет синтез. В настольном приложении ты слушаешь свою музыку.</p>
+<div class="feature-nav" role="group" aria-label="Возможности плеера"><button type="button" data-feature="sound" aria-pressed="true">Звук <span>↗</span></button><button type="button" data-feature="lyrics" aria-pressed="false">Тексты <span>↗</span></button><button type="button" data-feature="queue" aria-pressed="false">Очередь <span>↗</span></button></div></div>
+<div id="feature-detail" class="card" aria-live="polite"><div class="plate-head"><span>SCM / Плеер</span><span id="plate-fig">Рис. 01</span></div><div class="plate-art" id="plate-art" aria-hidden="true"><svg viewBox="0 0 500 104"><use href="./plates.svg#eq"/></svg></div>
+<div class="plate-copy"><h3 id="plate-title">Десять полос</h3><p id="plate-desc">Эквалайзер настраивает низкие, средние и высокие частоты. Кроссфейд сглаживает переход между треками.</p></div></div></div></div></section>
+<section class="download" id="download" aria-labelledby="dl-title"><div class="shell"><div class="section-kicker"><span>02</span> Дистрибутивы</div>
+<div class="download-grid"><div><h2 id="dl-title">Забрать <br>плеер.</h2><p>Релизы для Windows и Linux. Для Mac доступна отдельная тестовая сборка.</p></div><div class="releases">
+<a href="https://github.com/LazerProOk1/soundcloud_mod/releases/latest"><div><strong>Windows</strong><small>Windows 10 / 11 · x64 · установщик или ZIP</small></div><span>Релиз ↗</span></a>
+<a href="https://github.com/LazerProOk1/soundcloud_mod/releases/latest"><div><strong>Linux</strong><small>AppImage, DEB или RPM · x86_64</small></div><span>Релиз ↗</span></a>
+<a href="https://github.com/LazerProOk1/soundcloud_mod/actions/runs/50318031709"><div><strong>macOS</strong><small>Apple Silicon и Intel · сборки в Actions</small></div><span class="preview">Превью ↗</span></a>
+</div></div><p class="mac-note">Архивы Mac в GitHub Actions временные. <a href="https://github.com/LazerProOk1/soundcloud_mod/blob/d8e5246ce84a7e8496547c0cc0d468062714b9b3/docs/macos.md">Инструкция по сборке из исходников</a>.</p></div></section><footer><div class="shell"><div class="foot-brand"><svg aria-hidden="true" viewBox="0 0 42 38" class="mark"><use href="./icons.svg#mark"/></svg>Форма / Signal lab</div><p>Независимый проект, не связан с SoundCloud.<br>Демо использует собственный синтез. Вход не требуется.</p><a href="#top">Наверх ↑</a></div></footer></body></html>
