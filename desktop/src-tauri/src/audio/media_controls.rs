@@ -97,7 +97,13 @@ pub fn start_media_controls(app: &AppHandle) {
                             .set_metadata(SmtcMetadata {
                                 title: Some(&title),
                                 artist: Some(&artist),
-                                cover_url: cover_url.as_deref(),
+                                // souvlaki 0.8.3 cannot safely decode an unavailable NSImage.
+                                // Keep text metadata on macOS without passing remote artwork.
+                                cover_url: if cfg!(target_os = "macos") {
+                                    None
+                                } else {
+                                    cover_url.as_deref()
+                                },
                                 duration: if duration_secs > 0.0 {
                                     Some(Duration::from_secs_f64(duration_secs))
                                 } else {

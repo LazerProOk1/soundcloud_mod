@@ -93,11 +93,14 @@ fn open_popup(app: &AppHandle, at: PhysicalPosition<f64>) {
     }
     // First open: the page reports its size once rendered, which then shows it.
     app.state::<Mutex<Popup>>().lock().unwrap().pending = true;
-    let built = WebviewWindowBuilder::new(app, MENU_LABEL, WebviewUrl::App("index.html".into()))
+    let builder = WebviewWindowBuilder::new(app, MENU_LABEL, WebviewUrl::App("index.html".into()))
         .title(APP_NAME)
         .inner_size(280.0, 120.0)
-        .decorations(false)
-        .transparent(true)
+        .decorations(false);
+    // Transparent webviews on macOS require private APIs. Keep this popup opaque there.
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.transparent(true);
+    let built = builder
         .shadow(false)
         .resizable(false)
         .always_on_top(true)
