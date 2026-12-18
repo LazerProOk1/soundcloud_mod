@@ -11,41 +11,83 @@ export interface LyricLine {
   words?: TimedLyricWord[];
 }
 
-const seconds = (m: string, s: string, f: string) =>
-  Number(s) < 60 ? Number(m) * 60 + Number(s) + Number(f.padEnd(3, '0')) / 1000 : NaN;
+function timestampMs(m: string, s: string, fraction = ''): number {
+  const ms = (Number(m) * 60 + Number(s)) * 1000 + Number(fraction.padEnd(3, '0'));
+  return Number(s) < 60 && Number.isSafeInteger(ms) ? ms : NaN;
+}
+
+function readBody(body: string) {
+  const tag = /<(\d+):(\d{2})\.(\d{1,3})>/g;
+  const marks = [...body.matchAll(tag)];
+  if (!marks.length) return { text: body };
+  const text = body.replace(tag, '').trim();
+  if (marks[0].index !== 0) return { text };
+  const syllables: { at: number; text: string }[] = [];
+  for (const [i, match] of marks.entries()) {
+    const at = timestampMs(match[1], match[2], match[3]);
+    if (!Number.isFinite(at) || (i > 0 && at <= syllables[i - 1].at)) return { text };
+    syllables.push({
+      at,
+      text: body.slice(match.index + match[0].length, marks[i + 1]?.index),
+    });
+  }
+  return { text, syllables };
+}
 
 /** Both backend LRC and direct LRCLIB search use the same decoder.
  * Untimed text, including literal angle brackets, is never interpreted as markup. */
-export function parseLRC(lrc: string): LyricLine[] {
-  const rows: { time: number; body: string }[] = [];
+export function parseLRC(lrc: string, maxRows = Infinity): LyricLine[] {
+  const rows: { at: number; body: ReturnType<typeof readBody> }[] = [];
+  let offset = 0;
+  const stamp = /\[(\d+):(\d{2})(?:\.(\d{1,3}))?\]/y;
   for (const raw of lrc.split(/\r?\n/)) {
-    const m = raw.match(/^\[(\d+):(\d{2})\.(\d{1,3})\]\s*(.*)/);
-    if (!m) continue;
-    const time = seconds(m[1], m[2], m[3]);
-    if (Number.isFinite(time)) rows.push({ time, body: m[4].trim() });
+    const adjustment = /^\[offset:\s*([+-]?\d+)\s*\]\s*$/i.exec(raw);
+    if (adjustment) {
+      const ms = Number(adjustment[1]);
+      if (Number.isSafeInteger(ms)) offset = ms;
+      continue;
+    }
+    const starts = new Set<number>();
+    let pos = 0;
+    for (;;) {
+      stamp.lastIndex = pos;
+      const match = stamp.exec(raw);
+      if (!match) break;
+      pos = stamp.lastIndex;
+      const at = timestampMs(match[1], match[2], match[3]);
+      if (Number.isFinite(at)) starts.add(at);
+      if (rows.length + starts.size > maxRows) return [];
+    }
+    if (!starts.size) continue;
+    // Read a repeated refrain just once, even when it contains many word tags.
+    const body = readBody(raw.slice(pos).trim());
+    for (const at of starts) rows.push({ at, body });
   }
-  rows.sort((a, b) => a.time - b.time);
-  return rows.map(({ time, body }, i) => {
-    const tag = /<(\d+):(\d{2})\.(\d{1,3})>/g;
-    const marks = [...body.matchAll(tag)];
-    if (!marks.length) return { time, text: body };
-    const text = body.replace(tag, '').trim();
-    const plain = { time, text };
-    if (marks[0].index !== 0) return plain;
+  rows.sort((a, b) => a.at - b.at);
+  // In LRC a positive file offset advances the words. Clip both lines and word marks
+  // to the audio clock so an early first line does not introduce a new word delay.
+  const onClock = (at: number) => Math.max(0, at - offset);
+  return rows.map(({ at, body: { text, syllables } }, i) => {
+    const start = onClock(at);
+    const plain = { time: start / 1000, text };
+    // Word marks are absolute: a repeated refrain is line-only unless its own
+    // occurrence actually contains these marks. Never synthesize exact word times.
+    if (
+      !syllables ||
+      syllables[0].at < at ||
+      syllables[syllables.length - 1].at > (rows[i + 1]?.at ?? Infinity)
+    )
+      return plain;
     const words: TimedLyricWord[] = [];
-    let last = -Infinity;
-    for (let n = 0; n < marks.length; n++) {
-      const match = marks[n];
-      const at = seconds(match[1], match[2], match[3]);
-      if (!Number.isFinite(at) || at < time || at <= last || at > (rows[i + 1]?.time ?? Infinity)) {
-        return plain;
-      }
-      last = at;
-      const start = at - time;
+    for (const [j, syllable] of syllables.entries()) {
+      // Fully elapsed syllables must already be lit on the first frame. Keep their distinct
+      // starts instead of collapsing their spans (and React keys) to zero.
+      const elapsedBeforeAudio = (syllables[j + 1]?.at ?? Infinity) <= offset;
+      const clock = elapsedBeforeAudio ? syllable.at - offset : onClock(syllable.at);
+      const position = (clock - start) / 1000;
       const prev = words[words.length - 1];
-      if (prev) prev.end = start;
-      const slice = body.slice((match.index ?? 0) + match[0].length, marks[n + 1]?.index);
-      if (slice) words.push({ text: slice, start });
+      if (prev) prev.end = position;
+      if (syllable.text) words.push({ text: syllable.text, start: position });
     }
     return words.length ? { ...plain, words } : plain;
   });
@@ -54,8 +96,8 @@ export function parseLRC(lrc: string): LyricLine[] {
 /** A local file is used only while this track's lyrics panel is open. */
 export async function readLocalLrc(file: Pick<Blob, 'size' | 'text'>): Promise<LyricLine[] | null> {
   if (file.size > 256 * 1024) return null;
-  const rows = parseLRC((await file.text()).replace(/^\uFEFF/, ''));
-  if (rows.length > 2000 || !rows.some((row) => row.text)) return null;
+  const rows = parseLRC((await file.text()).replace(/^\uFEFF/, ''), 2000);
+  if (!rows.some((row) => row.text)) return null;
   return rows;
 }
 
