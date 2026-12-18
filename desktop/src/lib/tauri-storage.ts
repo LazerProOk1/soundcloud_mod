@@ -7,7 +7,7 @@ import type { StateStorage } from 'zustand/middleware';
  *   %LOCALAPPDATA%\com.lazerprook1.soundcloudmod\EBWebView\...
  * so data survives between app launches automatically.
  *
- * Secondary (async, fire-and-forget): also write a JSON file to
+ * Non-auth stores also get a best-effort JSON backup in
  *   %APPDATA%\com.lazerprook1.soundcloudmod\<name>.json
  * for human-readable backup / cross-profile portability.        */
 
@@ -40,12 +40,25 @@ async function readFileBackup(name: string): Promise<string | null> {
   return null;
 }
 
+async function removeFileBackup(name: string): Promise<void> {
+  try {
+    const { remove, BaseDirectory } = await import('@tauri-apps/plugin-fs');
+    await remove(`${name}.json`, { baseDir: BaseDirectory.AppData });
+  } catch {
+    // Older installs might not have a backup at all.
+  }
+}
+
 export const tauriStorage: StateStorage = {
   /** Read: localStorage first (fast), fall back to file backup. */
   getItem: async (name: string): Promise<string | null> => {
     // Fast path: localStorage
     const lsValue = localStorage.getItem(LS_PREFIX + name);
-    if (lsValue !== null) return lsValue;
+    if (lsValue !== null) {
+      // Only a legacy build wrote this extra plaintext credential file.
+      if (name === 'sc-auth') await removeFileBackup(name);
+      return lsValue;
+    }
 
     // Slow path: maybe stored in file from an older version
     const fileValue = await readFileBackup(name);
@@ -53,6 +66,7 @@ export const tauriStorage: StateStorage = {
       // Migrate to localStorage for next time
       try {
         localStorage.setItem(LS_PREFIX + name, fileValue);
+        if (name === 'sc-auth') await removeFileBackup(name);
       } catch {
         /* ok */
       }
@@ -60,16 +74,16 @@ export const tauriStorage: StateStorage = {
     return fileValue;
   },
 
-  /** Write: localStorage (sync, guaranteed), then file (async, best-effort). */
+  /** Preferences can be backed up; credentials stay in WebView storage. */
   setItem: (name: string, value: string): void | Promise<void> => {
-    // Synchronous write to localStorage — always succeeds
     try {
       localStorage.setItem(LS_PREFIX + name, value);
     } catch {
-      // storage quota exceeded — rare
+      // Never create a credential file if the WebView store is unavailable.
+      if (name === 'sc-auth') return;
     }
-    // Async backup to file (fire-and-forget, not awaited by Zustand)
-    void writeFileBackup(name, value);
+    if (name === 'sc-auth') return removeFileBackup(name);
+    return writeFileBackup(name, value);
   },
 
   /** Remove from both locations. */
@@ -79,11 +93,6 @@ export const tauriStorage: StateStorage = {
     } catch {
       /* ok */
     }
-    try {
-      const { remove, BaseDirectory } = await import('@tauri-apps/plugin-fs');
-      await remove(`${name}.json`, { baseDir: BaseDirectory.AppData });
-    } catch {
-      /* ok if file doesn't exist */
-    }
+    await removeFileBackup(name);
   },
 };

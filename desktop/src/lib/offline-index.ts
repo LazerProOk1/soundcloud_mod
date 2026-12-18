@@ -1,5 +1,7 @@
 import { BaseDirectory, exists, mkdir, readTextFile, writeTextFile } from '@tauri-apps/plugin-fs';
+import { useAuthStore } from '../stores/auth';
 import type { Track } from '../stores/player';
+import { getSessionRevision } from './live-session';
 import type { LyricLine, LyricsResult, LyricsSource } from './lyrics';
 
 const BASE_DIR = BaseDirectory.AppData;
@@ -29,6 +31,7 @@ export interface CachedPlaylist<P = unknown> {
 
 interface OfflineIndex {
   likedUrns: string[];
+  likedOwnerUrn: string | null;
   followingUrns: string[];
   recentlyPlayedUrns: string[];
   tracksByUrn: Record<string, Track>;
@@ -40,6 +43,7 @@ interface OfflineIndex {
 
 const EMPTY_INDEX: OfflineIndex = {
   likedUrns: [],
+  likedOwnerUrn: null,
   followingUrns: [],
   recentlyPlayedUrns: [],
   tracksByUrn: {},
@@ -107,6 +111,7 @@ async function readIndexFile(): Promise<OfflineIndex> {
     const raw = await readTextFile(INDEX_PATH, { baseDir: BASE_DIR });
     const parsed = JSON.parse(raw) as OfflineIndex;
     return {
+      likedOwnerUrn: typeof parsed.likedOwnerUrn === 'string' ? parsed.likedOwnerUrn : null,
       likedUrns: Array.isArray(parsed.likedUrns) ? parsed.likedUrns : [],
       followingUrns: Array.isArray(parsed.followingUrns) ? parsed.followingUrns : [],
       recentlyPlayedUrns: Array.isArray(parsed.recentlyPlayedUrns) ? parsed.recentlyPlayedUrns : [],
@@ -176,7 +181,12 @@ export async function rememberTracks(tracks: Track[]) {
 }
 
 export async function rememberLikedTracks(tracks: Track[]) {
+  const owner = useAuthStore.getState().ownerUrn;
+  if (!owner) return;
+  const revision = getSessionRevision();
   const index = await loadIndex();
+  if (revision !== getSessionRevision() || owner !== useAuthStore.getState().ownerUrn) return;
+  index.likedOwnerUrn = owner;
   for (const track of tracks) {
     if (!track?.urn) continue;
     index.tracksByUrn[track.urn] = cloneTrack(track);
@@ -188,7 +198,17 @@ export async function rememberLikedTracks(tracks: Track[]) {
 }
 
 export async function getOfflineLikedTracks() {
+  const owner = useAuthStore.getState().ownerUrn;
+  if (!owner) return [];
+  const revision = getSessionRevision();
   const index = await loadIndex();
+  // Legacy snapshots have no owner. Never guess which account they belong to.
+  if (
+    revision !== getSessionRevision() ||
+    owner !== index.likedOwnerUrn ||
+    owner !== useAuthStore.getState().ownerUrn
+  )
+    return [];
   return index.likedUrns
     .map((urn) => index.tracksByUrn[urn])
     .filter((track): track is Track => Boolean(track));

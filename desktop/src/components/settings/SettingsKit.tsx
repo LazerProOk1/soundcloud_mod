@@ -26,7 +26,9 @@ export function SettingsSection({
         </div>
         {action}
       </div>
-      <div className="space-y-5">{children}</div>
+      <div data-settings-rows="" className="space-y-5">
+        {children}
+      </div>
     </section>
   );
 }

@@ -22,41 +22,55 @@ pub fn open_device_sink(
 ) -> Result<MixerDeviceSink, String> {
     use cpal::traits::{DeviceTrait, HostTrait};
 
-    let sent = Arc::new(AtomicBool::new(false));
-    let sent_clone = sent.clone();
-    let tx = reconnect_tx.clone();
-    let err_flag = error_flag.clone();
-    let error_cb = move |err: cpal::StreamError| {
-        eprintln!("[audio] stream error: {err}");
-        err_flag.store(true, Ordering::Relaxed);
-        if !sent_clone.swap(true, Ordering::Relaxed) {
-            tx.send(AudioThreadCmd::Reconnect).ok();
-        }
+    let host = cpal::default_host();
+    let device = if let Some(id) = device_id {
+        host.output_devices()
+            .map_err(|e| format!("Failed to list audio outputs: {e}"))?
+            .find(|dev| dev.id().ok().is_some_and(|value| value.to_string() == id))
+            .ok_or_else(|| format!("Device '{id}' not found"))?
+    } else {
+        host.default_output_device()
+            .ok_or_else(|| "No default audio output".to_string())?
     };
 
-    if let Some(id) = device_id {
-        let host = cpal::default_host();
-        if let Ok(devices) = host.output_devices() {
-            for dev in devices {
-                if dev.id().ok().map(|d| d.to_string()).as_deref() == Some(id) {
-                    let mut sink = DeviceSinkBuilder::from_device(dev)
-                        .map_err(|e| format!("Failed to open device '{}': {}", id, e))?
-                        .with_error_callback(error_cb)
-                        .open_stream()
-                        .map_err(|e| format!("Failed to open device '{}': {}", id, e))?;
-                    sink.log_on_drop(false);
-                    return Ok(sink);
-                }
-            }
-        }
-        return Err(format!("Device '{}' not found", id));
-    }
+    let default_channels = if cfg!(windows) {
+        device
+            .default_output_config()
+            .ok()
+            .map(|config| config.channels())
+    } else {
+        None
+    };
 
-    let mut sink = DeviceSinkBuilder::from_default_device()
-        .map_err(|e| format!("No audio output: {}", e))?
-        .with_error_callback(error_cb)
-        .open_stream()
-        .map_err(|e| format!("No audio output: {}", e))?;
+    let opened = crate::audio::output_policy::open_channel_layout(
+        cfg!(windows),
+        default_channels,
+        |channels| {
+            let builder = DeviceSinkBuilder::from_device(device.clone())?;
+            let builder = match channels {
+                Some(count) => builder.with_channels(count),
+                None => builder,
+            };
+            let tx = reconnect_tx.clone();
+            let err_flag = error_flag.clone();
+            let sent = AtomicBool::new(false);
+            builder
+                .with_error_callback(move |err: cpal::StreamError| {
+                    eprintln!("[audio] stream error: {err}");
+                    err_flag.store(true, Ordering::Relaxed);
+                    if !sent.swap(true, Ordering::Relaxed) {
+                        tx.send(AudioThreadCmd::Reconnect).ok();
+                    }
+                })
+                .open_stream()
+        },
+    );
+    let mut sink = opened.map_err(|e| {
+        format!(
+            "Failed to open audio output '{}': {e}",
+            device_id.unwrap_or("default")
+        )
+    })?;
     sink.log_on_drop(false);
     Ok(sink)
 }
@@ -76,54 +90,14 @@ pub fn switch_device(
     state: State<'_, AudioState>,
     device_name: Option<String>,
 ) -> Result<(), String> {
-    let switch_to_default = device_name.is_none();
-
-    #[cfg(target_os = "linux")]
-    let switch_name: Option<String> = {
-        if let Some(ref name) = device_name {
-            std::process::Command::new("pactl")
-                .args(["set-default-sink", name])
-                .status()
-                .map_err(|e| format!("pactl failed: {}", e))?;
-        }
-        None
-    };
-    #[cfg(not(target_os = "linux"))]
-    let switch_name: Option<String> = device_name;
-
-    let preserved_default_name = if switch_to_default {
-        current_default_output_name()
-    } else {
-        None
-    };
-
-    {
-        let mut player = state.player.lock().unwrap();
-        if let Some(old) = player.take() {
-            old.stop();
-        }
-        state.has_track.store(false, Ordering::Relaxed);
-        state.load_gen.fetch_add(1, Ordering::Relaxed);
-    }
-
-    let (reply_tx, reply_rx) = std::sync::mpsc::channel();
-    state
-        .audio_tx
-        .send(AudioThreadCmd::SwitchDevice {
-            name: switch_name,
-            reply: reply_tx,
-        })
-        .map_err(|e| e.to_string())?;
-
-    let new_mixer: Mixer = reply_rx
-        .recv_timeout(DEVICE_SWITCH_TIMEOUT)
-        .map_err(|e| format!("Device switch failed: {}", e))??;
-
-    *state.mixer.lock().unwrap() = new_mixer;
-    if let Some(name) = preserved_default_name {
+    let default_name = device_name
+        .is_none()
+        .then(current_default_output_name)
+        .flatten();
+    switch_to_device_internal(&state, device_name)?;
+    if let Some(name) = default_name {
         *state.last_known_default_output.lock().unwrap() = Some(name);
     }
-    engine::reload_current_track(&state)?;
     Ok(())
 }
 
@@ -209,12 +183,10 @@ fn handle_default_output_change(handle: &AppHandle) {
         return;
     };
 
-    let mut known_default = state.last_known_default_output.lock().unwrap();
-    if known_default.as_deref() == Some(current_default.as_str()) {
+    if state.last_known_default_output.lock().unwrap().as_deref() == Some(current_default.as_str())
+    {
         return;
     }
-    *known_default = Some(current_default.clone());
-    drop(known_default);
 
     diagnostics::log_native(
         handle,
@@ -231,6 +203,7 @@ fn handle_default_output_change(handle: &AppHandle) {
         return;
     }
 
+    *state.last_known_default_output.lock().unwrap() = Some(current_default.clone());
     handle
         .emit("audio:default-device-changed", current_default)
         .ok();
@@ -335,27 +308,26 @@ fn switch_to_device_internal(
     state: &AudioState,
     device_name: Option<String>,
 ) -> Result<(), String> {
+    // A growing stream cannot be reconstructed until its final cache file exists.
+    // Leave the working output untouched rather than reporting a successful silent switch.
+    if state.has_track.load(Ordering::Relaxed) && !engine::can_reload_current_track(state) {
+        return Err("Cannot switch output while this track is still buffering; try again once it has downloaded".into());
+    }
     #[cfg(target_os = "linux")]
     let switch_name: Option<String> = {
         if let Some(ref name) = device_name {
-            std::process::Command::new("pactl")
+            let status = std::process::Command::new("pactl")
                 .args(["set-default-sink", name])
                 .status()
-                .map_err(|e| format!("pactl failed: {}", e))?;
+                .map_err(|e| format!("pactl failed: {e}"))?;
+            if !status.success() {
+                return Err(format!("pactl could not select the output: {status}"));
+            }
         }
         None
     };
     #[cfg(not(target_os = "linux"))]
     let switch_name: Option<String> = device_name;
-
-    {
-        let mut player = state.player.lock().unwrap();
-        if let Some(old) = player.take() {
-            old.stop();
-        }
-        state.has_track.store(false, Ordering::Relaxed);
-        state.load_gen.fetch_add(1, Ordering::Relaxed);
-    }
 
     let (reply_tx, reply_rx) = std::sync::mpsc::channel();
     state
@@ -370,7 +342,117 @@ fn switch_to_device_internal(
         .recv_timeout(DEVICE_SWITCH_TIMEOUT)
         .map_err(|e| format!("Device switch failed: {}", e))??;
 
+    // A failed switch must not cancel an in-flight load or stop the old player.
+    // Keep the old player until reload has captured its pause state and song position.
+    state.load_gen.fetch_add(1, Ordering::Relaxed);
     *state.mixer.lock().unwrap() = new_mixer;
     engine::reload_current_track(state)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::num::NonZero;
+    use std::sync::{mpsc, Mutex};
+
+    /// One second of mono PCM; the real decoder and player run against in-memory mixers.
+    fn silence_wav() -> Arc<[u8]> {
+        let bytes = 16_000u32;
+        let mut wav = b"RIFF".to_vec();
+        wav.extend((36 + bytes).to_le_bytes());
+        wav.extend(b"WAVEfmt ");
+        wav.extend(16u32.to_le_bytes());
+        wav.extend(1u16.to_le_bytes());
+        wav.extend(1u16.to_le_bytes());
+        wav.extend(8_000u32.to_le_bytes());
+        wav.extend(16_000u32.to_le_bytes());
+        wav.extend(2u16.to_le_bytes());
+        wav.extend(16u16.to_le_bytes());
+        wav.extend(b"data");
+        wav.extend(bytes.to_le_bytes());
+        wav.resize(44 + bytes as usize, 0);
+        wav.into()
+    }
+
+    fn playing_track(paused: bool) -> (AudioState, mpsc::Receiver<AudioThreadCmd>) {
+        let (tx, rx) = mpsc::channel();
+        let (mixer, _output) =
+            rodio::mixer::mixer(NonZero::new(1).unwrap(), NonZero::new(8_000).unwrap());
+        let state = super::super::state::state_for_output(
+            Arc::new(Mutex::new(mixer)),
+            tx,
+            Arc::default(),
+            Arc::default(),
+        );
+        let (player, _source) = rodio::Player::new();
+        if paused {
+            player.pause();
+        }
+        *state.player.lock().unwrap() = Some(player);
+        *state.song_pos_secs.lock().unwrap() = 0.25;
+        *state.source_bytes.lock().unwrap() = Some(silence_wav());
+        state.has_track.store(true, Ordering::Relaxed);
+        (state, rx)
+    }
+
+    #[test]
+    fn unavailable_output_does_not_stop_or_cancel_playback() {
+        let (state, rx) = playing_track(false);
+        let worker = std::thread::spawn(move || {
+            let AudioThreadCmd::SwitchDevice { reply, .. } = rx.recv().unwrap() else {
+                panic!("unexpected command")
+            };
+            reply.send(Err("offline".into())).unwrap();
+        });
+        assert!(switch_to_device_internal(&state, None).is_err());
+        worker.join().unwrap();
+        assert!(state.player.lock().unwrap().is_some());
+        assert!(state.has_track.load(Ordering::Relaxed));
+        assert_eq!(state.load_gen.load(Ordering::Relaxed), 0);
+        assert_eq!(*state.song_pos_secs.lock().unwrap(), 0.25);
+    }
+
+    #[test]
+    fn keep_buffering_on_old_output_when_no_rebuild_source_exists() {
+        let (state, rx) = playing_track(false);
+        *state.source_bytes.lock().unwrap() = None;
+        assert!(switch_to_device_internal(&state, None).is_err());
+        assert!(matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
+        assert!(state.player.lock().unwrap().is_some());
+    }
+
+    #[test]
+    fn cached_track_resumes_at_the_same_position_with_its_pause_state() {
+        for paused in [true, false] {
+            let (state, rx) = playing_track(paused);
+            let stop = Arc::new(AtomicBool::new(false));
+            let done = stop.clone();
+            let worker = std::thread::spawn(move || {
+                let AudioThreadCmd::SwitchDevice { reply, .. } = rx.recv().unwrap() else {
+                    panic!("unexpected command")
+                };
+                let (mixer, mut output) =
+                    rodio::mixer::mixer(NonZero::new(1).unwrap(), NonZero::new(8000).unwrap());
+                reply.send(Ok(mixer)).unwrap();
+                // rodio seeks on the audio thread; pump small chunks with a bounded lifetime.
+                let start = std::time::Instant::now();
+                while !done.load(Ordering::Relaxed) && start.elapsed() < Duration::from_secs(3) {
+                    for _ in 0..32 {
+                        let _ = output.next();
+                    }
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            });
+            let result = switch_to_device_internal(&state, None);
+            stop.store(true, Ordering::Relaxed);
+            worker.join().unwrap();
+            result.unwrap();
+            let players = state.player.lock().unwrap();
+            let player = players.as_ref().unwrap();
+            assert_eq!(player.is_paused(), paused);
+            assert!(state.has_track.load(Ordering::Relaxed));
+            assert_eq!(*state.last_wall_pos_secs.lock().unwrap(), 0.25);
+        }
+    }
 }

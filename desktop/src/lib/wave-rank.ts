@@ -130,7 +130,11 @@ export function rankWave<T extends RankableTrack>(
   return out;
 }
 
-/** Familiar tracks mixed into the stream: one liked track after every `every` others. */
+/**
+ * Familiar tracks mixed into the stream: one liked track after every `every` others. Extra
+ * tracks left over when `base` runs out follow at the end, so a short or empty `base` never
+ * drops them.
+ */
 export function mixIn<T extends RankableTrack>(
   base: readonly T[],
   extra: readonly T[],
@@ -144,5 +148,6 @@ export function mixIn<T extends RankableTrack>(
     out.push(t);
     if ((i + 1) % every === 0 && j < add.length) out.push(add[j++]);
   });
+  out.push(...add.slice(j));
   return out;
 }

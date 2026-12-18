@@ -1,11 +1,9 @@
 import { api } from './api';
+import { type LyricLine, parseLRC } from './lyric-timing';
+
+export { type LyricLine, parseLRC } from './lyric-timing';
 
 export type LyricsSource = 'lrclib' | 'musixmatch' | 'genius' | 'netease' | 'self_gen' | 'none';
-
-export interface LyricLine {
-  time: number;
-  text: string;
-}
 
 export interface LyricsResult {
   plain: string | null;
@@ -21,19 +19,6 @@ interface BackendLyricsResponse {
   source: LyricsSource;
   language: string | null;
   languageConfidence: number | null;
-}
-
-/** Parse LRC format: [mm:ss.xx] text */
-export function parseLRC(lrc: string): LyricLine[] {
-  const lines: LyricLine[] = [];
-  for (const raw of lrc.split('\n')) {
-    const m = raw.match(/^\[(\d{2}):(\d{2})\.(\d{2,3})\]\s*(.*)/);
-    if (!m) continue;
-    const time = +m[1] * 60 + +m[2] + +m[3].padEnd(3, '0') / 1000;
-    const text = m[4].trim();
-    if (text) lines.push({ time, text });
-  }
-  return lines;
 }
 
 /** Parse "Artist - Title" from a combined string */

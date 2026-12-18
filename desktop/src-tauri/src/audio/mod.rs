@@ -6,6 +6,7 @@ mod device;
 mod engine;
 mod eq;
 mod media_controls;
+mod output_policy;
 mod state;
 mod tick;
 mod timing;

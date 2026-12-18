@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { useAuthStore } from '../stores/auth';
 import type { Track } from '../stores/player';
 import { recordEvent } from './events';
+import { getSessionRevision, subscribeSession } from './live-session';
 
 interface PagedTracks {
   collection: Track[];
@@ -19,6 +20,11 @@ const _listeners = new Set<() => void>();
 function notify() {
   for (const l of _listeners) l();
 }
+
+subscribeSession(() => {
+  _likedUrns.clear();
+  notify();
+});
 
 /** Sync liked URNs from loaded liked tracks (called on every useLikedTracks data change) */
 export function initLikedUrns(tracks: Track[], complete = false) {
@@ -87,7 +93,7 @@ export function optimisticToggleLike(qc: QueryClient, track: Track, nowLiked: bo
 
   // Update all liked tracks infinite queries
   qc.setQueriesData<{ pages: PagedTracks[]; pageParams: unknown[] }>(
-    { queryKey: ['me', 'likes', 'tracks'] },
+    { queryKey: ['me', 'likes', 'tracks', getSessionRevision()] },
     (old) => {
       if (!old?.pages) return old;
       if (nowLiked) {

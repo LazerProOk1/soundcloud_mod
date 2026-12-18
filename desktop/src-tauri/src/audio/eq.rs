@@ -66,25 +66,17 @@ impl<S: Source<Item = f32>> EqSource<S> {
     pub fn new(source: S, params: Arc<RwLock<EqParams>>) -> Self {
         let sample_rate = source.sample_rate();
         let channels = source.channels();
-        let fs: Hertz<f64> = (sample_rate.get() as f64).hz();
-
+        // A flat band is an identity filter, independent of sample rate. Do not
+        // design a filter for a frequency the current track cannot represent.
         let make_filters = || {
-            std::array::from_fn(|i| {
-                let filter_type = if i == 0 {
-                    Type::LowShelf(0.0)
-                } else if i == EQ_BANDS - 1 {
-                    Type::HighShelf(0.0)
-                } else {
-                    Type::PeakingEQ(0.0)
-                };
-                let q = if i == 0 || i == EQ_BANDS - 1 {
-                    Q_BUTTERWORTH_F64
-                } else {
-                    EQ_Q
-                };
-                let coeffs =
-                    Coefficients::<f64>::from_params(filter_type, fs, EQ_FREQS[i].hz(), q).unwrap();
-                DirectForm1::<f64>::new(coeffs)
+            std::array::from_fn(|_| {
+                DirectForm1::new(Coefficients {
+                    a1: 0.0,
+                    a2: 0.0,
+                    b0: 1.0,
+                    b1: 0.0,
+                    b2: 0.0,
+                })
             })
         };
 
@@ -104,7 +96,9 @@ impl<S: Source<Item = f32>> EqSource<S> {
     fn update_coefficients(&mut self, gains: &[f64; EQ_BANDS]) {
         let fs: Hertz<f64> = (self.sample_rate.get() as f64).hz();
         for i in 0..EQ_BANDS {
-            if (gains[i] - self.cached_gains[i]).abs() < 0.01 {
+            if EQ_FREQS[i] >= f64::from(self.sample_rate.get()) / 2.0
+                || (gains[i] - self.cached_gains[i]).abs() < 0.01
+            {
                 continue;
             }
 
@@ -188,5 +182,32 @@ impl<S: Source<Item = f32>> Source for EqSource<S> {
 
     fn try_seek(&mut self, pos: Duration) -> Result<(), SeekError> {
         self.source.try_seek(pos)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::num::NonZero;
+
+    #[test]
+    fn unavailable_bands_do_not_reject_or_change_low_rate_audio() {
+        let input = vec![0.25, -0.5, 0.125, 0.0];
+        let source = rodio::buffer::SamplesBuffer::new(
+            NonZero::new(1).unwrap(),
+            NonZero::new(8_000).unwrap(),
+            input.clone(),
+        );
+        let mut settings = EqParams {
+            enabled: true,
+            ..EqParams::default()
+        };
+        for (freq, gain) in EQ_FREQS.iter().zip(settings.gains.iter_mut()) {
+            if *freq >= 4_000.0 {
+                *gain = 12.0;
+            }
+        }
+        let output: Vec<_> = EqSource::new(source, Arc::new(RwLock::new(settings))).collect();
+        assert_eq!(output, input);
     }
 }

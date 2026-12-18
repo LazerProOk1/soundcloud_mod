@@ -8,12 +8,14 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useAuthStore } from '../stores/auth';
 import type { Track } from '../stores/player';
 import { usePlayerStore } from '../stores/player';
 import { useSettingsStore } from '../stores/settings';
 import { api } from './api';
 import { initLikedUrns } from './likes';
+import { getSessionRevision, subscribeSession } from './live-session';
 import { rememberFollowingTracks, rememberLikedTracks, rememberTracks } from './offline-index';
 
 /* ── Types ─────────────────────────────────────────────────────── */
@@ -186,8 +188,8 @@ function usePagedQuery<T>(opts: PagedQueryOptions<T>): PagedQueryResult<T> {
     number
   >({
     queryKey: opts.queryKey,
-    queryFn: ({ pageParam }) =>
-      api<PagedResponse<T>>(opts.url(pageParam, limit), {}, opts.timeoutMs),
+    queryFn: ({ pageParam, signal }) =>
+      api<PagedResponse<T>>(opts.url(pageParam, limit), { signal }, opts.timeoutMs),
     initialPageParam: 0,
     getNextPageParam: (last) => (last.has_more ? last.page + 1 : undefined),
     staleTime: opts.staleTime,
@@ -418,8 +420,10 @@ export const ALL_LIKES_PAGE_SIZE = 200;
  * so shuffle covers the whole list and scrolling never waits for the next page.
  */
 export function useLikedTracks(limit = 30, all = false) {
+  const revision = useSyncExternalStore(subscribeSession, getSessionRevision);
+  const owner = useAuthStore((s) => s.ownerUrn);
   const query = usePagedQuery<Track>({
-    queryKey: ['me', 'likes', 'tracks', limit],
+    queryKey: ['me', 'likes', 'tracks', revision, limit],
     url: (page, l) => pagedUrl('/me/likes/tracks', page, l),
     limit,
     staleTime: SHORT_CACHE_MS,
@@ -427,15 +431,16 @@ export function useLikedTracks(limit = 30, all = false) {
   });
 
   const tracks = query.items;
-  const complete = all && !query.hasNextPage && !query.isFetching;
+  const complete = all && query.isSuccess && !query.hasNextPage && !query.isFetching;
 
   // Merged into one effect — both fired simultaneously from the same data update
   // anyway; running them separately caused two concurrent IndexedDB writes.
   useEffect(() => {
-    if (!tracks.length) return;
+    if (revision !== getSessionRevision() || (!tracks.length && !complete)) return;
     initLikedUrns(tracks, complete);
-    void rememberLikedTracks(tracks);
-  }, [tracks, complete]);
+    // A partial/failed fetch must not overwrite an existing complete offline snapshot.
+    if (owner && complete) void rememberLikedTracks(tracks);
+  }, [tracks, complete, owner, revision]);
 
   // Likes change in other apps too: coming back to the window re-reads a stale list.
   const { refetch, isStale } = query;
@@ -461,6 +466,7 @@ export function useLikedTracks(limit = 30, all = false) {
  *   shared promise, which would cause a retry storm on every caller
  */
 const ALL_LIKES_MAX_PAGES = 50;
+let bulkGeneration = 0;
 let _allLikesPromise: Promise<Track[]> | null = null;
 let _allLikesRetryAt = 0; // wall-clock ms — don't retry before this
 let _allLikesFailCount = 0;
@@ -476,15 +482,23 @@ export function fetchAllLikedTracks(
     }
   }
 
+  const generation = bulkGeneration;
+  function checkScope() {
+    if (generation !== bulkGeneration)
+      throw new DOMException('Likes request superseded', 'AbortError');
+  }
   const promise = (async () => {
     const all: Track[] = [];
     for (let page = 0; page < ALL_LIKES_MAX_PAGES; page++) {
+      checkScope();
       const data = await api<TrackPage>(pagedUrl('/me/likes/tracks', page, pageSize));
+      checkScope();
       for (const t of data.collection) all.push(t);
       void rememberTracks(data.collection);
       onPage?.(data.collection);
       if (!data.has_more) break;
     }
+    checkScope();
     _allLikesFailCount = 0;
     _allLikesRetryAt = 0;
     void rememberLikedTracks(all);
@@ -494,6 +508,7 @@ export function fetchAllLikedTracks(
   if (!onPage) {
     _allLikesPromise = promise;
     promise.catch(() => {
+      if (_allLikesPromise !== promise) return;
       // Exponential backoff: don't allow a retry for at least 30s after failure,
       // doubling up to 5min. This prevents a retry storm when the network is down.
       const backoffMs = Math.min(30_000 * 2 ** Math.min(_allLikesFailCount++, 4), 300_000);
@@ -506,10 +521,13 @@ export function fetchAllLikedTracks(
 }
 
 export function invalidateAllLikesCache() {
+  bulkGeneration++;
   _allLikesPromise = null;
   _allLikesRetryAt = 0;
   _allLikesFailCount = 0;
 }
+
+subscribeSession(invalidateAllLikesCache);
 
 /* ── Fresh from followed artists ───────────────────────────────── */
 
