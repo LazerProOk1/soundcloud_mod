@@ -50,6 +50,7 @@ import {
 } from '../lib/icons';
 import { isUrnLiked } from '../lib/likes';
 import { matchOnSoundCloud } from '../lib/link-import';
+import { getSessionRevision } from '../lib/live-session';
 import {
   getArtistDisplay,
   getDisplayTitle,
@@ -91,6 +92,15 @@ function preferQuality(list: Track[]): Track[] {
 }
 
 const NO_TRACKS: Track[] = [];
+const WAVE_START_TIMEOUT_MS = 8_000;
+type StartIntent = {
+  trackUrn: string | undefined;
+  playing: boolean;
+  filterKey: string;
+  session: number;
+  expires: number;
+  timer: ReturnType<typeof setTimeout>;
+};
 function _registerWave(urns: string[]) {
   for (const u of urns) _waveUrns.add(u);
 }
@@ -150,9 +160,8 @@ export function SoundWavePage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  // "Start wave" pressed before the pool loaded: start it once the tracks arrive.
-  const startPending = useRef(false);
-  const [startQueued, setStartQueued] = useState(false);
+  const startPending = useRef<StartIntent | null>(null);
+  const [startStatus, setStartStatus] = useState<'idle' | 'pending' | 'timeout'>('idle');
   const selectedLanguages = useSettingsStore((s) => s.soundwaveLanguages);
   const setSelectedLanguages = useSettingsStore((s) => s.setSoundwaveLanguages);
   const hideLiked = useSettingsStore((s) => s.soundwaveHideLiked);
@@ -166,10 +175,10 @@ export function SoundWavePage() {
   const setWaveMode = useSettingsStore((s) => s.setSoundwaveMode);
 
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const currentUrn = currentTrack?.urn;
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const isBuffering = usePlayerStore((s) => s.isBuffering);
   const queue = usePlayerStore((s) => s.queue);
-  const togglePlay = usePlayerStore((s) => s.togglePlay);
   const openLyricsPanel = useLyricsStore((s) => s.openPanel);
   const playerNext = usePlayerStore((s) => s.next);
   const queryClient = useQueryClient();
@@ -204,8 +213,11 @@ export function SoundWavePage() {
   /* Fallback: liked → related pool */
   const likedQuery = useLikedTracks(60);
   // Radio seeds come from the whole library, not only the latest likes.
-  const allLiked = useLikedTracks(ALL_LIKES_PAGE_SIZE, true).tracks;
-  const { data: relatedPool } = useRelatedPool(likedQuery.tracks);
+  const { tracks: allLiked, isFetching: allLikedFetching } = useLikedTracks(
+    ALL_LIKES_PAGE_SIZE,
+    true,
+  );
+  const { data: relatedPool, isFetching: relatedFetching } = useRelatedPool(likedQuery.tracks);
   const localRecs = useRecommendedTracks(relatedPool, 40);
 
   const backendWorking = rawClusters.length > 0 || rawAllTracks.length > 0;
@@ -235,7 +247,7 @@ export function SoundWavePage() {
     .slice(0, 3)
     .map((s) => s.urn)
     .join(',');
-  const { data: seedRelated = [] } = useQuery({
+  const { data: seedRelated = [], isFetching: seedFetching } = useQuery({
     queryKey: ['wave-seeds', seedKey],
     enabled: isAuthenticated && seedKey.length > 0,
     staleTime: 10 * 60_000,
@@ -272,7 +284,7 @@ export function SoundWavePage() {
     return out;
   }, [allLiked, seeds, refreshSeed]);
   const ytmKey = ytmSeeds.map((s) => s.urn).join(',');
-  const { data: ytmData = NO_TRACKS } = useQuery({
+  const { data: ytmData = NO_TRACKS, isFetching: ytmFetching } = useQuery({
     queryKey: ['wave-ytm', ytmKey],
     enabled: isAuthenticated && useYtm && ytmSeeds.length > 0,
     staleTime: 30 * 60_000,
@@ -432,39 +444,108 @@ export function SoundWavePage() {
     toast.success(t('soundwave.moreLikeThisDone'));
   };
 
-  const handleStartWave = useCallback(() => {
-    // Still loading: remember the click and start as soon as the pool arrives.
-    if (allTracks.length === 0) {
-      startPending.current = true;
-      setStartQueued(true);
-      return;
-    }
-    startPending.current = false;
-    setStartQueued(false);
+  const filterKey = `${stableLanguages.join(',')}|${waveVibe}|${waveMode}|${hideLiked}|${hideVariants}|${useYtm}`;
+  const gatheringWave =
+    isFetching ||
+    seedFetching ||
+    (!backendWorking && (likedQuery.isFetching || relatedFetching)) ||
+    (!hideLiked && waveMode === 'similar' && likedQuery.isFetching) ||
+    (useYtm && (allLikedFetching || ytmFetching));
+
+  const clearStartIntent = useCallback((status: 'idle' | 'timeout' = 'idle') => {
+    if (startPending.current) clearTimeout(startPending.current.timer);
+    startPending.current = null;
+    setStartStatus(status);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (startPending.current) clearTimeout(startPending.current.timer);
+      startPending.current = null;
+    },
+    [],
+  );
+
+  const playWave = useCallback(() => {
+    if (allTracks.length === 0) return;
+    clearStartIntent();
     _waveUrns.clear();
     _registerWave(allTracks.map((tr) => tr.urn));
     usePlayerStore.getState().play(allTracks[0], allTracks);
-  }, [allTracks]);
+  }, [allTracks, clearStartIntent]);
 
-  // Changing language / vibe / mode while the wave plays restarts it with the new mix
-  // (once the re-filtered pool is ready), instead of finishing the old queue.
-  const filterKey = `${stableLanguages.join(',')}|${waveVibe}|${waveMode}|${hideLiked}|${hideVariants}`;
+  const handleStartWave = useCallback(() => {
+    if (startPending.current) {
+      clearStartIntent();
+      return;
+    }
+    if (allTracks.length > 0) {
+      playWave();
+      return;
+    }
+    if (!gatheringWave) return;
+    const player = usePlayerStore.getState();
+    startPending.current = {
+      trackUrn: player.currentTrack?.urn,
+      playing: player.isPlaying,
+      filterKey,
+      session: getSessionRevision(),
+      expires: Date.now() + WAVE_START_TIMEOUT_MS,
+      timer: setTimeout(() => clearStartIntent('timeout'), WAVE_START_TIMEOUT_MS),
+    };
+    setStartStatus('pending');
+  }, [allTracks.length, clearStartIntent, filterKey, gatheringWave, playWave]);
+
+  useEffect(() => {
+    const intent = startPending.current;
+    if (!intent) return;
+    const player = usePlayerStore.getState();
+    if (
+      !isAuthenticated ||
+      getSessionRevision() !== intent.session ||
+      currentUrn !== intent.trackUrn ||
+      isPlaying !== intent.playing ||
+      player.currentTrack?.urn !== intent.trackUrn ||
+      player.isPlaying !== intent.playing ||
+      filterKey !== intent.filterKey
+    ) {
+      clearStartIntent();
+    } else if (Date.now() >= intent.expires) {
+      // Timers can be throttled while the window is hidden.
+      clearStartIntent('timeout');
+    } else if (allTracks.length > 0) {
+      playWave();
+    } else if (!gatheringWave) {
+      clearStartIntent();
+    }
+  }, [
+    allTracks.length,
+    clearStartIntent,
+    currentUrn,
+    filterKey,
+    gatheringWave,
+    isAuthenticated,
+    isPlaying,
+    playWave,
+  ]);
+
+  // Changing language / vibe / mode while the wave plays restarts it with the new mix.
   const prevFilterKey = useRef(filterKey);
   const restartPending = useRef(false);
-  useEffect(() => {
-    if (!startPending.current || allTracks.length === 0) return;
-    handleStartWave();
-  }, [allTracks, handleStartWave]);
   useEffect(() => {
     if (prevFilterKey.current === filterKey) return;
     prevFilterKey.current = filterKey;
     if (isWaveTrack) restartPending.current = true;
   }, [filterKey, isWaveTrack]);
   useEffect(() => {
+    if (!isWaveTrack) {
+      restartPending.current = false;
+      return;
+    }
     if (!restartPending.current || allTracks.length === 0) return;
     restartPending.current = false;
-    handleStartWave();
-  }, [allTracks, handleStartWave]);
+    playWave();
+  }, [allTracks, isWaveTrack, playWave]);
 
   // "More like this": once the seed's related tracks arrive, the rest of the queue is rebuilt
   // around them (the current track keeps playing).
@@ -514,15 +595,17 @@ export function SoundWavePage() {
   // The big button controls whatever is playing (shown in the centre); with nothing
   // playing it starts the wave.
   const handlePlayPause = useCallback(() => {
-    if (currentTrack) togglePlay();
-    else if (allTracks.length > 0) handleStartWave();
-  }, [currentTrack, allTracks.length, togglePlay, handleStartWave]);
+    const player = usePlayerStore.getState();
+    if (player.currentTrack) player.togglePlay();
+    else handleStartWave();
+  }, [handleStartWave]);
 
   const handleRefresh = useCallback(() => {
+    clearStartIntent();
     setIsRefreshing(true);
     setRefreshSeed((s) => s + 1);
     setTimeout(() => setIsRefreshing(false), 700);
-  }, []);
+  }, [clearStartIntent]);
 
   const artistTarget = displayTrack?.enrichment?.primary_artist?.id
     ? `/artist/${encodeURIComponent(displayTrack.enrichment.primary_artist.id)}`
@@ -534,6 +617,9 @@ export function SoundWavePage() {
 
   const spinning = isRefreshing || isFetching || isLoading;
   const playingHere = isPlaying && !!currentTrack;
+  const startQueued = startStatus === 'pending';
+  const canStart = startQueued || gatheringWave || allTracks.length > 0;
+  const startLabel = t(startQueued ? 'soundwave.cancelStart' : 'soundwave.startWave');
 
   return (
     <div
@@ -714,15 +800,16 @@ export function SoundWavePage() {
                   <button
                     type="button"
                     onClick={handleStartWave}
+                    disabled={!canStart}
                     title={t('soundwave.nowPlayingOther', { title: currentTrack.title })}
                     className="press mx-auto mt-2 flex h-8 select-none items-center gap-1.5 rounded-full ui-primary px-3.5 text-[12.5px] font-bold cursor-pointer disabled:opacity-40"
                   >
-                    {startQueued && allTracks.length === 0 ? (
+                    {startQueued ? (
                       <Loader2 size={12} className="animate-spin" />
                     ) : (
                       <Play size={12} fill="currentColor" strokeWidth={0} />
                     )}
-                    {t('soundwave.startWave')}
+                    {startLabel}
                   </button>
                 ) : (
                   <p className="mt-1.5 flex items-center justify-center gap-1.5 text-[13px] text-white/45">
@@ -764,7 +851,8 @@ export function SoundWavePage() {
               type="button"
               key={displayTrack?.urn ?? 'none'}
               onClick={handlePlayPause}
-              aria-label={isPlaying && currentTrack ? t('kb.playPause') : t('soundwave.startWave')}
+              aria-label={currentTrack ? t('kb.playPause') : startLabel}
+              disabled={!currentTrack && !canStart}
               ref={coverRef}
               style={{
                 // Tilt toward the cursor, an occasional idle tilt (CSS), bass pulse and sway.
@@ -809,7 +897,7 @@ export function SoundWavePage() {
                 }`}
               >
                 <span className="play-fab flex h-14 w-14 items-center justify-center rounded-full bg-white text-black shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition-transform duration-200 group-hover/art:scale-110">
-                  {isBuffering && currentTrack ? (
+                  {(isBuffering && currentTrack) || (startQueued && !currentTrack) ? (
                     <Loader2 size={24} className="animate-spin" />
                   ) : playingHere ? (
                     <Pause size={24} fill="currentColor" strokeWidth={0} />
@@ -829,6 +917,17 @@ export function SoundWavePage() {
               <SkipForward size={20} fill="currentColor" />
             </button>
           </div>
+
+          <p
+            role="status"
+            className={startStatus === 'idle' ? 'sr-only' : 'text-center text-sm text-white/65'}
+          >
+            {startQueued
+              ? t('soundwave.preparingStart')
+              : startStatus === 'timeout'
+                ? t('soundwave.startTimedOut')
+                : ''}
+          </p>
 
           {/* Dotted spectrum, progress and actions */}
           {currentTrack && (
