@@ -114,6 +114,8 @@ export interface SettingsState {
   lyricsVisualizer: boolean;
   /** Synced lyrics light up word by word (karaoke) instead of whole lines. */
   lyricsWordMode: boolean;
+  /** Opt-in approximate timing for sources which only timestamp lines. */
+  lyricsApproximateTiming: boolean;
   cacheListenedTracks: boolean;
   /** Crossfade duration in seconds. 0 = disabled. */
   crossfadeDuration: number;
@@ -162,6 +164,7 @@ export interface SettingsState {
   setSoundwaveHideLiked: (v: boolean) => void;
   setLyricsVisualizer: (v: boolean) => void;
   setLyricsWordMode: (v: boolean) => void;
+  setLyricsApproximateTiming: (v: boolean) => void;
   setCacheListenedTracks: (v: boolean) => void;
   setCrossfadeDuration: (secs: number) => void;
   setArtistWaveCollapsed: (v: boolean) => void;
@@ -217,6 +220,7 @@ const DEFAULTS = {
   soundwaveYtm: true,
   lyricsVisualizer: false,
   lyricsWordMode: true,
+  lyricsApproximateTiming: false,
   cacheListenedTracks: true,
   crossfadeDuration: 0,
   crossfadeCurve: 'equal' as CrossfadeCurve,
@@ -295,6 +299,7 @@ export const useSettingsStore = create<SettingsState>()(
       setSoundwaveYtm: (soundwaveYtm) => set({ soundwaveYtm }),
       setLyricsVisualizer: (lyricsVisualizer) => set({ lyricsVisualizer }),
       setLyricsWordMode: (lyricsWordMode) => set({ lyricsWordMode }),
+      setLyricsApproximateTiming: (lyricsApproximateTiming) => set({ lyricsApproximateTiming }),
       setCrossfadeCurve: (crossfadeCurve) => set({ crossfadeCurve }),
       setCrossfadeOnSkip: (crossfadeOnSkip) => set({ crossfadeOnSkip }),
       setCrossfadeKeepAlbums: (crossfadeKeepAlbums) => set({ crossfadeKeepAlbums }),
@@ -390,6 +395,7 @@ export const useSettingsStore = create<SettingsState>()(
         soundwaveYtm: s.soundwaveYtm,
         lyricsVisualizer: s.lyricsVisualizer,
         lyricsWordMode: s.lyricsWordMode,
+        lyricsApproximateTiming: s.lyricsApproximateTiming,
         cacheListenedTracks: s.cacheListenedTracks,
         crossfadeDuration: s.crossfadeDuration,
         crossfadeCurve: s.crossfadeCurve,

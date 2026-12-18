@@ -35,13 +35,30 @@ export const SETTINGS_BACKUP_KEYS = [
   'soundwaveMode',
   'soundwaveVibe',
   'soundwaveHideLiked',
+  'soundwaveHideVariants',
   'soundwaveYtm',
   'lyricsVisualizer',
+  'lyricsApproximateTiming',
+  'lyricsWordMode',
   'cacheListenedTracks',
   'crossfadeDuration',
+  'crossfadeCurve',
+  'crossfadeOnSkip',
+  'crossfadeKeepAlbums',
   'artistWaveCollapsed',
   'panelStyle',
+  'sidebarLikedPlaylists',
 ] as const;
+
+const BOOLEAN_PRESENTATION_KEYS = new Set([
+  'lyricsWordMode',
+  'lyricsApproximateTiming',
+  'lyricsVisualizer',
+  'soundwaveHideVariants',
+  'crossfadeOnSkip',
+  'crossfadeKeepAlbums',
+  'sidebarLikedPlaylists',
+]);
 
 export interface ProfileBackupPayload {
   format: typeof BACKUP_FORMAT;
@@ -106,6 +123,15 @@ export function parseProfileBackupPayload(raw: unknown): ProfileBackupPayload | 
   const settings: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(raw.settings)) {
     if (allowedKeys.has(key) && typeof value !== 'function') {
+      if (BOOLEAN_PRESENTATION_KEYS.has(key) && typeof value !== 'boolean') continue;
+      if (
+        key === 'crossfadeCurve' &&
+        value !== 'equal' &&
+        value !== 'linear' &&
+        value !== 'scurve'
+      ) {
+        continue;
+      }
       // A malformed optional field must not replace the usable value in the settings store.
       if (
         key === 'eqCustomPresets' &&
