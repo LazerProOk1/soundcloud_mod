@@ -35,3 +35,24 @@ pnpm tauri dev
 These commands use main after integration. To try the candidate **before** merge, insert `git switch integration/reviewed-soundcloud` after changing directories. For an optimized Windows binary without installer/updater signing, run `pnpm tauri build --no-bundle` in `desktop/`; find the compiled EXE in `src-tauri/target/release/`. Opening Vite in a regular browser will not start the native audio engine. The configured external API must be reachable for online playback.
 
 On Ubuntu, install Git/Node/pnpm/Rust and the WebKitGTK 4.1, Ayatana AppIndicator, librsvg and ALSA development packages as in [.github/workflows/ci.yml](.github/workflows/ci.yml), plus the standard C/C++ toolchain, pkg-config, cmake and OpenSSL development headers. Then use the same clone, install and `pnpm tauri dev` commands in a graphical desktop session.
+
+## Owned-playlist append safety follow-up
+
+- In the actual Add to playlist menu, a synthetic target with 205 existing tracks would send
+  replacements containing only 51 (embedded preview) or 201 (first page plus new track).
+  A first-page failure would send a replacement with just the new track. Reproduced on current
+  main `917ffd6` and the `v1.4.2` tag's frontend. Captured payloads in memory only; no real write.
+- The ordinary dialog now reads only the chosen playlist, verifies current account and playlist
+  ownership, requires all numbered pages and the exact declared count, then rechecks ownership,
+  count and modification stamp before any replacement. Existing order and duplicates are
+  preserved; new duplicates are skipped. A potentially applied but unconfirmed write is not
+  automatically retried. The final metadata check is not an atomic server-side precondition.
+- Run `python scripts/check-playlist-append.py desktop/dist` after building the frontend
+  (Python Playwright + Chromium; `CHROMIUM_EXECUTABLE` can set the executable). The unchanged
+  smoke check covers ten fixtures including complete 205 and empty playlists, duplicate track on
+  a later page, first/second page errors, malformed/truncated pages, ownership, and a change
+  before replacement. The unit suite also covers overlapping writes, account-generation changes,
+  preserving duplicates and order, the capacity limit, and uncertainty after sending a write.
+- Real authenticated accounts, host responses, and native OS-specific UI were not used. This
+  isolates ordinary append; the separate hotkey, playlist reordering, and import code are not
+  covered by this change.

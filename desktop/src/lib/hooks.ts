@@ -17,6 +17,7 @@ import { api } from './api';
 import { initLikedUrns } from './likes';
 import { getSessionRevision, subscribeSession } from './live-session';
 import { rememberFollowingTracks, rememberLikedTracks, rememberTracks } from './offline-index';
+import { appendToOwnedPlaylist } from './playlist-append';
 
 /* ── Types ─────────────────────────────────────────────────────── */
 
@@ -854,22 +855,11 @@ export function useUpdatePlaylistTracks(playlistUrn: string | undefined) {
 export function useAddToPlaylist() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({
-      playlistUrn,
-      existingTrackUrns,
-      newTrackUrns,
-    }: {
-      playlistUrn: string;
-      existingTrackUrns: string[];
-      newTrackUrns: string[];
-    }) => {
-      const allUrns = [...existingTrackUrns, ...newTrackUrns];
-      return api<Playlist>(`/playlists/${encodeURIComponent(playlistUrn)}`, {
-        method: 'PUT',
-        body: JSON.stringify({ playlist: { tracks: allUrns.map((urn) => ({ urn })) } }),
-      });
-    },
-    onSuccess: (_data, vars) => {
+    retry: false,
+    mutationFn: ({ playlistUrn, newTrackUrns }: { playlistUrn: string; newTrackUrns: string[] }) =>
+      appendToOwnedPlaylist(playlistUrn, newTrackUrns),
+    onSuccess: (outcome, vars) => {
+      if (outcome !== 'added') return;
       qc.invalidateQueries({ queryKey: ['playlist', vars.playlistUrn] });
       qc.invalidateQueries({ queryKey: ['playlist', vars.playlistUrn, 'tracks'] });
       qc.invalidateQueries({ queryKey: ['me', 'playlists'] });
