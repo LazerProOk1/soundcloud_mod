@@ -44,35 +44,33 @@ let tickId: ReturnType<typeof setInterval> | null = null;
 function checkTimer() {
   const { endsAt, afterTrack, cancel } = useSleepTimer.getState();
 
-  if (afterTrack) {
-    // Wait until the current track ends (handled by subscribeAfterTrack below)
-    return;
-  }
-
-  if (!endsAt) return;
-
-  if (Date.now() >= endsAt) {
-    usePlayerStore.getState().pause();
+  if (!afterTrack && endsAt !== null && Date.now() >= endsAt) {
     cancel();
+    usePlayerStore.getState().pause();
   }
+}
+
+/** Consume this one-shot before changing the player; its subscriptions run synchronously. */
+export function pauseAfterTrack(): boolean {
+  const { afterTrack, cancel } = useSleepTimer.getState();
+  if (!afterTrack) return false;
+  cancel();
+  usePlayerStore.getState().pause();
+  return true;
 }
 
 export function initSleepTimer() {
   if (tickId !== null) return;
   tickId = setInterval(checkTimer, 1000);
 
-  // Subscribe to track changes for "after track" mode
-  let lastUrn: string | null = usePlayerStore.getState().currentTrack?.urn ?? null;
-  usePlayerStore.subscribe((state) => {
-    const urn = state.currentTrack?.urn ?? null;
-    if (urn !== lastUrn && lastUrn !== null) {
-      // Track changed — if afterTrack mode is active, pause now (before the new track plays)
-      const { afterTrack, cancel } = useSleepTimer.getState();
-      if (afterTrack) {
-        usePlayerStore.getState().pause();
-        cancel();
-      }
+  // Manual skips can move to another occurrence of the very same song.
+  usePlayerStore.subscribe((state, previous) => {
+    if (!previous.currentTrack) return;
+    if (
+      state.currentTrack?.urn !== previous.currentTrack.urn ||
+      (state.queue === previous.queue && state.queueIndex !== previous.queueIndex)
+    ) {
+      pauseAfterTrack();
     }
-    lastUrn = urn;
   });
 }

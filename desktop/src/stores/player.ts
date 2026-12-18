@@ -276,8 +276,10 @@ export const usePlayerStore = create<PlayerState>()(
       prev: () => {
         const { queue, queueIndex } = get();
         const prevIdx = Math.max(0, queueIndex - 1);
+        const track = queue[prevIdx];
+        if (!track) return;
         set({
-          currentTrack: queue[prevIdx],
+          currentTrack: track,
           queueIndex: prevIdx,
           isPlaying: true,
         });
@@ -390,11 +392,9 @@ export const usePlayerStore = create<PlayerState>()(
             return { queue: [], queueIndex: -1, originalQueue: null };
           }
           const kept = s.queue.slice(0, s.queueIndex + 1);
-          const keptUrns = new Set(kept.map((t) => t.urn));
-          const originalQueue = s.originalQueue
-            ? s.originalQueue.filter((t) => keptUrns.has(t.urn))
-            : null;
-          return { queue: kept, originalQueue };
+          // Only the played prefix survives, in the order it was heard. Filtering by
+          // URN could bring back another occurrence or move played songs into Up Next.
+          return { queue: kept, originalQueue: s.shuffle ? kept : null };
         }),
 
       toggleShuffle: () => {
@@ -413,7 +413,17 @@ export const usePlayerStore = create<PlayerState>()(
           // OFF: restore original order
           const { originalQueue } = get();
           if (originalQueue && currentTrack) {
-            const idx = originalQueue.findIndex((t) => t.urn === currentTrack.urn);
+            // A preserved prefix (e.g. Clear Upcoming) already points at the right
+            // occurrence of a repeated song. Don't jump to its first occurrence.
+            const samePrefix =
+              queueIndex >= 0 &&
+              queueIndex < originalQueue.length &&
+              queue
+                .slice(0, queueIndex + 1)
+                .every((track, i) => track.urn === originalQueue[i]?.urn);
+            const idx = samePrefix
+              ? queueIndex
+              : originalQueue.findIndex((t) => t.urn === currentTrack.urn);
             set({
               shuffle: false,
               queue: originalQueue,
