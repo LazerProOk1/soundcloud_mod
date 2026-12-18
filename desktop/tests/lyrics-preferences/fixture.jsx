@@ -10,6 +10,7 @@ import {usePlayerStore} from '../../src/stores/player';
 import {useSettingsStore} from '../../src/stores/settings';
 import {lyricsQueryKey} from '../../src/lib/lyrics-fetch';
 import {parseLRC} from '../../src/lib/lyric-timing';
+import {getCurrentTime} from '../../src/lib/audio';
 import '../../src/index.css';
 
 // Isolate only the network and native boundary. The panel, buttons, queue, native event
@@ -29,9 +30,19 @@ for (const [i,t] of tracks.entries()) {
   q.setQueryData(lyricsQueryKey(t), i===2 ? null : i===3 ? {source:'lrclib',plain:'Plain lyrics',synced:null}
     : {source:'lrclib',plain:null,synced:parseLRC(lines)});
 }
+q.setQueryData(['lyrics','search','Fixture Artist','Replacement',30000], {
+  source:'lrclib', synced:parseLRC('[00:00.00]Replacement verse'), plain:null,
+});
 usePlayerStore.getState().setQueue(tracks);
 usePlayerStore.getState().playFromQueue(0);
-window.testNativeEnded = () => emit('audio:ended');
+window.testNativeEnded = async () => {
+  // A native ended immediately after a seek is intentionally ignored by the real
+  // audio engine. Model the remaining playback time, then deliver its true final tick.
+  const duration = usePlayerStore.getState().currentTrack.duration / 1000;
+  await new Promise(resolve => setTimeout(resolve, (duration - getCurrentTime()) * 1000 + 100));
+  await emit('audio:tick', duration);
+  await emit('audio:ended');
+};
 createRoot(document.querySelector('#root')).render(<MemoryRouter><QueryClientProvider client={q}>
   <NowPlayingBar onQueueToggle={()=>{}} queueOpen={false}/><LyricsPanel/>
 </QueryClientProvider></MemoryRouter>);

@@ -1235,7 +1235,8 @@ const SplitDivider = React.memo(
 const LyricsPane = React.memo(({ track }: { track: Track }) => {
   const { t } = useTranslation();
   const [localLines, setLocalLines] = useState<LyricLine[] | null>(null);
-  const [estimate, setEstimate] = useState(false);
+  const estimate = useSettingsStore((s) => s.lyricsApproximateTiming);
+  const setEstimate = useSettingsStore((s) => s.setLyricsApproximateTiming);
   const pickSerial = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const wordMode = useSettingsStore((s) => s.lyricsWordMode);
@@ -1323,7 +1324,6 @@ const LyricsPane = React.memo(({ track }: { track: Track }) => {
         onSubmit={(artist, title) => {
           pickSerial.current++;
           setLocalLines(null);
-          setEstimate(false);
           // Clear the disk cache so manual search doesn't return stale wrong lyrics
           void forgetLyrics(track.urn);
           if (onDisk) {
@@ -1358,7 +1358,6 @@ const LyricsPane = React.memo(({ track }: { track: Track }) => {
             toast.error(t('track.lyricsFileError'));
             return;
           }
-          setEstimate(false);
           setLocalLines(imported);
         }}
       />
@@ -1377,7 +1376,6 @@ const LyricsPane = React.memo(({ track }: { track: Track }) => {
           onClick={() => {
             pickSerial.current++;
             setLocalLines(null);
-            setEstimate(false);
           }}
         >
           {t('track.lyricsFileClear')}

@@ -22,9 +22,17 @@ const preferences = {
 };
 
 test('JSON export/import keeps lyrics, discovery, crossfade and sidebar choices, not session data', () => {
-  const result = parseProfileBackupPayload(JSON.parse(JSON.stringify(payload({
-    ...preferences, privateFixtureOnly: 'DO-NOT-EXPORT', currentTrack: 'fake-track',
-  }))));
+  const result = parseProfileBackupPayload(
+    JSON.parse(
+      JSON.stringify(
+        payload({
+          ...preferences,
+          privateFixtureOnly: 'DO-NOT-EXPORT',
+          currentTrack: 'fake-track',
+        }),
+      ),
+    ),
+  );
   assert.deepEqual(result?.settings, preferences);
   assert.ok(!JSON.stringify(result).includes('DO-NOT-EXPORT'));
 });
@@ -32,8 +40,8 @@ test('JSON export/import keeps lyrics, discovery, crossfade and sidebar choices,
 test('missing or malformed optional presentation settings do not reset existing choices', () => {
   const invalid = Object.fromEntries(Object.keys(preferences).map((key) => [key, 'invalid']));
   for (const settings of [{}, invalid]) {
-    const restored = parseProfileBackupPayload({...payload({}), settings});
+    const restored = parseProfileBackupPayload({ ...payload({}), settings });
     assert.ok(restored);
-    assert.deepEqual({...preferences, ...restored.settings}, preferences);
+    assert.deepEqual({ ...preferences, ...restored.settings }, preferences);
   }
 });
