@@ -24,6 +24,7 @@
   "player": {
     "queue": "Queue",
     "nowPlaying": "Now Playing",
+    "nothingPlaying": "Nothing playing",
     "upNext": "Up Next",
     "clearUpcoming": "Clear upcoming",
     "clearQueue": "Clear Queue",
