@@ -848,6 +848,8 @@
     "cancelDownload": "Отменить скачивание"
   },
   "window": {
+    "openMiniPlayer": "Открыть мини-плеер",
+    "exitMiniPlayer": "Вернуть основное окно",
     "maximize": "Развернуть",
     "restore": "Свернуть в окно",
     "minimize": "Свернуть",

@@ -6,6 +6,7 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getCurrentTime, getDuration, handlePrev, seek } from '../../lib/audio';
 import { art } from '../../lib/formatters';
 import { setTrackLiked } from '../../lib/like-toggle';
@@ -220,6 +221,7 @@ const GhostBtn = ({
 
 /* ── Main component ─────────────────────────────────────────── */
 function MiniPlayerInner() {
+  const { t } = useTranslation();
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
@@ -438,6 +440,8 @@ function MiniPlayerInner() {
         <button
           type="button"
           className="ui-icon"
+          aria-label={t('window.exitMiniPlayer')}
+          title={t('window.exitMiniPlayer')}
           onClick={() => void exit()}
           style={{
             border: 'none',
