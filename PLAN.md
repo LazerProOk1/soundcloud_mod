@@ -37,3 +37,9 @@ For [issue #14](https://github.com/LazerProOk1/soundcloud_mod/issues/14), develo
 formatting and recovery plus regression tests; preserve the existing native endpoints and the
 preview's normal CDN-to-cache-to-smaller sequence. Do not equate synthetic input with the
 reporter's Windows installer or close the issue without a real-device retest.
+
+## Background pagination follow-up
+
+Start `fix/stop-likes-pagination-retries` from candidate `d8e5246` (#19). Own the shared
+pagination hook, Liked/Playlist track-list recovery controls, translations and their regression.
+Keep successful pages intact and leave the separate SoundWave play/queue behavior unchanged.

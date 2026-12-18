@@ -2,6 +2,7 @@ import {
   type DefaultError,
   type InfiniteData,
   type QueryKey,
+  type QueryState,
   type UseInfiniteQueryResult,
   useInfiniteQuery,
   useMutation,
@@ -163,7 +164,7 @@ interface PagedQueryOptions<T> {
   /** Auto-fetch all pages until exhausted. Use sparingly. */
   autoFetchAll?: boolean;
   dedupe?: (item: T) => string;
-  /** TanStack Query retry count. Defaults to 3; set to 1 for faster failure on flaky endpoints. */
+  /** Override the app QueryClient retry policy (one retry by default). */
   retry?: number | boolean;
   /** Request timeout in ms (default 60 000). Set lower for interactive queries. */
   timeoutMs?: number;
@@ -173,6 +174,12 @@ type PagedQueryResult<T> = UseInfiniteQueryResult<
   InfiniteData<PagedResponse<T>, number>,
   DefaultError
 > & { items: T[] };
+
+// A partial failure marks the cache stale. Mount/reconnect must not replace the
+// failed next-page state with a background refetch just before the user can retry.
+function canAutoRefreshPages({ state }: { state: Pick<QueryState, 'status' | 'fetchMeta'> }) {
+  return state.status !== 'error' || state.fetchMeta?.fetchMore?.direction !== 'forward';
+}
 
 /**
  * Унифицированный page-based useInfiniteQuery helper. Бэк отдаёт
@@ -196,16 +203,20 @@ function usePagedQuery<T>(opts: PagedQueryOptions<T>): PagedQueryResult<T> {
     gcTime: opts.gcTime ?? INFINITE_GC_MS,
     maxPages: opts.maxPages,
     enabled: opts.enabled,
-    retry: opts.retry,
+    ...(opts.retry === undefined ? {} : { retry: opts.retry }),
+    ...(opts.autoFetchAll
+      ? { refetchOnMount: canAutoRefreshPages, refetchOnReconnect: canAutoRefreshPages }
+      : {}),
   });
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: opts.autoFetchAll is stable, query is captured
+  const { fetchNextPage, fetchStatus, hasNextPage, isFetchNextPageError } = query;
   useEffect(() => {
-    if (!opts.autoFetchAll) return;
-    if (query.hasNextPage && !query.isFetchingNextPage) {
-      query.fetchNextPage();
+    // Successful pages can advance; a terminal next-page failure cannot. Multiple
+    // consumers (e.g. Home and Sidebar) must share, not cancel/restart, the same fetch.
+    if (opts.autoFetchAll && hasNextPage && fetchStatus === 'idle' && !isFetchNextPageError) {
+      void fetchNextPage({ cancelRefetch: false });
     }
-  }, [opts.autoFetchAll, query.hasNextPage, query.isFetchingNextPage, query.data]);
+  }, [opts.autoFetchAll, hasNextPage, fetchStatus, isFetchNextPageError, fetchNextPage]);
 
   // Stabilize dedupe function reference with a ref so the useMemo below only
   // recomputes when query.data actually changes — not on every render where the
@@ -443,15 +454,15 @@ export function useLikedTracks(limit = 30, all = false) {
   }, [tracks, complete, owner, revision]);
 
   // Likes change in other apps too: coming back to the window re-reads a stale list.
-  const { refetch, isStale } = query;
+  const { refetch, isStale, isFetchNextPageError } = query;
   useEffect(() => {
-    if (!all) return;
+    if (!all || isFetchNextPageError) return;
     const onFocus = () => {
       if (isStale) void refetch();
     };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, [all, isStale, refetch]);
+  }, [all, isStale, isFetchNextPageError, refetch]);
 
   return { tracks, ...query };
 }

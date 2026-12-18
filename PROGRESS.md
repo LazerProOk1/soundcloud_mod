@@ -53,3 +53,18 @@ On Ubuntu, install Git/Node/pnpm/Rust and the WebKitGTK 4.1, Ayatana AppIndicato
   unavailable cover stopped retrying. In Windows-style routing the CDN resize also recovered via
   the cached small variant. Mac-style URL routing was simulated here; the earlier preview's
   separate WKWebView check covers its native protocol.
+
+## Background pagination follow-up (candidate #19)
+
+- One successful bulk likes page followed by a persistently failing second page started another
+  pagination cycle. An undefined hook setting also overrode the app's one-retry default.
+- Shared automatic pagination now honors the configured retry count and stops on a failed next
+  page. Liked Tracks and playlists keep the loaded rows and let the user retry the failed page.
+  An owned playlist cannot be reordered or have tracks removed while its list is partial.
+- With fake IPC and all external responses blocked, the production Home route asked for pages
+  `[0, 1, 1, 1, 1, 1, 1]` on `d8e5246`; the unchanged browser test now observes `[0, 1, 1]`,
+  then an explicit retry in Liked Tracks appends page 1 exactly once.
+  Run `python scripts/check-likes-pagination.py desktop/dist` after building the frontend
+  (Python Playwright + Chromium; override the executable via `CHROMIUM_EXECUTABLE`).
+- 86 TypeScript/JavaScript tests, TypeScript/Vite and Biome CI passed. The browser test is
+  synthetic and does not establish that this bug caused the reported MacBook slowness.

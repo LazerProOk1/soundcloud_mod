@@ -39,6 +39,11 @@ export function LikedPage() {
           : likes.tracks.length
       }
       isLoading={likes.isLoading}
+      onRetryMore={
+        likes.isFetchNextPageError && likes.fetchStatus === 'idle'
+          ? () => void likes.fetchNextPage({ cancelRefetch: false })
+          : undefined
+      }
       downloadable
       footer={
         <div className="h-12 flex items-center justify-center">

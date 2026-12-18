@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, integration/macos-followups]
   workflow_dispatch:
 
 permissions:
@@ -45,6 +45,18 @@ jobs:
       - name: Frontend unit tests
         working-directory: desktop
         run: node --experimental-strip-types --test src/lib/__tests__/*.test.ts
+
+      - name: Browser regressions (synthetic SoundCloud IPC)
+        timeout-minutes: 12
+        run: |
+          python3 -m venv "$RUNNER_TEMP/sc-playwright"
+          py="$RUNNER_TEMP/sc-playwright/bin/python"
+          "$py" -m pip --disable-pip-version-check install playwright==1.62.0
+          "$py" -m playwright install --with-deps chromium
+          "$py" scripts/check-likes-pagination.py desktop/dist
+          "$py" desktop/tests/soundwave/check-wave-start.py desktop/dist
+          "$py" desktop/tests/soundwave/check-wave-retune.py desktop/dist
+          "$py" desktop/tests/soundwave/check-radio-budget.py desktop/dist
 
       - name: Install Tauri Linux system deps
         run: |

@@ -271,6 +271,9 @@
     "myWave": "My Wave",
     "updateWave": "Update wave",
     "startWave": "Start wave",
+    "cancelStart": "Cancel starting the wave",
+    "preparingStart": "Getting your wave ready…",
+    "startTimedOut": "Wave start timed out.",
     "nowPlayingOther": "Playing now: {{title}}",
     "statusLive": "Live",
     "statusStandby": "Ready",
@@ -795,6 +798,8 @@
   },
   "trackList": {
     "loadFailed": "Could not load the tracks",
+    "loadMoreFailed": "Some tracks could not be loaded.",
+    "retryMore": "Retry loading more tracks",
     "meta_one": "{{count}} track, {{duration}}",
     "meta_other": "{{count}} tracks, {{duration}}",
     "shuffle": "Shuffle",
