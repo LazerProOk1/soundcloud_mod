@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React from 'react';
 import { fc } from '../../lib/formatters';
 
 export type TabId = 'popular' | 'tracks' | 'playlists' | 'likes' | 'followers' | 'following';
@@ -13,173 +13,60 @@ interface TabDockProps<T extends string = string> {
   tabs: ReadonlyArray<TabDescriptor<T>>;
   active: T;
   onChange: (id: T) => void;
+  scope: string;
+  label: string;
 }
 
-const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
-
-function TabDockImpl<T extends string>({ tabs, active, onChange }: TabDockProps<T>) {
-  const dockRef = useRef<HTMLDivElement>(null);
-  const [pill, setPill] = useState<{ x: number; w: number } | null>(null);
-  const [overflows, setOverflows] = useState(false);
-  const dragRef = useRef({ active: false, startX: 0, startScroll: 0, moved: false });
-
-  useIsoLayoutEffect(() => {
-    const dock = dockRef.current;
-    if (!dock) return;
-
-    const btn = dock.querySelector<HTMLButtonElement>(`[data-tab="${active}"]`);
-    if (!btn) return;
-
-    const update = () => {
-      const dockRect = dock.getBoundingClientRect();
-      const r = btn.getBoundingClientRect();
-      setPill({ x: r.left - dockRect.left + dock.scrollLeft, w: r.width });
-      setOverflows(dock.scrollWidth > dock.clientWidth + 1);
-    };
-
-    update();
-    const ro = new ResizeObserver(update);
-    ro.observe(dock);
-    ro.observe(btn);
-    return () => ro.disconnect();
-  }, [active, tabs]);
-
-  const onPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    const dock = dockRef.current;
-    if (!dock || dock.scrollWidth <= dock.clientWidth + 1) return;
-
-    dragRef.current = {
-      active: true,
-      startX: e.clientX,
-      startScroll: dock.scrollLeft,
-      moved: false,
-    };
-  }, []);
-
-  const onPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    if (!drag.active) return;
-
-    const dock = dockRef.current;
-    if (!dock) return;
-
-    const dx = e.clientX - drag.startX;
-    if (!drag.moved && Math.abs(dx) > 5) {
-      drag.moved = true;
-      dock.setPointerCapture(e.pointerId);
-      dock.style.cursor = 'grabbing';
+function TabDockImpl<T extends string>({ tabs, active, onChange, scope, label }: TabDockProps<T>) {
+  const onKeyDown = (ev: React.KeyboardEvent<HTMLDivElement>) => {
+    const index = tabs.findIndex((tab) => tab.id === active);
+    if (index < 0 || !tabs.length) return;
+    let next: number;
+    switch (ev.key) {
+      case 'ArrowRight':
+        next = (index + 1) % tabs.length;
+        break;
+      case 'ArrowLeft':
+        next = (index - 1 + tabs.length) % tabs.length;
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = tabs.length - 1;
+        break;
+      default:
+        return;
     }
-
-    if (drag.moved) {
-      dock.scrollLeft = drag.startScroll - dx;
-    }
-  }, []);
-
-  const endDrag = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    if (!drag.active) return;
-
-    drag.active = false;
-    drag.moved = false;
-
-    const dock = dockRef.current;
-    if (!dock) return;
-
-    if (dock.hasPointerCapture(e.pointerId)) dock.releasePointerCapture(e.pointerId);
-    dock.style.cursor = '';
-  }, []);
-
-  const onClickCapture = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
-    if (dragRef.current.moved) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  }, []);
-
-  const onWheel = useCallback((e: React.WheelEvent<HTMLDivElement>) => {
-    const dock = dockRef.current;
-    if (!dock) return;
-
-    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-    dock.scrollLeft += e.deltaY;
-  }, []);
-
-  const [isHovered, setIsHovered] = useState(false);
-
-  useEffect(() => {
-    const dock = dockRef.current;
-    if (!dock) return;
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (!isHovered) return;
-      if (dock.scrollWidth <= dock.clientWidth + 1) return;
-
-      if (e.key === 'PageUp') {
-        dock.scrollBy({ left: -dock.clientWidth * 0.8, behavior: 'smooth' });
-        e.preventDefault();
-      } else if (e.key === 'PageDown') {
-        dock.scrollBy({ left: dock.clientWidth * 0.8, behavior: 'smooth' });
-        e.preventDefault();
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isHovered]);
+    ev.preventDefault();
+    const id = tabs[next]!.id;
+    const target = ev.currentTarget.querySelector<HTMLButtonElement>(`[data-tab="${id}"]`);
+    onChange(id);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  };
 
   return (
-    <div className="relative z-10 flex justify-start pointer-events-none">
-      <div
-        ref={dockRef}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-        onClickCapture={onClickCapture}
-        onWheel={onWheel}
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={() => setIsHovered(false)}
-        className={`pointer-events-auto relative flex items-center gap-2 p-1 sm:p-1.5 rounded-2xl min-w-0 max-w-full overflow-x-auto overscroll-x-contain touch-pan-x select-none [&::-webkit-scrollbar]:hidden [scrollbar-width:none] ${
-          overflows ? 'cursor-grab' : 'cursor-default'
-        }`}
-      >
-        {pill && (
-          <div
-            className="absolute top-1 bottom-1 sm:top-1.5 sm:bottom-1.5 rounded-full bg-white"
-            style={{
-              left: pill.x,
-              width: pill.w,
-              transition: 'left 0.5s var(--spring-soft), width 0.5s var(--spring-soft)',
-            }}
-          />
-        )}
-        {tabs.map((tab) => {
-          const isActive = active === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              data-tab={tab.id}
-              onClick={() => onChange(tab.id)}
-              className={`relative z-10 shrink-0 inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 md:px-4 h-8 sm:h-9 rounded-full text-[13px] sm:text-[14px] font-semibold transition-colors duration-300 ${
-                overflows ? 'cursor-grab' : 'cursor-pointer'
-              } ${isActive ? 'text-black' : 'bar-control text-white/80 hover:text-white'}`}
-            >
-              <span className="whitespace-nowrap">{tab.label}</span>
-              {tab.count != null && (
-                <span
-                  className={`hidden sm:inline text-[12px] tabular-nums font-medium ${
-                    isActive ? 'text-black/55' : 'text-white/45'
-                  }`}
-                >
-                  {fc(tab.count)}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+    <div role="tablist" aria-label={label} onKeyDown={onKeyDown} className="studio-entity-tabs">
+      {tabs.map((tab) => {
+        const isActive = active === tab.id;
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            id={`${scope}-tab-${tab.id}`}
+            aria-controls={`${scope}-panel`}
+            aria-selected={isActive}
+            tabIndex={isActive ? 0 : -1}
+            data-tab={tab.id}
+            onClick={() => onChange(tab.id)}
+          >
+            {tab.label}
+            {tab.count != null && <span className="tabular-nums">{fc(tab.count)}</span>}
+          </button>
+        );
+      })}
     </div>
   );
 }

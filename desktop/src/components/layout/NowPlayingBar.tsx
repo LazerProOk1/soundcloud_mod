@@ -3,7 +3,7 @@ import * as Slider from '@radix-ui/react-slider';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useShallow } from 'zustand/shallow';
 import { rgbToCss, useArtworkColor } from '../../hooks/useArtworkColor';
 import { api } from '../../lib/api';
@@ -325,6 +325,7 @@ export const VolumeSlider = React.memo(({ className = '' }: { className?: string
 /* ── Volume button ───────────────────────────────────────────── */
 
 export const ControlVolumeBtn = React.memo(({ size = 'default' }: { size?: 'default' | 'sm' }) => {
+  const { t } = useTranslation();
   const { volume, volumeBeforeMute, setVolume } = usePlayerStore(
     useShallow((s) => ({
       volume: s.volume,
@@ -337,6 +338,8 @@ export const ControlVolumeBtn = React.memo(({ size = 'default' }: { size?: 'defa
     <button
       type="button"
       onClick={() => setVolume(volume > 0 ? 0 : volumeBeforeMute)}
+      aria-label={t(volume > 0 ? 'player.muteVolume' : 'player.restoreVolume')}
+      title={t(volume > 0 ? 'player.muteVolume' : 'player.restoreVolume')}
       className={`ui-icon ${s} rounded-full flex items-center justify-center transition-all duration-150 ease-[var(--ease-apple)] cursor-pointer ${
         volume === 0 ? 'text-accent' : 'text-white/40 hover:text-white/70'
       }`}
@@ -525,6 +528,8 @@ const btnClass = (active: boolean, size: 'default' | 'sm') =>
   }`;
 
 const PlayPauseBtn = React.memo(() => {
+  const { t } = useTranslation();
+  const hasTrack = usePlayerStore((s) => !!s.currentTrack);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const isBuffering = usePlayerStore((s) => s.isBuffering);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
@@ -537,7 +542,8 @@ const PlayPauseBtn = React.memo(() => {
     <button
       type="button"
       onClick={togglePlay}
-      aria-label={isPlaying ? 'Pause' : 'Play'}
+      aria-label={t(isPlaying ? 'track.pause' : 'track.play')}
+      disabled={!hasTrack}
       className="ui-primary relative w-10 h-10 rounded-full flex items-center justify-center hover:scale-[1.06] active:scale-[0.92] transition-transform! duration-200 ease-[var(--ease-spring)] cursor-pointer mx-1.5"
     >
       <span className={icon(isPlaying && !isBuffering)}>{pauseBlack20}</span>
@@ -551,47 +557,96 @@ const PlayPauseBtn = React.memo(() => {
 });
 
 const ShuffleBtn = React.memo(() => {
+  const { t } = useTranslation();
   const shuffle = usePlayerStore((s) => s.shuffle);
   const toggleShuffle = usePlayerStore((s) => s.toggleShuffle);
   return (
-    <button type="button" onClick={toggleShuffle} className={btnClass(shuffle, 'sm')}>
+    <button
+      type="button"
+      onClick={toggleShuffle}
+      aria-label={t('kb.shuffle')}
+      title={t('kb.shuffle')}
+      aria-pressed={shuffle}
+      className={btnClass(shuffle, 'sm')}
+    >
       {shuffleIcon16}
     </button>
   );
 });
 
 const RepeatBtn = React.memo(() => {
+  const { t } = useTranslation();
   const repeat = usePlayerStore((s) => s.repeat);
   const toggleRepeat = usePlayerStore((s) => s.toggleRepeat);
   return (
-    <button type="button" onClick={toggleRepeat} className={btnClass(repeat !== 'off', 'sm')}>
+    <button
+      type="button"
+      onClick={toggleRepeat}
+      aria-label={t('kb.repeat')}
+      title={t('kb.repeat')}
+      aria-pressed={repeat !== 'off'}
+      className={btnClass(repeat !== 'off', 'sm')}
+    >
       {repeat === 'one' ? repeat1Icon16 : repeatIcon16}
     </button>
   );
 });
 
-const PrevBtn = React.memo(() => (
-  <button type="button" onClick={handlePrev} className={btnClass(false, 'default')}>
-    {skipBack20}
-  </button>
-));
+const PrevBtn = React.memo(() => {
+  const { t } = useTranslation();
+  const hasTrack = usePlayerStore((s) => !!s.currentTrack);
+  return (
+    <button
+      type="button"
+      onClick={handlePrev}
+      disabled={!hasTrack}
+      aria-label={t('kb.prevTrack')}
+      title={t('kb.prevTrack')}
+      className={btnClass(false, 'default')}
+    >
+      {skipBack20}
+    </button>
+  );
+});
 
 const NextBtn = React.memo(() => {
+  const { t } = useTranslation();
   const next = usePlayerStore((s) => s.next);
+  const hasNext = usePlayerStore((s) => s.queue.length > 0);
   return (
-    <button type="button" onClick={next} className={btnClass(false, 'default')}>
+    <button
+      type="button"
+      onClick={next}
+      disabled={!hasNext}
+      aria-label={t('kb.nextTrack')}
+      title={t('kb.nextTrack')}
+      className={btnClass(false, 'default')}
+    >
       {skipForward20}
     </button>
   );
 });
 
-const QueueBtn = React.memo(({ onClick, active }: { onClick: () => void; active: boolean }) => (
-  <button type="button" onClick={onClick} className={btnClass(active, 'sm')}>
-    {listMusic16}
-  </button>
-));
+const QueueBtn = React.memo(({ onClick, active }: { onClick: () => void; active: boolean }) => {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={t('player.queue')}
+      title={t('player.queue')}
+      aria-expanded={active}
+      data-ui="queue-toggle"
+      className={btnClass(active, 'sm')}
+    >
+      {listMusic16}
+    </button>
+  );
+});
 
 const LyricsBtn = React.memo(() => {
+  const { t } = useTranslation();
+  const hasTrack = usePlayerStore((s) => !!s.currentTrack);
   const open = useLyricsStore((s) => s.open);
   const closePanel = useLyricsStore((s) => s.close);
   const openPanel = useLyricsStore((s) => s.openPanel);
@@ -602,6 +657,11 @@ const LyricsBtn = React.memo(() => {
         if (open) closePanel();
         else openPanel({ tab: 'lyrics', rightPanelOpen: true });
       }}
+      data-ui="lyrics-toggle"
+      aria-label={t('track.lyrics')}
+      title={t('track.lyrics')}
+      aria-expanded={open}
+      disabled={!hasTrack}
       className={btnClass(open, 'sm')}
     >
       <MicVocal size={16} />
@@ -610,10 +670,16 @@ const LyricsBtn = React.memo(() => {
 });
 
 const EqBtn = React.memo(() => {
+  const { t } = useTranslation();
   const eqEnabled = useSettingsStore((s) => s.eqEnabled);
   return (
     <EqualizerPanel>
-      <button type="button" className={btnClass(eqEnabled, 'sm')}>
+      <button
+        type="button"
+        aria-label={t('player.openEq')}
+        title={t('player.openEq')}
+        className={btnClass(eqEnabled, 'sm')}
+      >
         {audioLines16}
       </button>
     </EqualizerPanel>
@@ -1041,7 +1107,6 @@ const EditTrackInfoDialog = React.memo(function EditTrackInfoDialog({
 /* ── Track Info (left section) ───────────────────────────────── */
 
 const TrackInfo = React.memo(({ onArtworkClick }: { onArtworkClick?: () => void }) => {
-  const navigate = useNavigate();
   const { t } = useTranslation();
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const artworkSmall = art(currentTrack?.artwork_url, 't200x200');
@@ -1050,7 +1115,7 @@ const TrackInfo = React.memo(({ onArtworkClick }: { onArtworkClick?: () => void 
     return (
       <div className="flex items-center gap-3.5 w-[260px] md:w-[320px] xl:w-[400px] min-w-0 shrink">
         <div className="w-12 h-12 rounded-[10px] bg-white/[0.03] ring-1 ring-white/[0.04] shrink-0" />
-        <p className="text-[12px] text-white/18 font-medium select-none truncate">
+        <p className="text-[12px] text-white/55 font-medium select-none truncate">
           {t('player.nothingPlaying')}
         </p>
       </div>
@@ -1061,7 +1126,6 @@ const TrackInfo = React.memo(({ onArtworkClick }: { onArtworkClick?: () => void 
     <TrackInfoBody
       track={currentTrack}
       artworkSmall={artworkSmall}
-      navigate={navigate}
       onArtworkClick={onArtworkClick}
     />
   );
@@ -1092,12 +1156,10 @@ function useTrackSwap(urn: string, artwork: string | null) {
 const TrackInfoBody = React.memo(function TrackInfoBody({
   track,
   artworkSmall,
-  navigate,
   onArtworkClick,
 }: {
   track: Track;
   artworkSmall: string | null;
-  navigate: ReturnType<typeof useNavigate>;
   onArtworkClick?: () => void;
 }) {
   const glass = useLiquidGlass();
@@ -1123,7 +1185,10 @@ const TrackInfoBody = React.memo(function TrackInfoBody({
       style={{ ['--swap-dir' as string]: swap.dir }}
     >
       {editOpen && <EditTrackInfoDialog track={track} onClose={() => setEditOpen(false)} />}
-      <div
+      <button
+        type="button"
+        aria-label={t('player.openFullscreen')}
+        title={t('player.openFullscreen')}
         className="glass-artwork relative w-12 h-12 rounded-[10px] shrink-0 cursor-pointer transition-all duration-300 ease-[var(--ease-spring)] group/art"
         style={{
           ['--artwork-radius' as string]: '10px',
@@ -1180,15 +1245,15 @@ const TrackInfoBody = React.memo(function TrackInfoBody({
             />
           </svg>
         </div>
-      </div>
+      </button>
       <div key={track.urn} className="min-w-0 flex-1 track-swap-text">
         <div className="flex items-center gap-1.5 min-w-0 group/title">
-          <p
-            className="text-[13px] text-white/90 truncate font-medium cursor-pointer hover:text-white leading-tight transition-colors"
-            onClick={() => navigate(`/track/${encodeURIComponent(track.urn)}`)}
+          <Link
+            className="studio-dock-link truncate font-medium leading-tight"
+            to={`/track/${encodeURIComponent(track.urn)}`}
           >
             {displayTitle}
-          </p>
+          </Link>
           {track.publisher_metadata?.explicit && (
             <span className="bar-control shrink-0 inline-flex items-center text-[8px] font-bold px-1 py-0.5 rounded text-white/35 tracking-widest uppercase leading-none">
               E
@@ -1201,7 +1266,7 @@ const TrackInfoBody = React.memo(function TrackInfoBody({
               onClick={() => setEditOpen((v) => !v)}
               title={t('track.editInfo')}
               aria-label={t('track.editInfo')}
-              className={`ui-icon shrink-0 w-5 h-5 flex items-center justify-center rounded-md transition-all! duration-200 cursor-pointer opacity-0 group-hover/title:opacity-100 ${
+              className={`ui-icon shrink-0 w-5 h-5 flex items-center justify-center rounded-md transition-all! duration-200 cursor-pointer opacity-0 group-hover/title:opacity-100 focus-visible:opacity-100 ${
                 editOpen ? 'opacity-100 text-accent' : 'text-white/30 hover:text-white/70'
               } ${override ? '!opacity-70' : ''}`}
             >
@@ -1209,13 +1274,16 @@ const TrackInfoBody = React.memo(function TrackInfoBody({
             </button>
           )}
         </div>
-        <p
-          className="text-[11px] text-white/35 truncate mt-1 flex items-center gap-1 cursor-pointer hover:text-white/55 transition-colors"
-          onClick={artistTarget ? () => navigate(artistTarget) : undefined}
-        >
+        <div className="studio-dock-credit mt-1 flex items-center gap-1">
           <UploadKindDot kind={artistDisplay.uploadKind} />
-          <span className="truncate">{artistDisplay.primary}</span>
-        </p>
+          {artistTarget ? (
+            <Link to={artistTarget} className="truncate">
+              {artistDisplay.primary}
+            </Link>
+          ) : (
+            <span className="truncate">{artistDisplay.primary}</span>
+          )}
+        </div>
       </div>
       {/* Dislike on the left, like on the right — the same order everywhere in the app. */}
       <NowBarDislikeButton trackUrn={track.urn} />
@@ -1273,7 +1341,17 @@ const BackgroundGlow = React.memo(() => {
 /* ── NowPlayingBar ───────────────────────────────────────────── */
 
 export const NowPlayingBar = React.memo(
-  ({ onQueueToggle, queueOpen }: { onQueueToggle: () => void; queueOpen: boolean }) => {
+  ({
+    onQueueToggle,
+    queueOpen,
+    detailsOpen,
+    onDetailsToggle,
+  }: {
+    onQueueToggle: () => void;
+    queueOpen: boolean;
+    detailsOpen?: boolean;
+    onDetailsToggle?: () => void;
+  }) => {
     // Hydrate currentTrack if it lacks publisher_metadata.artist (e.g. from SoundWave / playlists)
     useCurrentTrackHydration();
     const [fsOpen, setFsOpen] = useState(false);
@@ -1284,7 +1362,7 @@ export const NowPlayingBar = React.memo(
       <>
         <div
           data-ui="player-bar"
-          className="liquid-panel-heavy shrink-0 relative z-[50]"
+          className="studio-dock shrink-0 relative z-[50]"
           style={{ borderTop: '1px solid rgba(255,255,255,0.07)' }}
         >
           <div className="absolute inset-0 overflow-hidden pointer-events-none">
@@ -1295,9 +1373,11 @@ export const NowPlayingBar = React.memo(
             <DownloadProgressPanel />
             <ProgressSlider />
 
-            <div className="h-[62px] flex items-center justify-between px-4 xl:px-5 gap-2 xl:gap-3 relative">
+            <div className="studio-dock-row relative">
               {/* Left: track info */}
-              <TrackInfo onArtworkClick={openFs} />
+              <div className="studio-dock-title">
+                <TrackInfo onArtworkClick={openFs} />
+              </div>
 
               {/* Center: controls */}
               <div className="flex flex-col items-center gap-0.5 shrink-0">
@@ -1312,13 +1392,17 @@ export const NowPlayingBar = React.memo(
               </div>
 
               {/* Right: volume + queue */}
-              <div className="flex items-center justify-end gap-0.5 flex-1 max-w-[360px] min-w-0">
+              <div className="studio-dock-tools flex items-center justify-end gap-0.5 min-w-0">
                 <SleepTimerBtn />
                 <TuningBtn />
                 <EqBtn />
                 <LyricsBtn />
                 <QueueBtn onClick={onQueueToggle} active={queueOpen} />
-                <NowPlayingPanelButton className={(active) => btnClass(active, 'sm')} />
+                <NowPlayingPanelButton
+                  className={(active) => btnClass(active, 'sm')}
+                  active={detailsOpen}
+                  onToggle={onDetailsToggle}
+                />
                 <ControlVolumeBtn size="sm" />
                 <VolumeSlider className="w-[60px] md:w-[76px] xl:w-[92px] shrink-0" />
                 <VolumeLabel />

@@ -18,15 +18,24 @@ export function SettingsSection({
   children: React.ReactNode;
 }) {
   return (
-    <section id={`settings-${id}`} data-settings-id={id} className="settings-section scroll-mt-4">
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+    <section
+      id={`settings-${id}`}
+      aria-labelledby={`settings-title-${id}`}
+      data-settings-id={id}
+      className="settings-section scroll-mt-4"
+    >
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-[22px] font-bold tracking-tight text-white">{title}</h3>
-          {desc && <div className="mt-1 text-[12px] tabular-nums text-white/40">{desc}</div>}
+          <h2 id={`settings-title-${id}`}>{title}</h2>
+          {desc && (
+            <div className="workspace-settings-description mt-1 text-[13px] tabular-nums">
+              {desc}
+            </div>
+          )}
         </div>
         {action}
       </div>
-      <div data-settings-rows="" className="space-y-5">
+      <div data-settings-rows="" className="space-y-3.5">
         {children}
       </div>
     </section>
@@ -59,19 +68,21 @@ export function SettingRow({
           <span className="shrink-0 text-[12px] tabular-nums text-white/45">{value}</span>
         )}
       </div>
-      {desc && <p className="mt-0.5 text-[12px] leading-snug text-white/40">{desc}</p>}
+      {desc && (
+        <p className="workspace-settings-description mt-0.5 text-[12px] leading-snug">{desc}</p>
+      )}
     </div>
   );
   if (stacked) {
     return (
-      <div className="space-y-3">
+      <div className="workspace-settings-row space-y-3">
         {text}
         {children}
       </div>
     );
   }
   return (
-    <div className="flex items-center justify-between gap-6">
+    <div className="workspace-settings-row flex flex-wrap items-center justify-between gap-4">
       {text}
       <div className="shrink-0">{children}</div>
     </div>

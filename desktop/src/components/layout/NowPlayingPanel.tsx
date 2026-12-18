@@ -101,8 +101,12 @@ const AboutArtist = React.memo(function AboutArtist({ track }: { track: Track })
 
 export const NowPlayingPanel = React.memo(function NowPlayingPanel({
   onOpenQueue,
+  onClose,
+  overlay = false,
 }: {
   onOpenQueue: () => void;
+  onClose?: () => void;
+  overlay?: boolean;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -119,7 +123,9 @@ export const NowPlayingPanel = React.memo(function NowPlayingPanel({
   return (
     <aside
       data-ui="now-playing"
-      className="liquid-panel-heavy animate-panel-slide-in hidden lg:block shrink-0 w-[290px] xl:w-[340px] h-full overflow-y-auto overflow-x-hidden scrollbar-hide"
+      aria-label={t('nowPlaying.title')}
+      data-overlay={overlay}
+      className="studio-details shrink-0 h-full overflow-y-auto overflow-x-hidden scrollbar-hide"
       style={{ borderLeft: '1px solid rgba(255,255,255,0.055)', boxShadow: 'none' }}
     >
       <div className="p-4 space-y-4">
@@ -137,7 +143,7 @@ export const NowPlayingPanel = React.memo(function NowPlayingPanel({
             <button
               type="button"
               title={t('nowPlaying.hide')}
-              onClick={() => close(false)}
+              onClick={onClose ?? (() => close(false))}
               className={iconBtn}
             >
               <X size={18} />
@@ -145,8 +151,10 @@ export const NowPlayingPanel = React.memo(function NowPlayingPanel({
           </div>
         </div>
 
-        <div
-          className={`np-cover group/cover aspect-square rounded-2xl overflow-hidden bg-white/[0.04] shadow-[0_20px_50px_rgba(0,0,0,0.45)] ring-1 ring-white/[0.06] cursor-pointer ${isPlaying ? '' : 'is-paused'}`}
+        <button
+          type="button"
+          aria-label={t('track.openTrackPage')}
+          className={`np-cover group/cover block w-full aspect-square rounded-2xl overflow-hidden bg-white/[0.04] shadow-[0_20px_50px_rgba(0,0,0,0.45)] ring-1 ring-white/[0.06] cursor-pointer ${isPlaying ? '' : 'is-paused'}`}
           onClick={() => navigate(`/track/${encodeURIComponent(track.urn)}`)}
           onContextMenu={(e) => openTrackMenu(e, track)}
         >
@@ -162,7 +170,7 @@ export const NowPlayingPanel = React.memo(function NowPlayingPanel({
               <Music size={48} />
             </div>
           )}
-        </div>
+        </button>
 
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
@@ -196,17 +204,26 @@ export const NowPlayingPanel = React.memo(function NowPlayingPanel({
 
 export const NowPlayingPanelButton = React.memo(function NowPlayingPanelButton({
   className,
+  active,
+  onToggle,
 }: {
   className: (active: boolean) => string;
+  active?: boolean;
+  onToggle?: () => void;
 }) {
   const { t } = useTranslation();
   const set = useSettingsStore((s) => s.setNowPlayingPanel);
-  const open = useSettingsStore((s) => s.nowPlayingPanel);
+  const savedOpen = useSettingsStore((s) => s.nowPlayingPanel);
+  const open = active ?? savedOpen;
+  const hasTrack = usePlayerStore((s) => !!s.currentTrack);
   return (
     <button
       type="button"
       title={t('nowPlaying.title')}
-      onClick={() => set(!open)}
+      aria-label={t('nowPlaying.title')}
+      aria-expanded={open && hasTrack}
+      disabled={!hasTrack}
+      onClick={onToggle ?? (() => set(!open))}
       className={className(open)}
     >
       <PanelRight size={16} />

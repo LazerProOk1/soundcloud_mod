@@ -7,17 +7,23 @@ import {
   useSensor,
   useSensors,
 } from '@dnd-kit/core';
-import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { TrackListPage } from '../components/music/TrackListPage';
 import { TrackTableRow } from '../components/music/TrackTableRow';
 import { CopyIconAction } from '../components/ui/CopyIconAction';
+import '../library-workspace.css';
 import { api } from '../lib/api';
 import { art, dateFormatted, fc } from '../lib/formatters';
 import {
@@ -27,7 +33,7 @@ import {
   usePlaylistTracks,
   useUpdatePlaylistTracks,
 } from '../lib/hooks';
-import { Heart, ListMusic, Loader2, Trash2, X } from '../lib/icons';
+import { ArrowLeft, GripVertical, Heart, ListMusic, Loader2, Trash2, X } from '../lib/icons';
 import { getOfflinePlaylist, rememberPlaylist } from '../lib/offline-index';
 import { getAppMode } from '../stores/app-status';
 import { useAuthStore } from '../stores/auth';
@@ -104,15 +110,26 @@ const SortableRow = React.memo(function SortableRow({
   queue,
   onRemove,
   removeLabel,
+  moveLabel,
+  noAlbum,
 }: {
   track: Track;
   index: number;
   queue: Track[];
   onRemove: (track: Track) => void;
   removeLabel: string;
+  moveLabel: string;
+  noAlbum: boolean;
 }) {
-  // No `attributes`: their role=button would get the global press-squeeze on the whole row.
-  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  const {
+    attributes,
+    listeners,
+    setActivatorNodeRef,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
     id: track.urn,
   });
   return (
@@ -125,14 +142,25 @@ const SortableRow = React.memo(function SortableRow({
         zIndex: isDragging ? 50 : undefined,
         position: 'relative',
       }}
-      {...listeners}
+      className="workspace-sortable"
     >
+      <button
+        type="button"
+        ref={setActivatorNodeRef}
+        {...attributes}
+        {...listeners}
+        aria-label={moveLabel}
+        className="workspace-action workspace-drag-handle"
+      >
+        <GripVertical size={17} aria-hidden="true" />
+      </button>
       <TrackTableRow
         track={track}
         index={index}
         queue={queue}
         onRemove={onRemove}
         removeLabel={removeLabel}
+        noAlbum={noAlbum}
       />
     </div>
   );
@@ -225,11 +253,19 @@ export const PlaylistPage = React.memo(() => {
   );
 
   const tracks = isOwner ? localTracks : serverTracks;
+  // A full-list replacement is only offered after every live page arrives.
+  // Local reordering/removal can in turn diverge from the server count on purpose.
+  const canEditTracks =
+    isOwner &&
+    onlineReady &&
+    !tracksFailed &&
+    !hasNextPage &&
+    livePlaylist?.track_count === playlistTracks.length;
   const scrollRef = useInfiniteScroll(hasNextPage ?? false, isFetchingNextPage, fetchNextPage);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(KeyboardSensor),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -260,7 +296,7 @@ export const PlaylistPage = React.memo(() => {
 
   if (!playlist && playlistFailed) {
     return (
-      <div className="h-full flex flex-col items-center justify-center gap-3">
+      <div className="workspace-page h-full flex flex-col items-center justify-center gap-3">
         <p className="text-[14px] text-white/50">
           {getAppMode() === 'offline' ? t('offline.playlistNotSaved') : t('trackList.loadFailed')}
         </p>
@@ -276,7 +312,11 @@ export const PlaylistPage = React.memo(() => {
   }
   if (!playlist) {
     return (
-      <div className="h-full flex items-center justify-center">
+      <div
+        className="workspace-page h-full flex items-center justify-center"
+        role="status"
+        aria-label={t('common.loading')}
+      >
         <Loader2 size={24} className="text-white/15 animate-spin" />
       </div>
     );
@@ -303,7 +343,19 @@ export const PlaylistPage = React.memo(() => {
           defaultValue: t('sidebar.playlist'),
         })}
         title={playlist.title}
-        colorFrom={cover}
+        navigation={
+          <Link to="/library" className="workspace-destination">
+            <ArrowLeft size={16} aria-hidden="true" />
+            {t('sidebar.myLibrary')}
+          </Link>
+        }
+        banner={
+          isOwner && onlineReady && !hasNextPage && !canEditTracks ? (
+            <p className="workspace-error" role="status">
+              {t('playlist.editRequiresComplete')}
+            </p>
+          ) : undefined
+        }
         tile={
           cover ? (
             <img src={cover} alt="" className="w-full h-full object-cover" />
@@ -343,7 +395,7 @@ export const PlaylistPage = React.memo(() => {
           <>
             <PlaylistLikeBtn playlistUrn={playlist.urn} count={playlist.likes_count} />
             <CopyIconAction url={playlist.permalink_url} variant="round" />
-            {isOwner && (
+            {canEditTracks && (
               <button
                 type="button"
                 onClick={() => setShowDeleteConfirm(true)}
@@ -357,8 +409,8 @@ export const PlaylistPage = React.memo(() => {
           </>
         }
         renderRows={
-          isOwner
-            ? (shown) => (
+          canEditTracks
+            ? (shown, showAlbum) => (
                 <DndContext
                   sensors={sensors}
                   collisionDetection={closestCenter}
@@ -376,6 +428,8 @@ export const PlaylistPage = React.memo(() => {
                         queue={shown}
                         onRemove={handleRemoveTrack}
                         removeLabel={t('playlist.removeTrack')}
+                        moveLabel={t('playlist.reorderTrack', { title: track.title })}
+                        noAlbum={!showAlbum}
                       />
                     ))}
                   </SortableContext>
@@ -395,14 +449,16 @@ export const PlaylistPage = React.memo(() => {
       {/* ── Delete confirmation ────────────────────── */}
       <Dialog.Root open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
         <Dialog.Portal>
-          {/* Same frame as the other dialogs (Import, Tune wave): big title, round buttons. */}
           <Dialog.Overlay className="fixed inset-0 z-[80] bg-black/65 animate-fade-in" />
-          <Dialog.Content className="fixed z-[80] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[460px] max-w-[94vw] rounded-2xl app-surface p-7 outline-none">
+          <Dialog.Content className="workspace-dialog fixed z-[80] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[460px] max-w-[94vw] p-6 outline-none">
             <div className="flex items-start justify-between gap-4 mb-3">
               <Dialog.Title className="text-[24px] font-bold text-white tracking-tight">
                 {t('playlist.delete')}
               </Dialog.Title>
-              <Dialog.Close className="w-9 h-9 -mr-2 rounded-full flex items-center justify-center text-white/60 hover:text-white ui-icon cursor-pointer">
+              <Dialog.Close
+                aria-label={t('common.close')}
+                className="w-9 h-9 -mr-2 rounded-full flex items-center justify-center text-white/60 hover:text-white ui-icon cursor-pointer"
+              >
                 <X size={20} />
               </Dialog.Close>
             </div>

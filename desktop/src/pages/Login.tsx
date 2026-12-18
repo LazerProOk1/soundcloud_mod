@@ -6,10 +6,10 @@ import { QrLinkSheet } from '../components/auth/QrLinkSheet';
 import { PILL_BTN } from '../components/ui/buttonClass';
 import {
   AlertCircle,
+  AudioLines,
   Check,
   ChevronRight,
   ClipboardCopy,
-  Disc3,
   Download,
   RefreshCw,
   Smartphone,
@@ -66,30 +66,21 @@ export function Login() {
           : t('auth.stepWaiting');
 
   return (
-    <div className="h-screen flex items-center justify-center relative overflow-hidden">
-      {/* One soft accent wash from the top: colour without blur layers or glow. */}
-      <div
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          background:
-            'radial-gradient(120% 70% at 50% -10%, color-mix(in srgb, var(--color-accent) 22%, transparent), transparent 70%)',
-        }}
-      />
-
-      <div className="relative flex flex-col items-center max-w-[400px] w-full mx-6 animate-liquid-reveal">
-        <div className="w-16 h-16 rounded-2xl bg-accent flex items-center justify-center text-black">
-          <Disc3 size={34} strokeWidth={1.75} />
+    <div className="studio-entry h-screen overflow-y-auto">
+      <main className="studio-entry-card">
+        <div className="studio-entry-mark" aria-hidden="true">
+          <AudioLines size={30} strokeWidth={1.75} />
         </div>
 
-        <h1 className="mt-6 text-[40px] font-black leading-none tracking-tight text-white">
+        <h1 className="mt-5 text-[34px] font-extrabold leading-tight tracking-tight text-white">
           SoundCloud Mod
         </h1>
-        <p className="mt-3 text-[15px] text-white/55">
+        <p className="mt-2 text-[15px] text-white/65" role="status">
           {isPolling ? t('auth.signingIn') : t('auth.tagline')}
         </p>
 
         {flowError && (
-          <div className="mt-8 w-full rounded-2xl bg-red-500/10 px-4 py-3.5">
+          <div role="alert" className="mt-6 w-full rounded-lg bg-red-500/10 px-4 py-3.5">
             <div className="flex items-start gap-3">
               <AlertCircle size={16} className="shrink-0 text-red-400 mt-0.5" />
               <div className="min-w-0 flex-1">
@@ -140,7 +131,7 @@ export function Login() {
             <button
               type="button"
               onClick={handleLogin}
-              className="press w-full h-12 inline-flex items-center justify-center gap-2.5 rounded-full ui-accent text-[15px] font-bold cursor-pointer"
+              className="studio-control studio-cta w-full h-12"
             >
               <SocialIcon kind="soundcloud" size={20} />
               {t('auth.signIn')}
@@ -148,7 +139,7 @@ export function Login() {
             <button
               type="button"
               onClick={() => setQrOpen(true)}
-              className="press w-full h-12 inline-flex items-center justify-center gap-2 rounded-full bg-white/[0.07] text-[15px] font-semibold text-white/85 hover:bg-white/[0.12] hover:text-white cursor-pointer"
+              className="studio-control w-full h-12"
             >
               <Smartphone size={17} />
               {t('qrLink.scanQr')}
@@ -163,7 +154,7 @@ export function Login() {
             <OfflineEntryCard onClick={handleEnterOffline} />
           </div>
         )}
-      </div>
+      </main>
       <QrLinkSheet open={qrOpen} onOpenChange={setQrOpen} mode="pull" onSuccess={onLoginSuccess} />
     </div>
   );

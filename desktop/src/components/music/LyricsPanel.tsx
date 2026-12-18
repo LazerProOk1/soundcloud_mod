@@ -1,7 +1,7 @@
+import * as Dialog from '@radix-ui/react-dialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { invoke } from '@tauri-apps/api/core';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -121,6 +121,7 @@ const FullscreenBackground = React.memo(
 /* ── Shared: like button ───────────────────────────────────── */
 
 const FullscreenLikeButton = React.memo(({ track }: { track: Track }) => {
+  const { t } = useTranslation();
   const liked = useLiked(track.urn);
   const qc = useQueryClient();
 
@@ -130,6 +131,8 @@ const FullscreenLikeButton = React.memo(({ track }: { track: Track }) => {
     <button
       type="button"
       onClick={toggle}
+      aria-label={t('tray.like')}
+      aria-pressed={liked}
       className={`press w-11 h-11 rounded-full flex items-center justify-center cursor-pointer ui-icon outline-none ${
         liked ? 'text-accent' : 'text-white/30 hover:text-white/60'
       }`}
@@ -190,6 +193,7 @@ const FullscreenOpenTrackButton = React.memo(({ track }: { track: Track }) => {
 /* ── Transport controls ───────────────────────────────────── */
 
 const Controls = React.memo(({ track }: { track: Track }) => {
+  const { t } = useTranslation();
   const { isPlaying, next, repeat, shuffle, togglePlay, toggleRepeat, toggleShuffle } =
     usePlayerStore(
       useShallow((s) => ({
@@ -209,9 +213,13 @@ const Controls = React.memo(({ track }: { track: Track }) => {
     'press w-9 h-9 rounded-full flex items-center justify-center cursor-pointer ui-icon outline-none';
 
   return (
-    <div className="flex items-center justify-center gap-2">
+    <div className="studio-lyrics-transport flex items-center justify-center gap-2">
       <AddToPlaylistDialog trackUrns={[track.urn]}>
-        <button type="button" className={`${small} text-white/30 hover:text-white/60`}>
+        <button
+          type="button"
+          aria-label={t('track.addToPlaylist')}
+          className={`${small} text-white/30 hover:text-white/60`}
+        >
           <ListPlus size={20} />
         </button>
       </AddToPlaylistDialog>
@@ -220,6 +228,8 @@ const Controls = React.memo(({ track }: { track: Track }) => {
       <button
         type="button"
         onClick={toggleShuffle}
+        aria-label={t('kb.shuffle')}
+        aria-pressed={shuffle}
         className={`${small} ${shuffle ? 'text-accent' : 'text-white/35 hover:text-white/60'}`}
       >
         <PopIcon on={shuffle}>{shuffleIcon16}</PopIcon>
@@ -227,6 +237,7 @@ const Controls = React.memo(({ track }: { track: Track }) => {
       <button
         type="button"
         onClick={handlePrev}
+        aria-label={t('kb.prevTrack')}
         className={`${ctrl} text-white/60 hover:text-white`}
       >
         <SkipBack size={20} fill="currentColor" />
@@ -234,16 +245,24 @@ const Controls = React.memo(({ track }: { track: Track }) => {
       <button
         type="button"
         onClick={togglePlay}
+        aria-label={t(isPlaying ? 'track.pause' : 'track.play')}
         className="w-14 h-14 rounded-full ui-primary flex items-center justify-center hover:scale-105 active:scale-90 transition-all duration-200 cursor-pointer shadow-lg outline-none"
       >
         <PopIcon on={isPlaying}>{isPlaying ? pauseBlack18 : playBlack18}</PopIcon>
       </button>
-      <button type="button" onClick={next} className={`${ctrl} text-white/60 hover:text-white`}>
+      <button
+        type="button"
+        onClick={next}
+        aria-label={t('kb.nextTrack')}
+        className={`${ctrl} text-white/60 hover:text-white`}
+      >
         <SkipForward size={20} fill="currentColor" />
       </button>
       <button
         type="button"
         onClick={toggleRepeat}
+        aria-label={t('kb.repeat')}
+        aria-pressed={repeat !== 'off'}
         className={`${small} ${repeat !== 'off' ? 'text-accent' : 'text-white/35 hover:text-white/60'}`}
       >
         <PopIcon on={repeat}>{repeat === 'one' ? repeat1Icon16 : repeatIcon16}</PopIcon>
@@ -268,55 +287,68 @@ const ArtworkViewModal = React.memo(
     subtitle: string;
     onClose: () => void;
   }) => {
-    useEffect(() => {
-      const onKey = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') {
-          e.stopPropagation();
-          onClose();
-        }
-      };
-      window.addEventListener('keydown', onKey, true);
-      return () => window.removeEventListener('keydown', onKey, true);
-    }, [onClose]);
+    const { t } = useTranslation();
+    const opener = useRef<HTMLElement | null>(null);
+    const closeButton = useRef<HTMLButtonElement>(null);
 
-    if (typeof document === 'undefined') return null;
-
-    return createPortal(
-      <div className="fixed inset-0 z-[220] flex items-center justify-center bg-black/90 p-8 backdrop-blur-xl sm:p-12">
-        <div className="absolute inset-0 cursor-pointer" onClick={onClose} />
-        <button
-          type="button"
-          onClick={onClose}
-          className="absolute right-6 top-6 z-10 flex h-11 w-11 items-center justify-center rounded-full bar-control text-white cursor-pointer"
-        >
-          <X size={20} />
-        </button>
-        <div
-          className="relative z-10 aspect-square w-[min(calc(100vw-4rem),calc(100vh-4rem))] max-w-full max-h-full sm:w-[min(calc(100vw-6rem),calc(100vh-6rem))]"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="h-full w-full overflow-hidden rounded-[28px] border border-white/10 bg-black/24 shadow-[0_32px_128px_rgba(0,0,0,0.8)]">
-            <img
-              src={src}
-              alt={title}
-              loading="eager"
-              decoding="async"
-              className="h-full w-full animate-zoom-in rounded-[28px] object-cover"
-            />
-          </div>
-        </div>
-        <div className="pointer-events-none absolute bottom-8 left-1/2 z-10 w-[min(560px,calc(100vw-3rem))] -translate-x-1/2 px-3">
-          <div className="mx-auto flex w-fit max-w-full flex-col items-center gap-0.5 rounded-[28px] ui-float px-4 py-3 text-center">
-            <p className="max-w-[min(480px,calc(100vw-6rem))] truncate text-lg font-bold text-white/95">
-              {title}
-            </p>
-            <p className="max-w-[min(440px,calc(100vw-6rem))] truncate text-sm text-white/50">
-              {subtitle}
-            </p>
-          </div>
-        </div>
-      </div>,
-      document.body,
+    return (
+      <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-[219] bg-black/92" />
+          <Dialog.Content
+            className="studio-dialog fixed inset-0 z-[220] flex items-center justify-center p-8 sm:p-12"
+            aria-describedby={undefined}
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              opener.current =
+                document.activeElement instanceof HTMLElement ? document.activeElement : null;
+              closeButton.current?.focus();
+            }}
+            onCloseAutoFocus={(event) => {
+              if (opener.current?.isConnected) {
+                event.preventDefault();
+                opener.current.focus();
+              }
+            }}
+          >
+            <Dialog.Title className="sr-only">{title}</Dialog.Title>
+            <Dialog.Close asChild>
+              <button
+                type="button"
+                ref={closeButton}
+                aria-label={t('kb.close')}
+                className="studio-control studio-square absolute right-6 top-6 z-20"
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+            </Dialog.Close>
+            <div
+              className="relative z-10 aspect-square w-[min(calc(100vw-4rem),calc(100vh-4rem))] max-w-full max-h-full sm:w-[min(calc(100vw-6rem),calc(100vh-6rem))]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="h-full w-full overflow-hidden rounded-[28px] border border-white/10 bg-black/24 shadow-[0_32px_128px_rgba(0,0,0,0.8)]">
+                <img
+                  src={src}
+                  alt={title}
+                  loading="eager"
+                  decoding="async"
+                  className="h-full w-full animate-zoom-in rounded-[28px] object-cover"
+                />
+              </div>
+            </div>
+            <div className="pointer-events-none absolute bottom-8 left-1/2 z-10 w-[min(560px,calc(100vw-3rem))] -translate-x-1/2 px-3">
+              <div className="mx-auto flex w-fit max-w-full flex-col items-center gap-0.5 rounded-[28px] ui-float px-4 py-3 text-center">
+                <p className="max-w-[min(480px,calc(100vw-6rem))] truncate text-lg font-bold text-white/95">
+                  {title}
+                </p>
+                <p className="max-w-[min(440px,calc(100vw-6rem))] truncate text-sm text-white/50">
+                  {subtitle}
+                </p>
+              </div>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     );
   },
 );
@@ -362,9 +394,9 @@ const TrackColumn = React.memo(({ track, maxArt }: { track: Track; maxArt?: stri
   const widthClass = `w-full ${maxArt ?? 'max-w-[360px]'}`;
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col items-center justify-center gap-[clamp(8px,1.4vh,22px)] overflow-y-auto scrollbar-hide px-12 py-6">
+    <div className="studio-lyrics-track flex h-full min-h-0 w-full flex-col items-center gap-[clamp(8px,1.4vh,22px)] overflow-y-auto scrollbar-hide">
       <div
-        className={`${widthClass} aspect-square rounded-[32px] overflow-hidden shadow-2xl shadow-black/60 ring-1 ring-white/[0.08] relative group/art`}
+        className={`studio-lyrics-art ${widthClass} aspect-square rounded-[18px] overflow-hidden shadow-2xl shadow-black/60 ring-1 ring-white/[0.08] relative group/art`}
       >
         {artwork500 ? (
           <>
@@ -389,7 +421,7 @@ const TrackColumn = React.memo(({ track, maxArt }: { track: Track; maxArt?: stri
             <button
               type="button"
               onClick={() => setShowFullArt(true)}
-              className="absolute inset-0 flex items-center justify-center bg-black/25 opacity-0 transition-opacity duration-300 group-hover/art:opacity-100 cursor-pointer outline-none"
+              className="absolute inset-0 flex items-center justify-center bg-black/25 opacity-0 transition-opacity duration-300 group-hover/art:opacity-100 focus-visible:opacity-100 cursor-pointer outline-none"
             >
               {/* Plain dim + one flat pill: no blur, so the cover stays sharp under the cursor. */}
               <span className="flex h-10 items-center gap-2 rounded-full bg-black/60 px-4 text-[13px] font-semibold text-white shadow-[0_6px_20px_rgba(0,0,0,0.35)]">
@@ -435,7 +467,9 @@ const TrackColumn = React.memo(({ track, maxArt }: { track: Track; maxArt?: stri
 
       <Controls track={track} />
 
-      <div className={`${widthClass} flex flex-col gap-2 rounded-[22px] ui-float p-3`}>
+      <div
+        className={`studio-lyrics-levels ${widthClass} flex flex-col gap-2 rounded-[14px] ui-float p-3`}
+      >
         <div className="flex items-center gap-2">
           <ControlVolumeBtn size="sm" />
           <VolumeSlider className="flex-1" />
@@ -1746,14 +1780,8 @@ export const LyricsPanel = React.memo(() => {
   const splitLayoutRef = useRef<HTMLDivElement>(null);
   const visualizerEnabled = useSettingsStore((s) => s.lyricsVisualizer);
 
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [open, close]);
+  const opener = useRef<HTMLElement | null>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
 
   if (!open || !track) return null;
 
@@ -1761,81 +1789,107 @@ export const LyricsPanel = React.memo(() => {
   const splitPercent = splitRatio * 100;
 
   return (
-    <div className="fixed inset-0 z-[60] flex flex-col overflow-hidden animate-fade-in-up bg-[#08080a]">
-      <FullscreenBackground artworkSrc={artwork500} color={dominantColor} />
-      {visualizerEnabled && <FullscreenVisualizer />}
-
-      <div
-        className={`relative z-10 px-6 pt-5 pb-2 ${rightPanelOpen ? 'flex items-center justify-between gap-4' : 'flex items-center justify-center gap-4'}`}
-        data-tauri-drag-region
-      >
-        <div className="ui-track inline-flex items-center gap-1 rounded-full p-1">
-          <PanelTabButton
-            active={rightPanelOpen && tab === 'lyrics'}
-            onClick={() => {
-              setTab('lyrics');
-              setRightPanelOpen(true);
-            }}
-          >
-            {t('track.lyrics')}
-          </PanelTabButton>
-          <PanelTabButton
-            active={rightPanelOpen && tab === 'comments'}
-            onClick={() => {
-              setTab('comments');
-              setRightPanelOpen(true);
-            }}
-          >
-            {t('track.comments')}
-          </PanelTabButton>
-          <PanelTabButton active={!rightPanelOpen} onClick={toggleRightPanel}>
-            {rightPanelOpen ? t('track.hidePanel') : t('track.showPanel')}
-          </PanelTabButton>
-        </div>
-        <button
-          type="button"
-          onClick={close}
-          className="w-9 h-9 rounded-full flex items-center justify-center ui-icon text-white/25 hover:text-white/70 cursor-pointer"
-        >
-          <X size={18} />
-        </button>
-      </div>
-
-      {rightPanelOpen ? (
-        <div
-          ref={splitLayoutRef}
-          className="relative z-10 grid flex-1 min-h-0"
-          style={{
-            isolation: 'isolate',
-            gridTemplateColumns: `${splitPercent}% ${100 - splitPercent}%`,
+    <Dialog.Root open={open} onOpenChange={(next) => !next && close()}>
+      <Dialog.Portal>
+        <Dialog.Content
+          className="studio-dialog studio-lyrics fixed inset-0 z-[60] flex flex-col overflow-hidden"
+          aria-describedby={undefined}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            opener.current =
+              document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            closeButton.current?.focus();
+          }}
+          onCloseAutoFocus={(event) => {
+            const target = opener.current?.isConnected
+              ? opener.current
+              : document.querySelector<HTMLElement>('[data-ui="lyrics-toggle"]');
+            if (target) {
+              event.preventDefault();
+              target.focus();
+            }
           }}
         >
-          <div className="min-w-0 min-h-0">
-            <TrackColumn track={track} />
+          <Dialog.Title className="sr-only">{t('track.lyrics')}</Dialog.Title>
+          <FullscreenBackground artworkSrc={artwork500} color={dominantColor} />
+          {visualizerEnabled && <FullscreenVisualizer />}
+
+          <div
+            className={`relative z-10 px-6 pt-5 pb-2 ${rightPanelOpen ? 'flex items-center justify-between gap-4' : 'flex items-center justify-center gap-4'}`}
+            data-tauri-drag-region
+          >
+            <div className="ui-track inline-flex items-center gap-1 rounded-full p-1">
+              <PanelTabButton
+                active={rightPanelOpen && tab === 'lyrics'}
+                onClick={() => {
+                  setTab('lyrics');
+                  setRightPanelOpen(true);
+                }}
+              >
+                {t('track.lyrics')}
+              </PanelTabButton>
+              <PanelTabButton
+                active={rightPanelOpen && tab === 'comments'}
+                onClick={() => {
+                  setTab('comments');
+                  setRightPanelOpen(true);
+                }}
+              >
+                {t('track.comments')}
+              </PanelTabButton>
+              <PanelTabButton active={!rightPanelOpen} onClick={toggleRightPanel}>
+                {rightPanelOpen ? t('track.hidePanel') : t('track.showPanel')}
+              </PanelTabButton>
+            </div>
+            <Dialog.Close asChild>
+              <button
+                type="button"
+                ref={closeButton}
+                aria-label={t('kb.close')}
+                className="studio-control studio-square"
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </Dialog.Close>
           </div>
 
-          <SplitDivider
-            splitRatio={splitRatio}
-            onChange={setSplitRatio}
-            layoutRef={splitLayoutRef}
-          />
+          {rightPanelOpen ? (
+            <div
+              ref={splitLayoutRef}
+              className="relative z-10 grid flex-1 min-h-0"
+              style={{
+                isolation: 'isolate',
+                gridTemplateColumns: `${splitPercent}% ${100 - splitPercent}%`,
+              }}
+            >
+              <div className="min-w-0 min-h-0">
+                <TrackColumn track={track} />
+              </div>
 
-          <div className="min-w-0 min-h-0 flex flex-col relative">
-            {tab === 'comments' ? (
-              <TimedCommentsRail trackUrn={track.urn} />
-            ) : (
-              <LyricsPane key={track.urn} track={track} />
-            )}
-          </div>
-        </div>
-      ) : (
-        <div
-          className="relative z-10 flex-1 flex items-center justify-center min-h-0"
-          style={{ isolation: 'isolate' }}
-        >
-          <TrackColumn track={track} maxArt="max-w-[420px]" />
-        </div>
-      )}
-    </div>
+              <SplitDivider
+                splitRatio={splitRatio}
+                onChange={setSplitRatio}
+                layoutRef={splitLayoutRef}
+              />
+
+              <div className="min-w-0 min-h-0 flex flex-col relative">
+                {tab === 'comments' ? (
+                  <TimedCommentsRail trackUrn={track.urn} />
+                ) : (
+                  <LyricsPane key={track.urn} track={track} />
+                )}
+              </div>
+            </div>
+          ) : (
+            <div
+              className="relative z-10 flex-1 flex items-center justify-center min-h-0"
+              style={{ isolation: 'isolate' }}
+            >
+              <TrackColumn track={track} maxArt="max-w-[420px]" />
+            </div>
+          )}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 });

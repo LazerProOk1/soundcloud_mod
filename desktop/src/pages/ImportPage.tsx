@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
 import { TrackListPage } from '../components/music/TrackListPage';
 import { TrackTableRow } from '../components/music/TrackTableRow';
+import { StudioRouteState } from '../components/ui/StudioRouteState';
 import { VirtualList } from '../components/ui/VirtualList';
 import { ALL_LIKES_PAGE_SIZE, useLikedTracks } from '../lib/hooks';
 import { Download, ExternalLink, Loader2, Trash2, X } from '../lib/icons';
@@ -33,7 +34,7 @@ export function ImportPage() {
   }, [job?.rows]);
 
   if (!job) {
-    return <p className="p-10 text-white/60">{t('import.page.gone')}</p>;
+    return <StudioRouteState missing />;
   }
 
   const { found, done, total } = importCounts(job);
@@ -56,15 +57,20 @@ export function ImportPage() {
       kind={t('import.page.kind')}
       title={job.title}
       tile={
-        <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#ff5500] to-[#7c3aed] text-white">
+        <div className="studio-import-icon w-full h-full flex items-center justify-center">
           <Download size={56} />
         </div>
       }
       subtitle={
         <div className="max-w-[560px]">
-          <p className="text-white/75 tabular-nums">{status}</p>
+          <p role="status" className="text-white/75 tabular-nums">
+            {status}
+          </p>
           {job.status !== 'done' && (
-            <div className="h-1.5 mt-3 rounded-full bg-white/[0.12] overflow-hidden">
+            <div
+              className="h-1.5 mt-3 rounded-full bg-white/[0.12] overflow-hidden"
+              aria-hidden="true"
+            >
               <div
                 className="h-full bg-accent transition-[width] duration-500"
                 style={{ width: `${total ? (done / total) * 100 : 0}%` }}
@@ -210,7 +216,8 @@ function SourceRow({
         type="button"
         onClick={onRemove}
         title={t('import.page.remove')}
-        className="w-8 h-8 rounded-full flex items-center justify-center text-white/50 hover:text-white opacity-0 group-hover:opacity-100 cursor-pointer"
+        aria-label={t('import.page.remove')}
+        className="w-8 h-8 rounded-full flex items-center justify-center text-white/50 hover:text-white opacity-80 hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
       >
         <X size={16} />
       </button>

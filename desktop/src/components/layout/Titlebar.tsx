@@ -3,10 +3,10 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
+  AudioLines,
   ChevronLeft,
   ChevronRight,
   Compass,
-  Disc3,
   Import,
   Minus,
   Search,
@@ -15,7 +15,6 @@ import {
   X,
 } from '../../lib/icons';
 import { isMac } from '../../lib/platform';
-import { usePlayerStore } from '../../stores/player';
 
 const iconBtn =
   'w-8 h-8 rounded-full flex items-center justify-center text-white/80 hover:text-white ui-icon transition-colors duration-150 cursor-pointer disabled:opacity-30 disabled:cursor-default';
@@ -80,10 +79,14 @@ function MaximizeButton({ win }: { win: ReturnType<typeof getCurrentWindow> }) {
 }
 
 const Brand = React.memo(() => {
-  const isPlaying = usePlayerStore((s) => s.isPlaying);
   return (
-    <div className="pointer-events-none flex items-center gap-2 pl-2" data-tauri-drag-region>
-      <Disc3 size={18} className={`text-accent ${isPlaying ? 'animate-spin-slow' : ''}`} />
+    <div
+      className="studio-brand pointer-events-none flex items-center gap-2 pl-2"
+      data-tauri-drag-region
+    >
+      <span className="studio-brand-symbol">
+        <AudioLines size={17} aria-hidden="true" />
+      </span>
       <span className="text-[14px] font-semibold tracking-tight text-white/90">SoundCloud</span>
       <span className="rounded-md bar-control px-1.5 py-px text-[10px] font-bold tracking-wide text-white/55">
         MOD
@@ -135,25 +138,30 @@ const CenterNav = React.memo(() => {
 
   return (
     <div className="flex items-center gap-2 w-full max-w-[560px]">
-      <button
-        type="button"
-        onClick={() => navigate('/search')}
-        className="bar-control flex-1 min-w-0 flex items-center gap-2.5 h-10 px-4 rounded-full text-white/65 hover:text-white transition-colors cursor-pointer"
-      >
-        <Search size={17} className="shrink-0" />
-        <span className="truncate flex-1 text-left text-[14px]">{t('titlebar.search')}</span>
-        <kbd
-          onClick={(e) => {
-            e.stopPropagation();
-            window.dispatchEvent(new CustomEvent('sc:open-command-palette'));
-          }}
-          className="hidden md:inline text-[11px] font-semibold px-2 py-0.5 rounded-md bar-control text-white/55 shrink-0"
+      <div className="studio-title-search flex flex-1 items-center min-w-0 rounded-full">
+        <button
+          type="button"
+          onClick={() => navigate('/search')}
+          className="flex-1 min-w-0 flex items-center gap-2.5 h-10 px-4 rounded-full text-white/70 hover:text-white cursor-pointer"
         >
-          {shortcutLabel}
-        </kbd>
-      </button>
+          <Search size={17} className="shrink-0" />
+          <span className="truncate flex-1 text-left text-[14px]">{t('titlebar.search')}</span>
+        </button>
+        <button
+          type="button"
+          aria-label={t('commandPalette.title')}
+          title={t('commandPalette.title')}
+          onClick={() => window.dispatchEvent(new CustomEvent('sc:open-command-palette'))}
+          className="hidden md:inline-flex items-center mr-3 min-h-7 px-2 rounded-md text-white/65 hover:text-white border border-white/10 cursor-pointer"
+        >
+          <kbd className="text-[11px] font-semibold" aria-hidden="true">
+            {shortcutLabel}
+          </kbd>
+        </button>
+      </div>
       <button
         type="button"
+        aria-label={t('titlebar.discover')}
         title={t('titlebar.discover')}
         onClick={() => navigate('/discover')}
         className={round(pathname.startsWith('/discover'))}
@@ -198,6 +206,7 @@ const SettingsButton = React.memo(() => {
   return (
     <button
       type="button"
+      aria-label={t('titlebar.settings')}
       title={t('titlebar.settings')}
       onClick={() => navigate('/settings')}
       className={`${iconBtn} ${pathname.startsWith('/settings') ? '!text-accent' : ''}`}
@@ -213,7 +222,7 @@ export const Titlebar = React.memo(() => {
 
   return (
     <div
-      className="h-12 relative z-20 flex items-center justify-between gap-3 pl-2 select-none shrink-0"
+      className="studio-titlebar h-12 relative z-20 flex items-center justify-between gap-3 pl-2 select-none shrink-0"
       data-tauri-drag-region
     >
       <div className="flex items-center shrink-0" data-tauri-drag-region>

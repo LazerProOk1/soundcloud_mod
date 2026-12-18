@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
+import { StudioRouteState } from '../components/ui/StudioRouteState';
 import { IdentityHub } from '../components/user/IdentityHub';
 import { USER_PAGE_KEYFRAMES } from '../components/user/keyframes';
 import { TabDock, type TabId } from '../components/user/TabDock';
@@ -12,7 +13,6 @@ import {
   UserTracksTab,
 } from '../components/user/UserTabs';
 import { useMyPlaylists, useUser, useUserWebProfiles } from '../lib/hooks';
-import { Loader2 } from '../lib/icons';
 import { useAuthStore } from '../stores/auth';
 
 export function UserPage() {
@@ -25,7 +25,7 @@ export function UserPage() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset when the profile changes
   useEffect(() => setActiveTab(null), [urn]);
 
-  const { data: user, isLoading: userLoading } = useUser(urn);
+  const { data: user, isLoading: userLoading, refetch } = useUser(urn);
   const { data: webProfiles } = useUserWebProfiles(urn);
 
   const isOwnProfile = !!user && currentUser?.urn === user.urn;
@@ -55,29 +55,35 @@ export function UserPage() {
     ];
   }, [user, t, hasTracks, playlistCount]);
 
-  if (userLoading || !user) {
-    return (
-      <div className="relative w-full min-h-screen flex items-center justify-center">
-        <Loader2 size={28} className="text-white/30 animate-spin" />
-      </div>
-    );
-  }
+  if (userLoading) return <StudioRouteState pending />;
+  if (!user) return <StudioRouteState retry={() => void refetch()} />;
 
   return (
     <>
       <style>{USER_PAGE_KEYFRAMES}</style>
       <div className="relative w-full min-h-screen">
         <div
-          className="relative z-10 w-full max-w-[1480px] mx-auto px-4 md:px-8 pt-10 md:pt-16 pb-32"
+          className="studio-page studio-user relative z-10 w-full pb-20"
           style={{ isolation: 'isolate' }}
         >
           <IdentityHub user={user} webProfiles={webProfiles} isOwnProfile={isOwnProfile} />
 
-          <div className="mt-10 mb-8">
-            <TabDock tabs={tabs} active={activeTab} onChange={setActiveTab} />
+          <div className="studio-identity-tabset">
+            <TabDock
+              tabs={tabs}
+              active={activeTab}
+              onChange={setActiveTab}
+              scope="profile"
+              label={t('routeState.sections')}
+            />
           </div>
 
-          <div>
+          <div
+            id="profile-panel"
+            role="tabpanel"
+            tabIndex={0}
+            aria-labelledby={`profile-tab-${activeTab}`}
+          >
             {activeTab === 'popular' && <UserPopularTab urn={urn!} />}
             {activeTab === 'tracks' && <UserTracksTab urn={urn!} />}
             {activeTab === 'playlists' && <UserPlaylistsTab urn={urn!} />}

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { PlaylistTile } from '../components/layout/Sidebar';
 import { TrackCard } from '../components/music/TrackCard';
 import { HorizontalScroll } from '../components/ui/HorizontalScroll';
@@ -53,22 +53,18 @@ function SectionHeader({
 
 const QuickTiles = React.memo(function QuickTiles() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const { playlists } = useMyPlaylists(50);
-  const gradient = (from: string, to: string, icon: React.ReactNode) => (
-    <div
-      className="w-full h-full flex items-center justify-center text-white"
-      style={{ background: `linear-gradient(135deg, ${from}, ${to})` }}
-    >
+  const mark = (icon: React.ReactNode) => (
+    <span className="studio-quick-glyph" aria-hidden="true">
       {icon}
-    </div>
+    </span>
   );
   const tiles: { key: string; title: string; to: string; tile: React.ReactNode }[] = [
     {
       key: 'liked',
       title: t('library.likedTracks'),
       to: '/liked',
-      tile: gradient('#4f46e5', '#a5b4fc', <Heart size={22} fill="currentColor" />),
+      tile: mark(<Heart size={17} />),
     },
     ...playlists.slice(0, 4).map((p) => ({
       key: p.urn,
@@ -80,24 +76,16 @@ const QuickTiles = React.memo(function QuickTiles() {
       key: 'history',
       title: t('home.recentlyPlayed', 'Recently Played'),
       to: '/history',
-      tile: gradient('#86198f', '#e879f9', <Clock size={22} />),
+      tile: mark(<Clock size={17} />),
     },
   ];
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
-      {tiles.map((tile, i) => (
-        <button
-          key={tile.key}
-          type="button"
-          onClick={() => navigate(tile.to)}
-          className="quick-tile group flex items-center gap-3 h-16 rounded-md overflow-hidden bar-control text-left cursor-pointer"
-          style={{ animationDelay: `${i * 40}ms` }}
-        >
-          <div className="w-16 h-16 shrink-0">{tile.tile}</div>
-          <span className="flex-1 min-w-0 truncate text-[14px] font-bold text-white pr-3">
-            {tile.title}
-          </span>
-        </button>
+    <div className="studio-quick grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
+      {tiles.map((tile) => (
+        <Link key={tile.key} to={tile.to} className="studio-quick-link" title={tile.title}>
+          <div className="studio-quick-tile">{tile.tile}</div>
+          <span className="flex-1 min-w-0 truncate">{tile.title}</span>
+        </Link>
       ))}
     </div>
   );
@@ -263,7 +251,7 @@ export function Home() {
       {/* One SoundWave: the full wave page is the top of Home (no separate home block). */}
       <SoundWavePage />
 
-      <div className="px-8 pt-2 pb-6 space-y-9">
+      <div className="studio-page studio-home-shelves space-y-8">
         <QuickTiles />
         {/* Personal shelves: Recently Played -> Liked -> Fresh Releases */}
         <RecentlyPlayedShelf />

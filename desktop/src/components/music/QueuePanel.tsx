@@ -1,7 +1,20 @@
-import { closestCenter, DndContext, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
-import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import React from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
+import React, { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/shallow';
 import { art, dur, durLong } from '../../lib/formatters';
@@ -30,8 +43,9 @@ const NowPlayingItem = React.memo(() => {
   };
 
   return (
-    <div
-      className="ui-icon flex items-center gap-3.5 px-2 py-2 rounded-lg cursor-pointer"
+    <button
+      type="button"
+      className="ui-icon text-left w-full flex items-center gap-3.5 px-2 py-2 rounded-lg cursor-pointer"
       onClick={handleClick}
     >
       <div className="w-14 h-14 rounded-md overflow-hidden shrink-0 relative bg-white/[0.04]">
@@ -63,7 +77,7 @@ const NowPlayingItem = React.memo(() => {
       <span className="text-[12px] text-white/45 tabular-nums shrink-0">
         {dur(currentTrack.duration)}
       </span>
-    </div>
+    </button>
   );
 });
 
@@ -75,12 +89,21 @@ const QueueRow = React.memo(function QueueRow({
   track: ReturnType<typeof usePlayerStore.getState>['queue'][number];
   absIdx: number;
 }) {
+  const { t } = useTranslation();
   const queueIndex = usePlayerStore((s) => s.queueIndex);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const isCurrent = absIdx === queueIndex;
   const artwork = art(track.artwork_url, 't200x200');
 
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
     id: String(absIdx),
   });
 
@@ -104,13 +127,16 @@ const QueueRow = React.memo(function QueueRow({
         isDragging ? 'opacity-40' : ''
       }`}
     >
-      <div
-        className="text-transparent group-hover:text-white/35 hover:!text-white/70 cursor-grab active:cursor-grabbing transition-colors touch-none"
+      <button
+        type="button"
+        ref={setActivatorNodeRef}
+        className="studio-queue-handle touch-none"
         {...attributes}
         {...listeners}
+        aria-label={t('player.studioReorder', { title: track.title })}
       >
-        <GripVertical size={14} />
-      </div>
+        <GripVertical size={14} aria-hidden="true" />
+      </button>
 
       <div
         className="w-11 h-11 rounded-md overflow-hidden shrink-0 relative bg-white/[0.04] cursor-pointer"
@@ -138,18 +164,16 @@ const QueueRow = React.memo(function QueueRow({
 
       <QueueTrackRowBody track={track} isCurrent={isCurrent} onClick={handleClick} />
 
-      <span className="text-[12px] text-white/45 tabular-nums shrink-0 group-hover:hidden">
-        {dur(track.duration)}
-      </span>
+      <span className="text-[12px] text-white/45 tabular-nums shrink-0">{dur(track.duration)}</span>
 
       <button
         type="button"
-        aria-label="Remove from queue"
+        aria-label={t('player.studioRemove', { title: track.title })}
         onClick={(e) => {
           e.stopPropagation();
           handleRemove();
         }}
-        className="ui-icon hidden group-hover:flex w-8 h-8 rounded-full items-center justify-center text-white/55 hover:text-white cursor-pointer shrink-0"
+        className="ui-icon flex w-8 h-8 rounded-md items-center justify-center text-white/55 hover:text-white cursor-pointer shrink-0"
       >
         <X size={15} />
       </button>
@@ -169,7 +193,7 @@ const QueueTrackRowBody = React.memo(function QueueTrackRowBody({
   const artistDisplay = useArtistDisplay(track);
   const displayTitle = useDisplayTitle(track);
   return (
-    <div className="flex-1 min-w-0 cursor-pointer" onClick={onClick}>
+    <button type="button" className="flex-1 min-w-0 text-left cursor-pointer" onClick={onClick}>
       <p
         className={`text-[14px] truncate leading-snug ${isCurrent ? 'text-accent font-semibold' : 'text-white'}`}
       >
@@ -180,7 +204,7 @@ const QueueTrackRowBody = React.memo(function QueueTrackRowBody({
         <span className="truncate">{artistDisplay.primary}</span>
         <CacheBadge urn={track.urn} size={10} />
       </p>
-    </div>
+    </button>
   );
 });
 
@@ -188,7 +212,10 @@ const DraggableQueue = React.memo(({ startIndex }: { startIndex: number }) => {
   const queue = usePlayerStore((s) => s.queue);
   const items = queue.slice(startIndex);
   const itemIds = items.map((_, localIdx) => String(startIndex + localIdx));
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
 
   return (
     <DndContext
@@ -230,93 +257,105 @@ export const QueuePanel = React.memo(
     const upNextCount = upcoming.length;
     const upNextDurationMs = upcoming.reduce((acc, tr) => acc + (tr.duration || 0), 0);
 
+    const opener = useRef<HTMLElement | null>(null);
+    const closeButton = useRef<HTMLButtonElement>(null);
+
     return (
-      <>
-        {/* Backdrop */}
-        <div
-          className={`fixed inset-0 bg-black/45 z-[55] transition-opacity duration-300 ${
-            open ? 'opacity-100' : 'opacity-0 pointer-events-none'
-          }`}
-          onClick={onClose}
-        />
-
-        {/* Panel */}
-        <div
-          className="app-surface fixed top-3 right-3 bottom-3 w-[min(380px,calc(100vw-24px))] z-[60] flex flex-col overflow-hidden rounded-2xl animate-panel-slide-in"
-          style={{
-            transform: open ? 'translateX(0)' : 'translateX(calc(100% + 16px))',
-            visibility: open ? 'visible' : 'hidden',
-            transition: 'transform 340ms cubic-bezier(0.16, 1, 0.3, 1), visibility 340ms',
-          }}
-        >
-          {/* Header */}
-          <div className="flex items-center justify-between px-5 pt-5 pb-3">
-            <h2 className="text-[22px] font-bold tracking-tight text-white">{t('player.queue')}</h2>
-            <div className="flex items-center gap-1">
-              {queue.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => usePlayerStore.getState().clearQueue()}
-                  className="ui-icon h-8 px-3 rounded-full text-[12.5px] font-semibold text-white/60 hover:text-white cursor-pointer flex items-center gap-1.5"
-                >
-                  <Trash2 size={14} />
-                  {t('player.clearQueue')}
-                </button>
-              )}
-              <button
-                type="button"
-                aria-label={t('common.close', 'Close')}
-                onClick={onClose}
-                className="ui-icon w-8 h-8 rounded-full flex items-center justify-center text-white/60 hover:text-white cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-          </div>
-
-          {/* Now Playing (single item, not draggable) */}
-          {currentTrack && (
-            <div className="px-4 pb-2">
-              <p className="text-[14px] text-white font-bold mb-1.5 px-2">
-                {t('player.nowPlaying')}
-              </p>
-              <NowPlayingItem />
-            </div>
-          )}
-
-          {/* Up Next (draggable) */}
-          <div className="flex-1 overflow-y-auto px-4 pb-4">
-            {upNextCount > 0 && (
-              <>
-                <div className="flex items-center justify-between mb-1.5 mt-4 px-2">
-                  <p className="text-[14px] text-white font-bold">
-                    {t('player.upNext')}
-                    <span className="ml-2 text-[12.5px] font-normal text-white/50 tabular-nums">
-                      {upNextCount}
-                      {upNextDurationMs > 0 ? ` · ${durLong(upNextDurationMs)}` : ''}
-                    </span>
-                  </p>
+      <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 bg-black/58 z-[55]" />
+          <Dialog.Content
+            className="studio-dialog studio-queue fixed top-3 right-3 bottom-3 w-[min(400px,calc(100vw-24px))] z-[60] flex flex-col overflow-hidden"
+            aria-describedby={undefined}
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              opener.current =
+                document.activeElement instanceof HTMLElement ? document.activeElement : null;
+              closeButton.current?.focus();
+            }}
+            onCloseAutoFocus={(event) => {
+              const target = opener.current?.isConnected
+                ? opener.current
+                : document.querySelector<HTMLElement>('[data-ui="queue-toggle"]');
+              if (target) {
+                event.preventDefault();
+                target.focus();
+              }
+            }}
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between px-5 pt-5 pb-3">
+              <Dialog.Title className="text-[22px] font-bold tracking-tight text-white">
+                {t('player.queue')}
+              </Dialog.Title>
+              <div className="flex items-center gap-1">
+                {queue.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => usePlayerStore.getState().clearUpcoming()}
-                    className="text-[12.5px] font-semibold text-white/55 hover:text-white transition-colors cursor-pointer"
+                    onClick={() => usePlayerStore.getState().clearQueue()}
+                    className="ui-icon h-8 px-3 rounded-full text-[12.5px] font-semibold text-white/60 hover:text-white cursor-pointer flex items-center gap-1.5"
                   >
-                    {t('player.clearUpcoming')}
+                    <Trash2 size={14} />
+                    {t('player.clearQueue')}
                   </button>
-                </div>
-                <DraggableQueue startIndex={queueIndex + 1} />
-              </>
-            )}
+                )}
+                <Dialog.Close asChild>
+                  <button
+                    type="button"
+                    ref={closeButton}
+                    aria-label={t('kb.close')}
+                    className="studio-control studio-square"
+                  >
+                    <X size={18} aria-hidden="true" />
+                  </button>
+                </Dialog.Close>
+              </div>
+            </div>
 
-            {queue.length === 0 && (
-              <div className="flex flex-col items-center justify-center h-full text-white/15">
-                {playIcon32}
-                <p className="text-sm mt-3">{t('player.queueEmpty')}</p>
+            {/* Now Playing (single item, not draggable) */}
+            {currentTrack && (
+              <div className="px-4 pb-2">
+                <p className="text-[14px] text-white font-bold mb-1.5 px-2">
+                  {t('player.nowPlaying')}
+                </p>
+                <NowPlayingItem />
               </div>
             )}
-          </div>
-        </div>
-      </>
+
+            {/* Up Next (draggable) */}
+            <div className="flex-1 overflow-y-auto px-4 pb-4">
+              {upNextCount > 0 && (
+                <>
+                  <div className="flex items-center justify-between mb-1.5 mt-4 px-2">
+                    <p className="text-[14px] text-white font-bold">
+                      {t('player.upNext')}
+                      <span className="ml-2 text-[12.5px] font-normal text-white/50 tabular-nums">
+                        {upNextCount}
+                        {upNextDurationMs > 0 ? ` · ${durLong(upNextDurationMs)}` : ''}
+                      </span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => usePlayerStore.getState().clearUpcoming()}
+                      className="text-[12.5px] font-semibold text-white/55 hover:text-white transition-colors cursor-pointer"
+                    >
+                      {t('player.clearUpcoming')}
+                    </button>
+                  </div>
+                  <DraggableQueue startIndex={queueIndex + 1} />
+                </>
+              )}
+
+              {queue.length === 0 && (
+                <div className="flex flex-col items-center justify-center h-full text-white/15">
+                  {playIcon32}
+                  <p className="text-sm mt-3">{t('player.queueEmpty')}</p>
+                </div>
+              )}
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     );
   },
 );

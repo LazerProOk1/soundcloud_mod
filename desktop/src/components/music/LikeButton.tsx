@@ -62,6 +62,7 @@ export const LikeButton = React.memo(function LikeButton({
         onClick={toggle}
         title={title}
         aria-label={title}
+        aria-pressed={liked}
         className={`press absolute top-2 left-2 w-8 h-8 rounded-full flex items-center justify-center bg-black/55 hover:bg-black/75 cursor-pointer transition-opacity duration-200 ${
           liked ? 'text-accent' : 'text-white opacity-0 group-hover:opacity-100'
         } ${className}`}
@@ -82,6 +83,7 @@ export const LikeButton = React.memo(function LikeButton({
         onClick={toggle}
         title={title}
         aria-label={title}
+        aria-pressed={liked}
         className={`cursor-pointer rounded-full flex items-center justify-center transition-all duration-200 active:scale-90 shrink-0 ${
           liked
             ? 'text-accent hover:bg-white/[0.08]'
@@ -103,6 +105,7 @@ export const LikeButton = React.memo(function LikeButton({
       onClick={toggle}
       title={title}
       aria-label={title}
+      aria-pressed={liked}
       className={`cursor-pointer w-8 h-8 rounded-lg flex items-center justify-center transition-all duration-200 shrink-0 ${
         liked
           ? 'opacity-100 text-accent'

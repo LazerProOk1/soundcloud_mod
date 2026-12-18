@@ -20,13 +20,9 @@ export function LikedPage() {
 
   return (
     <TrackListPage
-      kind={t('sidebar.playlist')}
       title={t('library.likedTracks')}
       tile={
-        <div
-          className="w-full h-full flex items-center justify-center text-white"
-          style={{ background: 'linear-gradient(135deg, #4f46e5, #a5b4fc)' }}
-        >
+        <div className="workspace-icon-tile">
           <Heart size={72} fill="currentColor" />
         </div>
       }
@@ -38,6 +34,8 @@ export function LikedPage() {
           ? Math.max(total ?? 0, likes.tracks.length)
           : likes.tracks.length
       }
+      emptyMessage={t('library.noLikedTracks')}
+      onRetry={likes.isError ? () => void likes.refetch() : undefined}
       isLoading={likes.isLoading}
       downloadable
       footer={

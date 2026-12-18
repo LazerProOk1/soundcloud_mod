@@ -52,11 +52,11 @@ function ArtistHeroImpl({ artist }: { artist: ArtistDetail }) {
 
   return (
     <GlassHeroPanel>
-      <div className="flex flex-col lg:flex-row gap-8 items-center lg:items-end">
+      <div className="studio-identity-grid">
         <AvatarArtifact username={artist.name} avatarUrl={artist.avatar_url} />
 
-        <div className="flex-1 min-w-0 flex flex-col gap-4 text-center lg:text-left">
-          <div className="flex flex-wrap items-center gap-2 justify-center lg:justify-start">
+        <div className="studio-identity-copy">
+          <div className="flex flex-wrap items-center gap-2 justify-start">
             {artist.confidence >= 0.7 && (
               <VerifiedBadge
                 title={t('track.verifiedArtist', { confidence: artist.confidence.toFixed(2) })}
@@ -97,7 +97,7 @@ function ArtistHeroImpl({ artist }: { artist: ArtistDetail }) {
           )}
 
           {(socials.length > 0 || artist.sc_accounts.length > 0) && (
-            <div className="flex flex-wrap gap-2 justify-center lg:justify-start">
+            <div className="flex flex-wrap gap-2 justify-start">
               {artist.sc_accounts.map((acc) => (
                 <ScAccountChip
                   key={acc.sc_user_id}
@@ -119,7 +119,7 @@ function ArtistHeroImpl({ artist }: { artist: ArtistDetail }) {
         </div>
       </div>
 
-      <div className="mt-6 flex flex-wrap gap-2 justify-center lg:justify-start">
+      <div className="studio-identity-stats flex flex-wrap gap-2 justify-start">
         <StatOrb
           icon={<Music size={14} />}
           value={artist.track_count_primary}

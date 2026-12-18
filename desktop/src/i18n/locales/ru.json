@@ -1,4 +1,15 @@
 {
+  "routeState": {
+    "sections": "Разделы",
+    "catalogUnavailable": "Не удалось загрузить информацию о каталоге. Можно посмотреть подборки или найти трек через поиск.",
+    "surpriseUnavailable": "Не удалось открыть случайный релиз или исполнителя. Попробуй ещё раз или выбери из каталога.",
+    "loading": "Загружаем страницу…",
+    "missing": "Такой страницы нет",
+    "missingHint": "Возможно, ссылка изменилась. Можно вернуться к своей волне.",
+    "error": "Не удалось загрузить страницу",
+    "errorHint": "Повтори запрос или вернись к своей волне.",
+    "home": "Вернуться к волне"
+  },
   "nav": {
     "home": "Главная",
     "search": "Поиск",
@@ -26,6 +37,12 @@
     "cachedCount_other": "{{count}} треков на диске"
   },
   "player": {
+    "muteVolume": "Выключить звук",
+    "restoreVolume": "Вернуть звук",
+    "openEq": "Эквалайзер",
+    "openFullscreen": "Открыть полноэкранный плеер",
+    "studioReorder": "Переместить {{title}} в очереди",
+    "studioRemove": "Убрать {{title}} из очереди",
     "queue": "Очередь",
     "nowPlaying": "Сейчас играет",
     "nothingPlaying": "Ничего не играет",
@@ -100,6 +117,17 @@
     "transferSession": "Передать сессию на другое устройство"
   },
   "search": {
+    "studioTitle": "Поиск",
+    "studioDescription": "Найди треки, плейлисты и исполнителей или открой ссылку SoundCloud.",
+    "studioIdleTitle": "Что хочешь послушать?",
+    "studioLoading": "Ищем…",
+    "studioLoadingHint": "Музыка продолжит играть, пока мы ищем совпадения.",
+    "studioNoResultsHint": "Попробуй другой вариант написания, более короткий запрос или соседнюю категорию.",
+    "studioSearchError": "Не удалось загрузить результаты",
+    "studioSearchErrorHint": "Попробуй ещё раз. Запрос остался в поле.",
+    "studioResolving": "Открываем ссылку SoundCloud…",
+    "studioLinkError": "Не удалось открыть ссылку",
+    "studioLinkHint": "Проверь, открывается ли ссылка в SoundCloud, и попробуй ещё раз.",
     "placeholder": "Треки, плейлисты, пользователи...",
     "pressEnterToOpen": "Нажмите Enter, чтобы открыть ссылку",
     "tracks": "Треки",
@@ -111,6 +139,10 @@
     "clearHistory": "Очистить"
   },
   "track": {
+    "tablePlay": "Включить {{title}}",
+    "tablePause": "Приостановить {{title}}",
+    "tableLike": "Лайк: {{title}}",
+    "tableRemove": "Убрать {{title}}",
     "comments": "Комментарии",
     "related": "Похожие треки",
     "addComment": "Написать комментарий...",
@@ -174,6 +206,8 @@
     "editInfoSuggest": "Исправить название для поиска"
   },
   "playlist": {
+    "editRequiresComplete": "Редактировать плейлист можно только после загрузки всех треков.",
+    "reorderTrack": "Изменить порядок: {{title}}",
     "removeTrack": "Удалить из плейлиста",
     "trackRemoved": "Трек удалён",
     "reordered": "Порядок треков сохранён",
@@ -225,6 +259,16 @@
     "profile": "Профиль"
   },
   "library": {
+    "clearHistoryConfirm": "Удалится только история прослушивания. Сохранённые треки и плейлисты останутся.",
+    "clearHistoryFailed": "Не удалось очистить историю. Можно повторить попытку.",
+    "accountRequired": "Войдите, чтобы открыть медиатеку.",
+    "collectionCount_one": "{{count}} объект сохранён",
+    "collectionCount_few": "{{count}} объекта сохранено",
+    "collectionCount_many": "{{count}} объектов сохранено",
+    "collectionCount_other": "{{count}} объектов сохранено",
+    "loadFailed": "Не удалось загрузить медиатеку.",
+    "partialLoad": "Часть медиатеки не загрузилась. Материалы ниже по-прежнему доступны.",
+    "sortLabel": "Сменить порядок сортировки",
     "tracksCount_one": "{{value}} трек",
     "tracksCount_few": "{{value}} трека",
     "tracksCount_many": "{{value}} треков",
@@ -289,10 +333,20 @@
   },
   "soundwave": {
     "next": "Далее",
-    "tagline": "Твоя личная волна — подобрали под тебя",
+    "tagline": "Выбери настроение и включи подборку под свой вкус.",
     "myWave": "Моя волна",
     "updateWave": "Обновить волну",
     "startWave": "Запустить волну",
+    "cancelStart": "Отменить запуск волны",
+    "preparingStart": "Готовим твою волну…",
+    "startTimedOut": "Волна не успела запуститься.",
+    "studioFindTrack": "Найти музыку",
+    "studioPreview": "Из вашей волны",
+    "studioPaused": "На паузе",
+    "studioPreparing": "Готовим твою волну",
+    "studioPreparingHint": "Нажми «Запустить волну»: первый трек включится, как только подборка будет готова.",
+    "studioEmpty": "В этой волне нет треков",
+    "studioEmptyHint": "Найди трек в поиске, выбери другое настроение или обнови подборку.",
     "nowPlayingOther": "Сейчас играет: {{title}}",
     "statusLive": "В эфире",
     "statusStandby": "Готово",
@@ -335,6 +389,8 @@
     "moreLikeThisDone": "Учтём — будет больше такого"
   },
   "offline": {
+    "noDownloadedLikes": "На этом устройстве нет скачанных треков из лайков.",
+    "noDownloadedTracks": "На этом устройстве нет скачанных треков.",
     "playlistNotSaved": "Этот плейлист ещё не открывали онлайн, поэтому его копии нет на диске",
     "pageTitle": "Офлайн-режим",
     "pageDesc": "Эта страница загружается с сервера. Скачанные треки и лайки есть в офлайн-медиатеке.",
@@ -357,6 +413,11 @@
     "goOffline": "Включить офлайн-режим"
   },
   "settings": {
+    "backupScope": "Сессия входа в SoundCloud в файл не попадает.",
+    "currentAccount": "Текущий профиль SoundCloud",
+    "accountUnavailable": "Профиль недоступен",
+    "accountUnavailableDesc": "Имя профиля появится после подключения.",
+    "hostStatusHelp": "Здесь показана пауза перед повторной попыткой, а не проверка соединения.",
     "reportProblem": "Сообщить о проблеме",
     "suggestIdea": "Предложить идею",
     "reportShort": "Сообщить",
@@ -466,8 +527,8 @@
     "upToDate": "У вас актуальная версия (v{{version}})",
     "streamingStatus": "Серверы стриминга",
     "streamServer": "Сервер {{n}}",
-    "hostHealthy": "Доступен",
-    "hostCooldown": "Пауза",
+    "hostHealthy": "Без паузы",
+    "hostCooldown": "Повтор отложен",
     "hostsReset": "Статус серверов стриминга сброшен",
     "whatsNewTitle": "Что нового в v{{version}}",
     "whatsNewItems": [
@@ -824,6 +885,9 @@
     "settings": "Настройки"
   },
   "trackList": {
+    "description": "Описание плейлиста",
+    "duration": "Длительность",
+    "loadedCount": "Загружено {{count}} из {{total}}",
     "loadFailed": "Не удалось загрузить треки",
     "meta_one": "{{count}} трек, {{duration}}",
     "meta_few": "{{count}} трека, {{duration}}",
@@ -865,12 +929,22 @@
     "quit": "Закрыть SoundCloud Mod"
   },
   "stats": {
+    "scope": "Подсчитано по последним записям: не более 200.",
+    "playCount_one": "{{count}} прослушивание",
+    "playCount_few": "{{count}} прослушивания",
+    "playCount_many": "{{count}} прослушиваний",
+    "playCount_other": "{{count}} прослушиваний",
+    "minuteCount_one": "{{count}} минута",
+    "minuteCount_few": "{{count}} минуты",
+    "minuteCount_many": "{{count}} минут",
+    "minuteCount_other": "{{count}} минут",
+    "artistCount_one": "{{count}} исполнитель",
+    "artistCount_few": "{{count}} исполнителя",
+    "artistCount_many": "{{count}} исполнителей",
+    "artistCount_other": "{{count}} исполнителей",
     "title": "Итоги прослушивания",
     "window30": "30 дней",
-    "windowAll": "Всё время",
-    "plays": "прослушиваний",
-    "minutes": "минут",
-    "artists": "артистов",
+    "windowAll": "Все загруженные",
     "topArtists": "Топ артистов",
     "topTracks": "Топ треков",
     "empty": "За этот период пока ничего не играло.",
