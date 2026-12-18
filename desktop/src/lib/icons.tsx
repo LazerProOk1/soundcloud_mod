@@ -62,6 +62,7 @@ import {
   PanelRight as _PanelRight,
   Pause as _Pause,
   Pencil as _Pencil,
+  PictureInPicture2 as _PictureInPicture2,
   Pipette as _Pipette,
   Play as _Play,
   Plus as _Plus,
@@ -174,6 +175,7 @@ export const Palette = memo(_Palette);
 export const PanelLeftClose = memo(_PanelLeftClose);
 export const PanelLeftOpen = memo(_PanelLeftOpen);
 export const Pencil = memo(_Pencil);
+export const PictureInPicture2 = memo(_PictureInPicture2);
 export const Pipette = memo(_Pipette);
 export const Pause = memo(_Pause);
 export const Play = memo(_Play);

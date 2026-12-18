@@ -39,14 +39,19 @@ pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 for ((i=0; i<60; i++)); do
   kill -0 "$pid" 2>/dev/null || break
-  if grep -Fq '[Startup] ready' "$log" 2>/dev/null; then
+  # This is emitted through real frontend IPC only after React bootstrap and two frames.
+  if grep -Fq '[Startup] ready' "$log" 2>/dev/null &&
+    grep -Fq '[Perf] UI watchdog started' "$log" 2>/dev/null; then
     sleep 3
-    kill -0 "$pid" && exit 0
+    if kill -0 "$pid" 2>/dev/null; then
+      echo 'Packaged native services and post-paint frontend IPC reached.'
+      exit 0
+    fi
     break
   fi
   sleep 1
 done
 cat "$RUNNER_TEMP/soundcloud-macos-stdio.log" >&2
 if [[ -f "$log" ]]; then tail -40 "$log" >&2; fi
-echo 'The packaged application did not reach native startup.' >&2
+echo 'The packaged application did not reach native startup and post-paint frontend IPC.' >&2
 exit 1

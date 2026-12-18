@@ -2,7 +2,7 @@ name: macOS preview
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/macos-build]
   workflow_dispatch:
 
 permissions:
