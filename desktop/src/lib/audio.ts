@@ -220,6 +220,24 @@ export function getCurrentTime(): number {
   return cachedTime + (elapsedMs / 1000) * cachedPlaybackRate;
 }
 
+/** Clock for decor: never use the outgoing track or advance while audio is held. */
+export function readLyricsVideoClock(urn: string) {
+  const state = usePlayerStore.getState();
+  if (
+    !hasTrack ||
+    urn !== currentUrn ||
+    urn !== state.currentTrack?.urn ||
+    pendingSeek != null ||
+    state.isBuffering
+  )
+    return null;
+  return {
+    seconds: Math.max(0, state.isPlaying ? getCurrentTime() : cachedTime),
+    playing: state.isPlaying,
+    rate: getEffectivePlaybackRate(),
+  };
+}
+
 export function getDuration(): number {
   return cachedDuration;
 }

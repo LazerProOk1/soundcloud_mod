@@ -36,6 +36,7 @@ import { setTrackDisliked, setTrackLiked } from '../../lib/like-toggle';
 import { useLiked } from '../../lib/likes';
 import { readLocalLrc, type TimedLyricWord, wordFill } from '../../lib/lyric-timing';
 import './lyric-timing.css';
+import type { LyricsVideo } from '../../lib/local-lyrics-video';
 import { lrclibGet, lrclibSearch } from '../../lib/lrclib';
 import {
   type LyricLine,
@@ -68,6 +69,12 @@ import {
 } from '../layout/NowPlayingBar';
 import { PopIcon } from '../ui/PopIcon';
 import { AddToPlaylistDialog } from './AddToPlaylistDialog';
+import {
+  LocalLyricsVideo,
+  LocalLyricsVideoControls,
+  useLocalLyricsVideo,
+  useVideoPresentationAllowed,
+} from './LocalLyricsVideo';
 
 /* ── Source labels ────────────────────────────────────────── */
 
@@ -1743,6 +1750,11 @@ export const LyricsPanel = React.memo(() => {
   const dominantColor: [number, number, number] = artworkColors?.dominant ?? [255, 85, 0];
   const splitLayoutRef = useRef<HTMLDivElement>(null);
   const visualizerEnabled = useSettingsStore((s) => s.lyricsVisualizer);
+  const video = useLocalLyricsVideo(open ? (track?.urn ?? null) : null);
+  const [presentedVideo, setPresentedVideo] = useState<LyricsVideo | null>(null);
+  const videoActive =
+    open && rightPanelOpen && tab === 'lyrics' && video.prefs.enabled && Boolean(video.clip);
+  const motionAllowed = useVideoPresentationAllowed(videoActive);
 
   useEffect(() => {
     if (!open) return;
@@ -1757,14 +1769,27 @@ export const LyricsPanel = React.memo(() => {
 
   const artwork500 = art(track.artwork_url, 't500x500');
   const splitPercent = splitRatio * 100;
+  const showVideo = motionAllowed && !video.busy && !video.decodeBlocked ? video.clip : null;
 
   return (
     <div className="fixed inset-0 z-[60] flex flex-col overflow-hidden animate-fade-in-up bg-[#08080a]">
       <FullscreenBackground artworkSrc={artwork500} color={dominantColor} />
-      {visualizerEnabled && <FullscreenVisualizer />}
+      {showVideo && (
+        <LocalLyricsVideo
+          key={video.key}
+          clip={showVideo}
+          urn={track.urn}
+          darkness={video.prefs.darkness}
+          onDecodeFailure={video.unavailable}
+          onPresented={setPresentedVideo}
+        />
+      )}
+      {visualizerEnabled && (!showVideo || presentedVideo !== showVideo) && (
+        <FullscreenVisualizer />
+      )}
 
       <div
-        className={`relative z-10 px-6 pt-5 pb-2 ${rightPanelOpen ? 'flex items-center justify-between gap-4' : 'flex items-center justify-center gap-4'}`}
+        className={`relative z-20 px-6 pt-5 pb-2 ${rightPanelOpen ? 'flex items-center justify-between gap-4' : 'flex items-center justify-center gap-4'}`}
         data-tauri-drag-region
       >
         <div className="ui-track inline-flex items-center gap-1 rounded-full p-1">
@@ -1790,13 +1815,17 @@ export const LyricsPanel = React.memo(() => {
             {rightPanelOpen ? t('track.hidePanel') : t('track.showPanel')}
           </PanelTabButton>
         </div>
-        <button
-          type="button"
-          onClick={close}
-          className="w-9 h-9 rounded-full flex items-center justify-center ui-icon text-white/25 hover:text-white/70 cursor-pointer"
-        >
-          <X size={18} />
-        </button>
+        <div className="flex items-center gap-2">
+          <LocalLyricsVideoControls key={video.key} video={video} />
+          <button
+            type="button"
+            onClick={close}
+            aria-label={t('track.videoClosePanel')}
+            className="w-9 h-9 rounded-full flex items-center justify-center ui-icon text-white/25 hover:text-white/70 cursor-pointer"
+          >
+            <X size={18} />
+          </button>
+        </div>
       </div>
 
       {rightPanelOpen ? (
