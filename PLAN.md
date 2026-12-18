@@ -29,3 +29,11 @@ Each lane starts from the same commit, rather than the previous lane's working t
 2. Run frontend lint, type-check/build and unit tests on the **combined tree**. Run native crate tests and build a release-mode desktop executable. Record toolchain, host and actual commands; do not equate TypeScript success with a native build.
 3. Exercise changes through the desktop entry point where possible. Record which platform, whether external network/audio was available, and what was simulated. Do not require personal credentials.
 4. Record the results, unresolved issues and exact lane SHAs in [PROGRESS.md](PROGRESS.md); refresh `origin/main` before promoting. Do not force-push, publish a tag or use signing credentials for this integration. If required gates cannot run, report that instead of calling the build verified.
+
+## Artwork recovery follow-up
+
+For [issue #14](https://github.com/LazerProOk1/soundcloud_mod/issues/14), develop and test
+`fix/artwork-recovery-14` from the Mac preview candidate `32b84b8`. Limit edits to image URL
+formatting and recovery plus regression tests; preserve the existing native endpoints and the
+preview's normal CDN-to-cache-to-smaller sequence. Do not equate synthetic input with the
+reporter's Windows installer or close the issue without a real-device retest.

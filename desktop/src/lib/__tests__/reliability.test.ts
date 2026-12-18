@@ -7,6 +7,7 @@ import { buildProfileBackupPayload, parseProfileBackupPayload } from '../backup-
 const hosts = ['https://one.invalid', 'https://two.invalid'];
 const state = {
   hosts,
+  mac: false,
   disk: new Map<string, string>(),
   reachable: true,
   owner: null as string | null,
@@ -18,7 +19,7 @@ const modules: Record<string, string> = {
   sonner: 'export const toast={error:()=>{}}',
   './constants':
     'export const API_HOSTS=t.hosts, IMAGE_HOSTS=["https://covers.invalid"], getProxyPort=()=>3080',
-  './platform': 'export const isMac=()=>false',
+  './platform': 'export const isMac=()=>t.mac',
   '@tauri-apps/plugin-http': 'export const fetch=(...args)=>t.fetch(...args)',
   '../stores/app-status':
     'export const useAppStatusStore={getState:()=>({setBackendReachable:b=>t.reachable=b})}',
@@ -121,6 +122,82 @@ test('direct CDN artwork gets one native-cache retry, including attribute assign
   img.value = 'http://localhost:3080/local.png';
   img.fire('error');
   assert.equal(img.src, 'http://localhost:3080/local.png');
+});
+
+test('Mac retries an unavailable resized cover using the low-res original; no infinite retries', async () => {
+  await load('scproxy');
+  state.mac = true;
+  try {
+    const img = new TestImage();
+    img.value = 'https://i1.sndcdn.com/artworks-123-t300x300.jpg?tag=1';
+    assert.equal(img.fire('error'), true);
+    assert.match(img.src, /^scproxy:\/\/localhost\/img\//);
+    const decodeTarget = () => JSON.parse(atob(decodeURIComponent(img.src.split('/img/')[1])))[0];
+    assert.match(decodeTarget(), /-t300x300\.jpg/);
+    assert.equal(img.fire('error'), true);
+    assert.equal(decodeTarget(), 'https://i1.sndcdn.com/artworks-123-large.jpg?tag=1');
+    assert.equal(img.fire('error'), false);
+  } finally {
+    state.mac = false;
+  }
+});
+
+test('already routed album artwork in React gets one direct retry on each native transport', async () => {
+  await load('scproxy');
+  const { art } = await load('formatters');
+  for (const mac of [false, true]) {
+    state.mac = mac;
+    try {
+      const first = 'https://covers.example.invalid/files/my-large.jpg?signature=a-large';
+      const img = new TestImage();
+      img.value = art(first, 't67x67'); // same src value as the real TrackTableRow
+      assert.match(
+        img.src,
+        mac ? /^scproxy:\/\/localhost\/img\// : /^http:\/\/scproxy-\d+\.localhost:3080\/img\//,
+      );
+      assert.equal(img.fire('error'), true, 'the component must not see a recoverable cache miss');
+      assert.equal(img.src, first, 'retry the exact origin URL, not a rescaled copy');
+      assert.equal(img.fire('error'), false, 'give up after this direct failure');
+      assert.equal(img.style.display, 'none');
+      const next = 'https://covers.example.invalid/files/song2.jpg';
+      img.value = art(next, 't67x67'); // React reuses the element for another source
+      assert.equal(img.fire('error'), true);
+      assert.equal(img.src, next);
+      img.fire('load');
+      assert.equal(img.style.display, '', 'the reused row becomes visible again');
+    } finally {
+      state.mac = false;
+    }
+  }
+});
+
+test('known CDN sizes change only the image filename, not the query or signed fragment', async () => {
+  const { art } = await load('formatters');
+  const base = 'https://i1.sndcdn.com/folder-large/art-large.jpg?p=-large#keep-large';
+  assert.equal(
+    art(base, 't67x67'),
+    'https://i1.sndcdn.com/folder-large/art-t67x67.jpg?p=-large#keep-large',
+  );
+  const plain = 'http://localhost:3080/other-large.png';
+  assert.equal(art(plain, 't67x67'), plain);
+});
+
+test('only this app’s cache URLs qualify for direct retry', async () => {
+  await load('scproxy');
+  const { art } = await load('formatters');
+  const expected = art('https://covers.example.invalid/cover.jpg', 't67x67');
+  for (const url of [
+    expected.replace(':3080/', ':3081/'),
+    expected.replace('.localhost:', '.localhost.example.invalid:'),
+    expected.replace('/img/', '/p/'),
+    `${expected}?extra`,
+    'http://scproxy-0.localhost:3080/img/not-an-encoded-image',
+  ]) {
+    const img = new TestImage();
+    img.value = url;
+    assert.equal(img.fire('error'), false);
+    assert.equal(img.src, url);
+  }
 });
 
 test('cancelling a request during navigation is not a host or connectivity failure', async () => {

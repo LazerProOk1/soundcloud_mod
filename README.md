@@ -71,6 +71,8 @@
 | Ubuntu / Debian | `amd64.deb` | `sudo apt install ./soundcloud-mod-*.deb` |
 | Fedora / openSUSE | `x86_64.rpm` | `sudo dnf install ./soundcloud-mod-*.rpm` |
 
+**macOS:** тестовые сборки для Apple Silicon и Intel, команды для запуска из исходников и ограничения: [гайд для Mac](docs/macos.md).
+
 ## Горячие клавиши
 
 | Клавиша | Действие | Клавиша | Действие |

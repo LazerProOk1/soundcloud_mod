@@ -1,0 +1,92 @@
+name: macOS preview
+
+on:
+  pull_request:
+    branches: [main, feat/macos-build]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    name: macOS (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: arm64
+          - os: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    env:
+      LIBOPUS_STATIC: '1'
+      LIBOPUS_NO_PKG: '1'
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: desktop/pnpm-lock.yaml
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+          cache-on-failure: true
+          key: macos-preview-${{ matrix.arch }}
+      - name: Locate static Opus
+        run: |
+          brew list --versions opus >/dev/null || brew install opus
+          dir="$(brew --prefix opus)/lib"
+          test -s "$dir/libopus.a"
+          echo "LIBOPUS_LIB_DIR=$dir" >> "$GITHUB_ENV"
+      - name: Install locked frontend dependencies
+        working-directory: desktop
+        run: pnpm install --frozen-lockfile
+      - name: Build native application
+        working-directory: desktop
+        run: pnpm tauri build --bundles app -- --locked
+      - name: Verify and launch the archived app
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          app='desktop/src-tauri/target/release/bundle/macos/SoundCloud Mod.app'
+          mkdir -p artifacts "$RUNNER_TEMP/preview"
+          zip="artifacts/soundcloud-mod-macos-$ARCH.app.zip"
+          ditto -c -k --keepParent "$app" "$zip"
+          ditto -x -k "$zip" "$RUNNER_TEMP/preview"
+          bash scripts/check-macos-app.sh "$RUNNER_TEMP/preview/SoundCloud Mod.app" "$ARCH" desktop/src-tauri/icons/icon.icns
+      - name: Exercise first-run, failed startup and artwork in real WKWebView
+        run: |
+          python3 -m http.server 1478 --bind 127.0.0.1 --directory desktop/dist > "$RUNNER_TEMP/webkit-fixture-http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for _ in {1..30}; do
+            curl -fsS http://127.0.0.1:1478/ >/dev/null && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:1478/ >/dev/null
+          swift scripts/check-macos-webkit.swift http://127.0.0.1:1478/
+      - name: Exercise native normal, mini and restored windows
+        working-directory: desktop
+        run: bash ../scripts/check-macos-window.sh
+      # Don't surface the preview ZIP if any smoke check was red.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-preview-${{ matrix.arch }}
+          path: artifacts/*.app.zip
+          if-no-files-found: error
+          retention-days: 14
