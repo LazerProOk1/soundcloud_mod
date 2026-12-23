@@ -1,8 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { api } from '../../lib/api';
 import { art, fc } from '../../lib/formatters';
 import {
   type Playlist,
@@ -11,6 +10,7 @@ import {
   useMyPlaylists,
 } from '../../lib/hooks';
 import { Globe, ListMusic, ListPlus, Loader2, Lock, Plus, X } from '../../lib/icons';
+import { PlaylistAppendError } from '../../lib/playlist-append';
 
 interface AddToPlaylistDialogProps {
   trackUrns: string[];
@@ -23,12 +23,14 @@ const PlaylistOption = React.memo(function PlaylistOption({
   playlist,
   onSelect,
   loading,
+  checking,
   containsAll,
   containsSome,
 }: {
   playlist: Playlist;
   onSelect: (p: Playlist) => void;
   loading: boolean;
+  checking: boolean;
   containsAll: boolean;
   containsSome: boolean;
 }) {
@@ -39,7 +41,8 @@ const PlaylistOption = React.memo(function PlaylistOption({
     <button
       type="button"
       onClick={() => onSelect(playlist)}
-      disabled={loading || containsAll}
+      disabled={loading}
+      aria-busy={checking || undefined}
       className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 text-left disabled:opacity-50 ${
         containsAll ? 'bg-white/[0.04]' : 'hover:bg-white/[0.06]'
       }`}
@@ -57,7 +60,9 @@ const PlaylistOption = React.memo(function PlaylistOption({
         <p className="text-[13px] font-medium text-white/85 truncate">{playlist.title}</p>
         <p className="text-[11px] text-white/30">{fc(playlist.track_count)} tracks</p>
       </div>
-      {containsAll ? (
+      {checking ? (
+        <Loader2 size={15} className="shrink-0 animate-spin text-accent" />
+      ) : containsAll ? (
         <span className="shrink-0 text-[10px] font-semibold px-2 py-1 rounded-full bar-control text-accent">
           {t('playlist.alreadyAdded')}
         </span>
@@ -155,80 +160,14 @@ export const AddToPlaylistDialog = React.memo(function AddToPlaylistDialog({
   const [showCreate, setShowCreate] = useState(false);
   const { playlists, isLoading } = useMyPlaylists();
   const addToPlaylist = useAddToPlaylist();
-  const [playlistTrackMap, setPlaylistTrackMap] = useState<Record<string, string[]>>({});
-  const [loadingPlaylistUrns, setLoadingPlaylistUrns] = useState<Record<string, boolean>>({});
   const normalizedTrackUrns = useMemo(() => [...new Set(trackUrns)], [trackUrns]);
-  const requestedPlaylistUrnsRef = useRef<Set<string>>(new Set());
-
-  useEffect(() => {
-    if (!open || playlists.length === 0) return;
-
-    let cancelled = false;
-
-    const loadMembership = async () => {
-      const pending: string[] = [];
-      const nextMap: Record<string, string[]> = {};
-
-      for (const playlist of playlists) {
-        const embeddedUrns = playlist.tracks?.map((t) => t.urn) ?? [];
-        if (embeddedUrns.length > 0 || playlist.track_count === 0) {
-          nextMap[playlist.urn] = embeddedUrns;
-          continue;
-        }
-        if (requestedPlaylistUrnsRef.current.has(playlist.urn)) continue;
-        requestedPlaylistUrnsRef.current.add(playlist.urn);
-        pending.push(playlist.urn);
-      }
-
-      if (Object.keys(nextMap).length > 0) {
-        setPlaylistTrackMap((prev) => ({ ...prev, ...nextMap }));
-      }
-
-      if (pending.length === 0) return;
-
-      setLoadingPlaylistUrns((prev) => {
-        const next = { ...prev };
-        for (const urn of pending) next[urn] = true;
-        return next;
-      });
-
-      await Promise.all(
-        pending.map(async (playlistUrn) => {
-          try {
-            const res = await api<{ collection: { urn: string }[] }>(
-              `/playlists/${encodeURIComponent(playlistUrn)}/tracks?limit=200`,
-            );
-            if (cancelled) return;
-            setPlaylistTrackMap((prev) => ({
-              ...prev,
-              [playlistUrn]: res.collection.map((t) => t.urn),
-            }));
-          } catch {
-            if (cancelled) return;
-            setPlaylistTrackMap((prev) => ({ ...prev, [playlistUrn]: [] }));
-          } finally {
-            if (!cancelled) {
-              setLoadingPlaylistUrns((prev) => ({ ...prev, [playlistUrn]: false }));
-            }
-          }
-        }),
-      );
-    };
-
-    void loadMembership();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [open, playlists]);
 
   const playlistMembership = useMemo(() => {
     const entries = new Map<string, { containsAll: boolean; containsSome: boolean }>();
 
     for (const playlist of playlists) {
-      const existingUrns =
-        playlistTrackMap[playlist.urn] ?? playlist.tracks?.map((t) => t.urn) ?? [];
-      const existingSet = new Set(existingUrns);
+      // Embedded tracks are only a visual hint. The write checks the full list anew.
+      const existingSet = new Set(playlist.tracks?.map((t) => t.urn) ?? []);
       const matchedCount = normalizedTrackUrns.filter((urn) => existingSet.has(urn)).length;
       entries.set(playlist.urn, {
         containsAll: normalizedTrackUrns.length > 0 && matchedCount === normalizedTrackUrns.length,
@@ -237,28 +176,27 @@ export const AddToPlaylistDialog = React.memo(function AddToPlaylistDialog({
     }
 
     return entries;
-  }, [playlists, playlistTrackMap, normalizedTrackUrns]);
+  }, [playlists, normalizedTrackUrns]);
 
-  const handleSelect = async (playlist: Playlist) => {
-    const existingUrns = playlistTrackMap[playlist.urn] ?? playlist.tracks?.map((t) => t.urn) ?? [];
-    const finalExistingUrns = existingUrns;
-
-    // Filter out duplicates
-    const existingSet = new Set(finalExistingUrns);
-    const newUrns = trackUrns.filter((u) => !existingSet.has(u));
-
-    if (newUrns.length === 0) {
-      toast.info(t('playlist.alreadyInPlaylist'));
-      setOpen(false);
-      return;
-    }
-
+  const handleSelect = (playlist: Playlist) => {
+    if (addToPlaylist.isPending || normalizedTrackUrns.length === 0) return;
     addToPlaylist.mutate(
-      { playlistUrn: playlist.urn, existingTrackUrns: finalExistingUrns, newTrackUrns: newUrns },
+      { playlistUrn: playlist.urn, newTrackUrns: normalizedTrackUrns },
       {
-        onSuccess: () => {
-          toast.success(t('playlist.addedToPlaylist'));
+        onSuccess: (outcome) => {
+          if (outcome === 'already-added') toast.info(t('playlist.alreadyInPlaylist'));
+          else toast.success(t('playlist.addedToPlaylist'));
           setOpen(false);
+        },
+        onError: (error) => {
+          if (error instanceof PlaylistAppendError) {
+            toast.error(
+              t(error.reason === 'capacity' ? 'playlist.appendFull' : 'playlist.appendUnverified'),
+            );
+          } else {
+            // A timeout after sending PUT may mean the server applied it.
+            toast.error(t('playlist.appendUnconfirmed'));
+          }
         },
       },
     );
@@ -335,7 +273,10 @@ export const AddToPlaylistDialog = React.memo(function AddToPlaylistDialog({
                     key={p.urn}
                     playlist={p}
                     onSelect={handleSelect}
-                    loading={addToPlaylist.isPending || !!loadingPlaylistUrns[p.urn]}
+                    loading={addToPlaylist.isPending || normalizedTrackUrns.length === 0}
+                    checking={
+                      addToPlaylist.isPending && addToPlaylist.variables?.playlistUrn === p.urn
+                    }
                     containsAll={playlistMembership.get(p.urn)?.containsAll ?? false}
                     containsSome={playlistMembership.get(p.urn)?.containsSome ?? false}
                   />
