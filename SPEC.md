@@ -1,9 +1,8 @@
 # SoundCloud Mod: product and acceptance criteria
 
-This is a desktop music player for Windows and Linux. It is not a backend or a browser extension.
-The baseline is [`2ce6f9a`](https://github.com/LazerProOk1/soundcloud_mod/commit/2ce6f9a717081a949b1dd26570b057e4ce922f33);
-the following describes that baseline and the checks for this integration. A feature-branch mockup,
-a closed PR or a proposal is not evidence that a feature shipped.
+This is a desktop music player for Windows and Linux, with preview builds for macOS. It is not a backend
+or a browser extension. A feature-branch mockup, a closed PR or a proposal is not evidence that a feature
+shipped: see [CHANGELOG.md](CHANGELOG.md) and the releases page.
 
 | Area | Where to start | Existing behavior to preserve |
 | --- | --- | --- |
@@ -18,8 +17,9 @@ a closed PR or a proposal is not evidence that a feature shipped.
 ## User-reported issues and acceptance
 
 - [#14: covers missing](https://github.com/LazerProOk1/soundcloud_mod/issues/14) reports Windows installer **v1.4.2**, not a reproduction on the current source. For a fix, test direct CDN success, a failed direct request followed by a bounded fallback, and terminal failure. A real Windows run is needed to say the original report was reproduced.
-- [#15: global controls](https://github.com/LazerProOk1/soundcloud_mod/issues/15) asks for configurable combinations outside the app, including likes and playlists. [Native media events](desktop/src-tauri/src/audio/media_controls.rs) are not equivalent to arbitrary global shortcuts. Do not mark the request done based on existing media keys.
+- [#15: global controls](https://github.com/LazerProOk1/soundcloud_mod/issues/15) asks for configurable combinations outside the app, including likes and playlists. [Global shortcuts](docs/global-playback-shortcuts.md) must work while another app is focused, on a real Windows machine, before the request is done.
+- [#26: the wave never starts](https://github.com/LazerProOk1/soundcloud_mod/issues/26): a start request must end in playback, a cancel, or a visible timeout. Tracks from one source must survive when another source returns nothing.
 - Where a change affects navigation cancellation, account switching or profile export, use fixtures for an aborted read, an A→B switch without restart, or a fresh-store export/import round trip, respectively. Navigation must not mark a healthy backend unreachable; no retained account-A likes may appear in account B; custom EQ definitions should travel with their selected preset.
 - UX changes must work by keyboard, respect reduced motion and a non-glass presentation, and include English and Russian labels. Keep native controls and frontend state synchronized. Report explicitly if only a browser or static check was possible.
 
-The client uses external music services; this repository does not control their availability. This scope does not include credentials, ad-hoc network circumvention, publishing signed releases or folding in all experimental branches.
+The client uses external music services; this repository does not control their availability. This scope does not include credentials, ad-hoc network circumvention, or publishing signed releases.

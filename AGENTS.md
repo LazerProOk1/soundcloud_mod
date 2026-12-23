@@ -15,6 +15,7 @@ pnpm tauri dev                                                       # Full desk
 pnpm tauri build --no-bundle                                         # Release-mode executable; no signed updater artifacts
 
 # Rust desktop crate (run from desktop/src-tauri/)
+# macOS: brew install opus, then LIBOPUS_LIB_DIR="$(brew --prefix opus)/lib" LIBOPUS_STATIC=1 LIBOPUS_NO_PKG=1
 cargo test --lib
 cargo clippy --all-targets
 ```
@@ -31,13 +32,15 @@ cargo clippy --all-targets
 - **`tauri dev` restarts the app** when anything under `src-tauri/` changes, and editing a locale JSON
   reloads the page: both stop playback. Batch such edits when someone is listening.
 
-## Project documents
+## Docs
 
-- [SPEC.md](SPEC.md): current product boundaries and observable acceptance criteria.
-- [PLAN.md](PLAN.md): integration base, isolated branches, file ownership and merge gates.
-- [PROGRESS.md](PROGRESS.md): what is verified at which revision, pending checks and handoff.
-- Keep all three tracked. Update the plan when scope changes and the progress log when there is new evidence.
-  Local scratch notes, if present, are not the project record.
+- [SPEC.md](SPEC.md) — product boundaries and observable acceptance criteria.
+- [CHANGELOG.md](CHANGELOG.md) — what users get in the next release. Every user-visible change adds a line under
+  "Не выпущено".
+- [desktop/tests/README.md](desktop/tests/README.md) — the browser regression suites and how to run them.
+- [docs/macos.md](docs/macos.md) — building and running on macOS.
+- `PLAN.md` and `NOTES.md` (repo root, local only — excluded via `.git/info/exclude`) — personal backlog and working
+  notes, if present. Never commit them: shared work is tracked in GitHub issues and pull requests.
 
 ## Architecture & Directory Map
 
@@ -81,16 +84,19 @@ second copy of an existing helper is the most common mistake here. Known buildin
 
 - Change only what the task needs; no drive-by refactors, no "while I'm here".
 - No speculative options, wrappers or abstractions with one caller; delete code that a change made unused.
-- Comments say *why*, never restate the code. No commented-out code, no TODO without a `PLAN.md` item.
+- Comments say *why*, never restate the code. No commented-out code, no TODO without an issue.
 - A new pure function in `lib/` gets a small test in `lib/__tests__/`.
 
 ## Branches
 
-- Start from the fetched integration base. Do not mix existing experimental branches with new work.
-- Use isolated `docs/`, `fix/`, `refactor/` or `feat/` branches with a single owner per path;
-  consult [PLAN.md](PLAN.md) before touching a shared interface. Do not commit implementation lanes to `main`.
-- An independent reviewer integrates only examined diffs, resolves conflicts, reruns the checks on the combined tree
-  and records exact results in [PROGRESS.md](PROGRESS.md). Never force-push a branch shared with others.
+- `main` — what is released or ready to be. It only moves by merging `dev` (or an urgent fix) through a pull request.
+- `dev` — everything finished since the last release. Pull requests target `dev`; CI runs on them and on every push.
+- Work happens on `feat/<short-name>` or `fix/<short-name>`, branched from `dev` and deleted after the merge. Do not
+  stack long-lived `integration/*` or `review/*` branches on top of each other: `dev` is the integration branch.
+- Release: merge `dev` into `main` with a merge commit (never squash, or the next `dev` → `main` diff repeats old
+  changes), tag `main`, then fast-forward `dev`.
+- `gh-pages` is the website. It shares no files with the app; never merge it anywhere.
+- Never force-push `main` or `dev`. An abandoned experiment becomes an `archive/<name>` tag before its branch is deleted.
 - Verify upstream licenses at the source revision before reusing code or assets. If permission is absent,
   compare public behavior and implement independently; do not copy source, art or branding.
 
@@ -119,7 +125,7 @@ optional body, an optional footer.
    crate you touched, when the toolchain can build it).
 2. Edited JSON (`locales/*.json`, `tauri.conf.json`, `biome.json`) parses, and both locales have the same keys.
 3. UI changes were looked at in the running app, or the summary says they were not.
-4. `PLAN.md` and `PROGRESS.md` distinguish pending work, locally verified changes and published commits.
+4. `CHANGELOG.md` has a line for every user-visible change.
 5. The summary lists anything that was not verified.
 
 ## Boundaries

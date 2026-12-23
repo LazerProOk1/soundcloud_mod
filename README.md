@@ -55,9 +55,9 @@
 <p align="center">
   <img src="docs/screenshots/liquid-home.webp" alt="Liquid Glass" width="32%" />
   <img src="docs/screenshots/home.webp" alt="Матовое стекло" width="32%" />
-  <img src="docs/screenshots/flat-home.webp" alt="Просто" width="32%" />
+  <img src="docs/screenshots/flat-home.webp" alt="Студия" width="32%" />
 </p>
-<p align="center"><sub>Liquid Glass · Матовое стекло (по умолчанию) · Просто</sub></p>
+<p align="center"><sub>Liquid Glass · Матовое стекло · Студия (по умолчанию)</sub></p>
 
 ## Установка
 
@@ -84,6 +84,9 @@
 | `S` / `R` | Перемешивание / повтор | `Ctrl + K` | Поиск |
 | `M` | Выключить звук | `Ctrl + /` | Все горячие клавиши |
 
+Те же действия можно повесить на свои сочетания, которые работают поверх других программ: пауза,
+следующий трек, лайк, добавление в плейлист — «Настройки → Глобальные клавиши».
+
 ## Вопросы
 
 **Нужен ли VPN?** Нет, запросы к SoundCloud идут через прокси.
@@ -106,7 +109,8 @@ pnpm install
 pnpm tauri dev
 ```
 
-Проверки и правила для кода — в [AGENTS.md](AGENTS.md).
+Проверки и правила для кода — в [AGENTS.md](AGENTS.md). Разработка идёт в ветке `dev`, список
+изменений — в [CHANGELOG.md](CHANGELOG.md).
 
 ## Благодарности
 

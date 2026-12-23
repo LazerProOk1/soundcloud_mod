@@ -1,0 +1,33 @@
+# Browser regression suites
+
+These drive the production React bundle in Chromium with a synthetic Tauri boundary: no SoundCloud account,
+network or audio device. They do not replace a look at the native window on Windows, Linux and macOS.
+
+Setup: `python3 -m venv .venv && .venv/bin/pip install playwright && .venv/bin/playwright install chromium`.
+`CHROMIUM_EXECUTABLE` (or `CHROMIUM` for the dev-server suites) picks another Chromium.
+
+## Against a build (CI runs these)
+
+Run `pnpm build` in `desktop/`, then from the repository root `python <script> desktop/dist`:
+
+| Script | Checks |
+| --- | --- |
+| `desktop/tests/soundwave/check-wave-start.py` | Starting the wave while it loads: plays once, cancels, times out. |
+| `desktop/tests/soundwave/check-wave-retune.py` | Changing the wave settings never undoes a manual pause. |
+| `desktop/tests/soundwave/check-radio-budget.py` | One radio batch from page one, one after the whole library. |
+| `scripts/check-likes-pagination.py` | A failed likes page stops the paging and can be retried. |
+| `scripts/check-playlist-append.py` | Adding a track never sends an incomplete playlist. |
+
+On macOS run them one at a time: Python's test server queues only five connections, so a parallel page load can hang
+on the loading screen.
+
+## Against the dev server
+
+Run `pnpm dev --port 1439` in `desktop/`, then with `SC_TEST_URL=http://127.0.0.1:1439` run the scripts in
+`tests/lyrics-preferences/` (lyrics animation, LRC files, profiles) and `tests/lyrics-video/` (local video background;
+`verify.py` needs FFmpeg).
+
+## Other
+
+- `independent/` — queue and sleep timer contracts, plain Node tests ([README](independent/README.md)).
+- `macos-shell/` — page used by `scripts/check-macos-window.sh` in the macOS workflow.
