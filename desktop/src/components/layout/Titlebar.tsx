@@ -9,12 +9,14 @@ import {
   Disc3,
   Import,
   Minus,
+  PictureInPicture2,
   Search,
   Settings,
   Square,
   X,
 } from '../../lib/icons';
 import { isMac } from '../../lib/platform';
+import { useMiniPlayerStore } from '../../stores/mini-player';
 import { usePlayerStore } from '../../stores/player';
 
 const iconBtn =
@@ -207,13 +209,33 @@ const SettingsButton = React.memo(() => {
   );
 });
 
+function MacMiniPlayerButton() {
+  const { t } = useTranslation();
+  const enter = useMiniPlayerStore((state) => state.enter);
+  const entering = useMiniPlayerStore((state) => state.entering);
+  const label = t('window.openMiniPlayer');
+  return (
+    <button
+      type="button"
+      className={iconBtn}
+      aria-label={label}
+      title={label}
+      disabled={entering}
+      onClick={() => void enter().catch((error) => console.warn('[Window] Mini player:', error))}
+    >
+      <PictureInPicture2 size={17} />
+    </button>
+  );
+}
+
 export const Titlebar = React.memo(() => {
   const { t } = useTranslation();
   const win = getSafeWindow();
+  const mac = isMac();
 
   return (
     <div
-      className="h-12 relative z-20 flex items-center justify-between gap-3 pl-2 select-none shrink-0"
+      className={`h-12 relative z-20 flex items-center justify-between gap-3 select-none shrink-0 ${mac ? 'pl-[84px] pr-2' : 'pl-2'}`}
       data-tauri-drag-region
     >
       <div className="flex items-center shrink-0" data-tauri-drag-region>
@@ -227,8 +249,9 @@ export const Titlebar = React.memo(() => {
 
       <div className="flex items-center h-full shrink-0">
         <ImportButton />
+        {win && mac && <MacMiniPlayerButton />}
         <SettingsButton />
-        {win && (
+        {win && !mac && (
           <>
             <button
               type="button"

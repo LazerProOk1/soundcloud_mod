@@ -22,35 +22,6 @@ import { useMiniPlayerStore } from './stores/mini-player';
 import { useSessionExpiryStore } from './stores/session-expiry';
 import { type StartupPage, useSettingsStore } from './stores/settings';
 
-/* ── Hydration guard ─────────────────────────────────────────────
- * tauriStorage reads from disk asynchronously. Until the auth and
- * settings stores have loaded their persisted data, the app renders
- * with hard-coded defaults (orange accent, no sessionId). This causes
- * a flash of wrong theme AND the login screen. Show a loading spinner
- * instead.                                                         */
-function useStoresHydrated(): boolean {
-  const [hydrated, setHydrated] = useState(
-    () => useAuthStore.persist.hasHydrated() && useSettingsStore.persist.hasHydrated(),
-  );
-  useEffect(() => {
-    if (hydrated) return;
-    let pending = 2;
-    const done = () => {
-      if (--pending === 0) setHydrated(true);
-    };
-    const u1 = useAuthStore.persist.onFinishHydration(done);
-    const u2 = useSettingsStore.persist.onFinishHydration(done);
-    // If already hydrated by the time we subscribe, fire immediately
-    if (useAuthStore.persist.hasHydrated()) done();
-    if (useSettingsStore.persist.hasHydrated()) done();
-    return () => {
-      u1();
-      u2();
-    };
-  }, [hydrated]);
-  return hydrated;
-}
-
 // Start the 1-second sleep-timer tick immediately (safe to call multiple times)
 initSleepTimer();
 // Imports that were still searching when the app closed carry on in the background.
@@ -112,7 +83,6 @@ function StartPageRedirect() {
 }
 
 export default function App() {
-  const hydrated = useStoresHydrated();
   const { isAuthenticated, sessionId, fetchUser } = useAuthStore(
     useShallow((s) => ({
       isAuthenticated: s.isAuthenticated,
@@ -260,17 +230,6 @@ export default function App() {
       clearTimeout(id);
     };
   }, [appMode, isAuthenticated]);
-
-  // Wait for stores to load from disk before rendering — prevents flash of
-  // default theme/login screen while tauriStorage is reading files.
-  if (!hydrated) {
-    return (
-      <ThemeProvider>
-        <LiquidGlassDefs />
-        <AppLoadingScreen fullscreen />
-      </ThemeProvider>
-    );
-  }
 
   // Mini-player: render a compact standalone view, bypassing all routing/shell
   if (isMini) {

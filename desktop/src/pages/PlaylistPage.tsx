@@ -22,7 +22,6 @@ import { api } from '../lib/api';
 import { art, dateFormatted, fc } from '../lib/formatters';
 import {
   useDeletePlaylist,
-  useInfiniteScroll,
   usePlaylist,
   usePlaylistTracks,
   useUpdatePlaylistTracks,
@@ -155,9 +154,12 @@ export const PlaylistPage = React.memo(() => {
     tracks: playlistTracks,
     isLoading: tracksLoading,
     isError: tracksFailed,
+    isSuccess: tracksReady,
     refetch: refetchTracks,
     hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
+    fetchStatus,
     fetchNextPage,
   } = usePlaylistTracks(urn);
   const updateTracks = useUpdatePlaylistTracks(urn);
@@ -225,7 +227,8 @@ export const PlaylistPage = React.memo(() => {
   );
 
   const tracks = isOwner ? localTracks : serverTracks;
-  const scrollRef = useInfiniteScroll(hasNextPage ?? false, isFetchingNextPage, fetchNextPage);
+  // Reorder/remove submits the entire list; partial results must remain read-only.
+  const canEditTracks = isOwner && onlineReady && tracksReady && !hasNextPage;
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -337,7 +340,12 @@ export const PlaylistPage = React.memo(() => {
         description={playlist.description ?? undefined}
         tracks={tracks}
         totalCount={playlist.track_count ?? tracks.length}
-        onRetry={tracksFailed ? () => void refetchTracks() : undefined}
+        onRetry={tracksFailed && !isFetchNextPageError ? () => void refetchTracks() : undefined}
+        onRetryMore={
+          isFetchNextPageError && fetchStatus === 'idle'
+            ? () => void fetchNextPage({ cancelRefetch: false })
+            : undefined
+        }
         downloadable
         actions={
           <>
@@ -357,7 +365,7 @@ export const PlaylistPage = React.memo(() => {
           </>
         }
         renderRows={
-          isOwner
+          canEditTracks
             ? (shown) => (
                 <DndContext
                   sensors={sensors}
@@ -384,9 +392,9 @@ export const PlaylistPage = React.memo(() => {
             : undefined
         }
         footer={
-          hasNextPage ? (
-            <div ref={scrollRef} className="flex justify-center py-4">
-              {isFetchingNextPage && <Loader2 size={20} className="animate-spin text-white/30" />}
+          isFetchingNextPage ? (
+            <div className="flex justify-center py-4">
+              <Loader2 size={20} className="animate-spin text-white/30" />
             </div>
           ) : null
         }

@@ -1,6 +1,8 @@
 import {
+  imageCacheOrigin,
   isDirectArtworkUrl,
   isWhitelistedAssetUrl,
+  originalArtworkSize,
   toImageCacheUrl,
   toScproxyUrl,
 } from './asset-url';
@@ -47,9 +49,17 @@ document.addEventListener(
     let attempt = attempts.get(img);
     if (attempt?.expected !== source) {
       // React/markup may use setAttribute instead of the JS src setter.
-      attempt = isDirectArtworkUrl(source)
-        ? { expected: source, remaining: [toImageCacheUrl(source)] }
-        : undefined;
+      attempt = undefined;
+      if (isDirectArtworkUrl(source)) {
+        const original = originalArtworkSize(source);
+        attempt = {
+          expected: source,
+          remaining: [toImageCacheUrl(source), ...(original ? [toImageCacheUrl(original)] : [])],
+        };
+      } else {
+        const origin = imageCacheOrigin(source);
+        if (origin) attempt = { expected: source, remaining: [origin] };
+      }
     }
     const next = attempt?.remaining.shift();
     if (next && attempt) {

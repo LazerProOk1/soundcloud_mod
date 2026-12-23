@@ -4,6 +4,7 @@ import { useArtworkColor } from '../../hooks/useArtworkColor';
 import { durLong } from '../../lib/formatters';
 import { Clock, Loader2, Search, Shuffle } from '../../lib/icons';
 import { type Track, usePlayerStore } from '../../stores/player';
+import { PILL_BTN } from '../ui/buttonClass';
 import { PlayFab } from '../ui/PlayFab';
 import { VirtualList } from '../ui/VirtualList';
 import { OfflineDownloadButton } from './OfflineDownloadButton';
@@ -22,6 +23,7 @@ export const TrackListPage = React.memo(function TrackListPage({
   totalCount,
   isLoading,
   onRetry,
+  onRetryMore,
   footer,
   downloadable,
   subtitle,
@@ -42,6 +44,8 @@ export const TrackListPage = React.memo(function TrackListPage({
   isLoading?: boolean;
   /** Set when loading failed: the empty state then offers a retry instead of "nothing here". */
   onRetry?: () => void;
+  /** Keep the existing rows visible when a later page failed. */
+  onRetryMore?: () => void;
   /** e.g. an infinite-scroll sentinel */
   footer?: React.ReactNode;
   /** Shows a "save for offline" button for these tracks (kept in the protected likes folder). */
@@ -170,6 +174,16 @@ export const TrackListPage = React.memo(function TrackListPage({
       )}
 
       {banner && <div className="px-8 pb-4">{banner}</div>}
+      {onRetryMore && (
+        <div className="mx-8 mb-4 flex flex-wrap items-center gap-3">
+          <p role="status" className="text-[13px] text-white/65">
+            {t('trackList.loadMoreFailed')}
+          </p>
+          <button type="button" className={PILL_BTN} onClick={onRetryMore}>
+            {t('trackList.retryMore')}
+          </button>
+        </div>
+      )}
 
       <div className="px-4 pb-8">
         <div
