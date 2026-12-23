@@ -145,23 +145,27 @@ export const NowPlayingPanel = React.memo(function NowPlayingPanel({
           </div>
         </div>
 
-        <div
-          className={`np-cover group/cover aspect-square rounded-2xl overflow-hidden bg-white/[0.04] shadow-[0_20px_50px_rgba(0,0,0,0.45)] ring-1 ring-white/[0.06] cursor-pointer ${isPlaying ? '' : 'is-paused'}`}
-          onClick={() => navigate(`/track/${encodeURIComponent(track.urn)}`)}
-          onContextMenu={(e) => openTrackMenu(e, track)}
-        >
-          {cover ? (
-            <img
-              key={track.urn}
-              src={cover}
-              alt=""
-              className="np-cover-img w-full h-full object-cover"
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center text-white/20">
-              <Music size={48} />
-            </div>
-          )}
+        <div className="relative">
+          {/* The cover's own light spilling onto the panel behind it. */}
+          {cover && <img src={cover} alt="" aria-hidden="true" className="np-ambience" />}
+          <div
+            className={`np-cover group/cover relative aspect-square rounded-2xl overflow-hidden bg-white/[0.04] shadow-[0_20px_50px_rgba(0,0,0,0.45)] ring-1 ring-white/[0.06] cursor-pointer ${isPlaying ? '' : 'is-paused'}`}
+            onClick={() => navigate(`/track/${encodeURIComponent(track.urn)}`)}
+            onContextMenu={(e) => openTrackMenu(e, track)}
+          >
+            {cover ? (
+              <img
+                key={track.urn}
+                src={cover}
+                alt=""
+                className="np-cover-img w-full h-full object-cover"
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center text-white/20">
+                <Music size={48} />
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="flex items-start gap-3">

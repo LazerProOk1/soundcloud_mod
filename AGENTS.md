@@ -68,7 +68,7 @@ second copy of an existing helper is the most common mistake here. Known buildin
   (carousels), `VirtualList` / `VirtualGrid`, `GlassHeroPanel`, `LetterAvatar`, `CopyLinkButton`,
   `ShelfSkeleton`. Settings rows: `SettingsSection` / `SettingRow` (`components/settings/SettingsKit.tsx`).
 - **Style classes** (`index.css`): `ui-accent`, `ui-primary`, `bar-control`, `ui-card`, `ui-float`,
-  `app-surface`, `liquid-panel-heavy`. Three interface styles: `html.no-glass` (Plain), no class (Frosted),
+  `app-surface`, `liquid-panel-heavy`. Three interface styles: `html.no-glass` (Studio, the default), no class (Frosted),
   `html.liquid-glass`. Never animate `opacity` on a glass panel or its parent: Chromium drops the
   `backdrop-filter` until the animation ends.
 - **Data**: `api()` (`lib/api.ts`), React Query hooks in `lib/hooks.ts` (`useLikedTracks`, `useHistory`,

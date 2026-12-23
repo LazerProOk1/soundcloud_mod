@@ -46,6 +46,7 @@ import {
 } from '../../lib/lyrics';
 import { fetchLyricsForTrack, firstSynced, lyricsQueryKey } from '../../lib/lyrics-fetch';
 import { forgetLyrics, rememberLyrics } from '../../lib/offline-index';
+import { isMac } from '../../lib/platform';
 import { getArtistDisplay, useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
 import { useCachedUrnsStore } from '../../stores/cached-urns';
 import {
@@ -99,14 +100,13 @@ const FullscreenBackground = React.memo(
       >
         {artworkSrc ? (
           <>
-            <img
-              src={artworkSrc}
-              alt=""
-              className="w-full h-full object-cover scale-[1.14] blur-[32px] opacity-30 saturate-[1.25]"
-              loading="eager"
-              decoding="async"
-            />
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(8,8,10,0.06)_0%,rgba(8,8,10,0.5)_62%,rgba(8,8,10,0.82)_100%)]" />
+            {/* Two slowly turning copies of the cover, heavily blurred: the colour field
+                drifts like a lava lamp behind the lyrics. */}
+            <div className="lyrics-ambience" aria-hidden="true">
+              <img src={artworkSrc} alt="" loading="eager" decoding="async" />
+              <img src={artworkSrc} alt="" loading="eager" decoding="async" />
+            </div>
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(8,8,10,0)_0%,rgba(8,8,10,0.25)_70%,rgba(8,8,10,0.5)_100%)]" />
           </>
         ) : (
           <div
@@ -119,7 +119,7 @@ const FullscreenBackground = React.memo(
             }}
           />
         )}
-        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(8,8,10,0.3)_0%,rgba(8,8,10,0.56)_48%,rgba(8,8,10,0.84)_100%)]" />
+        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(8,8,10,0.2)_0%,rgba(8,8,10,0.32)_48%,rgba(8,8,10,0.6)_100%)]" />
       </div>
     );
   },
@@ -731,12 +731,20 @@ const SyncedLyrics = React.memo(
         const p = clamp01((t - item.time) / item.sweep);
         let n = 0;
         while (n < item.words.length && item.words[n].at <= p) n++;
+        const words = el.querySelectorAll<HTMLElement>('.lyric-w');
+        // The word being sung fills left to right (--wp), so the light glides instead of jumping.
+        if (n > 0 && words[n - 1]) {
+          const from = item.words[n - 1].at;
+          const to = n < item.words.length ? item.words[n].at : 1;
+          words[n - 1].style.setProperty('--wp', clamp01((p - from) / (to - from || 1)).toFixed(3));
+        }
         if (n === litCount) return;
         litCount = n;
-        const words = el.querySelectorAll<HTMLElement>('.lyric-w');
         words.forEach((w, i) => {
           if (i < n) w.setAttribute('data-lit', '');
           else w.removeAttribute('data-lit');
+          if (i < n - 1) w.style.setProperty('--wp', '1');
+          else if (i >= n) w.style.removeProperty('--wp');
         });
       };
 
@@ -1789,7 +1797,7 @@ export const LyricsPanel = React.memo(() => {
       )}
 
       <div
-        className={`relative z-20 px-6 pt-5 pb-2 ${rightPanelOpen ? 'flex items-center justify-between gap-4' : 'flex items-center justify-center gap-4'}`}
+        className={`relative z-20 pr-6 pt-5 pb-2 ${isMac() ? 'pl-[92px]' : 'pl-6'} ${rightPanelOpen ? 'flex items-center justify-between gap-4' : 'flex items-center justify-center gap-4'}`}
         data-tauri-drag-region
       >
         <div className="ui-track inline-flex items-center gap-1 rounded-full p-1">

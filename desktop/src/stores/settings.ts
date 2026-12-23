@@ -227,8 +227,8 @@ const DEFAULTS = {
   crossfadeOnSkip: true,
   crossfadeKeepAlbums: true,
   artistWaveCollapsed: false,
-  // Frosted glass by default; Plain and Liquid Glass are opt-in.
-  panelStyle: 'gloss' as PanelStyle,
+  // Solid panels by default; the glass styles are opt-in.
+  panelStyle: 'flat' as PanelStyle,
   sidebarLikedPlaylists: true,
 };
 
@@ -321,8 +321,8 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: 'sc-settings',
       storage: createJSONStorage(() => tauriStorage),
-      version: 22,
-      migrate: (persistedState) => {
+      version: 23,
+      migrate: (persistedState, version) => {
         const prev = (persistedState ?? {}) as Partial<SettingsState> & {
           soundwaveDiversity?: number;
           primarySource?: 'soundcloud' | 'zaycev';
@@ -353,7 +353,8 @@ export const useSettingsStore = create<SettingsState>()(
           soundwaveMode: prev.soundwaveMode ?? inferredMode,
           musicSources,
           // v20 → v21: on/off glass toggle → three panel styles.
-          panelStyle: prev.panelStyle ?? (prev.liquidGlass ? 'gloss' : 'flat'),
+          // v22 → v23: the redesign is built on solid panels, so everyone starts there once.
+          panelStyle: version < 23 ? 'flat' : (prev.panelStyle ?? 'flat'),
           // v21 → v22: limits outside the presets (old 8 GB) → nearest preset.
           audioCacheLimitMB: nearestCacheLimitMB(
             prev.audioCacheLimitMB ?? DEFAULTS.audioCacheLimitMB,

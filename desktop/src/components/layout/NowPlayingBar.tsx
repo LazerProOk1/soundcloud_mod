@@ -256,7 +256,7 @@ export const ProgressSlider = React.memo(() => {
       onValueChange={onValueChange}
       onValueCommit={onValueCommit}
     >
-      <Slider.Track className="relative h-1 grow overflow-hidden rounded-full bg-white/[0.08] group-hover:h-1.5 transition-all duration-200">
+      <Slider.Track className="relative h-1 grow overflow-hidden rounded-full bg-white/[0.18]">
         {isBuffering && (
           <div
             aria-hidden="true"
@@ -265,12 +265,12 @@ export const ProgressSlider = React.memo(() => {
         )}
         <Slider.Range
           ref={rangeRef}
-          className="absolute h-full rounded-full bg-accent will-change-transform"
+          className="absolute h-full rounded-full bg-white group-hover:bg-accent transition-colors duration-150 will-change-transform"
         />
       </Slider.Track>
       <Slider.Thumb
         ref={thumbRef}
-        className="block w-3 h-3 rounded-full bg-accent scale-0 opacity-0 group-hover:scale-100 group-hover:opacity-100 transition-all duration-150 outline-none will-change-transform"
+        className="block w-3 h-3 rounded-full bg-white shadow-[0_2px_6px_rgba(0,0,0,0.5)] scale-0 opacity-0 group-hover:scale-100 group-hover:opacity-100 transition-all duration-150 outline-none will-change-transform"
       />
       <span ref={tipRef} className={tipClass} />
     </Slider.Root>
@@ -361,7 +361,7 @@ export const VolumeLabel = React.memo(() => {
 
 /* ── Progress Time (updates once per second) ─────────────────── */
 
-export const ProgressTime = React.memo(() => {
+export const ProgressTime = React.memo(({ part }: { part?: 'elapsed' | 'total' }) => {
   const [currentSecond, setCurrentSecond] = useState(getAudioSecond);
   const [duration, setDuration] = useState(getDuration);
   useEffect(
@@ -376,6 +376,19 @@ export const ProgressTime = React.memo(() => {
       }),
     [],
   );
+
+  // The player bar puts the two times on either side of the progress line.
+  if (part) {
+    return (
+      <span
+        className={`w-10 shrink-0 text-[11px] text-white/55 tabular-nums font-medium ${
+          part === 'elapsed' ? 'text-right' : 'text-left'
+        }`}
+      >
+        {formatTime(part === 'elapsed' ? currentSecond : duration)}
+      </span>
+    );
+  }
 
   return (
     <div className="flex items-center gap-1.5">
@@ -538,7 +551,7 @@ const PlayPauseBtn = React.memo(() => {
       type="button"
       onClick={togglePlay}
       aria-label={isPlaying ? 'Pause' : 'Play'}
-      className="ui-primary relative w-10 h-10 rounded-full flex items-center justify-center hover:scale-[1.06] active:scale-[0.92] transition-transform! duration-200 ease-[var(--ease-spring)] cursor-pointer mx-1.5"
+      className="ui-primary relative w-9 h-9 rounded-full flex items-center justify-center hover:scale-[1.06] active:scale-[0.92] transition-transform! duration-200 ease-[var(--ease-spring)] cursor-pointer mx-1.5"
     >
       <span className={icon(isPlaying && !isBuffering)}>{pauseBlack20}</span>
       <span className={icon(!isPlaying && !isBuffering)}>{playBlack20}</span>
@@ -1048,7 +1061,7 @@ const TrackInfo = React.memo(({ onArtworkClick }: { onArtworkClick?: () => void 
 
   if (!currentTrack) {
     return (
-      <div className="flex items-center gap-3.5 w-[260px] md:w-[320px] xl:w-[400px] min-w-0 shrink">
+      <div className="flex items-center gap-3.5 flex-1 basis-0 min-w-0">
         <div className="w-12 h-12 rounded-[10px] bg-white/[0.03] ring-1 ring-white/[0.04] shrink-0" />
         <p className="text-[12px] text-white/18 font-medium select-none truncate">
           {t('player.nothingPlaying')}
@@ -1119,7 +1132,7 @@ const TrackInfoBody = React.memo(function TrackInfoBody({
         : null;
   return (
     <div
-      className="flex items-center gap-3 w-[260px] md:w-[320px] xl:w-[400px] min-w-0 shrink relative"
+      className="flex items-center gap-3 flex-1 basis-0 min-w-0 relative"
       style={{ ['--swap-dir' as string]: swap.dir }}
     >
       {editOpen && <EditTrackInfoDialog track={track} onClose={() => setEditOpen(false)} />}
@@ -1293,14 +1306,13 @@ export const NowPlayingBar = React.memo(
           {/* Isolated layer — repaints here won't cascade to blur background */}
           <div className="relative" style={{ isolation: 'isolate' }}>
             <DownloadProgressPanel />
-            <ProgressSlider />
 
-            <div className="h-[62px] flex items-center justify-between px-4 xl:px-5 gap-2 xl:gap-3 relative">
+            <div className="h-[76px] flex items-center justify-between px-4 xl:px-5 gap-2 xl:gap-3 relative">
               {/* Left: track info */}
               <TrackInfo onArtworkClick={openFs} />
 
               {/* Center: controls */}
-              <div className="flex flex-col items-center gap-0.5 shrink-0">
+              <div className="flex flex-col items-center gap-0.5 flex-[1.4] min-w-[300px] max-w-[640px]">
                 <div className="flex items-center gap-0.5">
                   <ShuffleBtn />
                   <PrevBtn />
@@ -1308,11 +1320,15 @@ export const NowPlayingBar = React.memo(
                   <NextBtn />
                   <RepeatBtn />
                 </div>
-                <ProgressTime />
+                <div className="flex w-full items-center gap-2">
+                  <ProgressTime part="elapsed" />
+                  <ProgressSlider />
+                  <ProgressTime part="total" />
+                </div>
               </div>
 
               {/* Right: volume + queue */}
-              <div className="flex items-center justify-end gap-0.5 flex-1 max-w-[360px] min-w-0">
+              <div className="flex items-center justify-end gap-0.5 flex-1 basis-0 min-w-0">
                 <SleepTimerBtn />
                 <TuningBtn />
                 <EqBtn />
