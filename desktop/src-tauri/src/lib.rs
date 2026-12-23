@@ -94,6 +94,7 @@ pub fn run() {
             });
         })
         .setup(move |app| {
+            app::global_shortcuts::init(app.handle());
             // The window starts hidden (tauri.conf.json); a login launch with --minimized
             // leaves it in the tray, anything else shows it right away.
             if !app::startup::started_minimized() {
@@ -188,6 +189,9 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            app::global_shortcuts::begin_playback_shortcuts,
+            app::global_shortcuts::register_playback_shortcut,
+            app::global_shortcuts::unregister_playback_shortcut,
             set_window_corner_preference,
             network::server::get_server_ports,
             app::diagnostics::diagnostics_log,
