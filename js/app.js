@@ -90,12 +90,12 @@ $$('button', slices).forEach((b, i, all) => {
 });
 
 /* ── downloads: the page holds the links of one version, GitHub knows the newest ── */
-const FILES = { setup: /(-windows-x64-setup|-installer-windows-x64)\.exe$/, portable: /portable.*\.zip$/, appimage: /\.AppImage$/, deb: /\.deb$/, rpm: /\.rpm$/, 'mac-arm': /-macos-arm64\.dmg$/, 'mac-intel': /-macos-x86_64\.dmg$/ };
+const FILES = { setup: /-windows-x64-setup\.exe$/, portable: /portable.*\.zip$/, appimage: /\.AppImage$/, deb: /\.deb$/, rpm: /\.rpm$/, 'mac-arm': /-macos-arm64\.dmg$/, 'mac-intel': /-macos-x86_64\.dmg$/ };
 const ua = navigator.userAgent, touch = /Android|iPhone|iPad/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1);
-let version = '1.4.2';
+let version = '2.0.0';
 const row = (id) => $(`[data-file="${id}"]`);
 const offer = () => {
-  const own = touch ? null : /Windows/.test(ua) ? ['Windows', 'setup'] : /Linux/.test(ua) ? ['Linux', 'appimage'] : /Mac/.test(ua) && !row('mac-arm').hidden ? ['macOS', 'mac-arm'] : null;
+  const own = touch ? null : /Windows/.test(ua) ? ['Windows', 'setup'] : /Linux/.test(ua) ? ['Linux', 'appimage'] : /Mac/.test(ua) ? ['macOS', 'mac-arm'] : null;
   for (const a of $$('[data-os]')) {
     a.textContent = own ? `Скачать для ${own[0]}` : a.closest('.download') ? 'Последняя версия на GitHub' : 'Выбрать версию';
     if (own && own[1] !== 'mac-arm') a.href = $('a', row(own[1])).href;
@@ -109,10 +109,8 @@ fetch('https://api.github.com/repos/LazerProOk1/soundcloud_mod/releases/latest')
   for (const [id, name] of Object.entries(FILES)) {
     const file = release.assets.find((a) => name.test(a.name)), li = row(id);
     if (!file) continue;
-    $('a', li).href = file.browser_download_url; $('b', li).textContent = `${Math.round(file.size / 1e6)} МБ`; li.hidden = false;
-    if (id.startsWith('mac')) { $('[data-no-mac]').hidden = true; $('[data-mac]').hidden = false; }
+    $('a', li).href = file.browser_download_url; $('b', li).textContent = `${Math.round(file.size / 1e6)} МБ`;
   }
-  if (tag !== version) $('[data-old]').textContent = 'Снимки сделаны из самой программы, а треки, обложки и текст песни придуманы для примера.';
   version = tag; offer();
 }).catch(() => {});
 
