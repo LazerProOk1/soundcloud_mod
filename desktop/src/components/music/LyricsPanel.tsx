@@ -53,6 +53,7 @@ import { AddToPlaylistDialog } from './AddToPlaylistDialog';
 import { LikeButton } from './LikeButton';
 import { CommentsRail } from './lyrics/CommentsRail';
 import { CoverFlow } from './lyrics/CoverFlow';
+import { LyricsTuner } from './lyrics/LyricsTuner';
 import { PanelMenu } from './lyrics/PanelMenu';
 import { SyncedLyrics } from './lyrics/SyncedLyrics';
 import { TrackVideo } from './lyrics/TrackVideo';
@@ -518,7 +519,7 @@ const SplitDivider = React.memo(
 
 /* ── The text, or why there is none ──────────────────────── */
 
-const LyricsPane = React.memo(({ lyrics }: { lyrics: LyricsState }) => {
+const LyricsPane = React.memo(({ track, lyrics }: { track: Track; lyrics: LyricsState }) => {
   const { t } = useTranslation();
   const wordMode = useSettingsStore((s) => s.lyricsWordMode);
 
@@ -553,12 +554,7 @@ const LyricsPane = React.memo(({ lyrics }: { lyrics: LyricsState }) => {
           byWord={wordMode}
           onPick={lyrics.picking ? lyrics.pick : undefined}
         />
-        {lyrics.picking && (
-          <div className="app-surface absolute bottom-8 left-1/2 z-10 flex w-max max-w-[calc(100%-48px)] -translate-x-1/2 items-center gap-4 rounded-[16px] py-2.5 pr-2.5 pl-5">
-            <p className="text-[14px] leading-snug text-white/90">{t('track.lyricsPickHint')}</p>
-            <Button onClick={lyrics.stopPicking}>{t('common.cancel')}</Button>
-          </div>
-        )}
+        {lyrics.tuning && <LyricsTuner track={track} lyrics={lyrics} />}
       </>
     );
   }
@@ -633,6 +629,17 @@ const OpenPanel = React.memo(({ track, motion }: { track: Track; motion: Motion 
           onChange={(next) => openPanel({ tab: next, rightPanelOpen: true })}
         />
         <div className="flex items-center gap-0.5">
+          {rightPanelOpen && tab === 'lyrics' && lyrics.synced && (
+            <Button
+              kind="quiet"
+              onClick={lyrics.tuning ? lyrics.stopTuning : lyrics.startTuning}
+              aria-pressed={lyrics.tuning}
+              title={t('track.lyricsTune')}
+              aria-label={t('track.lyricsTune')}
+              className={lyrics.tuning ? 'text-white' : 'text-white/60'}
+              icon={<MicVocal size={20} />}
+            />
+          )}
           <PanelMenu
             track={track}
             lyrics={rightPanelOpen && tab === 'lyrics' ? lyrics : null}
@@ -680,7 +687,7 @@ const OpenPanel = React.memo(({ track, motion }: { track: Track; motion: Motion 
             {tab === 'comments' ? (
               <CommentsRail key={track.urn} trackUrn={track.urn} />
             ) : (
-              <LyricsPane key={track.urn} lyrics={lyrics} />
+              <LyricsPane key={track.urn} track={track} lyrics={lyrics} />
             )}
           </div>
         </div>

@@ -5,7 +5,12 @@ import { toast } from 'sonner';
 import { getCurrentTime } from '../../../lib/audio';
 import { lrclibGet, lrclibSearch } from '../../../lib/lrclib';
 import { readLocalLrc } from '../../../lib/lyric-timing';
-import { type LyricsResult, type LyricsSource, searchLyricsManual } from '../../../lib/lyrics';
+import {
+  type LyricsFit,
+  type LyricsResult,
+  type LyricsSource,
+  searchLyricsManual,
+} from '../../../lib/lyrics';
 import {
   fetchLyricsForTrack,
   firstSynced,
@@ -55,6 +60,8 @@ interface Mine {
   urn: string;
   words: Words | null;
   searching: boolean;
+  /** The panel that moves the text against the voice is open. */
+  tuning: boolean;
   /** The next line pressed is the one being sung. */
   picking: boolean;
 }
@@ -66,7 +73,7 @@ export function useLyrics(track: Track) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { urn } = track;
-  const clean: Mine = { urn, words: null, searching: false, picking: false };
+  const clean: Mine = { urn, words: null, searching: false, tuning: false, picking: false };
   const [state, setState] = useState<Mine>(clean);
   const mine = state.urn === urn ? state : clean;
   const change = (next: Partial<Mine>) =>
@@ -94,14 +101,22 @@ export function useLyrics(track: Track) {
     retry: 1,
   });
 
-  const { lines: synced, shift, heard } = useFittedLyrics(track, data);
+  const { lines: synced, shift, pace } = useFittedLyrics(track, data);
   const source: LyricsSource = data?.source ?? 'none';
-  const setShift = (seconds: number | undefined) => {
+  const setPlace = (place: LyricsFit | undefined) => {
+    const round = (value: number, steps: number) => Math.round(value * steps) / steps;
     setOverride(urn, {
-      lyricsOffset: seconds === undefined ? undefined : Math.round(seconds * 10) / 10,
+      lyricsOffset: place && round(place.shift, 100),
+      lyricsPace: place && round(place.pace, 10_000),
     });
-    // Aligned by hand: this text and its place are kept for good.
-    void noteLyrics(urn, { chosen: seconds !== undefined || source === 'local' });
+    // Aligned by the listener: this text and its place are kept for good.
+    void noteLyrics(urn, { chosen: !!place || source === 'local' });
+  };
+  /** Shows another text in place of this one. */
+  const show = (text: LyricsResult) => {
+    void rememberLyrics(urn, text);
+    qc.setQueryData(lyricsQueryKey(track), text);
+    change({ words: null });
   };
   const plain = data?.plain ?? null;
 
@@ -116,16 +131,26 @@ export function useLyrics(track: Track) {
     timedWords: !!synced?.some((line) => line.words?.length),
     text: synced ? synced.map((line) => line.text).join('\n') : plain,
 
+    /** The text as it was found, before it was moved. */
+    found: data ?? null,
     shift,
-    /** The shift was heard from the sound, not set by hand. */
-    heard,
-    setShift,
+    pace,
+    /** The place the listener gave the text; undefined while the app decides. */
+    place:
+      override?.lyricsOffset === undefined
+        ? undefined
+        : { shift: override.lyricsOffset, pace: override.lyricsPace ?? pace },
+    setPlace,
+    show,
+    tuning: mine.tuning,
+    startTuning: () => change({ tuning: true }),
+    stopTuning: () => change({ tuning: false, picking: false }),
     picking: mine.picking,
     startPicking: () => change({ picking: true }),
     stopPicking: () => change({ picking: false }),
     /** The line shown at `time` is being sung now. */
     pick: (time: number) => {
-      setShift(shift + getCurrentTime() - REACTION_SECS - time);
+      setPlace({ shift: shift + getCurrentTime() - REACTION_SECS - time, pace });
       change({ picking: false });
     },
 
@@ -147,19 +172,16 @@ export function useLyrics(track: Track) {
         chosen: true,
       };
       if (data && source !== 'local') before.current = { urn, text: data };
-      setOverride(urn, { lyricsOffset: undefined });
-      void rememberLyrics(urn, text);
-      qc.setQueryData(lyricsQueryKey(track), text);
-      change({ words: null });
+      setOverride(urn, { lyricsOffset: undefined, lyricsPace: undefined });
+      show(text);
     },
     closeFile: () => {
       reading.current++;
-      setOverride(urn, { lyricsOffset: undefined });
+      setOverride(urn, { lyricsOffset: undefined, lyricsPace: undefined });
       const old = before.current?.urn === urn ? before.current.text : null;
       before.current = null;
       if (old) {
-        void rememberLyrics(urn, old);
-        qc.setQueryData(lyricsQueryKey(track), old);
+        show(old);
       } else {
         void forgetLyrics(urn).then(() => qc.resetQueries({ queryKey: lyricsQueryKey(track) }));
       }

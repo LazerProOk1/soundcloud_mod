@@ -12,6 +12,8 @@ export interface TrackOverride {
   artist?: string;
   /** Seconds to shift synced lyrics by (positive = later), for re-uploads with a longer intro. */
   lyricsOffset?: number;
+  /** How many times longer the text lasts here than in the recording it was timed to. */
+  lyricsPace?: number;
 }
 
 interface TrackOverridesState {

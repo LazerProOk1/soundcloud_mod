@@ -49,6 +49,43 @@ export function richness(text: Timed | null | undefined): number {
   return text?.plain ? 1 : 0;
 }
 
+/** Where the voice puts a text: a line is heard at `time * pace + shift`. */
+export interface Place {
+  shift: number;
+  pace: number;
+  score: number;
+  /** False when it only looks right and has to be checked by ear. */
+  sure: boolean;
+}
+
+export interface Placed<T extends Timed = Timed> {
+  text: T;
+  /** Null when the voice says nothing about the text. */
+  place: Place | null;
+}
+
+/** Lead at which one text with timed lines goes before another one that fits as well. */
+const CLEARLY_BETTER = 1.5;
+
+/**
+ * Whether a text found on the side is worth showing in place of the present one. The voice has to
+ * agree with it first: words in the wrong place are worse than lines in the right one.
+ */
+export function fitsBetter(now: Placed, next: Placed): boolean {
+  if (!next.place) return false;
+  if (!now.place) return next.place.sure || !now.text.synced?.length;
+  if (now.place.sure !== next.place.sure) return next.place.sure;
+  const more = richness(next.text) - richness(now.text);
+  return more > 0 || (more === 0 && next.place.score > now.place.score + CLEARLY_BETTER);
+}
+
+/** The place of a richer text the voice says nothing about: after the same lines of a placed one. */
+export function placedAfter({ text: known, place }: Placed, text: Timed): Place | null {
+  if (!place?.sure || richness(text) <= richness(known)) return null;
+  const later = laterBy(known.synced ?? [], text.synced ?? []);
+  return later === null ? null : { ...place, shift: place.shift + later * place.pace };
+}
+
 const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
 /** Russian words in Latin letters under a Russian title: hard to read, for when nothing else is found. */

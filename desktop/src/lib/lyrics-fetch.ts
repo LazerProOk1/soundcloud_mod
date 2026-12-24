@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { Track } from '../stores/player';
 import { resolveTrackMeta, useTrackOverridesStore } from '../stores/track-overrides';
-import { lrclibGet, lrclibNames, lrclibSearch } from './lrclib';
+import { lrclibGet, lrclibNames, lrclibSearch, lrclibVersions } from './lrclib';
 import { nameSingers } from './lyric-lines';
 import { getLyricsByTrack, type LyricsResult, searchLyricsManual } from './lyrics';
 import {
@@ -211,6 +211,28 @@ async function findLyrics(track: Track, words: boolean): Promise<Found> {
 }
 
 /**
+ * Every timed text the servers have for a track, each answer as it comes. For a listener who asked
+ * for a better one: a track that is only played takes the first text that will do.
+ */
+export function askEverywhere(track: Track): Promise<LyricsResult[]>[] {
+  const { searchArtist, searchTitle, cleanTitle, sure } = searchNames(track);
+  // The text of a sped up song was made for a longer one.
+  const length = isRepaced(track) ? 0 : track.duration;
+  const seconds = length > 0 ? length / 1000 : undefined;
+  const asked = { artist: searchArtist, title: cleanTitle, seconds, sure };
+  const timed = (texts: (LyricsResult | null | undefined)[]) =>
+    texts.filter(
+      (text): text is LyricsResult => !!text?.synced?.length && !isTranscribed(text, searchTitle),
+    );
+  return [
+    findWords(asked).then((text) => [text]),
+    lrclibVersions(asked),
+    getLyricsByTrack(track.urn).then((text) => [text]),
+    searchLyricsManual(searchArtist, cleanTitle, length).then((text) => [text]),
+  ].map((answer) => answer.then(timed).catch(() => []));
+}
+
+/**
  * Shows a better text in place of the stored one. A shift the listener has set was made for the old
  * text, so it is carried over; when that cannot be done, the old one stays.
  */
@@ -219,8 +241,8 @@ function offer(track: Track, stored: LyricsResult, found: LyricsResult) {
   // What an earlier search took for the song and has nothing in common with it.
   const wrong = stored.search !== SEARCH && !sameWords(stored, found);
   const { overrides, setOverride } = useTrackOverridesStore.getState();
-  if (wrong) setOverride(track.urn, { lyricsOffset: undefined });
-  const mine = wrong ? undefined : overrides[track.urn]?.lyricsOffset;
+  if (wrong) setOverride(track.urn, { lyricsOffset: undefined, lyricsPace: undefined });
+  const { lyricsOffset: mine, lyricsPace = 1 } = (!wrong && overrides[track.urn]) || {};
   const moved =
     mine === undefined || !stored.synced || !found.synced
       ? 0
@@ -229,7 +251,7 @@ function offer(track: Track, stored: LyricsResult, found: LyricsResult) {
     void noteLyrics(track.urn, asked);
     return;
   }
-  if (mine !== undefined) setOverride(track.urn, { lyricsOffset: mine + moved });
+  if (mine !== undefined) setOverride(track.urn, { lyricsOffset: mine + moved * lyricsPace });
   const better = { ...found, ...asked };
   void rememberLyrics(track.urn, better);
   queryClient.setQueryData(lyricsQueryKey(track), better);
@@ -240,7 +262,8 @@ async function storedText(track: Track): Promise<LyricsResult | null> {
   const text = await getOfflineLyrics(track.urn);
   if (!text?.synced?.length || timedLines(text.synced)) return text;
   // The listener tried to align what could not be aligned.
-  useTrackOverridesStore.getState().setOverride(track.urn, { lyricsOffset: undefined });
+  const { setOverride } = useTrackOverridesStore.getState();
+  setOverride(track.urn, { lyricsOffset: undefined, lyricsPace: undefined });
   const plain = text.synced.map((line) => line.text).join('\n');
   return { ...text, synced: null, plain, chosen: false, search: undefined };
 }

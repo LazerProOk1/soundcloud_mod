@@ -3,8 +3,10 @@ import test from 'node:test';
 import { layOutLyrics } from '../lyric-lines.ts';
 import {
   canImprove,
+  fitsBetter,
   isTranscribed,
   laterBy,
+  placedAfter,
   plainVerses,
   richness,
   SEARCH,
@@ -91,6 +93,51 @@ test('tells how much later one text is than another', () => {
   const b = lines.map((text, i) => ({ time: 6.5 + i * 4, text: `${text}!` }));
   assert.equal(laterBy(a, b), 3.5);
   assert.equal(laterBy(a, b.slice(0, 3)), null);
+});
+
+test('takes another text only when the voice agrees with it', () => {
+  const lines = { plain: null, synced: [{ time: 1, text: 'one two' }] };
+  const words = {
+    plain: null,
+    synced: [{ time: 1, text: 'one two', words: [{ time: 1, end: 2, text: 'one two' }] }],
+  };
+  const at = (score: number, sure = true, shift = 0) => ({ shift, pace: 1, score, sure });
+  const now = { text: lines, place: at(5) };
+  assert.equal(fitsBetter(now, { text: words, place: at(5) }), true);
+  assert.equal(fitsBetter(now, { text: words, place: at(9, false) }), false);
+  assert.equal(fitsBetter(now, { text: words, place: null }), false);
+  assert.equal(fitsBetter(now, { text: lines, place: at(6) }), false);
+  assert.equal(fitsBetter(now, { text: lines, place: at(7) }), true);
+  assert.equal(fitsBetter({ text: words, place: at(5) }, { text: lines, place: at(9) }), false);
+  assert.equal(fitsBetter({ text: words, place: null }, { text: lines, place: at(5) }), true);
+  assert.equal(
+    fitsBetter({ text: words, place: null }, { text: lines, place: at(4, false) }),
+    false,
+  );
+});
+
+test('places timed words after the same lines that are already placed', () => {
+  const names = ['first line', 'second line', 'third line', 'fourth line', 'fifth line'];
+  const known = names.map((text, i) => ({ time: 10 + i * 4, text }));
+  const words = known.map(({ time, text }) => ({
+    time: time - 3,
+    text,
+    words: [{ time: time - 3, end: time - 1, text }],
+  }));
+  const place = { shift: 2, pace: 0.5, score: 5, sure: true };
+  const placed = placedAfter(
+    { text: { plain: null, synced: known }, place },
+    { plain: null, synced: words },
+  );
+  // The first line is heard at 10 * 0.5 + 2 by either text.
+  assert.equal(placed && words[0].time * placed.pace + placed.shift, 7);
+  assert.equal(
+    placedAfter(
+      { text: { plain: null, synced: known }, place: { ...place, sure: false } },
+      { plain: null, synced: words },
+    ),
+    null,
+  );
 });
 
 test('leaves only the words of an untimed text', () => {

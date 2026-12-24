@@ -46,49 +46,6 @@ const Row = ({ label, hint, children }: { label: string; hint?: string; children
   </div>
 );
 
-/** Moves the text against the voice: re-uploads often run a few seconds longer. */
-function Offset({
-  value,
-  onChange,
-}: {
-  value: number;
-  /** Without a number the shift is left to the app again. */
-  onChange: (seconds?: number) => void;
-}) {
-  const { t } = useTranslation();
-  const step = 'h-8 w-8 rounded-[8px] text-[16px] text-white/70 hover:text-white cursor-pointer';
-  return (
-    <div className="ui-track flex items-center rounded-[10px]">
-      <button
-        type="button"
-        className={step}
-        aria-label={t('track.lyricsEarlier')}
-        onClick={() => onChange(value - 0.5)}
-      >
-        −
-      </button>
-      <button
-        type="button"
-        aria-label={t('track.lyricsOffsetReset')}
-        onClick={() => onChange()}
-        className={`min-w-12 text-[13px] tabular-nums cursor-pointer ${value ? 'text-white' : 'text-white/60'}`}
-      >
-        {value > 0 ? '+' : ''}
-        {value.toFixed(1)}
-        {t('track.secondsShort')}
-      </button>
-      <button
-        type="button"
-        className={step}
-        aria-label={t('track.lyricsLater')}
-        onClick={() => onChange(value + 0.5)}
-      >
-        +
-      </button>
-    </div>
-  );
-}
-
 function TextPart({ lyrics, onDone }: { lyrics: LyricsState; onDone: () => void }) {
   const { t } = useTranslation();
   const wordMode = useSettingsStore((s) => s.lyricsWordMode);
@@ -108,20 +65,14 @@ function TextPart({ lyrics, onDone }: { lyrics: LyricsState; onDone: () => void 
               />
             </Row>
           )}
-          <Row
-            label={t('track.lyricsOffset')}
-            hint={lyrics.heard ? t('track.lyricsHeard') : undefined}
-          >
-            <Offset value={lyrics.shift} onChange={lyrics.setShift} />
-          </Row>
           <MenuItem
             icon={<MicVocal size={17} />}
             onClick={() => {
-              lyrics.startPicking();
+              lyrics.startTuning();
               onDone();
             }}
           >
-            {t('track.lyricsPick')}
+            {t('track.lyricsTune')}
           </MenuItem>
         </>
       )}

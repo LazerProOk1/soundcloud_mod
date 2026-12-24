@@ -310,6 +310,9 @@ export const SyncedLyrics = React.memo(function SyncedLyrics({
         });
     };
 
+    const bringUp = (line: HTMLElement) => {
+      container.scrollTop = line.offsetTop - container.clientHeight * 0.44 + line.clientHeight / 2;
+    };
     const setActive = (idx: number, jump: boolean) => {
       const prev = active;
       // A break that stops being active forgets its progress: no frozen "●●○ 1" left behind.
@@ -350,8 +353,7 @@ export const SyncedLyrics = React.memo(function SyncedLyrics({
         line.toggleAttribute('data-layer', LAYERS && idx >= 0 && Math.abs(i - idx) <= LAYER_SPAN);
       }
       const el = lineEls[idx];
-      if (el && !manualScrollRef.current && !pickingRef.current)
-        container.scrollTop = el.offsetTop - container.clientHeight * 0.44 + el.clientHeight / 2;
+      if (el && !manualScrollRef.current && !pickingRef.current) bringUp(el);
       // Next line: the view moves at once and the lines catch up on a spring, each a little later
       // the farther it is from the sung one (a wave). Opening or jumping snaps instead.
       if (before) wave(container, lineEls, idx, before);
@@ -391,6 +393,14 @@ export const SyncedLyrics = React.memo(function SyncedLyrics({
         raf = requestAnimationFrame(frame);
     };
     applyState();
+    // A panel under the text takes a part of its height: the sung line glides to its new place.
+    const watch = new ResizeObserver(() => {
+      if (!lineEls[active] || manualScrollRef.current || pickingRef.current) return;
+      const before = placesAround(container, lineEls, active);
+      bringUp(lineEls[active]);
+      if (!REDUCED_MOTION.matches) wave(container, lineEls, active, before);
+    });
+    watch.observe(container);
     REDUCED_MOTION.addEventListener('change', applyState);
     const unsubPlayer = usePlayerStore.subscribe((s, prev) => {
       if (s.isPlaying !== prev.isPlaying) applyState();
@@ -402,6 +412,7 @@ export const SyncedLyrics = React.memo(function SyncedLyrics({
       container.removeEventListener('touchstart', markManual);
       document.removeEventListener('visibilitychange', applyState);
       clearTimeout(manualTimer);
+      watch.disconnect();
       stopFrames();
       REDUCED_MOTION.removeEventListener('change', applyState);
       void invoke('audio_clear_lyrics_timeline');

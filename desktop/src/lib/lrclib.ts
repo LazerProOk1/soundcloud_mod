@@ -92,6 +92,20 @@ export async function lrclibSearch(asked: Asked, byTitle = false): Promise<Lyric
   return toResult(pickByDuration(list, asked.seconds, reach, !byTitle));
 }
 
+/** Every timed text of the song there is, the ones made for a recording of this length first. */
+export async function lrclibVersions(asked: Asked): Promise<LyricsResult[]> {
+  const off = (hit: LrclibTrack) => Math.abs(hit.duration - (asked.seconds ?? hit.duration));
+  const texts = (await search(asked.artist, asked.title))
+    .filter((hit) => hit.syncedLyrics && isSameSong(asked, namesOf(hit)))
+    .sort((a, b) => off(a) - off(b))
+    .map(toResult)
+    .filter((text): text is LyricsResult => !!text?.synced);
+  const copy = (a: LyricsResult, b: LyricsResult) => sameTimes(a.synced ?? [], b.synced ?? []);
+  return texts
+    .filter((text, i) => !texts.slice(0, i).some((other) => copy(text, other)))
+    .slice(0, 6);
+}
+
 /** What the same song is called elsewhere: uploads carry names that no other server knows. */
 export async function lrclibNames(asked: Asked): Promise<SongNames[]> {
   const { artist, title, seconds = 0 } = asked;

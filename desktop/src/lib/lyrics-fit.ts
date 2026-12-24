@@ -49,7 +49,7 @@ async function fitLyrics(track: Track, lyrics: LyricsResult): Promise<LyricsFit 
 }
 
 /**
- * The timed lines of a track as this recording sings them. A shift the listener has set goes before
+ * The timed lines of a track as this recording sings them. A place the listener has set goes before
  * the one that was heard.
  */
 export function useFittedLyrics(track: Track, lyrics: LyricsResult | null | undefined) {
@@ -57,6 +57,7 @@ export function useFittedLyrics(track: Track, lyrics: LyricsResult | null | unde
   // The whole file is needed; it is there soon after a track starts.
   const onDisk = useCachedUrnsStore((s) => s.urns.has(track.urn));
   const mine = useTrackOverridesStore((s) => s.overrides[track.urn]?.lyricsOffset);
+  const myPace = useTrackOverridesStore((s) => s.overrides[track.urn]?.lyricsPace);
   const { data: fit } = useQuery({
     queryKey: ['lyrics', 'fit', track.urn, lines?.map((line) => line.time)],
     queryFn: () => (lyrics ? fitLyrics(track, lyrics) : null),
@@ -65,10 +66,10 @@ export function useFittedLyrics(track: Track, lyrics: LyricsResult | null | unde
     retry: false,
   });
   const shift = mine ?? fit?.shift ?? 0;
-  const pace = fit?.pace ?? 1;
+  const pace = myPace ?? fit?.pace ?? 1;
   const fitted: LyricLine[] | null = useMemo(
     () => (lines && (shift || pace !== 1) ? retimeLyrics(lines, shift, pace) : lines),
     [lines, shift, pace],
   );
-  return { lines: fitted, shift, heard: !!fit && mine === undefined };
+  return { lines: fitted, shift, pace };
 }
