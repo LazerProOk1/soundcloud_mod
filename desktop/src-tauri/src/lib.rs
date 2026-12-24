@@ -23,6 +23,49 @@ extern "system" {
     ) -> i32;
 }
 
+#[cfg(target_os = "macos")]
+#[link(name = "objc", kind = "dylib")]
+extern "C" {
+    fn sel_registerName(name: *const std::ffi::c_char) -> *const std::ffi::c_void;
+    fn objc_msgSend();
+}
+
+/// Shows or hides the close, minimize and zoom buttons of macOS. The mini player has no room for
+/// them, and a window without decorations would lose its round corners and its shadow.
+#[tauri::command]
+fn set_window_buttons(window: tauri::WebviewWindow, shown: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        use std::ffi::c_void;
+        type Button = unsafe extern "C" fn(*mut c_void, *const c_void, usize) -> *mut c_void;
+        type Hide = unsafe extern "C" fn(*mut c_void, *const c_void, i8);
+        let Ok(ns_window) = window.ns_window() else {
+            return;
+        };
+        // Commands that are not async run on the main thread, where AppKit wants its calls.
+        unsafe {
+            let button: Button = std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+            let hide: Hide = std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+            for kind in 0..3 {
+                let found = button(
+                    ns_window,
+                    sel_registerName(c"standardWindowButton:".as_ptr()),
+                    kind,
+                );
+                if !found.is_null() {
+                    hide(
+                        found,
+                        sel_registerName(c"setHidden:".as_ptr()),
+                        i8::from(!shown),
+                    );
+                }
+            }
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (window, shown);
+}
+
 #[tauri::command]
 fn set_window_corner_preference(window: tauri::WebviewWindow, round: bool) {
     #[cfg(target_os = "windows")]
@@ -193,6 +236,7 @@ pub fn run() {
             app::global_shortcuts::register_playback_shortcut,
             app::global_shortcuts::unregister_playback_shortcut,
             set_window_corner_preference,
+            set_window_buttons,
             network::server::get_server_ports,
             app::diagnostics::diagnostics_log,
             app::update::can_self_update,
@@ -216,6 +260,7 @@ pub fn run() {
             audio::audio_set_volume,
             audio::audio_set_handoff_fade,
             audio::audio_analyze_track,
+            audio::audio_fit_lyrics,
             audio::audio_set_analyser,
             audio::audio_set_playback_rate,
             audio::audio_set_eq,

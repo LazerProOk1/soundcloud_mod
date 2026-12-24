@@ -18,13 +18,21 @@ pub struct LyricsTimelineState {
     pub active_index: Option<usize>,
 }
 
+/// The playing track changes its volume on its own: it rises, or it fades out before a pause.
+#[derive(Default)]
+pub struct Glide {
+    /// False once it is over or was called off. While true, the volume belongs to it.
+    pub alive: Arc<AtomicBool>,
+    pub pausing: bool,
+}
+
 pub struct AudioState {
-    pub player: Mutex<Option<Player>>,
+    pub player: Arc<Mutex<Option<Player>>>,
     pub mixer: Arc<Mutex<Mixer>>,
     pub eq_params: Arc<RwLock<EqParams>>,
     pub normalization_enabled: AtomicBool,
     pub normalization_gain: Mutex<f32>,
-    pub volume: Mutex<f32>,
+    pub volume: Arc<Mutex<f32>>,
     pub playback_rate: Mutex<f32>,
     /// Accumulated song content position in seconds (accounts for playback rate).
     /// Unlike `player.get_pos()` which returns wall-clock time, this tracks
@@ -44,6 +52,11 @@ pub struct AudioState {
     pub handoff_fade_ms: AtomicU64,
     /// Fade-out shape for the handoff: 0 equal-power, 1 linear, 2 S-curve.
     pub handoff_curve: std::sync::atomic::AtomicU8,
+    /// One-shot: the next track rises from silence over this many ms. 0 = starts at once.
+    pub rise_ms: AtomicU64,
+    /// Bumped to silence the tracks that are still fading out (pause, stop, a seek).
+    pub leaving_gen: Arc<AtomicU64>,
+    pub glide: Mutex<Glide>,
     pub media_tx: Mutex<Option<std::sync::mpsc::Sender<MediaCmd>>>,
     pub audio_tx: std::sync::mpsc::Sender<AudioThreadCmd>,
     pub source_bytes: Mutex<Option<Arc<[u8]>>>,
@@ -180,12 +193,12 @@ pub(super) fn state_for_output(
     reconnected_flag: Arc<AtomicBool>,
 ) -> AudioState {
     AudioState {
-        player: Mutex::new(None),
+        player: Arc::new(Mutex::new(None)),
         mixer: shared_mixer,
         eq_params: Arc::new(RwLock::new(EqParams::default())),
         normalization_enabled: AtomicBool::new(true),
         normalization_gain: Mutex::new(1.0),
-        volume: Mutex::new(0.25),
+        volume: Arc::new(Mutex::new(0.25)),
         playback_rate: Mutex::new(1.0),
         song_pos_secs: Mutex::new(0.0),
         last_wall_pos_secs: Mutex::new(0.0),
@@ -197,6 +210,9 @@ pub(super) fn state_for_output(
         load_gen: AtomicU64::new(0),
         handoff_fade_ms: AtomicU64::new(0),
         handoff_curve: std::sync::atomic::AtomicU8::new(0),
+        rise_ms: AtomicU64::new(0),
+        leaving_gen: Arc::default(),
+        glide: Mutex::default(),
         media_tx: Mutex::new(None),
         audio_tx: cmd_tx,
         source_bytes: Mutex::new(None),

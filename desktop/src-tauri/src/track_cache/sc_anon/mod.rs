@@ -25,9 +25,9 @@ const SC_API_V2: &str = "https://api-v2.soundcloud.com";
 const SC_USER_AGENT: &str =
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 
-/// Preset preference: progressive first (one GET, no chunk failures), then
-/// HLS by preset preference.
-const PRESET_ORDER: &[&str] = &["mp3_1_0", "aac_160k", "opus_0_0", "abr_sq"];
+/// Best first; "abr_sq" is listed for many tracks and answers 404 for all of them.
+const PRESET_ORDER: &[&str] = &["aac_256k", "aac_160k", "mp3_1_0", "opus_0_0"];
+const LAST_PRESET: &str = "abr_sq";
 
 /// Circuit breaker: trip after this many consecutive network failures so users
 /// behind a regulator that blocks SC don't pay 1.5s connect-timeout per track.
@@ -77,6 +77,8 @@ pub struct TranscodingFormat {
 pub struct Transcoding {
     pub url: String,
     pub preset: Option<String>,
+    /// "hq", "sq" or "lq" (96 kbit/s and less).
+    pub quality: Option<String>,
     pub snipped: Option<bool>,
     pub format: Option<TranscodingFormat>,
 }
@@ -97,9 +99,34 @@ struct TranscodingResolveResponse {
     url: String,
 }
 
-/// Successful download from SC anon API.
-pub struct AnonStreamResult {
-    pub data: Bytes,
+impl Transcoding {
+    fn is_progressive(&self) -> bool {
+        self.format.as_ref().and_then(|f| f.protocol.as_deref()) == Some("progressive")
+    }
+
+    fn is_low(&self) -> bool {
+        self.quality.as_deref() == Some("lq") || self.preset.as_deref() == Some(LAST_PRESET)
+    }
+}
+
+/// How much sound to ask SoundCloud for.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Taste {
+    /// The richest copy, or word that there is only a low one.
+    Good,
+    /// The richest copy, a low one included.
+    Any,
+    /// The lightest copy: the listener saves traffic.
+    Light,
+}
+
+/// What SoundCloud had for the listener.
+pub enum AnonStream {
+    Audio(Bytes),
+    /// There is a copy, but a low one, and `Taste::Good` did not take it.
+    OnlyLow,
+    /// Geo-blocked, encrypted, preview-only.
+    Nothing,
 }
 
 /// Caches a public `client_id` extracted from soundcloud.com homepage hydration.
@@ -166,22 +193,21 @@ impl AnonClient {
     }
 
     /// Fetch the full audio bytes for a track URN.
-    /// Returns `Ok(None)` if SC has no usable transcoding (geo-blocked,
-    /// preview-only, etc.) so the caller can fall through to the next source.
     /// `Err` is reserved for network failures and feeds the circuit breaker.
     pub async fn get_stream(
         &self,
         track_urn: &str,
+        taste: Taste,
         progress: &dyn hls::Sink,
-    ) -> Result<Option<AnonStreamResult>, String> {
+    ) -> Result<AnonStream, String> {
         if self.in_cooldown() {
-            return Ok(None);
+            return Ok(AnonStream::Nothing);
         }
-        let result = self.do_get_stream(track_urn, progress).await;
+        let result = self.do_get_stream(track_urn, taste, progress).await;
         match &result {
-            Ok(Some(_)) => self.note_success(),
+            Ok(AnonStream::Nothing) => {}
+            Ok(_) => self.note_success(),
             Err(_) => self.note_failure(),
-            Ok(None) => {}
         }
         result
     }
@@ -189,8 +215,9 @@ impl AnonClient {
     async fn do_get_stream(
         &self,
         track_urn: &str,
+        taste: Taste,
         progress: &dyn hls::Sink,
-    ) -> Result<Option<AnonStreamResult>, String> {
+    ) -> Result<AnonStream, String> {
         let track_id = track_urn.rsplit(':').next().unwrap_or(track_urn);
 
         let track = match self.get_track_by_id(track_id).await {
@@ -216,7 +243,7 @@ impl AnonClient {
                 let prev_id = self.client_id.read().await.clone();
                 let new_id = self.invalidate_and_refresh(prev_id.as_deref()).await?;
                 if prev_id.as_deref() == Some(new_id.as_str()) {
-                    return Ok(None);
+                    return Ok(AnonStream::Nothing);
                 }
                 let retry_track = match self.get_track_by_id(track_id).await {
                     Ok(t) => t,
@@ -235,25 +262,24 @@ impl AnonClient {
                         "INFO",
                         format!("still no transcodings for {track_id} after refresh"),
                     );
-                    return Ok(None);
+                    return Ok(AnonStream::Nothing);
                 }
                 transcodings_owned.as_slice()
             }
         };
 
         match self
-            .stream_from_transcodings(transcodings, track_auth.as_deref(), progress)
+            .stream_from_transcodings(transcodings, taste, track_auth.as_deref(), progress)
             .await
         {
-            Ok(Some(r)) => Ok(Some(r)),
-            Ok(None) => Ok(None),
+            Ok(found) => Ok(found),
             Err(e) if e.starts_with("__auth_required__") => {
                 let reason = e.trim_start_matches("__auth_required__");
                 self.log(
                     "INFO",
                     format!("track {track_id} requires auth, skipping anon: {reason}"),
                 );
-                Ok(None)
+                Ok(AnonStream::Nothing)
             }
             Err(e) => {
                 self.log(
@@ -278,13 +304,18 @@ impl AnonClient {
                     .and_then(|m| m.transcodings)
                     .unwrap_or_default();
                 if retry_transcodings.is_empty() {
-                    return Ok(None);
+                    return Ok(AnonStream::Nothing);
                 }
                 match self
-                    .stream_from_transcodings(&retry_transcodings, retry_auth.as_deref(), progress)
+                    .stream_from_transcodings(
+                        &retry_transcodings,
+                        taste,
+                        retry_auth.as_deref(),
+                        progress,
+                    )
                     .await
                 {
-                    Err(e2) if e2.starts_with("__auth_required__") => Ok(None),
+                    Err(e2) if e2.starts_with("__auth_required__") => Ok(AnonStream::Nothing),
                     other => other,
                 }
             }
@@ -294,23 +325,29 @@ impl AnonClient {
     async fn stream_from_transcodings(
         &self,
         transcodings: &[Transcoding],
+        taste: Taste,
         track_auth: Option<&str>,
         progress: &dyn hls::Sink,
-    ) -> Result<Option<AnonStreamResult>, String> {
-        let ranked = ranked_transcodings(transcodings);
+    ) -> Result<AnonStream, String> {
+        let mut ranked = ranked_transcodings(transcodings, taste == Taste::Light);
+        let nothing = if taste == Taste::Good && ranked.iter().any(|t| t.is_low()) {
+            ranked.retain(|t| !t.is_low());
+            AnonStream::OnlyLow
+        } else {
+            AnonStream::Nothing
+        };
         if ranked.is_empty() {
-            return Ok(None);
+            return Ok(nothing);
         }
 
         let mut last_err: Option<String> = None;
         let mut all_failures_are_auth = true;
         // If every failure looks like a 404 (resource gone / DRM), treat as
-        // Ok(None) so we stop retrying instead of burning the circuit breaker.
+        // `Nothing` instead of burning the circuit breaker.
         let mut only_resource_gone = true;
 
         for t in ranked {
-            let is_progressive =
-                t.format.as_ref().and_then(|f| f.protocol.as_deref()) == Some("progressive");
+            let is_progressive = t.is_progressive();
 
             let media_url = match self.resolve_transcoding_url(&t.url, None, track_auth).await {
                 // A resolved URL that then fails to download is marked below.
@@ -339,7 +376,7 @@ impl AnonClient {
             };
 
             match result {
-                Ok(data) => return Ok(Some(AnonStreamResult { data })),
+                Ok(data) => return Ok(AnonStream::Audio(data)),
                 Err(e) => {
                     all_failures_are_auth = false;
                     if !looks_like_resource_gone(&e) {
@@ -356,10 +393,10 @@ impl AnonClient {
 
         let msg = last_err.unwrap_or_else(|| "all anon transcodings failed".into());
 
-        if only_resource_gone {
-            // All failures were 404s — DRM/monetized track, not a network error.
-            // Return Ok(None) so the caller falls through without tripping the breaker.
-            return Ok(None);
+        // All failures were 404s (DRM/monetized track, not a network error): the caller falls
+        // through without tripping the breaker. So it does when a low copy is still to be asked.
+        if only_resource_gone || matches!(nothing, AnonStream::OnlyLow) {
+            return Ok(nothing);
         }
 
         if all_failures_are_auth {
@@ -499,59 +536,37 @@ impl AnonClient {
     }
 }
 
-/// Drop previews/snipped/encrypted, then rank: progressive first, then HLS,
-/// each ordered by preset preference.
-fn ranked_transcodings(transcodings: &[Transcoding]) -> Vec<&Transcoding> {
-    let candidates: Vec<&Transcoding> = transcodings
+/// Drops previews and encrypted copies, then ranks the rest: the richest first, or the lightest
+/// for a listener who saves traffic. Of equals a progressive one goes first (one GET instead of
+/// many segments).
+fn ranked_transcodings(transcodings: &[Transcoding], lightest_first: bool) -> Vec<&Transcoding> {
+    let mut ranked: Vec<&Transcoding> = transcodings
         .iter()
         .filter(|t| {
-            let encrypted = t
-                .format
-                .as_ref()
-                .and_then(|f| f.protocol.as_deref())
-                .unwrap_or("")
-                .contains("encrypted");
-            !encrypted && !t.snipped.unwrap_or(false) && !t.url.contains("/preview")
+            let protocol = t.format.as_ref().and_then(|f| f.protocol.as_deref());
+            !protocol.unwrap_or("").contains("encrypted")
+                && !t.snipped.unwrap_or(false)
+                && !t.url.contains("/preview")
         })
         .collect();
-
-    if candidates.is_empty() {
-        return Vec::new();
-    }
-
-    let is_progressive = |t: &&Transcoding| {
-        t.format.as_ref().and_then(|f| f.protocol.as_deref()) == Some("progressive")
-    };
-
-    let mut ordered: Vec<&Transcoding> = Vec::with_capacity(candidates.len());
-
-    for preset in PRESET_ORDER {
-        if let Some(t) = candidates
-            .iter()
-            .find(|t| is_progressive(t) && t.preset.as_deref() == Some(preset))
-        {
-            ordered.push(t);
-        }
-    }
-    for t in &candidates {
-        if is_progressive(t) && !ordered.iter().any(|o| std::ptr::eq(*o, *t)) {
-            ordered.push(t);
-        }
-    }
-    for preset in PRESET_ORDER {
-        if let Some(t) = candidates
-            .iter()
-            .find(|t| !is_progressive(t) && t.preset.as_deref() == Some(preset))
-        {
-            ordered.push(t);
-        }
-    }
-    for t in &candidates {
-        if !ordered.iter().any(|o| std::ptr::eq(*o, *t)) {
-            ordered.push(t);
-        }
-    }
-    ordered
+    ranked.sort_by_key(|t| {
+        let preset = t.preset.as_deref().unwrap_or("");
+        let grade = match t.quality.as_deref() {
+            Some("hq") => 0,
+            Some("lq") => 2,
+            _ => 1,
+        };
+        (
+            preset == LAST_PRESET,
+            if lightest_first { 2 - grade } else { grade },
+            PRESET_ORDER
+                .iter()
+                .position(|known| *known == preset)
+                .unwrap_or(PRESET_ORDER.len()),
+            !t.is_progressive(),
+        )
+    });
+    ranked
 }
 
 /// Pull `client_id` out of `window.__sc_hydration` on the SC homepage.
@@ -566,6 +581,61 @@ fn extract_client_id_from_hydration(html: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn offered(list: &[(&str, &str, &str)]) -> Vec<Transcoding> {
+        list.iter()
+            .map(|(preset, protocol, quality)| Transcoding {
+                url: format!("https://api-v2.soundcloud.com/media/{preset}/{protocol}"),
+                preset: Some(preset.to_string()),
+                quality: Some(quality.to_string()),
+                snipped: Some(false),
+                format: Some(TranscodingFormat {
+                    protocol: Some(protocol.to_string()),
+                }),
+            })
+            .collect()
+    }
+
+    fn presets(list: &[Transcoding], lightest_first: bool) -> Vec<&str> {
+        ranked_transcodings(list, lightest_first)
+            .iter()
+            .map(|t| t.preset.as_deref().unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn the_richest_copy_goes_first_and_the_lightest_for_economy() {
+        let all = offered(&[
+            ("abr_sq", "hls", "sq"),
+            ("aac_96k", "hls", "lq"),
+            ("mp3_1_0", "progressive", "sq"),
+            ("aac_160k", "hls", "sq"),
+            ("aac_256k", "hls", "hq"),
+        ]);
+        assert_eq!(
+            presets(&all, false),
+            ["aac_256k", "aac_160k", "mp3_1_0", "aac_96k", "abr_sq"]
+        );
+        assert_eq!(presets(&all, true)[0], "aac_96k");
+    }
+
+    #[test]
+    fn encrypted_copies_and_previews_are_never_taken() {
+        let mut all = offered(&[
+            ("aac_256k", "ctr-encrypted-hls", "hq"),
+            ("aac_160k", "cbc-encrypted-hls", "sq"),
+            ("aac_160k", "hls", "sq"),
+        ]);
+        all[2].snipped = Some(true);
+        assert!(ranked_transcodings(&all, false).is_empty());
+    }
+
+    #[test]
+    fn a_track_with_a_small_copy_only_is_told_from_the_others() {
+        let low = offered(&[("aac_96k", "hls", "lq"), ("abr_sq", "hls", "sq")]);
+        assert!(low.iter().all(Transcoding::is_low));
+        assert!(!offered(&[("aac_160k", "hls", "sq")])[0].is_low());
+    }
 
     #[test]
     fn build_transcoding_target_with_auth() {

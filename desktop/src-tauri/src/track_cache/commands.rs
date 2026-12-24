@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use tauri::State;
 
-use crate::track_cache::state::{LikeCacheEntry, TrackCacheEntry, TrackCacheState};
+use crate::track_cache::state::{yes, LikeCacheEntry, TrackCacheEntry, TrackCacheState};
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -14,6 +14,11 @@ pub struct PreloadEntry {
     pub storage_urls: Option<Vec<String>>,
     #[serde(default, alias = "session_id")]
     pub session_id: Option<String>,
+    #[serde(default = "yes")]
+    pub best: bool,
+    /// Length of the track: tells the bitrate of a file that is already there.
+    #[serde(default)]
+    pub duration_ms: Option<u64>,
 }
 
 #[tauri::command]
@@ -23,9 +28,10 @@ pub async fn track_ensure_cached(
     urls: Option<Vec<String>>,
     storage_urls: Option<Vec<String>>,
     session_id: Option<String>,
+    best: Option<bool>,
     state: State<'_, TrackCacheState>,
 ) -> Result<TrackCacheEntry, String> {
-    // Empty lists = direct SoundCloud only (the legacy server is skipped).
+    // Without API URLs = SoundCloud only, and the storage where SoundCloud has just a low copy.
     let fallback_urls: Vec<String> = match (urls, url) {
         (Some(u), _) if !u.is_empty() => u,
         (_, Some(u)) => vec![u],
@@ -38,6 +44,7 @@ pub async fn track_ensure_cached(
             &fallback_urls,
             &storage_urls,
             session_id.as_deref(),
+            best.unwrap_or(true),
             false,
         )
         .await
@@ -114,6 +121,12 @@ pub async fn track_preload(
     let mut queued = 0u32;
     for entry in entries {
         if state.is_cached(&entry.urn) {
+            if let (true, Some(ms), Some(urls)) =
+                (entry.best, entry.duration_ms, entry.storage_urls)
+            {
+                let state = state.inner().clone();
+                tokio::spawn(async move { state.improve(&entry.urn, ms, &urls).await });
+            }
             continue;
         }
         let fallback_urls: Vec<String> = match (entry.urls, entry.url) {
@@ -131,6 +144,7 @@ pub async fn track_preload(
         let urn = entry.urn;
         let storage_urls = entry.storage_urls.unwrap_or_default();
         let session_id = entry.session_id;
+        let best = entry.best;
 
         tokio::spawn(async move {
             let _permit = permit;
@@ -142,6 +156,7 @@ pub async fn track_preload(
                     &fallback_urls,
                     &storage_urls,
                     session_id.as_deref(),
+                    best,
                     false,
                 )
                 .await

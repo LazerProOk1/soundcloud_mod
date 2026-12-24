@@ -56,6 +56,22 @@ pub async fn audio_analyze_track(
     .map_err(|e| e.to_string())?
 }
 
+/// Where the lines of a text are sung in this file; None when the sound does not tell.
+/// `made_for`: length of the recording the text was timed to; `repaced`: this one is sped up or slowed.
+#[tauri::command]
+pub async fn audio_fit_lyrics(
+    path: String,
+    times: Vec<f64>,
+    made_for: Option<f64>,
+    repaced: bool,
+) -> Result<Option<crate::audio::lyric_fit::Fit>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::audio::lyric_fit::fit_file(std::path::Path::new(&path), &times, made_for, repaced)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub async fn audio_load_stream(
     urn: String,
@@ -80,23 +96,28 @@ pub async fn audio_load_stream(
 }
 
 #[tauri::command]
-pub fn audio_play(state: State<'_, AudioState>) {
-    engine::play(state);
+pub fn audio_play(fade_ms: Option<u64>, state: State<'_, AudioState>) {
+    engine::play(fade_ms.unwrap_or(0), &state);
 }
 
 #[tauri::command]
-pub fn audio_pause(state: State<'_, AudioState>) {
-    engine::pause(state);
+pub fn audio_pause(fade_ms: Option<u64>, state: State<'_, AudioState>) {
+    engine::pause(fade_ms.unwrap_or(0), &state);
+}
+
+/// With `fade_ms` the track fades out, and the next one rises over the same time.
+#[tauri::command]
+pub fn audio_stop(fade_ms: Option<u64>, state: State<'_, AudioState>) {
+    engine::stop(fade_ms.unwrap_or(0), &state);
 }
 
 #[tauri::command]
-pub fn audio_stop(state: State<'_, AudioState>) {
-    engine::stop(state);
-}
-
-#[tauri::command]
-pub fn audio_seek(position: f64, state: State<'_, AudioState>) -> Result<(), String> {
-    engine::seek(position, state)
+pub fn audio_seek(
+    position: f64,
+    keep_fades: Option<bool>,
+    state: State<'_, AudioState>,
+) -> Result<(), String> {
+    engine::seek(position, keep_fades.unwrap_or(false), state)
 }
 
 #[tauri::command]
@@ -107,6 +128,9 @@ pub fn audio_set_volume(volume: f64, state: State<'_, AudioState>) {
 /// Arms an overlapping crossfade for the next track load (one-shot).
 #[tauri::command]
 pub fn audio_set_handoff_fade(ms: u64, curve: u8, state: State<'_, AudioState>) {
+    state
+        .rise_ms
+        .store(ms.min(20_000), std::sync::atomic::Ordering::Relaxed);
     state
         .handoff_fade_ms
         .store(ms.min(20_000), std::sync::atomic::Ordering::Relaxed);

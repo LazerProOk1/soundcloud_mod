@@ -1,5 +1,5 @@
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,7 +10,7 @@ use crate::audio::decode::{
     create_player_from_bytes, create_player_from_reader, is_ogg_opus,
     read_cached_normalization_gain, resolve_normalization_gain,
 };
-use crate::audio::state::AudioState;
+use crate::audio::state::{AudioState, Glide};
 use crate::audio::types::{AudioLoadResult, MediaCmd, StreamLoadResult, EQ_BANDS};
 use crate::track_cache::live;
 
@@ -56,19 +56,42 @@ fn commit_loaded_track(
     bytes: Option<Arc<[u8]>>,
     new_player: rodio::Player,
     normalization_gain: f32,
-) {
+    generation: u64,
+) -> bool {
     apply_current_rate(state, &new_player);
     let mut player_guard = state.player.lock().unwrap();
-    if let Some(old) = player_guard.take() {
-        let fade_ms = state.handoff_fade_ms.swap(0, Ordering::Relaxed);
-        if fade_ms > 0 && !old.is_paused() && !old.empty() {
-            fade_out_and_stop(old, fade_ms, state.handoff_curve.load(Ordering::Relaxed));
+    // `stop` and the next load raise the number before they take this lock, so a late track
+    // cannot start over what the listener asked for after it.
+    if state.load_gen.load(Ordering::Relaxed) != generation {
+        new_player.stop();
+        return false;
+    }
+    let fade_ms = state.handoff_fade_ms.swap(0, Ordering::Relaxed);
+    let mut rise_ms = state.rise_ms.swap(0, Ordering::Relaxed);
+    let curve = state.handoff_curve.load(Ordering::Relaxed);
+    let old = player_guard.take();
+    end_glide(state, old.as_ref());
+    let overlaps =
+        fade_ms > 0 && old.as_ref().is_some_and(|old| !old.is_paused() && !old.empty());
+    if fade_ms > 0 && !overlaps {
+        // The download took longer than the previous track: there is nothing left to blend with.
+        rise_ms = 0;
+    }
+    if rise_ms == 0 {
+        new_player.set_volume(*state.volume.lock().unwrap());
+    } else {
+        glide(state, 0.0, false, rise_ms, curve);
+    }
+    *player_guard = Some(new_player);
+    drop(player_guard);
+    if let Some(old) = old {
+        if overlaps {
+            silence_leaving(state);
+            fade_out_and_stop(old, fade_ms, curve, state.leaving_gen.clone());
         } else {
             old.stop();
         }
     }
-    *player_guard = Some(new_player);
-    drop(player_guard);
 
     // None for streamed tracks: seeking goes through the decoder, or `source_bytes_or_cached`.
     if bytes.is_some() {
@@ -82,6 +105,7 @@ fn commit_loaded_track(
     state.has_track.store(true, Ordering::Relaxed);
     state.ended_notified.store(false, Ordering::Relaxed);
     state.device_error.store(false, Ordering::Relaxed);
+    true
 }
 
 /// Fade-out gain for t in 0..=1 (1 → 0). The new track fades in with the mirrored curve.
@@ -97,22 +121,117 @@ pub fn fade_out_gain(t: f32, curve: u8) -> f32 {
 
 /// Keeps the previous track playing on the mixer while it fades out, then stops it.
 /// This is what makes the crossfade an actual overlap rather than fade-out → fade-in.
-fn fade_out_and_stop(old: rodio::Player, fade_ms: u64, curve: u8) {
+fn fade_out_and_stop(old: rodio::Player, fade_ms: u64, curve: u8, leaving_gen: Arc<AtomicU64>) {
+    let mine = leaving_gen.load(Ordering::Relaxed);
     std::thread::spawn(move || {
-        let start_vol = old.volume();
-        let started = std::time::Instant::now();
-        let total = std::time::Duration::from_millis(fade_ms);
+        let mut start_vol = old.volume();
+        let mut started = std::time::Instant::now();
+        let mut total = Duration::from_millis(fade_ms);
+        let mut hurried = false;
         loop {
+            // Paused or moved elsewhere: the leaving track goes too, softly enough not to click.
+            if !hurried && leaving_gen.load(Ordering::Relaxed) != mine {
+                hurried = true;
+                start_vol = old.volume();
+                started = std::time::Instant::now();
+                total = Duration::from_millis(60);
+            }
             let elapsed = started.elapsed();
             if elapsed >= total || old.empty() {
                 break;
             }
             let t = elapsed.as_secs_f32() / total.as_secs_f32();
             old.set_volume(start_vol * fade_out_gain(t, curve));
-            std::thread::sleep(std::time::Duration::from_millis(15));
+            std::thread::sleep(FADE_STEP);
         }
         old.stop();
     });
+}
+
+const FADE_STEP: Duration = Duration::from_millis(5);
+
+/// Moves the volume of the playing track from the share `from` of the listener's volume up to all
+/// of it, or down to silence and a pause. The caller holds the player.
+///
+/// It used to be done by the frames of the window: a hidden window draws none, and the next track
+/// stayed silent.
+fn glide(state: &AudioState, from: f32, pausing: bool, ms: u64, curve: u8) {
+    let alive = Arc::new(AtomicBool::new(true));
+    let last = std::mem::replace(
+        &mut *state.glide.lock().unwrap(),
+        Glide {
+            alive: alive.clone(),
+            pausing,
+        },
+    );
+    last.alive.store(false, Ordering::Relaxed);
+    let player = state.player.clone();
+    let volume = state.volume.clone();
+    std::thread::spawn(move || {
+        let started = std::time::Instant::now();
+        let total = Duration::from_millis(ms.max(1)).as_secs_f32();
+        loop {
+            {
+                let guard = player.lock().unwrap();
+                if !alive.load(Ordering::Relaxed) {
+                    return;
+                }
+                let t = started.elapsed().as_secs_f32() / total;
+                let share = if t >= 1.0 {
+                    if pausing { 0.0 } else { 1.0 }
+                } else if pausing {
+                    from * fade_out_gain(t, curve)
+                } else {
+                    from + (1.0 - from) * fade_out_gain(1.0 - t, curve)
+                };
+                if let Some(player) = guard.as_ref() {
+                    player.set_volume(*volume.lock().unwrap() * share);
+                    if pausing && t >= 1.0 {
+                        player.pause();
+                    }
+                }
+                if t >= 1.0 {
+                    alive.store(false, Ordering::Relaxed);
+                    return;
+                }
+            }
+            std::thread::sleep(FADE_STEP);
+        }
+    });
+}
+
+/// Calls the glide off; a pause it was leading to happens at once. The caller holds the player and
+/// sets its volume.
+fn end_glide(state: &AudioState, player: Option<&rodio::Player>) {
+    let glide = state.glide.lock().unwrap();
+    if glide.alive.swap(false, Ordering::Relaxed) && glide.pausing {
+        if let Some(player) = player {
+            player.pause();
+        }
+    }
+}
+
+fn silence_leaving(state: &AudioState) {
+    state.leaving_gen.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Share of the listener's volume the player sounds at now.
+fn share(state: &AudioState, player: &rodio::Player) -> f32 {
+    let volume = *state.volume.lock().unwrap();
+    if volume > 0.0 {
+        (player.volume() / volume).clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+/// Volume for a track that is about to be built: silence when it has to rise.
+fn starting_volume(state: &AudioState) -> f32 {
+    if state.rise_ms.load(Ordering::Relaxed) > 0 {
+        0.0
+    } else {
+        *state.volume.lock().unwrap()
+    }
 }
 
 async fn build_player_from_bytes(
@@ -175,6 +294,7 @@ pub(super) fn can_reload_current_track(state: &AudioState) -> bool {
 
 pub fn reload_current_track(state: &AudioState) -> Result<(), String> {
     suppress_ended_temporarily(state);
+    let generation = state.load_gen.load(Ordering::Relaxed);
     let bytes = source_bytes_or_cached(state);
     let Some(bytes) = bytes else {
         return Ok(());
@@ -185,6 +305,7 @@ pub fn reload_current_track(state: &AudioState) -> Result<(), String> {
         let Some(player) = player.as_ref() else {
             return Ok(());
         };
+        end_glide(state, Some(player));
         // Use the tracked song position (not get_pos() which returns wall-clock time)
         // so we seek to the correct content position even at non-1x playback rates.
         let song_pos = *state.song_pos_secs.lock().unwrap();
@@ -215,19 +336,36 @@ pub fn reload_current_track(state: &AudioState) -> Result<(), String> {
         0.0
     };
     apply_current_rate(state, &new_player);
+    if !replace_player(state, new_player, generation) {
+        return Ok(());
+    }
     // After reload+seek, reset wall-clock base to match the new player's get_pos().
     *state.last_wall_pos_secs.lock().unwrap() = wall_pos;
-
-    let mut player = state.player.lock().unwrap();
-    if let Some(old) = player.take() {
-        old.stop();
-    }
-    *player = Some(new_player);
     state.has_track.store(true, Ordering::Relaxed);
     state.ended_notified.store(false, Ordering::Relaxed);
     state.device_error.store(false, Ordering::Relaxed);
 
     Ok(())
+}
+
+/// Puts the rebuilt player of the same track in place; false when another track came meanwhile.
+fn replace_player(state: &AudioState, new_player: rodio::Player, generation: u64) -> bool {
+    let mut player = state.player.lock().unwrap();
+    if state.load_gen.load(Ordering::Relaxed) != generation {
+        new_player.stop();
+        return false;
+    }
+    if let Some(old) = player.take() {
+        // Paused or resumed while the new player was being built.
+        if old.is_paused() {
+            new_player.pause();
+        } else {
+            new_player.play();
+        }
+        old.stop();
+    }
+    *player = Some(new_player);
+    true
 }
 
 pub async fn load_file(
@@ -253,7 +391,7 @@ pub async fn load_file(
     }
 
     let mixer = state.mixer.lock().unwrap().clone();
-    let vol = *state.volume.lock().unwrap();
+    let vol = starting_volume(&state);
     let normalization_enabled = state.normalization_enabled.load(Ordering::Relaxed);
     let bytes: Arc<[u8]> = Arc::from(bytes);
     let (bytes, new_player, duration_secs, normalization_gain) = build_player_from_bytes(
@@ -269,17 +407,17 @@ pub async fn load_file(
     )
     .await?;
 
-    if state.load_gen.load(Ordering::Relaxed) != generation {
-        new_player.stop();
-        return Ok(AudioLoadResult {
-            duration_secs: None,
-        });
-    }
-
     suppress_ended_temporarily(&state);
-    commit_loaded_track(&state, Some(bytes), new_player, normalization_gain);
-
-    Ok(AudioLoadResult { duration_secs })
+    let started = commit_loaded_track(
+        &state,
+        Some(bytes),
+        new_player,
+        normalization_gain,
+        generation,
+    );
+    Ok(AudioLoadResult {
+        duration_secs: duration_secs.filter(|_| started),
+    })
 }
 
 /// Bytes needed before playback starts from a still-downloading file.
@@ -302,7 +440,7 @@ pub async fn load_stream(
     };
 
     let mixer = state.mixer.lock().unwrap().clone();
-    let vol = *state.volume.lock().unwrap();
+    let vol = starting_volume(&state);
     let normalization_enabled = state.normalization_enabled.load(Ordering::Relaxed);
     let eq = state.eq_params.clone();
     let analyser = state.analyser_buffer.clone();
@@ -371,12 +509,10 @@ pub async fn load_stream(
         // Decoder couldn't start on the partial file — let the caller wait for the full file.
         return Ok(not_streaming);
     };
-    if state.load_gen.load(Ordering::Relaxed) != generation {
-        new_player.stop();
+    suppress_ended_temporarily(&state);
+    if !commit_loaded_track(&state, None, new_player, gain, generation) {
         return Ok(not_streaming);
     }
-    suppress_ended_temporarily(&state);
-    commit_loaded_track(&state, None, new_player, gain);
     *state.stream_final_path.lock().unwrap() = Some(final_path);
     Ok(StreamLoadResult {
         streaming: true,
@@ -384,7 +520,8 @@ pub async fn load_stream(
     })
 }
 
-pub fn play(state: State<'_, AudioState>) {
+/// `fade_ms`: a paused track comes back from silence instead of starting with a jolt.
+pub fn play(fade_ms: u64, state: &AudioState) {
     // If the device errored (sleep/wake, headphone unplug), reconnect immediately
     // instead of waiting for stall detection (2s delay).
     if state.device_error.load(Ordering::Relaxed) {
@@ -394,36 +531,87 @@ pub fn play(state: State<'_, AudioState>) {
             .ok();
     }
     // Always unpause so reload_current_track sees was_paused=false
-    if let Ok(player) = state.player.try_lock() {
-        if let Some(ref player) = *player {
-            player.play();
-        }
+    let guard = state.player.lock().unwrap();
+    let Some(player) = guard.as_ref() else {
+        return;
+    };
+    let pausing = {
+        let glide = state.glide.lock().unwrap();
+        glide.pausing && glide.alive.load(Ordering::Relaxed)
+    };
+    // Already sounding, or rising in a transition.
+    if !pausing && !player.is_paused() {
+        return;
+    }
+    let from = if pausing {
+        share(state, player)
+    } else {
+        0.0
+    };
+    if fade_ms > 0 {
+        player.set_volume(*state.volume.lock().unwrap() * from);
+        glide(state, from, false, fade_ms, 0);
+    } else {
+        state.glide.lock().unwrap().alive.store(false, Ordering::Relaxed);
+        player.set_volume(*state.volume.lock().unwrap());
+    }
+    player.play();
+}
+
+pub fn pause(fade_ms: u64, state: &AudioState) {
+    silence_leaving(state);
+    // The lock is held for moments only. A pause that gave up on it was lost: the button said
+    // "paused" and the music went on.
+    let guard = state.player.lock().unwrap();
+    let Some(player) = guard.as_ref() else {
+        return;
+    };
+    if fade_ms > 0 && !player.is_paused() && !player.empty() {
+        glide(state, share(state, player), true, fade_ms, 0);
+    } else {
+        end_glide(state, None);
+        player.pause();
     }
 }
 
-pub fn pause(state: State<'_, AudioState>) {
-    if let Ok(player) = state.player.try_lock() {
-        if let Some(ref player) = *player {
-            player.pause();
-        }
-    }
-}
-
-pub fn stop(state: State<'_, AudioState>) {
+pub fn stop(fade_ms: u64, state: &AudioState) {
     state.has_track.store(false, Ordering::Relaxed);
     state.load_gen.fetch_add(1, Ordering::Relaxed);
-    if let Ok(mut player) = state.player.try_lock() {
-        if let Some(old) = player.take() {
+    let old = {
+        let mut guard = state.player.lock().unwrap();
+        let old = guard.take();
+        end_glide(state, old.as_ref());
+        old
+    };
+    state.handoff_fade_ms.store(0, Ordering::Relaxed);
+    state.handoff_curve.store(0, Ordering::Relaxed);
+    state.rise_ms.store(fade_ms, Ordering::Relaxed);
+    // Tracks flicked through quickly: the first one goes on fading out under the silence.
+    if fade_ms == 0 || old.is_some() {
+        silence_leaving(state);
+    }
+    if let Some(old) = old {
+        if fade_ms > 0 && !old.is_paused() && !old.empty() {
+            fade_out_and_stop(old, fade_ms, 0, state.leaving_gen.clone());
+        } else {
             old.stop();
         }
     }
-    if let Ok(mut bytes) = state.source_bytes.try_lock() {
-        *bytes = None;
-    }
+    *state.source_bytes.lock().unwrap() = None;
 }
 
-pub fn seek(position: f64, state: State<'_, AudioState>) -> Result<(), String> {
+/// `keep_fades`: the jump to the first sound of a track that is just rising.
+pub fn seek(position: f64, keep_fades: bool, state: State<'_, AudioState>) -> Result<(), String> {
     suppress_ended_temporarily(&state);
+    let generation = state.load_gen.load(Ordering::Relaxed);
+    if !keep_fades {
+        silence_leaving(&state);
+        let guard = state.player.lock().unwrap();
+        end_glide(&state, guard.as_ref());
+        if let Some(player) = guard.as_ref() {
+            player.set_volume(*state.volume.lock().unwrap());
+        }
+    }
     let was_paused = state
         .player
         .lock()
@@ -476,15 +664,12 @@ pub fn seek(position: f64, state: State<'_, AudioState>) -> Result<(), String> {
         0.0
     };
     apply_current_rate(&state, &new_player);
+    if !replace_player(&state, new_player, generation) {
+        return Ok(());
+    }
     // Reset song-position trackers for the rebuilt player.
     *state.song_pos_secs.lock().unwrap() = position;
     *state.last_wall_pos_secs.lock().unwrap() = wall_pos;
-
-    let mut player = state.player.lock().unwrap();
-    if let Some(old) = player.take() {
-        old.stop();
-    }
-    *player = Some(new_player);
     state.ended_notified.store(false, Ordering::Relaxed);
 
     Ok(())
@@ -498,7 +683,12 @@ pub fn set_volume(volume: f64, state: State<'_, AudioState>) {
     if state.handoff_fade_ms.load(Ordering::Relaxed) > 0 {
         return;
     }
-    if let Some(ref player) = *state.player.lock().unwrap() {
+    let player = state.player.lock().unwrap();
+    // A gliding track takes the new value at its next step.
+    if state.glide.lock().unwrap().alive.load(Ordering::Relaxed) {
+        return;
+    }
+    if let Some(player) = player.as_ref() {
         player.set_volume(vol);
     }
 }
@@ -565,4 +755,146 @@ pub async fn save_track_to_path(cache_path: String, dest_path: String) -> Result
         .await
         .map_err(|e| format!("Copy failed: {}", e))?;
     Ok(dest_path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::num::{NonZeroU16, NonZeroU32};
+    use std::sync::Mutex;
+    use std::time::Instant;
+
+    fn state() -> AudioState {
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let (mixer, _output) = rodio::mixer::mixer(NonZeroU16::MIN, NonZeroU32::new(8_000).unwrap());
+        let state = crate::audio::state::state_for_output(
+            Arc::new(Mutex::new(mixer)),
+            tx,
+            Arc::default(),
+            Arc::default(),
+        );
+        *state.volume.lock().unwrap() = 0.5;
+        state
+    }
+
+    /// A track that never ends, with the volume it was built with.
+    fn track(state: &AudioState) -> rodio::Player {
+        let (player, _output) = rodio::Player::new();
+        player.append(rodio::source::Zero::new(
+            NonZeroU16::MIN,
+            NonZeroU32::new(8_000).unwrap(),
+        ));
+        player.set_volume(starting_volume(state));
+        player
+    }
+
+    fn volume(state: &AudioState) -> f32 {
+        state.player.lock().unwrap().as_ref().unwrap().volume()
+    }
+
+    fn wait_for(what: impl Fn() -> bool) -> bool {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(3) {
+            if what() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        false
+    }
+
+    #[test]
+    fn the_next_track_rises_to_the_volume_without_the_window() {
+        let state = state();
+        assert!(commit_loaded_track(&state, None, track(&state), 1.0, 0));
+        assert_eq!(volume(&state), 0.5);
+        state.handoff_fade_ms.store(200, Ordering::Relaxed);
+        state.rise_ms.store(200, Ordering::Relaxed);
+        let next = track(&state);
+        assert_eq!(next.volume(), 0.0);
+        assert!(commit_loaded_track(&state, None, next, 1.0, 0));
+        assert!(volume(&state) < 0.2);
+        // The listener turns the sound down meanwhile.
+        *state.volume.lock().unwrap() = 0.3;
+        assert!(wait_for(|| volume(&state) == 0.3));
+        assert!(wait_for(|| !state.glide.lock().unwrap().alive.load(Ordering::Relaxed)));
+    }
+
+    #[test]
+    fn without_a_leaving_track_the_next_one_starts_at_full_volume() {
+        let state = state();
+        state.handoff_fade_ms.store(5_000, Ordering::Relaxed);
+        state.rise_ms.store(200, Ordering::Relaxed);
+        assert!(commit_loaded_track(&state, None, track(&state), 1.0, 0));
+        assert_eq!(volume(&state), 0.5);
+    }
+
+    fn paused(state: &AudioState) -> bool {
+        state.player.lock().unwrap().as_ref().unwrap().is_paused()
+    }
+
+    #[test]
+    fn a_pause_fades_out_and_play_brings_the_sound_back() {
+        let state = state();
+        assert!(commit_loaded_track(&state, None, track(&state), 1.0, 0));
+        pause(100, &state);
+        assert!(!paused(&state));
+        assert!(wait_for(|| paused(&state)));
+        assert_eq!(volume(&state), 0.0);
+        play(100, &state);
+        assert!(!paused(&state));
+        assert!(wait_for(|| volume(&state) == 0.5));
+        // Pressed twice in a row: the pause that had begun does not come after all.
+        pause(200, &state);
+        std::thread::sleep(Duration::from_millis(40));
+        play(200, &state);
+        std::thread::sleep(Duration::from_millis(400));
+        assert!(!paused(&state));
+        assert_eq!(volume(&state), 0.5);
+        pause(0, &state);
+        assert!(paused(&state));
+    }
+
+    #[test]
+    fn switching_by_hand_fades_one_track_out_and_raises_the_other() {
+        let state = state();
+        assert!(commit_loaded_track(&state, None, track(&state), 1.0, 0));
+        stop(200, &state);
+        assert!(state.player.lock().unwrap().is_none());
+        // The thread of the leaving track holds a share of this counter.
+        assert_eq!(Arc::strong_count(&state.leaving_gen), 2);
+        assert!(commit_loaded_track(&state, None, track(&state), 1.0, 1));
+        assert!(volume(&state) < 0.3);
+        assert_eq!(Arc::strong_count(&state.leaving_gen), 2);
+        // `play` after the load must not cut the rise short.
+        play(200, &state);
+        assert!(volume(&state) < 0.4);
+        assert!(wait_for(|| volume(&state) == 0.5));
+        assert!(wait_for(|| Arc::strong_count(&state.leaving_gen) == 1));
+    }
+
+    #[test]
+    fn a_track_that_comes_late_does_not_replace_the_chosen_one() {
+        let state = state();
+        state.load_gen.store(2, Ordering::Relaxed);
+        assert!(commit_loaded_track(&state, None, track(&state), 1.0, 2));
+        let late = track(&state);
+        late.set_volume(0.9);
+        assert!(!commit_loaded_track(&state, None, late, 1.0, 1));
+        assert_eq!(volume(&state), 0.5);
+        assert!(!replace_player(&state, track(&state), 1));
+    }
+
+    #[test]
+    fn ending_the_transition_silences_the_leaving_track() {
+        let state = state();
+        let leaving = state.leaving_gen.clone();
+        let old = track(&state);
+        let started = Instant::now();
+        fade_out_and_stop(old, 10_000, 0, leaving.clone());
+        assert_eq!(Arc::strong_count(&leaving), 3);
+        silence_leaving(&state);
+        assert!(wait_for(|| Arc::strong_count(&leaving) == 2));
+        assert!(started.elapsed() < Duration::from_secs(2));
+    }
 }

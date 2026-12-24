@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use discord_rich_presence::{
-    activity::{Activity, ActivityType, Assets, Button, Timestamps},
+    activity::{Activity, ActivityType, Assets, Button, StatusDisplayType, Timestamps},
     DiscordIpc, DiscordIpcClient,
 };
 
@@ -11,26 +11,39 @@ pub struct DiscordState {
     pub client: Mutex<Option<DiscordIpcClient>>,
 }
 
+/// What to show; the frontend decides it, because its settings page draws the same card.
 #[derive(serde::Deserialize)]
-pub struct DiscordTrackInfo {
-    title: String,
-    artist: String,
-    artwork_url: Option<String>,
-    track_url: Option<String>,
-    duration_secs: Option<i64>,
-    elapsed_secs: Option<i64>,
-    playback_rate: Option<f64>,
-    is_playing: Option<bool>,
-    mode: Option<DiscordRpcMode>,
-    show_button: Option<bool>,
+pub struct DiscordCard {
+    details: String,
+    state: String,
+    cover: Option<String>,
+    /// Whether to show how far the track is.
+    time: bool,
+    button: Option<String>,
+    button_label: String,
+    status: DiscordStatus,
+    duration_secs: i64,
+    elapsed_secs: i64,
+    playback_rate: f64,
 }
 
+/// Which line stands beside the name in the member list.
 #[derive(Clone, Copy, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum DiscordRpcMode {
-    Track,
+pub enum DiscordStatus {
+    App,
     Artist,
-    Activity,
+    Track,
+}
+
+/// Discord refuses the whole card when a line is shorter than 2 or longer than 128 characters.
+fn line(text: &str) -> Option<String> {
+    let text = text.trim();
+    match text.chars().count() {
+        0 => None,
+        1 => Some(format!("{text}\u{200b}")),
+        _ => Some(text.chars().take(128).collect()),
+    }
 }
 
 #[tauri::command]
@@ -66,70 +79,44 @@ pub fn discord_disconnect(state: tauri::State<'_, Arc<DiscordState>>) {
 #[tauri::command]
 pub fn discord_set_activity(
     state: tauri::State<'_, Arc<DiscordState>>,
-    track: DiscordTrackInfo,
+    card: DiscordCard,
 ) -> Result<(), String> {
     let mut guard = state.client.lock().map_err(|e| e.to_string())?;
     let client = guard.as_mut().ok_or("Discord not connected")?;
 
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs() as i64;
-
-    let elapsed = track.elapsed_secs.unwrap_or(0);
-    let rate = track.playback_rate.unwrap_or(1.0).max(0.01);
-    let start = now - elapsed;
-    let is_playing = track.is_playing.unwrap_or(true);
-    let mode = track.mode.unwrap_or(DiscordRpcMode::Track);
-    let show_button = track.show_button.unwrap_or(true);
-
-    let large_image = track.artwork_url.as_deref().unwrap_or("soundcloud_logo");
-
-    let assets = Assets::new().large_image(large_image);
-
     let mut activity = Activity::new()
+        .name("SoundCloud")
         .activity_type(ActivityType::Listening)
-        .assets(assets);
+        .assets(Assets::new().large_image(card.cover.as_deref().unwrap_or("soundcloud_logo")))
+        .status_display_type(match card.status {
+            DiscordStatus::App => StatusDisplayType::Name,
+            DiscordStatus::Artist => StatusDisplayType::State,
+            DiscordStatus::Track => StatusDisplayType::Details,
+        });
+    if let Some(details) = line(&card.details) {
+        activity = activity.details(details);
+    }
+    if let Some(text) = line(&card.state) {
+        activity = activity.state(text);
+    }
 
-    activity = match mode {
-        DiscordRpcMode::Track => activity.details(&track.title).state(if is_playing {
-            track.artist.as_str()
-        } else {
-            "Paused"
-        }),
-        DiscordRpcMode::Artist => {
-            let activity = activity.details(&track.artist);
-            if is_playing {
-                activity
-            } else {
-                activity.state("Paused")
-            }
-        }
-        DiscordRpcMode::Activity => {
-            if is_playing {
-                activity
-            } else {
-                activity.details("Paused")
-            }
-        }
-    };
-
-    if is_playing {
-        let mut timestamps = Timestamps::new().start(start);
-        if let Some(dur) = track.duration_secs {
-            // Adjust end time for playback rate so the Discord countdown reflects
-            // how many real seconds remain, not how many audio seconds remain.
-            let remaining_audio_secs = (dur - elapsed).max(0);
-            let remaining_real_secs = (remaining_audio_secs as f64 / rate).round() as i64;
-            timestamps = timestamps.end(now + remaining_real_secs);
+    if card.time {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
+        let mut timestamps = Timestamps::new().start(now - card.elapsed_secs);
+        if card.duration_secs > 0 {
+            // Real seconds until the end, not seconds of audio: the rate changes how long it takes.
+            let left = (card.duration_secs - card.elapsed_secs).max(0) as f64;
+            timestamps =
+                timestamps.end(now + (left / card.playback_rate.max(0.01)).round() as i64);
         }
         activity = activity.timestamps(timestamps);
     }
 
-    if show_button {
-        if let Some(ref url) = track.track_url {
-            activity = activity.buttons(vec![Button::new("Listen on SoundCloud", url)]);
-        }
+    if let Some(url) = &card.button {
+        activity = activity.buttons(vec![Button::new(&card.button_label, url)]);
     }
 
     let result = client.set_activity(activity);
@@ -152,4 +139,17 @@ pub fn discord_clear_activity(state: tauri::State<'_, Arc<DiscordState>>) -> Res
             .map_err(|e| format!("clear_activity: {e}"))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::line;
+
+    #[test]
+    fn lines_have_a_length_discord_takes() {
+        assert_eq!(line("  "), None);
+        assert_eq!(line("X").unwrap().chars().count(), 2);
+        assert_eq!(line(&"ы".repeat(200)).unwrap().chars().count(), 128);
+        assert_eq!(line("Freaks").unwrap(), "Freaks");
+    }
 }

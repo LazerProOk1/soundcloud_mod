@@ -17,13 +17,15 @@ use tokio::io::{AsyncWriteExt, BufWriter};
 use tokio::sync::{Mutex, Notify, OwnedSemaphorePermit, Semaphore};
 
 use crate::app::diagnostics::log_native;
-use crate::track_cache::sc_anon::AnonClient;
+use crate::track_cache::sc_anon::{AnonClient, AnonStream, Taste};
 
 const MIN_AUDIO_SIZE: u64 = 8192;
 const AUDIO_SNIFF_LEN: usize = 16;
 const STREAM_WRITE_BUFFER_SIZE: usize = 256 * 1024;
 const STORAGE_CONNECT_TIMEOUT_MS: u64 = 3_000;
 const STORAGE_HEADERS_TIMEOUT_MS: u64 = 5_000;
+/// The same when only a richer copy is at stake: a low one waits to be played.
+const RICHER_HEADERS_TIMEOUT_MS: u64 = 2_500;
 const STORAGE_COOLDOWN_SECS: u64 = 60;
 const STORAGE_COOLDOWN_AFTER: u8 = 2;
 const DOWNLOAD_CONNECT_TIMEOUT_MS: u64 = 4_000;
@@ -43,6 +45,27 @@ fn is_valid_audio(prefix: &[u8], total_size: u64) -> bool {
             || prefix.starts_with(b"OggS")
             || prefix.starts_with(b"RIFF")
             || prefix.starts_with(b"fLaC"))
+}
+
+/// Name of the codec by the first bytes of a file that `is_valid_audio` accepts.
+fn codec_of(prefix: &[u8]) -> Option<&'static str> {
+    match prefix {
+        [0xff, second, ..] if second & 0xe0 == 0xe0 => {
+            // An MPEG frame of "layer 0" is ADTS, the plain wrapping of AAC.
+            Some(if second & 0x06 == 0 { "AAC" } else { "MP3" })
+        }
+        _ if prefix.starts_with(b"ID3") => Some("MP3"),
+        _ if prefix.get(4..8) == Some(b"ftyp") => Some("AAC"),
+        _ if prefix.starts_with(b"OggS") => Some("Opus"),
+        _ if prefix.starts_with(b"RIFF") => Some("WAV"),
+        _ if prefix.starts_with(b"fLaC") => Some("FLAC"),
+        _ => None,
+    }
+}
+
+/// SoundCloud's small copies are 96 kbit/s and less, the usual ones 160.
+fn is_low_bitrate(bytes: u64, duration_ms: u64) -> bool {
+    duration_ms > 0 && bytes * 8 / duration_ms < 120
 }
 
 fn urn_to_filename(urn: &str) -> String {
@@ -161,22 +184,6 @@ fn format_reqwest_error(err: reqwest::Error) -> String {
     message
 }
 
-#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum PlaybackQuality {
-    Hq,
-    Sq,
-}
-
-impl PlaybackQuality {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Hq => "hq",
-            Self::Sq => "sq",
-        }
-    }
-}
-
 /// Tracks active downloads so duplicate requests coalesce.
 struct ActiveDownload {
     notify: Arc<Notify>,
@@ -255,7 +262,6 @@ impl DownloadSource {
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct TrackCacheMetadata {
-    quality: PlaybackQuality,
     #[serde(default)]
     source: Option<DownloadSource>,
 }
@@ -263,16 +269,23 @@ struct TrackCacheMetadata {
 #[derive(Clone, serde::Serialize)]
 pub struct TrackCacheEntry {
     pub path: String,
-    pub quality: Option<String>,
-    pub source: Option<String>,
+    /// Size of the file: with the length of the track it gives the real bitrate.
+    pub bytes: u64,
+    pub codec: Option<&'static str>,
+    pub source: Option<&'static str>,
 }
 
 impl TrackCacheEntry {
     fn from_path_and_meta(path: &Path, meta: Option<TrackCacheMetadata>) -> Self {
+        let mut sniff = [0u8; AUDIO_SNIFF_LEN];
+        let file = std::fs::File::open(path).ok();
+        let bytes = file.as_ref().and_then(|f| f.metadata().ok());
+        let read = file.and_then(|mut f| f.read(&mut sniff).ok()).unwrap_or(0);
         Self {
             path: path.to_string_lossy().into_owned(),
-            quality: meta.as_ref().map(|m| m.quality.label().to_string()),
-            source: meta.and_then(|m| m.source.map(|s| s.label().to_string())),
+            bytes: bytes.map(|m| m.len()).unwrap_or(0),
+            codec: codec_of(&sniff[..read]),
+            source: meta.and_then(|m| m.source.map(DownloadSource::label)),
         }
     }
 }
@@ -280,6 +293,13 @@ impl TrackCacheEntry {
 enum DownloadError {
     Fatal(String),
     Retryable(String),
+}
+
+/// What came of asking SoundCloud directly.
+enum Direct {
+    Saved(PathBuf),
+    OnlyLow,
+    Failed(Option<String>),
 }
 
 struct DownloadResult {
@@ -295,6 +315,12 @@ pub struct LikeCacheEntry {
     pub storage_urls: Vec<String>,
     #[serde(default, alias = "session_id")]
     pub session_id: Option<String>,
+    #[serde(default = "yes")]
+    pub best: bool,
+}
+
+pub(super) fn yes() -> bool {
+    true
 }
 
 fn now_secs() -> u64 {
@@ -471,6 +497,8 @@ pub struct TrackCacheState {
     /// Per-host storage circuit breaker: host -> (consecutive_failures, epoch_secs).
     storage_cooldowns: Arc<StdMutex<HashMap<String, (u8, u64)>>>,
     anon: Arc<AnonClient>,
+    /// Tracks for which a richer copy was looked for.
+    improved: Arc<StdMutex<std::collections::HashSet<String>>>,
 }
 
 pub fn init(audio_dir: PathBuf, liked_dir: PathBuf) -> TrackCacheState {
@@ -509,21 +537,9 @@ pub fn init(audio_dir: PathBuf, liked_dir: PathBuf) -> TrackCacheState {
         likes_running: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         likes_cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         storage_cooldowns: Arc::new(StdMutex::new(HashMap::new())),
+        improved: Default::default(),
         anon,
     }
-}
-
-fn quality_from_url(url: &str) -> PlaybackQuality {
-    Url::parse(url)
-        .ok()
-        .map(|parsed| {
-            parsed
-                .query_pairs()
-                .any(|(key, value)| key == "hq" && value == "true")
-        })
-        .unwrap_or(false)
-        .then_some(PlaybackQuality::Hq)
-        .unwrap_or(PlaybackQuality::Sq)
 }
 
 fn temp_file_path(target_dir: &Path, urn: &str) -> PathBuf {
@@ -625,7 +641,6 @@ async fn write_response_to_cache(
     target_dir: &Path,
     urn: &str,
     response: reqwest::Response,
-    quality: PlaybackQuality,
     source: DownloadSource,
     app_handle: Option<&tauri::AppHandle>,
 ) -> Result<DownloadResult, DownloadError> {
@@ -709,7 +724,7 @@ async fn write_response_to_cache(
     // All bytes are on disk: streaming readers may now hit EOF normally.
     live.complete();
 
-    finalize_temp(temp_path, final_path, quality, source).await
+    finalize_temp(temp_path, final_path, source).await
 }
 
 /// Moves a fully written `.tmp` file into place next to its metadata, keeping an already valid
@@ -717,11 +732,9 @@ async fn write_response_to_cache(
 async fn finalize_temp(
     temp_path: PathBuf,
     final_path: PathBuf,
-    quality: PlaybackQuality,
     source: DownloadSource,
 ) -> Result<DownloadResult, DownloadError> {
     let cache_meta = TrackCacheMetadata {
-        quality,
         source: Some(source),
     };
 
@@ -759,7 +772,6 @@ async fn write_bytes_to_cache(
     target_dir: &Path,
     urn: &str,
     data: &[u8],
-    quality: PlaybackQuality,
     source: DownloadSource,
     app_handle: Option<&tauri::AppHandle>,
 ) -> Result<DownloadResult, DownloadError> {
@@ -799,7 +811,7 @@ async fn write_bytes_to_cache(
     }
     drop(writer);
 
-    finalize_temp(temp_path, final_path, quality, source).await
+    finalize_temp(temp_path, final_path, source).await
 }
 
 /// Download a track from an API URL to cache.
@@ -822,12 +834,10 @@ async fn download_api(
     let status = response.status();
 
     if status.is_success() {
-        let quality = quality_from_url(url);
         return write_response_to_cache(
             target_dir,
             urn,
             response,
-            quality,
             DownloadSource::Api,
             app_handle,
         )
@@ -965,12 +975,71 @@ impl TrackCacheState {
         }
     }
 
+    /// Swaps a file that was saved in SoundCloud's low quality for the storage's richer copy, so
+    /// the next play sounds better. The low file stays until the new one is whole.
+    pub async fn improve(&self, urn: &str, duration_ms: u64, storage_urls: &[String]) {
+        let Some(path) = self.resolve_path(urn) else {
+            return;
+        };
+        let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        if !is_low_bitrate(size, duration_ms) || !self.note_improved(urn) {
+            return;
+        }
+        for url in storage_urls {
+            let Some(host) = host_of(url).filter(|h| self.storage_host_available(h)) else {
+                continue;
+            };
+            let asked = self.storage_client.get(url).send();
+            let data = match asked.await.and_then(|r| r.error_for_status()) {
+                Ok(resp) => resp.bytes().await,
+                Err(e) => Err(e),
+            };
+            match data {
+                Ok(data) => {
+                    let sniff = &data[..AUDIO_SNIFF_LEN.min(data.len())];
+                    let richer = data.len() as u64 > size * 5 / 4;
+                    if richer && is_valid_audio(sniff, data.len() as u64) {
+                        self.replace_cached(&path, urn, &data).await;
+                    }
+                    return;
+                }
+                Err(e) if e.is_status() => {}
+                Err(_) => self.mark_storage_host_failed(&host),
+            }
+        }
+    }
+
+    /// False when this run of the app has already tried the track.
+    fn note_improved(&self, urn: &str) -> bool {
+        self.improved
+            .lock()
+            .map(|mut tried| tried.insert(urn.to_string()))
+            .unwrap_or(false)
+    }
+
+    async fn replace_cached(&self, path: &Path, urn: &str, data: &[u8]) {
+        let temp = temp_file_path(path.parent().unwrap_or(&self.audio_dir), urn);
+        let swapped = match tokio::fs::write(&temp, data).await {
+            Ok(()) => tokio::fs::rename(&temp, path).await,
+            Err(e) => Err(e),
+        };
+        if let Err(e) = swapped {
+            cleanup_temp_file(&temp).await;
+            self.diag("WARN", format!("[TrackCache] {urn} kept its low copy: {e}"));
+            return;
+        }
+        let source = Some(DownloadSource::Storage);
+        write_cache_metadata(path, &TrackCacheMetadata { source }).await;
+        self.diag("INFO", format!("[TrackCache] {urn} has a richer copy now"));
+    }
+
     pub async fn ensure_cached(
         &self,
         urn: &str,
         urls: &[String],
         storage_urls: &[String],
         session_id: Option<&str>,
+        best: bool,
         liked: bool,
     ) -> Result<TrackCacheEntry, String> {
         if liked {
@@ -1031,7 +1100,7 @@ impl TrackCacheState {
         drop(active);
 
         let download_result = self
-            .download_with_fallback(target_dir, urn, urls, storage_urls, session_id)
+            .download_with_fallback(target_dir, urn, urls, storage_urls, session_id, best)
             .await;
 
         {
@@ -1152,7 +1221,6 @@ impl TrackCacheState {
             &self.audio_dir,
             urn,
             resp,
-            PlaybackQuality::Sq,
             source,
             self.app_handle.as_ref(),
         )
@@ -1166,7 +1234,171 @@ impl TrackCacheState {
         ))
     }
 
-    /// Try each storage URL once (healthy hosts first), then API URLs with retries.
+    /// A track straight from SoundCloud's public API: it saves a hop through our servers when the
+    /// listener can reach SoundCloud. Bytes are mirrored into a live .part file, so playback can
+    /// start on the first segments (see `live`); the finished track still goes to the cache.
+    async fn ask_soundcloud(&self, target_dir: &Path, urn: &str, taste: Taste) -> Direct {
+        let start = std::time::Instant::now();
+        if let Some(app) = self.app_handle.as_ref() {
+            let _ = app.emit(
+                "track:download-progress",
+                serde_json::json!({ "urn": urn, "downloaded": 0, "total": 1, "progress": 0.05, "source": "anon" }),
+            );
+        }
+        let live_path = temp_file_path(target_dir, urn);
+        let live_guard = super::live::register(
+            urn,
+            live_path.clone(),
+            target_dir.join(urn_to_filename(urn)),
+            0,
+        );
+        let anon_sink = AnonSink {
+            urn,
+            app: self.app_handle.as_ref(),
+            last_pct: std::sync::atomic::AtomicU64::new(5),
+            file: StdMutex::new(std::fs::File::create(&live_path).ok()),
+            live: live_guard.live.clone(),
+        };
+        let found = self.anon.get_stream(urn, taste, &anon_sink).await;
+        if matches!(found, Ok(AnonStream::Audio(_))) {
+            live_guard.complete();
+        } else {
+            drop(live_guard);
+        }
+        drop(anon_sink);
+        // A streaming reader may still hold it open; Windows deletes it once released.
+        std::fs::remove_file(&live_path).ok();
+
+        let say = |level: &str, line: String| {
+            println!("{line}");
+            self.diag(level, line);
+        };
+        match found {
+            Ok(AnonStream::Audio(data)) => {
+                let written = write_bytes_to_cache(
+                    target_dir,
+                    urn,
+                    &data,
+                    DownloadSource::Anon,
+                    self.app_handle.as_ref(),
+                )
+                .await;
+                match written {
+                    Ok(res) => {
+                        let (kb, ms) = (data.len() / 1024, start.elapsed().as_millis());
+                        say(
+                            "INFO",
+                            format!("[TrackCache] downloaded {urn} via anon — {kb} KB in {ms}ms"),
+                        );
+                        Direct::Saved(res.path)
+                    }
+                    Err(DownloadError::Fatal(e) | DownloadError::Retryable(e)) => {
+                        let line = format!("[TrackCache] anon write failed for {urn}: {e}");
+                        say("ERROR", line);
+                        Direct::Failed(None)
+                    }
+                }
+            }
+            Ok(AnonStream::OnlyLow) => {
+                say(
+                    "INFO",
+                    format!("[TrackCache] anon: only a low copy of {urn}"),
+                );
+                Direct::OnlyLow
+            }
+            Ok(AnonStream::Nothing) => {
+                say(
+                    "INFO",
+                    format!("[TrackCache] anon: no usable transcoding for {urn}"),
+                );
+                Direct::Failed(None)
+            }
+            Err(e) => {
+                say("WARN", format!("[TrackCache] anon failed for {urn}: {e}"));
+                Direct::Failed(Some(format!("anon: {e}")))
+            }
+        }
+    }
+
+    /// The storage server's own stream, the first host that has the track.
+    async fn ask_storage(
+        &self,
+        target_dir: &Path,
+        urn: &str,
+        storage_urls: &[&String],
+        wait_ms: u64,
+    ) -> Option<PathBuf> {
+        let start = std::time::Instant::now();
+        for storage_url in storage_urls {
+            let Some(host) = host_of(storage_url) else {
+                continue;
+            };
+            if !self.storage_host_available(&host) {
+                continue;
+            }
+
+            let headers_res = tokio::time::timeout(
+                Duration::from_millis(wait_ms),
+                self.storage_client.get(*storage_url).send(),
+            )
+            .await;
+
+            match headers_res {
+                Ok(Ok(resp)) if resp.status().is_success() => {
+                    self.mark_storage_host_ok(&host);
+                    println!("[TrackCache] {urn} → storage stream ({host})");
+                    match write_response_to_cache(
+                        target_dir,
+                        urn,
+                        resp,
+                        DownloadSource::Storage,
+                        self.app_handle.as_ref(),
+                    )
+                    .await
+                    {
+                        Ok(result) => {
+                            let kb = std::fs::metadata(&result.path)
+                                .map(|m| m.len() / 1024)
+                                .unwrap_or(0);
+                            let ms = start.elapsed().as_millis();
+                            println!(
+                                "[TrackCache] downloaded {urn} via storage stream — {kb} KB in {ms}ms"
+                            );
+                            return Some(result.path);
+                        }
+                        Err(DownloadError::Fatal(e)) => {
+                            eprintln!("[TrackCache] storage write failed for {urn}: {e}");
+                        }
+                        Err(DownloadError::Retryable(e)) => {
+                            eprintln!("[TrackCache] storage download failed for {urn}: {e}");
+                        }
+                    }
+                }
+                Ok(Ok(resp)) if resp.status().as_u16() == 404 || resp.status().as_u16() == 410 => {
+                    self.mark_storage_host_ok(&host);
+                }
+                Ok(Ok(resp)) => {
+                    eprintln!(
+                        "[TrackCache] storage HTTP {} for {urn} ({host})",
+                        resp.status()
+                    );
+                    self.mark_storage_host_failed(&host);
+                }
+                Ok(Err(err)) => {
+                    eprintln!("[TrackCache] storage failed for {urn} ({host}): {err}");
+                    self.mark_storage_host_failed(&host);
+                }
+                Err(_) => {
+                    eprintln!("[TrackCache] storage headers timeout for {urn} ({host})");
+                    self.mark_storage_host_failed(&host);
+                }
+            }
+        }
+
+        None
+    }
+
+    /// SoundCloud itself, then the storage, then the API with retries.
     async fn download_with_fallback(
         &self,
         target_dir: &Path,
@@ -1174,6 +1406,7 @@ impl TrackCacheState {
         urls: &[String],
         storage_urls: &[String],
         session_id: Option<&str>,
+        best: bool,
     ) -> Result<PathBuf, String> {
         let start = std::time::Instant::now();
         let mut last_err = String::from("no stream URLs provided");
@@ -1191,89 +1424,25 @@ impl TrackCacheState {
             }
         });
 
-        // 1. Try anon (direct SoundCloud, streamed): download directly from SC public API v2.
-        //    Saves a hop through our streaming infra when the user can reach
-        //    SoundCloud directly.
-        if let Some(app) = self.app_handle.as_ref() {
-            let _ = app.emit(
-                "track:download-progress",
-                serde_json::json!({ "urn": urn, "downloaded": 0, "total": 1, "progress": 0.05, "source": "anon" }),
-            );
+        // 1. SoundCloud. Of one track in eight it gives out 96 kbit/s only; our storage has nearly
+        //    all of those twice as rich, so it is asked before the low copy is taken.
+        let taste = if best { Taste::Good } else { Taste::Light };
+        let mut direct = self.ask_soundcloud(target_dir, urn, taste).await;
+        if matches!(direct, Direct::OnlyLow) {
+            let richer = self.ask_storage(target_dir, urn, &sorted, RICHER_HEADERS_TIMEOUT_MS);
+            if let Some(path) = richer.await {
+                return Ok(path);
+            }
+            direct = self.ask_soundcloud(target_dir, urn, Taste::Any).await;
         }
-        // Bytes are mirrored into a live .part file so playback can start on the first
-        // segments (see `live`); the finished track is still written to the cache below.
-        let live_path = temp_file_path(target_dir, urn);
-        let live_guard = super::live::register(
-            urn,
-            live_path.clone(),
-            target_dir.join(urn_to_filename(urn)),
-            0,
-        );
-        let anon_sink = AnonSink {
-            urn,
-            app: self.app_handle.as_ref(),
-            last_pct: std::sync::atomic::AtomicU64::new(5),
-            file: StdMutex::new(std::fs::File::create(&live_path).ok()),
-            live: live_guard.live.clone(),
-        };
-        let anon_result = self.anon.get_stream(urn, &anon_sink).await;
-        if matches!(anon_result, Ok(Some(_))) {
-            live_guard.complete();
-        } else {
-            drop(live_guard);
+        match direct {
+            Direct::Saved(path) => return Ok(path),
+            Direct::Failed(Some(e)) => last_err = e,
+            Direct::Failed(None) | Direct::OnlyLow => {}
         }
-        drop(anon_sink);
-        // A streaming reader may still hold it open; Windows deletes it once released.
-        std::fs::remove_file(&live_path).ok();
-        match anon_result {
-            Ok(Some(result)) => {
-                let line = format!("[TrackCache] {urn} → anon (SC api v2)");
-                println!("{line}");
-                self.diag("INFO", line);
-                match write_bytes_to_cache(
-                    target_dir,
-                    urn,
-                    &result.data,
-                    PlaybackQuality::Sq,
-                    DownloadSource::Anon,
-                    self.app_handle.as_ref(),
-                )
-                .await
-                {
-                    Ok(res) => {
-                        let kb = std::fs::metadata(&res.path)
-                            .map(|m| m.len() / 1024)
-                            .unwrap_or(0);
-                        let ms = start.elapsed().as_millis();
-                        let line =
-                            format!("[TrackCache] downloaded {urn} via anon — {kb} KB in {ms}ms");
-                        println!("{line}");
-                        self.diag("INFO", line);
-                        return Ok(res.path);
-                    }
-                    Err(DownloadError::Fatal(e)) => {
-                        let line = format!("[TrackCache] anon write failed for {urn}: {e}");
-                        eprintln!("{line}");
-                        self.diag("ERROR", line);
-                    }
-                    Err(DownloadError::Retryable(e)) => {
-                        let line = format!("[TrackCache] anon write failed for {urn}: {e}");
-                        eprintln!("{line}");
-                        self.diag("ERROR", line);
-                    }
-                }
-            }
-            Ok(None) => {
-                let line = format!("[TrackCache] anon: no usable transcoding for {urn}");
-                println!("{line}");
-                self.diag("INFO", line);
-            }
-            Err(e) => {
-                let line = format!("[TrackCache] anon failed for {urn}: {e}");
-                eprintln!("{line}");
-                self.diag("WARN", line);
-                last_err = format!("anon: {e}");
-            }
+        // Without API URLs only SoundCloud was meant.
+        if urls.is_empty() {
+            return Err(last_err);
         }
 
         // 2. Try storage `/redirect/...` URLs — fast presign + direct S3 download.
@@ -1292,7 +1461,6 @@ impl TrackCacheState {
             let Some(redirect_url) = make_redirect_url(storage_url) else {
                 continue;
             };
-            let prefer_hq = storage_url.contains("/hq/");
 
             let headers_res = tokio::time::timeout(
                 Duration::from_millis(STORAGE_HEADERS_TIMEOUT_MS),
@@ -1302,17 +1470,11 @@ impl TrackCacheState {
 
             match headers_res {
                 Ok(Ok(resp)) if resp.status().is_success() => {
-                    let quality = if prefer_hq {
-                        PlaybackQuality::Hq
-                    } else {
-                        PlaybackQuality::Sq
-                    };
                     println!("[TrackCache] {urn} → s3 (redirect via {host})");
                     match write_response_to_cache(
                         target_dir,
                         urn,
                         resp,
-                        quality,
                         DownloadSource::Storage,
                         self.app_handle.as_ref(),
                     )
@@ -1353,77 +1515,9 @@ impl TrackCacheState {
 
         // 3. Storage stream fallback — proxies S3 bytes through the storage server.
         //    Used when the user cannot reach S3 directly (e.g. region-blocked).
-        for storage_url in &sorted {
-            let Some(host) = host_of(storage_url) else {
-                continue;
-            };
-            if !self.storage_host_available(&host) {
-                continue;
-            }
-            let prefer_hq = storage_url.contains("/hq/");
-
-            let headers_res = tokio::time::timeout(
-                Duration::from_millis(STORAGE_HEADERS_TIMEOUT_MS),
-                self.storage_client.get(*storage_url).send(),
-            )
-            .await;
-
-            match headers_res {
-                Ok(Ok(resp)) if resp.status().is_success() => {
-                    self.mark_storage_host_ok(&host);
-                    let quality = if prefer_hq {
-                        PlaybackQuality::Hq
-                    } else {
-                        PlaybackQuality::Sq
-                    };
-                    println!("[TrackCache] {urn} → storage stream ({host})");
-                    match write_response_to_cache(
-                        target_dir,
-                        urn,
-                        resp,
-                        quality,
-                        DownloadSource::Storage,
-                        self.app_handle.as_ref(),
-                    )
-                    .await
-                    {
-                        Ok(result) => {
-                            let kb = std::fs::metadata(&result.path)
-                                .map(|m| m.len() / 1024)
-                                .unwrap_or(0);
-                            let ms = start.elapsed().as_millis();
-                            println!(
-                                "[TrackCache] downloaded {urn} via storage stream — {kb} KB in {ms}ms"
-                            );
-                            return Ok(result.path);
-                        }
-                        Err(DownloadError::Fatal(e)) => {
-                            eprintln!("[TrackCache] storage write failed for {urn}: {e}");
-                        }
-                        Err(DownloadError::Retryable(e)) => {
-                            eprintln!("[TrackCache] storage download failed for {urn}: {e}");
-                        }
-                    }
-                }
-                Ok(Ok(resp)) if resp.status().as_u16() == 404 || resp.status().as_u16() == 410 => {
-                    self.mark_storage_host_ok(&host);
-                }
-                Ok(Ok(resp)) => {
-                    eprintln!(
-                        "[TrackCache] storage HTTP {} for {urn} ({host})",
-                        resp.status()
-                    );
-                    self.mark_storage_host_failed(&host);
-                }
-                Ok(Err(err)) => {
-                    eprintln!("[TrackCache] storage failed for {urn} ({host}): {err}");
-                    self.mark_storage_host_failed(&host);
-                }
-                Err(_) => {
-                    eprintln!("[TrackCache] storage headers timeout for {urn} ({host})");
-                    self.mark_storage_host_failed(&host);
-                }
-            }
+        let stored = self.ask_storage(target_dir, urn, &sorted, STORAGE_HEADERS_TIMEOUT_MS);
+        if let Some(path) = stored.await {
+            return Ok(path);
         }
 
         // 4. Try each API URL in order
@@ -1655,9 +1749,10 @@ impl TrackCacheState {
                     urls,
                     storage_urls,
                     session_id,
+                    best,
                 } = entry;
                 let result = state
-                    .ensure_cached(&urn, &urls, &storage_urls, session_id.as_deref(), true)
+                    .ensure_cached(&urn, &urls, &storage_urls, session_id.as_deref(), best, true)
                     .await;
                 if result.is_err() {
                     failed.fetch_add(1, Ordering::Relaxed);
@@ -1891,6 +1986,38 @@ mod tests {
 
         let html_err = b"<!DOCTYPE html><";
         assert!(!is_valid_audio(html_err, 64_000));
+    }
+
+    #[test]
+    fn the_codec_is_read_from_the_first_bytes() {
+        assert_eq!(codec_of(b"\0\0\0\x18ftypmp42\0\0\0\0"), Some("AAC"));
+        assert_eq!(codec_of(&[0xff, 0xf1, 0x50, 0x80]), Some("AAC"));
+        assert_eq!(codec_of(&[0xff, 0xfb, 0x90, 0x00]), Some("MP3"));
+        assert_eq!(codec_of(b"ID3\x04"), Some("MP3"));
+        assert_eq!(codec_of(b"OggS\0\x02"), Some("Opus"));
+        assert_eq!(codec_of(b"<html>"), None);
+    }
+
+    #[test]
+    fn a_low_copy_is_known_by_its_size() {
+        assert!(is_low_bitrate(96_000 / 8 * 200, 200_000));
+        assert!(!is_low_bitrate(160_000 / 8 * 200, 200_000));
+        assert!(!is_low_bitrate(1_000, 0));
+    }
+
+    #[tokio::test]
+    async fn a_richer_copy_takes_the_place_of_the_low_one() {
+        let dir = TempDirGuard::new("improve");
+        let state = init(dir.0.clone(), dir.0.join("liked"));
+        let urn = "soundcloud:tracks:7";
+        let path = state.file_path(urn);
+        let song = |len: usize| [b"\0\0\0\x18ftypmp42\0\0\0\0".as_slice(), &vec![1; len]].concat();
+        std::fs::write(&path, song(20_000)).unwrap();
+        state.replace_cached(&path, urn, &song(50_000)).await;
+        let entry = state.get_cache_entry(urn).unwrap();
+        assert_eq!((entry.bytes, entry.source), (50_016, Some("storage")));
+        let left = std::fs::read_dir(&dir.0).unwrap().count();
+        assert_eq!(left, 2, "only the song and its metadata stay");
     }
 
     #[test]

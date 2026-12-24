@@ -150,9 +150,14 @@ impl<R: std::io::Read + std::io::Seek> Iterator for OpusSource<R> {
     }
 }
 
+/// 100 ms of stereo; whole frames, and a whole number of them at 44.1 kHz as well.
+const OPUS_SPAN_SAMPLES: usize = 9600;
+
 impl<R: std::io::Read + std::io::Seek> Source for OpusSource<R> {
+    /// The mixer reads the sample rate anew only at the end of a span, and the speed is a change of
+    /// that rate. One endless span kept Opus tracks at 1x while the lyrics ran at the chosen speed.
     fn current_span_len(&self) -> Option<usize> {
-        None
+        Some(OPUS_SPAN_SAMPLES)
     }
 
     fn channels(&self) -> ChannelCount {
@@ -471,4 +476,65 @@ pub fn create_player_from_bytes(
     }
 
     Ok((player, duration))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two seconds of quiet noise as Ogg/Opus.
+    fn opus_bytes() -> Arc<[u8]> {
+        use audiopus::{coder::Encoder, Application, Channels, SampleRate};
+        use ogg::PacketWriteEndInfo::{EndPage, EndStream, NormalPacket};
+        const PACKETS: u64 = 100;
+        let encoder = Encoder::new(SampleRate::Hz48000, Channels::Stereo, Application::Audio)
+            .expect("encoder");
+        let mut out = Vec::new();
+        let mut writer = ogg::PacketWriter::new(&mut out);
+        let mut head = b"OpusHead\x01\x02".to_vec();
+        head.extend([0; 9]);
+        writer.write_packet(head, 1, EndPage, 0).unwrap();
+        writer.write_packet(b"OpusTags".to_vec(), 1, EndPage, 0).unwrap();
+        for n in 1..=PACKETS {
+            let pcm: Vec<i16> = (0..1920).map(|i| (i % 37) * 20).collect();
+            let mut packet = vec![0u8; 4000];
+            let len = encoder.encode(&pcm, &mut packet).unwrap();
+            packet.truncate(len);
+            let end = match n {
+                PACKETS => EndStream,
+                _ if n % 25 == 0 => EndPage,
+                _ => NormalPacket,
+            };
+            writer.write_packet(packet, 1, end, n * 960).unwrap();
+        }
+        drop(writer);
+        out.into()
+    }
+
+    /// Lyrics and the progress bar count the chosen speed, so the sound has to follow it.
+    #[test]
+    fn opus_follows_the_speed() {
+        for (speed, seconds) in [(1.0, 2.0), (2.0, 1.0), (0.5, 4.0)] {
+            let (mixer, mut output) =
+                rodio::mixer::mixer(NonZero::new(2).unwrap(), NonZero::new(48000).unwrap());
+            let (player, _) = create_player_from_bytes(
+                &opus_bytes(),
+                &mixer,
+                1.0,
+                1.0,
+                false,
+                Default::default(),
+                AnalyserBuffer::new(),
+            )
+            .expect("player");
+            player.set_speed(speed);
+            let mut samples = 0u32;
+            while !player.empty() && samples < 960_000 {
+                output.next();
+                samples += 1;
+            }
+            let played = f64::from(samples) / 96_000.0;
+            assert!((played - seconds).abs() < 0.2, "{speed}x took {played} s");
+        }
+    }
 }

@@ -111,14 +111,9 @@ pub fn start_media_controls(app: &AppHandle) {
                     }
                     Ok(MediaCmd::SetPlaying(playing)) => {
                         let state = handle.state::<AudioState>();
-                        let pos = state
-                            .player
-                            .lock()
-                            .unwrap()
-                            .as_ref()
-                            .map(|player| player.get_pos())
-                            .unwrap_or_default();
-                        let progress = Some(MediaPosition(pos));
+                        // Not `player.get_pos()`: that is wall-clock time, wrong at any speed but 1x.
+                        let secs = *state.song_pos_secs.lock().unwrap();
+                        let progress = Some(MediaPosition(Duration::from_secs_f64(secs.max(0.0))));
                         let playback = if playing {
                             MediaPlayback::Playing { progress }
                         } else {

@@ -5,6 +5,7 @@ mod decode;
 mod device;
 mod engine;
 mod eq;
+mod lyric_fit;
 mod media_controls;
 mod output_policy;
 mod state;
