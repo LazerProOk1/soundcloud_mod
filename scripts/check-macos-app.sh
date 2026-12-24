@@ -37,6 +37,21 @@ fi
 log="$HOME/Library/Logs/$identifier/desktop.log"
 # The workflow runs on a new hosted VM. Never accept a previous launch as proof.
 [[ ! -e "$log" ]] || { echo 'Unexpected previous startup log' >&2; exit 1; }
+# The place an earlier run left: the window has to open there.
+data="$HOME/Library/Application Support/$identifier"
+mkdir -p "$data"
+printf '{"rect":{"x":50.0,"y":70.0,"width":840.0,"height":520.0},"maximized":false}' >"$data/window.json"
+window_place() {
+  swift - "$1" <<'SWIFT'
+import CoreGraphics
+let pid = Int(CommandLine.arguments[1])
+let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+for window in all where window[kCGWindowOwnerPID as String] as? Int == pid {
+    guard let b = window[kCGWindowBounds as String] as? [String: Double], b["Width"]! > 300 else { continue }
+    print(["X", "Y", "Width", "Height"].map { String(Int(b[$0]!.rounded())) }.joined(separator: " "))
+}
+SWIFT
+}
 "$bin" >"$RUNNER_TEMP/soundcloud-macos-stdio.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
@@ -48,6 +63,14 @@ for ((i=0; i<60; i++)); do
     sleep 3
     if kill -0 "$pid" 2>/dev/null; then
       echo 'Packaged native services and post-paint frontend IPC reached.'
+      place=$(window_place "$pid")
+      echo "Window opened at: $place"
+      # The system rounds outwards, so a point more or less is the same place.
+      awk '{ ok = NF == 4 && ($1-50)^2 <= 4 && ($2-70)^2 <= 4 && ($3-840)^2 <= 4 && ($4-520)^2 <= 4 }
+        END { exit !ok }' <<<"$place" || {
+        echo 'The window did not open at the saved place.' >&2
+        exit 1
+      }
       exit 0
     fi
     break
