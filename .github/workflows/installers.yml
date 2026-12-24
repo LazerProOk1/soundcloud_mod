@@ -1,0 +1,115 @@
+name: Installers
+
+# Shows how the installers really look: they are built around the program of the last green build of
+# dev, opened on real desktops and photographed. The pictures are the artifacts of this run.
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'desktop/src-tauri/nsis/**'
+      - 'desktop/src-tauri/dmg/**'
+      - 'desktop/src-tauri/tauri*.conf.json'
+      - 'scripts/check-windows-installer.ps1'
+      - 'scripts/check-macos-dmg.sh'
+      - '.github/workflows/installers.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  # The files of this run are never published, so there is nothing to sign for the updater.
+  CONFIG: '{"bundle":{"createUpdaterArtifacts":false}}'
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: desktop/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: desktop
+      - name: Take the program of the last build
+        shell: bash
+        run: |
+          id=$(gh run list --workflow CI --branch dev --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          gh run download "$id" --name ci-windows --dir built
+          find built -type f -exec ls -l {} +
+          7z x -y -oportable "$(find built -name '*portable*.zip' | head -1)"
+          mkdir -p desktop/src-tauri/target/release desktop/dist
+          cp "portable/SoundCloud Mod.exe" desktop/src-tauri/target/release/soundcloud-desktop.exe
+          cp "portable/SoundCloud Mod.exe" desktop/src-tauri/target/release/SoundCloud-Mod.exe
+      - name: Build the installer
+        working-directory: desktop
+        shell: bash
+        run: |
+          node_modules/.bin/tauri bundle --bundles nsis --config "$CONFIG"
+          ls -l src-tauri/target/release/bundle/nsis
+      - name: Walk through it
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1).FullName
+          scripts/check-windows-installer.ps1 $setup pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installer-windows
+          path: pictures
+
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: desktop/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: desktop
+      - name: Take the program of the last build
+        run: |
+          id=$(gh run list --workflow 'macOS preview' --branch dev --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          gh run download "$id" --name macos-preview-arm64 --dir built
+          ditto -x -k built/*.app.zip built
+          mkdir -p desktop/src-tauri/target/release desktop/dist
+          for name in soundcloud-desktop SoundCloud-Mod; do
+            cp built/*.app/Contents/MacOS/* "desktop/src-tauri/target/release/$name"
+          done
+      - name: Build the disk image
+        working-directory: desktop
+        env:
+          # On CI Tauri leaves the window without its picture, unless it is told otherwise.
+          TAURI_BUNDLER_DMG_IGNORE_CI: 'true'
+        run: |
+          node_modules/.bin/tauri bundle --bundles dmg --config "$CONFIG"
+          ls -l src-tauri/target/release/bundle/dmg
+      - name: Open it
+        run: bash scripts/check-macos-dmg.sh desktop/src-tauri/target/release/bundle/dmg/*.dmg pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installer-macos
+          path: pictures
