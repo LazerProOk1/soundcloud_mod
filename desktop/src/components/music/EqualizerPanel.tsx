@@ -19,7 +19,8 @@ export const EqualizerPanel = React.memo(function EqualizerPanel({
         <Popover.Content
           side="top"
           align="end"
-          sideOffset={10}
+          // Clear of the whole bar: over it the play button would be half covered.
+          sideOffset={32}
           collisionPadding={12}
           onOpenAutoFocus={(e) => e.preventDefault()}
           aria-label={t('eq.title')}

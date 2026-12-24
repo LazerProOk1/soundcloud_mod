@@ -93,6 +93,9 @@ export const TrackListPage = React.memo(function TrackListPage({
     [tracks, renderRows],
   );
 
+  // Nothing to play, shuffle or search in: only the words, and the buttons the page adds itself.
+  const bare = !isLoading && tracks.length === 0 && !rowsWhenEmpty;
+
   const shuffle = usePlayerStore((s) => s.shuffle);
   const currentUrn = usePlayerStore((s) => s.currentTrack?.urn);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
@@ -143,48 +146,54 @@ export const TrackListPage = React.memo(function TrackListPage({
               <PageTitle>{title}</PageTitle>
             )}
             {subtitle && <div className="mt-3 text-[14px] text-white">{subtitle}</div>}
-            <p className="mt-3 text-[14px] text-white/62">{meta}</p>
+            {!bare && <p className="mt-3 text-[14px] text-white/62">{meta}</p>}
           </div>
         </header>
       )}
 
-      <div className="relative px-8 pb-6 flex items-center gap-3">
-        <PlayFab playing={showPause} disabled={!shown.length} onClick={play} />
-        {/* Shuffle is a toggle (dot = on), like Spotify/Justify. */}
-        <button
-          type="button"
-          onClick={() => usePlayerStore.getState().toggleShuffle()}
-          title={t('trackList.shuffle', 'Shuffle')}
-          aria-pressed={shuffle}
-          className={`relative w-10 h-10 rounded-full flex items-center justify-center cursor-pointer ${
-            shuffle ? 'text-accent' : 'text-white/60 hover:text-white'
-          } ml-2 ui-icon`}
-        >
-          <Shuffle size={20} />
-          {shuffle && <span className="absolute bottom-0 w-1 h-1 rounded-full bg-accent" />}
-        </button>
-        {actions}
-        {downloadable && <OfflineDownloadButton tracks={tracks} />}
-        <div className="flex-1" />
-        {searchOpen || !tile ? (
-          <SearchField
-            autoFocus={searchOpen}
-            value={query}
-            onChange={setQuery}
-            onBlur={() => !query && setSearchOpen(false)}
-            placeholder={t('trackList.searchHere', 'Search in this list')}
-          />
-        ) : (
-          <button
-            type="button"
-            onClick={() => setSearchOpen(true)}
-            title={t('trackList.searchHere', 'Search in this list')}
-            className="w-10 h-10 rounded-full flex items-center justify-center text-white/60 hover:text-white ui-icon cursor-pointer"
-          >
-            <Search size={20} />
-          </button>
-        )}
-      </div>
+      {(!bare || actions) && (
+        <div className="relative px-8 pb-6 flex items-center gap-3">
+          {!bare && (
+            <>
+              <PlayFab playing={showPause} disabled={!shown.length} onClick={play} />
+              {/* Shuffle is a toggle (dot = on), like Spotify/Justify. */}
+              <button
+                type="button"
+                onClick={() => usePlayerStore.getState().toggleShuffle()}
+                title={t('trackList.shuffle', 'Shuffle')}
+                aria-pressed={shuffle}
+                className={`relative w-10 h-10 rounded-full flex items-center justify-center cursor-pointer ${
+                  shuffle ? 'text-accent' : 'text-white/60 hover:text-white'
+                } ml-2 ui-icon`}
+              >
+                <Shuffle size={20} />
+                {shuffle && <span className="absolute bottom-0 w-1 h-1 rounded-full bg-accent" />}
+              </button>
+            </>
+          )}
+          {actions}
+          {downloadable && !bare && <OfflineDownloadButton tracks={tracks} />}
+          <div className="flex-1" />
+          {bare ? null : searchOpen || !tile ? (
+            <SearchField
+              autoFocus={searchOpen}
+              value={query}
+              onChange={setQuery}
+              onBlur={() => !query && setSearchOpen(false)}
+              placeholder={t('trackList.searchHere', 'Search in this list')}
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              title={t('trackList.searchHere', 'Search in this list')}
+              className="w-10 h-10 rounded-full flex items-center justify-center text-white/60 hover:text-white ui-icon cursor-pointer"
+            >
+              <Search size={20} />
+            </button>
+          )}
+        </div>
+      )}
 
       {description && (
         <p className="px-8 -mt-1 mb-4 max-w-3xl text-[13px] leading-relaxed text-white/55 whitespace-pre-wrap break-words line-clamp-3 hover:line-clamp-none">
@@ -205,7 +214,7 @@ export const TrackListPage = React.memo(function TrackListPage({
       )}
 
       <div className="px-4 pb-8">
-        {tile && (
+        {tile && !bare && (
           <div
             className={`grid ${showAlbum ? TRACK_GRID : TRACK_GRID_NO_ALBUM} items-center gap-4 px-4 h-9 mb-2 border-b border-white/[0.06] text-[12px] text-white/55`}
           >

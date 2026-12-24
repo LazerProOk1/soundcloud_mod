@@ -83,7 +83,11 @@ export function Nothing({
         <span>{icon}</span>
       </div>
       <p className="text-[22px] font-semibold tracking-[-0.025em] text-white">{title}</p>
-      {desc && <p className="max-w-[400px] text-[14px] leading-relaxed text-white/70">{desc}</p>}
+      {desc && (
+        <p className="max-w-[400px] text-balance text-[14px] leading-relaxed text-white/70">
+          {desc}
+        </p>
+      )}
       {children && (
         <div className="mt-3 flex flex-wrap items-center justify-center gap-2">{children}</div>
       )}

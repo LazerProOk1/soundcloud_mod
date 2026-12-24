@@ -57,7 +57,7 @@ export function Sheet({
                 {title}
               </Dialog.Title>
               {desc && (
-                <Dialog.Description className="mt-1.5 text-[14px] leading-relaxed text-white/70">
+                <Dialog.Description className="mt-1.5 text-[14px] leading-relaxed text-pretty text-white/70">
                   {desc}
                 </Dialog.Description>
               )}

@@ -105,7 +105,9 @@ export function SettingRow({
           )}
         </div>
         {desc && (
-          <p className="mt-1 max-w-[520px] text-[13px] leading-[1.45] text-white/60">{desc}</p>
+          <p className="mt-1 max-w-[520px] text-[13px] leading-[1.45] text-pretty text-white/60">
+            {desc}
+          </p>
         )}
       </div>
       {stacked ? children : <div className="max-w-full shrink-0">{children}</div>}

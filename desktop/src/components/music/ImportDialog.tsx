@@ -177,7 +177,7 @@ export function ImportDialog({
             onChange={(e) => setText(e.target.value)}
             rows={8}
             placeholder={'kizaru - Bandana\nМонеточка - гори гори гори'}
-            className="sheet-input h-auto w-full resize-none py-3"
+            className="sheet-input w-full"
           />
           <p className="text-[13px] text-white/62">
             {t('import.textHint', { count: items.length })}

@@ -21,6 +21,7 @@ import { toggleWindowFullscreen } from '../../lib/window';
 import { useLyricsStore } from '../../stores/lyrics';
 import { usePlayerStore } from '../../stores/player';
 import { useSettingsStore } from '../../stores/settings';
+import { AppErrorBoundary } from '../AppErrorBoundary';
 import { DynamicBackground } from '../DynamicBackground/DynamicBackground';
 import { TrackContextMenu } from '../music/track-menu/TrackContextMenu';
 import { Sheet } from '../ui/Sheet';
@@ -388,7 +389,9 @@ export const AppShell = React.memo(() => {
         >
           <ScrollReset target={mainRef} />
           <div key={pathname} className="page-enter min-h-full">
-            <StableOutlet />
+            <AppErrorBoundary page>
+              <StableOutlet />
+            </AppErrorBoundary>
           </div>
         </main>
         {nowPlayingPanel && !WIDE_PAGES.includes(pathname) && (

@@ -1,7 +1,10 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AlertCircle } from '../lib/icons';
 import { reportProblem } from '../lib/report';
+import { Button } from './ui/Button';
 import { PILL_BTN } from './ui/buttonClass';
+import { Nothing } from './ui/Waiting';
 
 /** Rendered whenever the UI cannot continue: a startup failure or an error inside React. */
 export function CrashScreen({ error }: { error: unknown }) {
@@ -42,11 +45,38 @@ export function CrashScreen({ error }: { error: unknown }) {
   );
 }
 
+/** One page broke: the player, the queue and the way to other pages stay. */
+export function PageCrash({ onRetry }: { onRetry: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex min-h-[70vh] items-center justify-center">
+      <Nothing
+        icon={<AlertCircle size={40} />}
+        title={t('common.pageError')}
+        desc={t('errors.pageBody')}
+      >
+        <Button kind="main" className="px-5" onClick={onRetry}>
+          {t('common.retry')}
+        </Button>
+        <Button className="px-5" onClick={() => reportProblem('page crash')}>
+          {t('errors.report')}
+        </Button>
+      </Nothing>
+    </div>
+  );
+}
+
 interface State {
   error: unknown;
 }
 
-export class AppErrorBoundary extends Component<{ children: ReactNode }, State> {
+interface Props {
+  children: ReactNode;
+  /** Around one page instead of the whole window. */
+  page?: boolean;
+}
+
+export class AppErrorBoundary extends Component<Props, State> {
   state: State = { error: null };
 
   static getDerivedStateFromError(error: unknown): State {
@@ -58,6 +88,11 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, State> 
   }
 
   render() {
-    return this.state.error ? <CrashScreen error={this.state.error} /> : this.props.children;
+    if (!this.state.error) return this.props.children;
+    return this.props.page ? (
+      <PageCrash onRetry={() => this.setState({ error: null })} />
+    ) : (
+      <CrashScreen error={this.state.error} />
+    );
   }
 }

@@ -265,11 +265,11 @@ function blurLayer(gl: WebGL2RenderingContext) {
 
 const SMALL = { width: 640, height: 360, ratio: 0.5 };
 
-/** Paints pictures of the living backgrounds, all with one hidden canvas of this size. */
-export function createPreviewPainter(size = SMALL) {
+/** Paints pictures of the living backgrounds, all with one hidden canvas. */
+export function createPreviewPainter() {
   const canvas = document.createElement('canvas');
-  canvas.width = size.width * size.ratio;
-  canvas.height = size.height * size.ratio;
+  canvas.width = SMALL.width * SMALL.ratio;
+  canvas.height = SMALL.height * SMALL.ratio;
   const gl = canvas.getContext('webgl2', { alpha: false, powerPreference: 'low-power' });
   if (!gl) return null;
   const layers = new Map<SceneLook | null, ReturnType<typeof lightLayer>>();
@@ -282,13 +282,13 @@ export function createPreviewPainter(size = SMALL) {
           from: light,
           to: light,
           wipe: [0, 0, 0],
-          spot: [size.width * 0.34, 0, 0.95, 5],
+          spot: [SMALL.width * 0.34, 0, 0.95, 5],
           kick: 0,
           time,
         },
-        size.width,
-        size.height,
-        size.ratio,
+        SMALL.width,
+        SMALL.height,
+        SMALL.ratio,
       );
       if (target.width !== canvas.width) {
         target.width = canvas.width;

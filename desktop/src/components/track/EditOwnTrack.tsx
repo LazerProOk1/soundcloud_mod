@@ -58,7 +58,7 @@ function Form({ track, onDone }: { track: Track; onDone: () => void }) {
               rows={4}
               value={words[field]}
               onChange={(e) => setWords({ ...words, [field]: e.target.value })}
-              className="sheet-input !h-auto resize-none py-3 leading-relaxed"
+              className="sheet-input"
             />
           ) : (
             <input

@@ -45,6 +45,13 @@
   color: #fff;
   transition: outline-color 0.2s ease;
 }
+/* A text of several lines is as tall as its `rows`. */
+textarea.sheet-input {
+  height: auto;
+  padding-block: 12px;
+  line-height: 1.55;
+  resize: none;
+}
 .sheet-input::placeholder {
   color: rgba(255, 255, 255, 0.55);
 }
