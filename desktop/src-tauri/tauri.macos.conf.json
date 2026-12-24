@@ -21,15 +21,19 @@
     ]
   },
   "bundle": {
-    "targets": [
-      "app"
-    ],
+    "targets": ["app", "dmg"],
     "createUpdaterArtifacts": false,
     "macOS": {
       "signingIdentity": "-",
       "minimumSystemVersion": "13.0",
       "files": {
         "Resources/Assets.car": "icons/Assets.car"
+      },
+      "dmg": {
+        "background": "dmg/background.jpg",
+        "windowSize": { "width": 720, "height": 440 },
+        "appPosition": { "x": 190, "y": 215 },
+        "applicationFolderPosition": { "x": 546, "y": 215 }
       }
     }
   }

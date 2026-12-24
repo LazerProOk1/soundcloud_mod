@@ -60,12 +60,14 @@
     "windows": {
       "nsis": {
         "languages": ["Russian", "English"],
+        "customLanguageFiles": { "Russian": "nsis/Russian.nsh" },
         "displayLanguageSelector": true,
         "installMode": "currentUser",
         "compression": "lzma",
         "headerImage": "nsis/header.bmp",
         "sidebarImage": "nsis/sidebar.bmp",
-        "installerIcon": "icons/icon.ico"
+        "installerIcon": "icons/icon.ico",
+        "installerHooks": "nsis/hooks.nsh"
       },
       "webviewInstallMode": {
         "type": "embedBootstrapper",

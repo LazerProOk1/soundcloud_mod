@@ -1,0 +1,105 @@
+<!doctype html>
+<!-- Pictures of the installers, drawn with the record of the login page: ?part=dmg|sidebar|header.
+     render.py saves them; the real windows are photographed by .github/workflows/installers.yml. -->
+<html>
+  <meta charset="utf-8" />
+  <style>
+    @font-face {
+      font-family: Manrope;
+      src: url('/fonts/Manrope-Variable.ttf');
+      font-weight: 200 800;
+    }
+    html,
+    body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #070506;
+      font-family: Manrope;
+    }
+    canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    /* The sleeve the record is half pulled out of. Finder prints the names of the icons in black
+       or in white, as the Mac is light or dark: both can be read on this orange. */
+    .sleeve {
+      display: none;
+      position: absolute;
+      inset: -20px -20px -20px 372px;
+      filter: drop-shadow(-10px 0 18px rgb(0 0 0 / 0.75)) drop-shadow(-1px 0 1px rgb(0 0 0 / 0.6));
+    }
+    .sleeve div {
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(90deg, rgb(255 255 255 / 0.28), transparent 3px),
+        linear-gradient(90deg, rgb(0 0 0 / 0.1), transparent 60px),
+        radial-gradient(420px 420px at 30% 40%, #ff6a1f, transparent 75%),
+        linear-gradient(120deg, #fb5a0c, #d94300);
+      mask: radial-gradient(circle at 0 50%, transparent 37.5px, #000 38px);
+    }
+    .sleeve svg {
+      position: absolute;
+      left: 34px;
+      top: 42px;
+      width: 60px;
+    }
+    .arrow {
+      display: none;
+      position: absolute;
+      left: 351px;
+      top: 206px;
+      width: 28px;
+    }
+    /* The pictures of the Windows installer melt into the colour of its window (hooks.nsh). */
+    .fade {
+      display: none;
+      position: absolute;
+      inset: 0;
+    }
+    .sidebar .fade {
+      display: block;
+      background: linear-gradient(90deg, transparent 72%, #0b090a);
+    }
+    .header .fade {
+      display: block;
+      background: linear-gradient(90deg, #0b090a 4%, transparent 45%);
+    }
+    .dmg :is(.sleeve, .arrow) {
+      display: block;
+    }
+  </style>
+  <body>
+    <canvas></canvas>
+    <div class="fade"></div>
+    <div class="sleeve">
+      <div></div>
+    </div>
+    <svg class="arrow" viewBox="0 0 28 28" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 14h21M15.5 5.5 24 14l-8.5 8.5" />
+    </svg>
+    <script type="module">
+      import { createRecordPainter } from '/src/lib/record-gl.ts';
+      import { recordLabel } from '/src/lib/record-label.ts';
+
+      const LOOKS = {
+        // The label lies exactly under the icon of the app: 190, 215 of 720 × 440.
+        dmg: { place: [-0.386, 0.0114, 0.8], tilt: [-0.16, -0.1], turn: 0, lamp: [-0.1, 0.1] },
+        sidebar: { place: [0.02, -0.12, 0.42], tilt: [-0.5, -0.42], turn: 0.3, lamp: [0, 0.2] },
+        header: { place: [0.72, -0.2, 1.15], tilt: [-0.5, -0.3], turn: 0.4, lamp: [0, 0] },
+      };
+      const part = new URLSearchParams(location.search).get('part');
+      document.body.className = part;
+      await document.fonts.load('800 40px Manrope');
+      const canvas = document.querySelector('canvas');
+      canvas.width = innerWidth * devicePixelRatio;
+      canvas.height = innerHeight * devicePixelRatio;
+      const label = recordLabel(1024, { font: 'Manrope', bare: part === 'dmg' });
+      createRecordPainter(canvas, label).draw({ ...LOOKS[part], power: 1, time: 1 });
+      window.ready = true;
+    </script>
+  </body>
+</html>

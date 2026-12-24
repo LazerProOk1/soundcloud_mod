@@ -1,5 +1,5 @@
 ; Russian localization for SoundCloud Mod NSIS installer
-; Tauri picks this up automatically when languages includes "Russian"
+; Replaces the texts of Tauri: see customLanguageFiles in tauri.conf.json
 
 LangString addOrReinstall              ${LANG_RUSSIAN} "Добавить/переустановить компоненты"
 LangString alreadyInstalled            ${LANG_RUSSIAN} "Уже установлено"
