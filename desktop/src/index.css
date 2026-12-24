@@ -1030,6 +1030,8 @@ button:not(:disabled):active,
     transform: translateY(16px);
   }
 }
+/* `translate`, never a scale: the toast library measures a message on its first frame and keeps that
+   height for the hovered state, so a message that grew in shrank under the cursor. */
 @keyframes toast-spring-in {
   from {
     opacity: 0;

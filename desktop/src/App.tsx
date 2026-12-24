@@ -280,6 +280,10 @@ export default function App() {
         theme="dark"
         position="top-center"
         offset={56}
+        // Laid out from the start: under the cursor nothing moves, the messages only stay longer.
+        expand
+        visibleToasts={2}
+        gap={8}
         icons={{
           success: <Check size={14} />,
           info: <Info size={20} />,
