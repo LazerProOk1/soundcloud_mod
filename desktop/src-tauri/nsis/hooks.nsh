@@ -8,6 +8,7 @@
 !define FIELD_COLOR "1C181A"
 !define BAR_COLOR 0x0A5AFF ; #ff5a0a, Windows wants blue first
 !define BAR_BACK_COLOR 0x26201F
+!define CAPTION_COLOR 0x0A090B
 
 !define MUI_HEADERIMAGE_RIGHT
 !define MUI_INSTFILESPAGE_COLORS "${MUTED_COLOR} ${MUI_BGCOLOR}"
@@ -66,12 +67,27 @@ LangString finishText 1033 "SoundCloud Mod is installed. It will offer new versi
   System::Store L
 !macroend
 
+; Windows draws a bright frame around a dark button or field. Cut it off, and round the corners.
+!macro CutFrame
+  System::Store S
+  System::Call "*(i, i, i, i) p .r2"
+  System::Call "user32::GetWindowRect(p r1, p r2)"
+  System::Call "*$2(i .r3, i .r4, i .r5, i .r6)"
+  System::Free $2
+  IntOp $5 $5 - $3
+  IntOp $6 $6 - $4
+  System::Call "gdi32::CreateRoundRectRgn(i 1, i 1, i r5, i r6, i 6, i 6) p .r2"
+  System::Call "user32::SetWindowRgn(p r1, p r2, i 1)"
+  System::Store L
+!macroend
+
 !macro PaintFunctions UN
   ; The frame around the pages: title bar, header, buttons.
   Function ${UN}PaintWindow
     Push $1
     System::Call "uxtheme::#135(i 2)" ; dark menus and scrollbars
     System::Call "dwmapi::DwmSetWindowAttribute(p $HWNDPARENT, i 20, *i 1, i 4)"
+    System::Call "dwmapi::DwmSetWindowAttribute(p $HWNDPARENT, i 35, *i ${CAPTION_COLOR}, i 4)" ; Windows 11
     SetCtlColors $HWNDPARENT "${MUI_TEXTCOLOR}" "${MUI_BGCOLOR}"
     SetCtlColors $mui.Header.SubText "${MUTED_COLOR}" "${MUI_BGCOLOR}"
     ; Windows draws a disabled line of text in its own grey, with a white shadow.
@@ -82,9 +98,15 @@ LangString finishText 1033 "SoundCloud Mod is installed. It will offer new versi
     System::Call "user32::MoveWindow(p $mui.Branding.Background, i 0, i 0, i 0, i 0, i 0)"
     System::Call "user32::MoveWindow(p $mui.Line.Standard, i 0, i 0, i 0, i 0, i 0)"
     System::Call "user32::MoveWindow(p $mui.Line.FullWindow, i 0, i 0, i 0, i 0, i 0)"
-    System::Call `uxtheme::SetWindowTheme(p $mui.Button.Next, ${DARK_THEME})`
-    System::Call `uxtheme::SetWindowTheme(p $mui.Button.Back, ${DARK_THEME})`
-    System::Call `uxtheme::SetWindowTheme(p $mui.Button.Cancel, ${DARK_THEME})`
+    GetDlgItem $1 $HWNDPARENT 1036 ; the line under the header, Modern UI has no name for it
+    System::Call "user32::MoveWindow(p r1, i 0, i 0, i 0, i 0, i 0)"
+    ${ForEach} $1 1 3 + 1
+      Push $1
+      GetDlgItem $1 $HWNDPARENT $1
+      System::Call `uxtheme::SetWindowTheme(p r1, ${DARK_THEME})`
+      !insertmacro CutFrame
+      Pop $1
+    ${Next}
     GetDlgItem $1 $HWNDPARENT 1046
     !insertmacro SmoothPicture "$PLUGINSDIR\modern-header.bmp"
     Pop $1
@@ -116,13 +138,18 @@ LangString finishText 1033 "SoundCloud Mod is installed. It will offer new versi
         ${Case} "Edit"
           SetCtlColors $1 "${MUI_TEXTCOLOR}" "${FIELD_COLOR}"
           System::Call 'uxtheme::SetWindowTheme(p r1, w "DarkMode_CFD", p 0)'
+          !insertmacro CutFrame
         ${Case} "Button"
           IntOp $3 $3 & 0xF
           ${If} $3 = 7
             ShowWindow $1 ${SW_HIDE} ; a frame around one text field
           ${Else}
             System::Call `uxtheme::SetWindowTheme(p r1, ${DARK_THEME})`
-            ${IfThen} $3 > 1 ${|} Call ${UN}PaintChoice ${|}
+            ${If} $3 > 1
+              Call ${UN}PaintChoice
+            ${Else}
+              !insertmacro CutFrame
+            ${EndIf}
           ${EndIf}
         ${Case} "msctls_progress32"
           ; Only a bar without a theme takes colours. Its sunken edge goes too.
@@ -144,10 +171,14 @@ LangString finishText 1033 "SoundCloud Mod is installed. It will offer new versi
   FunctionEnd
 
   ; Windows writes the text of a checkbox in black, whatever it is told. Put the same words in a label
-  ; over it: a plain label lets clicks through, so the checkbox still gets them.
+  ; over it: a plain label lets clicks through, so the checkbox still gets them. The checkbox must
+  ; leave out what the label covers (WS_CLIPSIBLINGS), or its black words come out on top.
   Function ${UN}PaintChoice ; $0 page, $1 checkbox or radio button
     System::Store S
     SetCtlColors $1 "${MUI_TEXTCOLOR}" "${MUI_BGCOLOR}"
+    System::Call "user32::GetWindowLongW(p r1, i ${GWL_STYLE}) i .r2"
+    IntOp $2 $2 | 0x04000000
+    System::Call "user32::SetWindowLongW(p r1, i ${GWL_STYLE}, i r2)"
     System::Call "*(i, i, i, i) p .r2"
     System::Call "user32::GetWindowRect(p r1, p r2)"
     System::Call "user32::MapWindowPoints(p 0, p r0, p r2, i 2)"

@@ -17,6 +17,9 @@ public static class Win {
   [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32")] public static extern IntPtr GetDlgItem(IntPtr h, int id);
+  [DllImport("user32", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr h, IntPtr after, string type, string text);
+  [DllImport("user32")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
   [DllImport("user32")] public static extern bool IsWindowEnabled(IntPtr h);
   [DllImport("user32")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32")] public static extern bool SetForegroundWindow(IntPtr h);
@@ -82,18 +85,15 @@ Wait-For { [Win]::IsWindowEnabled([Win]::GetDlgItem($w, 1)) } 'the end of the in
 Save-Picture $w '4-installed'; Push-Button $w 1
 Save-Picture $w '5-done'
 # A click on the words of the first checkbox must reach the checkbox under them.
-$r = New-Object Win+Rect
-[Win]::DwmGetWindowAttribute($w, 9, [ref]$r, 16) | Out-Null
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-$auto = [Windows.Automation.AutomationElement]
-$box = $auto::FromHandle($w).FindFirst('Descendants', (New-Object Windows.Automation.PropertyCondition $auto::ControlTypeProperty, ([Windows.Automation.ControlType]::CheckBox)))
-$state = { $box.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState }
-$before = & $state
-$at = $box.Current.BoundingRectangle
-[Win]::SetCursorPos([int]($at.X + 60), [int]($at.Y + $at.Height / 2)) | Out-Null
+$page = [Win]::FindWindowEx($w, 0, '#32770', $null)
+$box = [Win]::FindWindowEx($page, 0, 'Button', $null)
+$before = [Win]::SendMessage($box, 0xF0, 0, 0)
+$at = New-Object Win+Rect
+[Win]::GetWindowRect($box, [ref]$at) | Out-Null
+[Win]::SetCursorPos($at.L + 60, [int](($at.T + $at.B) / 2)) | Out-Null
 [Win]::mouse_event(2, 0, 0, 0, 0); [Win]::mouse_event(4, 0, 0, 0, 0)
 Start-Sleep -Milliseconds 400
-Assert ((& $state) -ne $before) 'a click on the words changes the checkbox'
+Assert ([Win]::SendMessage($box, 0xF0, 0, 0) -ne $before) 'a click on the words changes the checkbox'
 Save-Picture $w '6-done-unchecked'; Push-Button $w 1
 $p.WaitForExit(20000) | Out-Null
 Assert (Test-Path $exe) 'the app is installed'
