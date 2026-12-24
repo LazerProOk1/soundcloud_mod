@@ -6,10 +6,12 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/shallow';
 import { art, dur, durLong } from '../../lib/formatters';
 import { useInfiniteScroll } from '../../lib/hooks';
-import { GripVertical, ListMusic, Trash2, X } from '../../lib/icons';
+import { GripVertical, ListMusic, ListPlus, Trash2, X } from '../../lib/icons';
+import { clearWithUndo } from '../../lib/queue-actions';
 import { getArtistDisplay, useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
 import { openTrackMenu } from '../../lib/useTrackContextMenu';
 import { usePlayerStore } from '../../stores/player';
+import { NewPlaylist } from '../playlist/NewPlaylist';
 import { NowLight, PlayingMark } from '../ui/PlayingMark';
 import { Sleeve } from '../ui/Sleeve';
 import { useLeaving } from '../ui/useLeaving';
@@ -209,6 +211,9 @@ const DraggableQueue = React.memo(({ startIndex }: { startIndex: number }) => {
   );
 });
 
+const HEAD_BTN =
+  'ui-icon w-9 h-9 rounded-full flex items-center justify-center text-white/60 hover:text-white cursor-pointer';
+
 /* ── Panel ───────────────────────────────────────────────────────── */
 export const QueuePanel = React.memo(
   ({ open, onClose }: { open: boolean; onClose: () => void }) => {
@@ -251,20 +256,33 @@ export const QueuePanel = React.memo(
             </h2>
             <div className="flex items-center gap-1">
               {queue.length > 0 && (
+                <NewPlaylist trackUrns={queue.map((track) => track.urn)}>
+                  <button
+                    type="button"
+                    title={t('player.saveQueue')}
+                    aria-label={t('player.saveQueue')}
+                    className={HEAD_BTN}
+                  >
+                    <ListPlus size={17} />
+                  </button>
+                </NewPlaylist>
+              )}
+              {queue.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => usePlayerStore.getState().clearQueue()}
-                  className="ui-icon h-8 px-3 rounded-full text-[12.5px] font-semibold text-white/60 hover:text-white cursor-pointer flex items-center gap-1.5"
+                  title={t('player.clearQueue')}
+                  aria-label={t('player.clearQueue')}
+                  onClick={() => clearWithUndo('all')}
+                  className={HEAD_BTN}
                 >
-                  <Trash2 size={14} />
-                  {t('player.clearQueue')}
+                  <Trash2 size={16} />
                 </button>
               )}
               <button
                 type="button"
                 aria-label={t('common.close', 'Close')}
                 onClick={onClose}
-                className="ui-icon w-8 h-8 rounded-full flex items-center justify-center text-white/60 hover:text-white cursor-pointer"
+                className={HEAD_BTN}
               >
                 <X size={18} />
               </button>
@@ -295,7 +313,7 @@ export const QueuePanel = React.memo(
                   </p>
                   <button
                     type="button"
-                    onClick={() => usePlayerStore.getState().clearUpcoming()}
+                    onClick={() => clearWithUndo('upcoming')}
                     className="text-[12.5px] font-semibold text-white/55 hover:text-white transition-colors cursor-pointer"
                   >
                     {t('player.clearUpcoming')}

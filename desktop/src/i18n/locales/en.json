@@ -55,7 +55,10 @@
       "api": "Through the app's server",
       "youtube": "Found on YouTube",
       "zaycev": "Found on Zaycev.net"
-    }
+    },
+    "queueCleared_one": "{{count}} track removed from the queue",
+    "queueCleared_other": "{{count}} tracks removed from the queue",
+    "saveQueue": "Save the queue as a playlist"
   },
   "auth": {
     "signIn": "Sign in with SoundCloud",
@@ -333,7 +336,10 @@
     "newPlaylistHint": "It appears in your SoundCloud account right away.",
     "createdSoon": "SoundCloud is making the playlist, it will appear in a minute",
     "copyMine": "Copy to my playlists",
-    "copied": "The copy is in your playlists. It is private: open it to others when editing."
+    "copied": "The copy is in your playlists. It is private: open it to others when editing.",
+    "fromQueueHint_one": "{{count}} track from the queue goes in.",
+    "fromQueueHint_other": "{{count}} tracks from the queue go in.",
+    "open": "Open"
   },
   "user": {
     "followers": "Followers",
@@ -917,7 +923,8 @@
     "close": "Close",
     "sec": "s",
     "errorDesc": "The server did not answer. Check your connection and try again.",
-    "pageError": "This page did not open"
+    "pageError": "This page did not open",
+    "bringBack": "Bring back"
   },
   "artist": {
     "title": "Artist",
