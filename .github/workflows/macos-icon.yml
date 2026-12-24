@@ -25,10 +25,11 @@ jobs:
           tool=$(find /Applications/Xcode*.app/Contents -name ictool -type f 2>/dev/null | head -1)
           test -n "$tool"
           for look in Default Dark ClearLight ClearDark TintedLight TintedDark; do
-            "$tool" desktop/macos-icons/AppIcon.icon --export-preview macOS "$look" 512 512 1 \
-              "$RUNNER_TEMP/icon/$look.png"
+            "$tool" desktop/macos-icons/AppIcon.icon --export-image --platform macOS --rendition "$look" \
+              --width 512 --height 512 --scale 1 --output-file "$RUNNER_TEMP/icon/$look.png"
           done
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
           name: macos-icon
           path: ${{ runner.temp }}/icon
