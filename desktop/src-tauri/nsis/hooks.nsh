@@ -67,8 +67,8 @@ LangString finishText 1033 "SoundCloud Mod is installed. It will offer new versi
   System::Store L
 !macroend
 
-; Windows draws a bright frame around a dark button or field, IN pixels from its edge. Cut it off, and
-; round the corners.
+; Windows draws a bright frame around a dark button or field. Cut IN pixels off every side, and round the
+; corners.
 !macro CutFrame IN
   System::Store S
   System::Call "*(i, i, i, i) p .r2"
@@ -88,6 +88,13 @@ LangString finishText 1033 "SoundCloud Mod is installed. It will offer new versi
   System::Call "gdi32::CreateRoundRectRgn(i r7, i r7, i r5, i r6, i 6, i 6) p .r2"
   System::Call "user32::SetWindowRgn(p r1, p r2, i 1)"
   System::Store L
+!macroend
+
+; A button stands on light grey by default, and its corners show it.
+!macro PaintButton
+  SetCtlColors $1 "${MUI_TEXTCOLOR}" "${MUI_BGCOLOR}"
+  System::Call `uxtheme::SetWindowTheme(p r1, ${DARK_THEME})`
+  !insertmacro CutFrame 4
 !macroend
 
 !macro PaintFunctions UN
@@ -112,8 +119,7 @@ LangString finishText 1033 "SoundCloud Mod is installed. It will offer new versi
     ${ForEach} $1 1 3 + 1
       Push $1
       GetDlgItem $1 $HWNDPARENT $1
-      System::Call `uxtheme::SetWindowTheme(p r1, ${DARK_THEME})`
-      !insertmacro CutFrame 2
+      !insertmacro PaintButton
       Pop $1
     ${Next}
     GetDlgItem $1 $HWNDPARENT 1046
@@ -155,13 +161,10 @@ LangString finishText 1033 "SoundCloud Mod is installed. It will offer new versi
             IntOp $3 $3 & 0xF
             ${If} $3 = 7
               ShowWindow $1 ${SW_HIDE} ; a frame around one text field
+            ${ElseIf} $3 > 1
+              Call ${UN}PaintChoice
             ${Else}
-              System::Call `uxtheme::SetWindowTheme(p r1, ${DARK_THEME})`
-              ${If} $3 > 1
-                Call ${UN}PaintChoice
-              ${Else}
-                !insertmacro CutFrame 2
-              ${EndIf}
+              !insertmacro PaintButton
             ${EndIf}
           ${Case} "msctls_progress32"
             ; Only a bar without a theme takes colours. Its sunken edge goes too.
@@ -183,12 +186,13 @@ LangString finishText 1033 "SoundCloud Mod is installed. It will offer new versi
     System::Store L
   FunctionEnd
 
-  ; Windows writes the text of a checkbox in black, whatever it is told. Put the same words in a label
+  ; Windows 10 writes the text of a checkbox in black, whatever it is told. Put the same words in a label
   ; over it: a plain label lets clicks through, so the checkbox still gets them. The checkbox must
   ; leave out what the label covers (WS_CLIPSIBLINGS), or its black words come out on top.
   Function ${UN}PaintChoice ; $0 page, $1 checkbox or radio button
     System::Store S
     SetCtlColors $1 "${MUI_TEXTCOLOR}" "${MUI_BGCOLOR}"
+    System::Call `uxtheme::SetWindowTheme(p r1, ${DARK_THEME})`
     System::Call "user32::GetWindowLongW(p r1, i ${GWL_STYLE}) i .r2"
     IntOp $2 $2 | 0x04000000
     System::Call "user32::SetWindowLongW(p r1, i ${GWL_STYLE}, i r2)"
@@ -199,7 +203,7 @@ LangString finishText 1033 "SoundCloud Mod is installed. It will offer new versi
     System::Free $2
     System::Call "user32::GetDpiForWindow(p r1) i .r7"
     ${IfThen} $7 = 0 ${|} StrCpy $7 96 ${|}
-    IntOp $7 $7 * 19
+    IntOp $7 $7 * 15
     IntOp $7 $7 / 96
     IntOp $3 $3 + $7
     IntOp $5 $5 - $3

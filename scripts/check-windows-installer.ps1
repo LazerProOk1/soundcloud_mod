@@ -42,6 +42,8 @@ function Wait-For([scriptblock]$Ready, [string]$What) {
   for ($i = 0; $i -lt 300; $i++) { $r = & $Ready; if ($r) { return $r }; Start-Sleep -Milliseconds 100 }
   throw "Waited 30 s for: $What"
 }
+# For a text argument PowerShell turns $null into an empty string, and that finds only windows without a title.
+$any = [NullString]::Value
 function Get-Dialog { Wait-For { [Win]::Dialogs() | Where-Object { [Win]::Text($_) -match 'SoundCloud Mod|Installer Language' } | Select-Object -First 1 } 'a window of the installer' }
 function Save-Picture([IntPtr]$Window, [string]$Name) {
   [Win]::SetForegroundWindow($Window) | Out-Null
@@ -86,13 +88,10 @@ Wait-For { [Win]::IsWindowEnabled([Win]::GetDlgItem($w, 1)) } 'the end of the in
 Save-Picture $w '4-installed'; Push-Button $w 1
 Save-Picture $w '5-done'
 # A click on the words of the first checkbox must reach the checkbox under them.
-$page = 0
-do { $page = [Win]::FindWindowEx($w, $page, '#32770', $null) } until ($page -eq 0 -or [Win]::IsWindowVisible($page))
-$box = [Win]::FindWindowEx($page, 0, 'Button', $null)
-for ($c = [Win]::FindWindowEx($page, 0, $null, $null); $c -ne 0; $c = [Win]::FindWindowEx($page, $c, $null, $null)) {
-  $q = New-Object Win+Rect; [Win]::GetWindowRect($c, [ref]$q) | Out-Null
-  Write-Host "$([Win]::Class($c)) [$([Win]::Text($c))] $($q.L),$($q.T) $($q.R - $q.L)x$($q.B - $q.T)"
-}
+$page = [IntPtr]::Zero
+do { $page = [Win]::FindWindowEx($w, $page, '#32770', $any) } until ($page -eq 0 -or [Win]::IsWindowVisible($page))
+$box = [Win]::FindWindowEx($page, 0, 'Button', $any)
+Assert ([Win]::Text($box)) 'the page has a checkbox'
 $before = [Win]::SendMessage($box, 0xF0, 0, 0)
 $at = New-Object Win+Rect
 [Win]::GetWindowRect($box, [ref]$at) | Out-Null
