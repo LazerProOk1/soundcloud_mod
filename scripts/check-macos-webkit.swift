@@ -97,7 +97,7 @@ for mode in ["healthy", "stalledPort", "malformedState"] {
     view.load(URLRequest(url: page))
     if mode == "healthy" {
         until("first-run login did not become interactive with zoom IPC stalled") {
-            truth(view, "Array.from(document.querySelectorAll('button')).some(b=>b.textContent.includes('Continue without signing in'))")
+            truth(view, "Array.from(document.querySelectorAll('button')).some(b=>b.textContent.includes('Play downloads without signing in'))")
         }
         _ = evaluate(view, """
         (()=>{const img=new Image(); img.id='fixture-image'; img.src='https://i1.sndcdn.com/artworks-fixture-t300x300.jpg'; document.body.appendChild(img); return true})()
@@ -108,7 +108,7 @@ for mode in ["healthy", "stalledPort", "malformedState"] {
         guard images.targets == ["https://i1.sndcdn.com/artworks-fixture-t300x300.jpg","https://i1.sndcdn.com/artworks-fixture-large.jpg"] else {
             fail("unexpected image retry count/order")
         }
-        _ = evaluate(view, "Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Continue without signing in')).click()")
+        _ = evaluate(view, "Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Play downloads without signing in')).click()")
         until("offline control did not navigate") { truth(view, "location.pathname==='/offline'") }
     } else {
         let detail = mode == "stalledPort" ? "native services" : "saved session"
