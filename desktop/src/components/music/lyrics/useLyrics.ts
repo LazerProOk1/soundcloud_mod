@@ -71,6 +71,16 @@ interface Mine {
   marks: { taps: Tap[]; next: number | undefined } | null;
   /** The text goes through the lines the listener has marked. */
   marked: boolean;
+  /** How the text stood before each change made in that panel, the last one at the end. */
+  history: Stood[];
+}
+
+interface Stood {
+  text: LyricsResult;
+  /** Undefined where the app decides. */
+  place: LyricsFit | undefined;
+  /** Many small steps of one kind are taken back at once. */
+  small: boolean;
 }
 
 /** From hearing a line begin to pressing it. */
@@ -87,6 +97,7 @@ export function useLyrics(track: Track) {
     tuning: false,
     marks: null,
     marked: false,
+    history: [],
   };
   const [state, setState] = useState<Mine>(clean);
   const mine = state.urn === urn ? state : clean;
@@ -135,7 +146,24 @@ export function useLyrics(track: Track) {
     change({ words: null });
   };
   const plain = data?.plain ?? null;
-  const { marks } = mine;
+  const { marks, history } = mine;
+  /** The place the listener gave the text; undefined while the app decides. */
+  const place: LyricsFit | undefined =
+    override?.lyricsOffset === undefined
+      ? undefined
+      : { shift: override.lyricsOffset, pace: override.lyricsPace ?? pace };
+  /** To be called before a change that can be taken back. */
+  const remember = (small = false) => {
+    if (!data || (small && history[history.length - 1]?.small)) return;
+    change({ history: [...history, { text: data, place, small }] });
+  };
+  const differs = (was: Stood) =>
+    was.text.synced !== data?.synced ||
+    was.text.plain !== data?.plain ||
+    was.place?.shift !== place?.shift ||
+    was.place?.pace !== place?.pace;
+  /** A change that changed nothing is not a step back. */
+  const last = history.map(differs).lastIndexOf(true);
   const marksAfter = (taps: Tap[], place: LyricsFit) => ({
     taps,
     next: lineToMark(data?.synced ?? [], place, getCurrentTime(), taps),
@@ -150,9 +178,9 @@ export function useLyrics(track: Track) {
     if (!marks || !data) return;
     const id = ++marking.current;
     const taps = addTap(marks.taps, [line, getCurrentTime() - REACTION_SECS]);
-    const place = throughTaps(taps, pace);
-    setPlace(place);
-    change({ marks: marksAfter(taps, place) });
+    const through = throughTaps(taps, pace);
+    setPlace(through);
+    change({ marks: marksAfter(taps, through) });
     // Next to a marked line the voice tells the speed and corrects the finger.
     const heard = await placeByTaps(track, data, taps).catch(() => null);
     if (id !== marking.current || current.current !== urn) return;
@@ -175,13 +203,20 @@ export function useLyrics(track: Track) {
     found: data ?? null,
     shift,
     pace,
-    /** The place the listener gave the text; undefined while the app decides. */
-    place:
-      override?.lyricsOffset === undefined
-        ? undefined
-        : { shift: override.lyricsOffset, pace: override.lyricsPace ?? pace },
+    place,
     setPlace,
     show,
+    remember,
+    /** Null when there is nothing to take back. */
+    undo:
+      last < 0
+        ? null
+        : () => {
+            const was = history[last];
+            setPlace(was.place);
+            show({ ...was.text, chosen: was.text.chosen || !!was.place });
+            change({ history: history.slice(0, last), marks: null, marked: false });
+          },
     tuning: mine.tuning,
     startTuning: () => change({ tuning: true }),
     stopTuning: () => {

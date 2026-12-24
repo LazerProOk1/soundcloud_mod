@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isSameSong, leadArtist, sameArtist } from '../same-song.ts';
+import { isSameSong, leadArtist, sameArtist, sameTitle } from '../same-song.ts';
 
 const song = (title: string, artist?: string, seconds?: number) => ({ title, artist, seconds });
 
@@ -42,4 +42,12 @@ test('parts of a series are told apart by their length', () => {
   const again = song("Five Nights At Freddy's - Remastered", by, 168);
   assert.ok(isSameSong(song("Five Nights at Freddy's 1 Song", by, 166), again));
   assert.ok(!isSameSong(song("Five Nights at Freddy's 2 Song", by, 180), found));
+});
+
+test('finds songs of one name whoever sings them', () => {
+  assert.ok(sameTitle('Million', 'MILLION (Remix)'));
+  assert.ok(!sameTitle('Million', 'Billion'));
+  // "й" as one sign and as two.
+  assert.ok(sameTitle('Чужо\u0438\u0306', 'чужой'));
+  assert.ok(!sameTitle('', 'Million'));
 });

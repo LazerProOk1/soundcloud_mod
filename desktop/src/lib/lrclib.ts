@@ -1,7 +1,15 @@
 import { fetch } from '@tauri-apps/plugin-http';
 import { type LyricLine, type LyricsResult, parseLRC } from './lyrics';
+import { usualLength, type Version } from './lyrics-agree';
 import { pickByDuration, sameTimes, timedLines } from './lyrics-pick';
-import { isSameSong, leadArtist, plainTitle, type SongNames, sameArtist } from './same-song';
+import {
+  isSameSong,
+  leadArtist,
+  plainTitle,
+  type SongNames,
+  sameArtist,
+  sameTitle,
+} from './same-song';
 import { isRepaced } from './track-variants';
 
 const BASE = 'https://lrclib.net/api';
@@ -52,21 +60,21 @@ export async function lrclibGet(
   }
 }
 
-async function search(artist: string, title: string): Promise<LrclibTrack[]> {
-  try {
-    const q = `${leadArtist(artist)} ${plainTitle(title)}`.trim();
-    const res = await fetch(`${BASE}/search?q=${encodeURIComponent(q)}`, {
-      method: 'GET',
-      headers: { 'Lrclib-Client': 'SoundCloud-Mod/1.3' },
-      connectTimeout: 5000,
-    });
-    const hits = res.ok ? ((await res.json()) as LrclibTrack[]) : [];
-    // Anyone can add a text there: one entry without names must not end the whole search.
-    return hits.filter((hit) => hit.trackName && hit.artistName);
-  } catch {
-    return [];
-  }
+/** Rejects when the server gives no answer: that says nothing about the song. */
+async function ask(artist: string, title: string): Promise<LrclibTrack[]> {
+  const q = `${leadArtist(artist)} ${plainTitle(title)}`.trim();
+  const res = await fetch(`${BASE}/search?q=${encodeURIComponent(q)}`, {
+    method: 'GET',
+    headers: { 'Lrclib-Client': 'SoundCloud-Mod/1.3' },
+    connectTimeout: 5000,
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (!res.ok) throw new Error(`lrclib answered ${res.status}`);
+  // Anyone can add a text there: one entry without names must not end the whole search.
+  return ((await res.json()) as LrclibTrack[]).filter((hit) => hit.trackName && hit.artistName);
 }
+
+const search = (artist: string, title: string) => ask(artist, title).catch(() => []);
 
 type Asked = SongNames & {
   artist: string;
@@ -92,18 +100,55 @@ export async function lrclibSearch(asked: Asked, byTitle = false): Promise<Lyric
   return toResult(pickByDuration(list, asked.seconds, reach, !byTitle));
 }
 
-/** Every timed text of the song there is, the ones made for a recording of this length first. */
-export async function lrclibVersions(asked: Asked): Promise<LyricsResult[]> {
+/** A timed text with the lengths of all recordings it was given to. */
+export interface LyricsVersion extends LyricsResult, Version {
+  synced: LyricLine[];
+}
+
+/** The timed texts of these hits, copies put together. */
+function versionsOf(hits: LrclibTrack[]): LyricsVersion[] {
+  const versions: LyricsVersion[] = [];
+  for (const hit of hits) {
+    const text = toResult(hit);
+    if (!text?.synced) continue;
+    const { synced } = text;
+    const copy = versions.find((other) => sameTimes(other.synced, synced));
+    if (copy) copy.lengths.push(hit.duration);
+    else versions.push({ ...text, synced, lines: synced, lengths: [hit.duration] });
+  }
+  return versions.map((version) => ({
+    ...version,
+    duration: usualLength(version.synced, version.lengths),
+  }));
+}
+
+/**
+ * Every timed text of the song there is, the ones made for a recording of this length first.
+ * Rejects when the server gives no answer.
+ */
+export async function lrclibVersions(asked: Asked): Promise<LyricsVersion[]> {
   const off = (hit: LrclibTrack) => Math.abs(hit.duration - (asked.seconds ?? hit.duration));
-  const texts = (await search(asked.artist, asked.title))
-    .filter((hit) => hit.syncedLyrics && isSameSong(asked, namesOf(hit)))
-    .sort((a, b) => off(a) - off(b))
-    .map(toResult)
-    .filter((text): text is LyricsResult => !!text?.synced);
-  const copy = (a: LyricsResult, b: LyricsResult) => sameTimes(a.synced ?? [], b.synced ?? []);
-  return texts
-    .filter((text, i) => !texts.slice(0, i).some((other) => copy(text, other)))
-    .slice(0, 6);
+  const hits = (await ask(asked.artist, asked.title)).filter((hit) =>
+    isSameSong(asked, namesOf(hit)),
+  );
+  return versionsOf(hits.sort((a, b) => off(a) - off(b)));
+}
+
+/**
+ * All texts by the title, timed or not: `own` are of this song, `others` of songs that are called
+ * the same. For a listener who says that what was found is the wrong song.
+ */
+export async function lrclibByTitle(
+  asked: Asked,
+): Promise<{ own: LyricsResult[]; others: LyricsResult[] }> {
+  const answers = await Promise.all([search('', asked.title), search(asked.artist, asked.title)]);
+  const hits = answers.flat().filter((hit) => sameTitle(asked.title, hit.trackName));
+  const texts = (own: boolean) => {
+    const some = hits.filter((hit) => isSameSong(asked, namesOf(hit)) === own);
+    const plain = some.filter((hit) => !hit.syncedLyrics && hit.plainLyrics).map(toResult);
+    return [...versionsOf(some), ...plain.filter((text) => text !== null)];
+  };
+  return { own: texts(true), others: texts(false) };
 }
 
 /** What the same song is called elsewhere: uploads carry names that no other server knows. */
@@ -123,17 +168,6 @@ export async function lrclibNames(asked: Asked): Promise<SongNames[]> {
       return !known.has(id) && known.add(id);
     })
     .slice(0, 2);
-}
-
-/** Length of the recording that a text found elsewhere was timed to; undefined when not known. */
-export async function lrclibLength(
-  artist: string,
-  title: string,
-  lines: LyricLine[],
-): Promise<number | undefined> {
-  const list = await search(artist, title);
-  return list.find((hit) => hit.syncedLyrics && sameTimes(parseLRC(hit.syncedLyrics), lines))
-    ?.duration;
 }
 
 /** Length of the release of a song: the middle one of all that are known, as some are live. */

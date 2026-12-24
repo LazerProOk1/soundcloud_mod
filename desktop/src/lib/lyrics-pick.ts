@@ -1,3 +1,5 @@
+import { placeThrough, type Relation, relate } from './lyrics-agree.ts';
+
 /** Synced before plain, then closest in length; null when nothing is within `maxDiff`. */
 export function pickByDuration<T extends { duration: number; syncedLyrics: string | null }>(
   list: T[],
@@ -49,13 +51,13 @@ export function richness(text: Timed | null | undefined): number {
   return text?.plain ? 1 : 0;
 }
 
+/** How far a place can be trusted: `guess` only fits better than the rest, `likely` needs an ear. */
+export type Trust = 'guess' | 'likely' | 'sure';
+
 /** Where the voice puts a text: a line is heard at `time * pace + shift`. */
-export interface Place {
-  shift: number;
-  pace: number;
+export interface Place extends Relation {
   score: number;
-  /** False when it only looks right and has to be checked by ear. */
-  sure: boolean;
+  trust: Trust;
 }
 
 export interface Placed<T extends Timed = Timed> {
@@ -67,24 +69,65 @@ export interface Placed<T extends Timed = Timed> {
 /** Lead at which one text with timed lines goes before another one that fits as well. */
 const CLEARLY_BETTER = 1.5;
 
+/** 0 for a place that is only a guess, or none. */
+export const trusted = ({ place }: Placed) =>
+  place ? (['guess', 'likely', 'sure'] as const).indexOf(place.trust) : 0;
+
 /**
  * Whether a text found on the side is worth showing in place of the present one. The voice has to
  * agree with it first: words in the wrong place are worse than lines in the right one.
  */
 export function fitsBetter(now: Placed, next: Placed): boolean {
-  if (!next.place) return false;
-  if (!now.place) return next.place.sure || !now.text.synced?.length;
-  if (now.place.sure !== next.place.sure) return next.place.sure;
+  if (trusted(now) !== trusted(next)) return trusted(next) > trusted(now);
+  if (!trusted(next)) return !now.text.synced?.length && !!next.text.synced?.length;
   const more = richness(next.text) - richness(now.text);
-  return more > 0 || (more === 0 && next.place.score > now.place.score + CLEARLY_BETTER);
+  const lead = (next.place?.score ?? 0) - (now.place?.score ?? 0);
+  return more > 0 || (more === 0 && lead > CLEARLY_BETTER);
 }
 
-/** The place of a richer text the voice says nothing about: after the same lines of a placed one. */
+/** The place of a richer text the voice says nothing about: by the same lines of a placed one. */
 export function placedAfter({ text: known, place }: Placed, text: Timed): Place | null {
-  if (!place?.sure || richness(text) <= richness(known)) return null;
-  const later = laterBy(known.synced ?? [], text.synced ?? []);
-  return later === null ? null : { ...place, shift: place.shift + later * place.pace };
+  if (!place || place.trust === 'guess' || richness(text) <= richness(known)) return null;
+  const by = relate(text.synced ?? [], known.synced ?? []);
+  return by && { ...place, ...placeThrough(by, place) };
 }
+
+/** Two people time one line this differently, and nobody sees a difference this small. */
+const SEEN_SECS = 0.5;
+/** Two untimed texts with this many words in common differ in a comma. */
+const SAME_WORDS = 0.9;
+
+/**
+ * Whether a text would look on the screen like one that was already shown there: the same words, no
+ * richer than those, and every line at the same moment.
+ */
+export function looksLike(shown: Placed, next: Placed): boolean {
+  if (richness(next.text) > richness(shown.text)) return false;
+  const [mine, other] = [shown.text.synced ?? [], next.text.synced ?? []];
+  if (!other.length)
+    return mine.length
+      ? sameWords(shown.text, next.text)
+      : alike(shown.text, next.text) > SAME_WORDS;
+  const by = relate(other, mine);
+  if (!by) return false;
+  const own = { pace: 1, shift: 0 };
+  const [as, at] = [placeThrough(by, shown.place ?? own), next.place ?? own];
+  return [other[0], other[other.length - 1]].every(
+    ({ time }) => Math.abs(time * (as.pace - at.pace) + as.shift - at.shift) < SEEN_SECS,
+  );
+}
+
+/** A text of a song that only has the same name may agree with the voice by chance. */
+export type Offered<T extends Timed = Timed> = Placed<T> & { own: boolean };
+
+const worth = (text: Offered) => trusted(text) + Number(text.own);
+
+/** The order texts are offered in: what the voice agrees with, then the richer one. */
+export const bestFirst = (a: Offered, b: Offered): number =>
+  worth(b) - worth(a) ||
+  Number(b.own) - Number(a.own) ||
+  richness(b.text) - richness(a.text) ||
+  (b.place?.score ?? 0) - (a.place?.score ?? 0);
 
 /** A line pressed at the moment it was sung: its own time in the text and the time it was heard at. */
 export type Tap = [line: number, heard: number];
@@ -128,8 +171,6 @@ export const lineToMark = (
       taps.every(([line]) => Math.abs(line - time) >= TAPS_APART_SECS),
   )?.time;
 
-const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-
 /** Russian words in Latin letters under a Russian title: hard to read, for when nothing else is found. */
 export function isTranscribed(text: Timed, title: string): boolean {
   const words = text.synced?.map((line) => line.text).join(' ') || text.plain || '';
@@ -138,19 +179,30 @@ export function isTranscribed(text: Timed, title: string): boolean {
   return share(title) > 0.6 && share(words) < 0.1;
 }
 
+/** The words of two texts and how many of them are in both. */
+function sharedWords(a: Timed, b: Timed) {
+  const words = (text: Timed) => {
+    const all = text.synced?.map((line) => line.text).join(' ') ?? text.plain ?? '';
+    return new Set(all.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu));
+  };
+  const [mine, other] = [words(a), words(b)];
+  return { mine, other, common: [...mine].filter((word) => other.has(word)).length };
+}
+
 /**
  * Whether two texts are the words of one song, whatever their times are. Words are compared, not
  * lines: every source breaks the lines in its own way. Two texts of one song share nine words in
  * ten, two songs hardly one.
  */
 export function sameWords(a: Timed, b: Timed): boolean {
-  const words = (text: Timed) => {
-    const all = text.synced?.map((line) => line.text).join(' ') ?? text.plain ?? '';
-    return new Set(all.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu));
-  };
-  const [mine, other] = [words(a), words(b)];
-  const common = [...mine].filter((word) => other.has(word)).length;
+  const { mine, other, common } = sharedWords(a, b);
   return common > 0 && common >= Math.min(mine.size, other.size) * 0.4;
+}
+
+/** How much of the longer text the other one has. */
+function alike(a: Timed, b: Timed): number {
+  const { mine, other, common } = sharedWords(a, b);
+  return common / Math.max(mine.size, other.size, 1);
 }
 
 /** A search that found no better text is repeated after this long. */
@@ -180,23 +232,3 @@ export const plainVerses = (text: string) =>
     .replace(/\d*Embed\s*$/, '')
     .replace(/\n\s*\n\s*/g, '\n\n')
     .trim();
-
-/**
- * How much later the lines of `a` are than the same lines of `b`, in seconds; null when the texts
- * have too little in common to tell.
- */
-export function laterBy(a: { time: number; text: string }[], b: typeof a): number | null {
-  const gaps: number[] = [];
-  let at = 0;
-  for (const line of a) {
-    const own = letters(line.text);
-    if (own.length < 4) continue;
-    const found = b.findIndex((other, i) => i >= at && i < at + 8 && letters(other.text) === own);
-    if (found < 0) continue;
-    gaps.push(line.time - b[found].time);
-    at = found + 1;
-  }
-  if (gaps.length < 5) return null;
-  gaps.sort((x, y) => x - y);
-  return gaps[gaps.length >> 1];
-}

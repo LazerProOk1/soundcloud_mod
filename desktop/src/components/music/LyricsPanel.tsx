@@ -546,20 +546,23 @@ const LyricsPane = React.memo(({ track, lyrics }: { track: Track; lyrics: Lyrics
       </div>
     );
   }
-  if (lyrics.synced) {
+  if (lyrics.synced || lyrics.plain) {
     return (
       <>
-        <SyncedLyrics
-          lines={lyrics.synced}
-          byWord={wordMode}
-          onPick={lyrics.marks ? lyrics.markShown : undefined}
-          next={lyrics.nextAt}
-        />
+        {lyrics.synced ? (
+          <SyncedLyrics
+            lines={lyrics.synced}
+            byWord={wordMode}
+            onPick={lyrics.marks ? lyrics.markShown : undefined}
+            next={lyrics.nextAt}
+          />
+        ) : (
+          <PlainLyrics text={lyrics.plain ?? ''} improving={lyrics.improving && !lyrics.tuning} />
+        )}
         {lyrics.tuning && <LyricsTuner track={track} lyrics={lyrics} />}
       </>
     );
   }
-  if (lyrics.plain) return <PlainLyrics text={lyrics.plain} improving={lyrics.improving} />;
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-12 text-center">
       <MicVocal size={52} className="text-white opacity-30" />
@@ -630,7 +633,7 @@ const OpenPanel = React.memo(({ track, motion }: { track: Track; motion: Motion 
           onChange={(next) => openPanel({ tab: next, rightPanelOpen: true })}
         />
         <div className="flex items-center gap-0.5">
-          {rightPanelOpen && tab === 'lyrics' && lyrics.synced && (
+          {rightPanelOpen && tab === 'lyrics' && lyrics.text && (
             <Button
               kind="quiet"
               onClick={lyrics.tuning ? lyrics.stopTuning : lyrics.startTuning}

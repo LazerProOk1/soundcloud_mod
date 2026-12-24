@@ -19,6 +19,7 @@ const LATIN: Record<string, string> = Object.fromEntries(
 /** Letters and digits only, in Latin, so that "Судно" and "Sudno" are one title. */
 const key = (text: string) =>
   text
+    .normalize('NFC')
     .toLowerCase()
     .replace(/[а-яё]/g, (letter) => LATIN[letter])
     .replace(/[^\p{L}\p{N}]+/gu, '');
@@ -33,6 +34,12 @@ export const plainTitle = (title: string) =>
     .trim() || title;
 
 const titleKey = (title: string) => key(plainTitle(title));
+
+/** One title, or one inside the other: "Song" and "Song 2". */
+export function sameTitle(asked: string, found: string): boolean {
+  const [a, b] = [titleKey(asked), titleKey(found)];
+  return !!a && !!b && (a.includes(b) || b.includes(a));
+}
 
 const TOGETHER = /[,;&/•+]|\s(?:feat\.?|ft\.?|x|х|vs\.?|and|и)\s/iu;
 

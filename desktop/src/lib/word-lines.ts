@@ -42,13 +42,28 @@ function markBehind(syllables: Syllable[]): Syllable[] {
   });
 }
 
+/** Some songs come with every apostrophe written twice: "don''t". */
+const singleQuotes = (text: string) => text.replace(/''/g, "'");
+
+/** The same for a text that was stored before this was known. */
+export const withSingleQuotes = (lines: LyricLine[]): LyricLine[] =>
+  lines.some((line) => line.text.includes("''"))
+    ? lines.map((line) => ({
+        ...line,
+        text: singleQuotes(line.text),
+        words: line.words?.map((word) => ({ ...word, text: singleQuotes(word.text) })),
+      }))
+    : lines;
+
 export function readWordLyrics({ lyrics = [], metadata }: WordLyricsAnswer): LyricLine[] {
   const lines: LyricLine[] = [];
   let quietFrom = 0;
   for (const row of lyrics) {
     if (!Number.isFinite(row.time)) continue;
-    const syllables = markBehind((row.syllabus ?? []).filter((s) => s.text));
-    const text = (syllables.length ? syllables.map((s) => s.text).join('') : row.text)
+    const syllables = markBehind(
+      (row.syllabus ?? []).filter((s) => s.text).map((s) => ({ ...s, text: singleQuotes(s.text) })),
+    );
+    const text = (syllables.length ? syllables.map((s) => s.text).join('') : singleQuotes(row.text))
       .replace(/\s+/g, ' ')
       .trim();
     if (!text) continue;

@@ -7,9 +7,9 @@ URL = BASE + '/tests/lyrics-preferences/?lang='
 EXECUTABLE = os.getenv('CHROMIUM') or None
 NAMES = {
     'ru': dict(menu='Настройки текста и видео', words='По словам', restore='Вернуть исходный текст',
-               other='Найти другой текст', close='Закрыть текст'),
+               other='Искать по названию', close='Закрыть текст'),
     'en': dict(menu='Lyrics and video settings', words='Word by word', restore='Restore original',
-               other='Find other lyrics', close='Close lyrics'),
+               other='Search by name', close='Close lyrics'),
 }
 
 

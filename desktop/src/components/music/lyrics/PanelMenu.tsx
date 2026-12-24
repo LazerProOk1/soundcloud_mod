@@ -54,27 +54,25 @@ function TextPart({ lyrics, onDone }: { lyrics: LyricsState; onDone: () => void 
     lyrics.source === 'self_gen' ? t('track.selfGenerated') : SOURCE_LABELS[lyrics.source];
   return (
     <>
-      {lyrics.synced && (
-        <>
-          {lyrics.timedWords && (
-            <Row label={t('track.lyricsWordMode')}>
-              <LiquidSwitch
-                checked={wordMode}
-                onChange={setWordMode}
-                label={t('track.lyricsWordMode')}
-              />
-            </Row>
-          )}
-          <MenuItem
-            icon={<MicVocal size={17} />}
-            onClick={() => {
-              lyrics.startTuning();
-              onDone();
-            }}
-          >
-            {t('track.lyricsTune')}
-          </MenuItem>
-        </>
+      {lyrics.timedWords && (
+        <Row label={t('track.lyricsWordMode')}>
+          <LiquidSwitch
+            checked={wordMode}
+            onChange={setWordMode}
+            label={t('track.lyricsWordMode')}
+          />
+        </Row>
+      )}
+      {lyrics.text && (
+        <MenuItem
+          icon={<MicVocal size={17} />}
+          onClick={() => {
+            lyrics.startTuning();
+            onDone();
+          }}
+        >
+          {t('track.lyricsTune')}
+        </MenuItem>
       )}
       <MenuItem
         icon={<Search size={17} />}

@@ -56,6 +56,18 @@ const UNASKED: (f32, f32) = (5.0, 1.0);
 /// A line marked by the listener leaves far fewer places to choose from, two leave almost none.
 const ONE_TAP: (f32, f32) = (3.5, 0.7);
 const TWO_TAPS: (f32, f32) = (2.0, 0.0);
+/// Places that lengths of known recordings tell are few, and so is what fits there by chance.
+const TOLD_SECS: f64 = 1.5;
+const TOLD_PACE_STEP: f64 = 0.0008;
+const TOLD_SURE: (f32, f32) = (4.0, 0.3);
+const TOLD_LIKELY: (f32, f32) = (3.2, 0.0);
+/// How much worse such a place may look and still go before one that nothing speaks for: a chorus
+/// moved by a few bars often fits better than the song itself.
+const TOLD_HEAD: f32 = 2.0;
+/// The same when the voice has already confirmed it.
+const TOLD_SURE_HEAD: f32 = 2.8;
+/// More places than this nobody tries.
+const MOST_PLACES: usize = 6;
 
 /// `time * pace + shift` is when a line sounds here.
 #[derive(serde::Serialize, Clone, Copy, Debug, PartialEq)]
@@ -66,14 +78,24 @@ pub struct Fit {
     pub score: f32,
 }
 
+/// How far a place can be trusted.
+#[derive(serde::Serialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "lowercase")]
+pub enum Trust {
+    /// Fits better than the rest, which says little.
+    Guess,
+    /// Looks right and has to be checked by ear.
+    Likely,
+    Sure,
+}
+
 /// A place found without trusting the length or the pace a text claims.
 #[derive(serde::Serialize, Clone, Copy, Debug, PartialEq)]
 pub struct Place {
     pub shift: f64,
     pub pace: f64,
     pub score: f32,
-    /// False when it only looks right and has to be checked by ear.
-    pub sure: bool,
+    pub trust: Trust,
 }
 
 /// How sharply the voice swells at every moment of a recording.
@@ -184,7 +206,7 @@ impl Swells {
     }
 
     /// The same in deviations from the average place.
-    fn places(&self, lines: &[Line], pace: f64, reach: i32) -> Vec<f32> {
+    fn deviations(&self, lines: &[Line], pace: f64, reach: i32) -> Vec<f32> {
         let mut places = self.answers(lines, pace, reach);
         let (mean, spread) = level(&places);
         for v in &mut places {
@@ -196,7 +218,7 @@ impl Swells {
     /// The best shift between `from` and `to`, how good it is, and how good the best rival is.
     fn best(&self, lines: &[Line], pace: f64, (from, to): (f64, f64)) -> (f64, f32, f32) {
         let reach = (from.abs().max(to.abs()).max(REACH_SECS) / self.hop) as i32;
-        let places = self.places(lines, pace, reach);
+        let places = self.deviations(lines, pace, reach);
         let index = |secs: f64| ((secs / self.hop).round() as i32 + reach).max(0) as usize;
         let (from, to) = (index(from), index(to).min(places.len() - 1));
         let top = (from..=to)
@@ -212,15 +234,26 @@ impl Swells {
 
     /// Where the text belongs in this recording, or None when the sound does not tell for sure.
     /// `made_for` is the length of the recording the text was timed to; `repaced` says that this one
-    /// is a sped up or slowed down version of it.
-    pub fn fit(&self, times: &[f64], made_for: Option<f64>, repaced: bool) -> Option<Fit> {
+    /// is a sped up or slowed down version of it; `told` are the places known from elsewhere.
+    pub fn fit(
+        &self,
+        times: &[f64],
+        made_for: Option<f64>,
+        repaced: bool,
+        told: &[(f64, f64)],
+    ) -> Option<Fit> {
         let lines = Line::all(times);
         if lines.len() < MIN_LINES {
             return None;
         }
         // What the voice says clearly goes before what the lengths say.
-        if let Some((fit, _)) = (self.search(&lines, &[])).filter(|found| passes(found, UNASKED)) {
-            return Some(fit);
+        let (told, found) = (self.told(&lines, told), self.search(&lines, &[]));
+        let known = told.first().map_or(0.0, |fit| fit.score + head(&told));
+        if passes(&found, UNASKED) && found[0].score >= known {
+            return found.first().copied();
+        }
+        if passes(&told, TOLD_SURE) {
+            return told.first().copied();
         }
         let made_for = made_for.filter(|d| *d > 0.0);
         if let Some(ratio) = made_for
@@ -271,26 +304,39 @@ impl Swells {
         })
     }
 
-    /// Where a text belongs, looked for far and at any pace. `taps` are lines the listener has
-    /// marked, as pairs of the line's own time and the moment it was heard.
-    pub fn place(&self, times: &[f64], taps: &[(f64, f64)]) -> Option<Place> {
+    /// Where a text may belong, looked for far and at any pace, the best place first. `taps` are
+    /// lines the listener has marked, as pairs of the line's own time and the moment it was heard:
+    /// they leave one place or none. `told` are the paces and shifts that are known from elsewhere.
+    pub fn places(&self, times: &[f64], taps: &[(f64, f64)], told: &[(f64, f64)]) -> Vec<Place> {
         let lines = Line::all(times);
         if lines.len() < MIN_LINES {
-            return None;
+            return Vec::new();
         }
-        let (sure, likely) = match taps.len() {
-            0 => (SURE, LIKELY),
-            1 => (ONE_TAP, ONE_TAP),
-            _ => (TWO_TAPS, TWO_TAPS),
-        };
-        let found = self.search(&lines, taps).filter(|found| passes(found, likely))?;
-        let Fit { shift, pace, score } = found.0;
-        Some(Place { shift, pace, score, sure: passes(&found, sure) })
+        let found = self.search(&lines, taps);
+        if !taps.is_empty() {
+            let enough = if taps.len() == 1 { ONE_TAP } else { TWO_TAPS };
+            let fits = passes(&found, enough);
+            return trusted(&found, enough, enough).filter(|_| fits).take(1).collect();
+        }
+        ranked(&lines, &self.told(&lines, told), &found)
     }
 
-    /// The best of all paces and shifts, and its lead over the next place. With `taps` only what
-    /// goes through all of them is tried.
-    fn search(&self, lines: &[Line], taps: &[(f64, f64)]) -> Option<(Fit, f32)> {
+    /// The places that are known from elsewhere, put right by the voice, the best first.
+    fn told(&self, lines: &[Line], told: &[(f64, f64)]) -> Vec<Fit> {
+        let mut found: Vec<Fit> = (told.iter().copied())
+            .chain([(1.0, 0.0)])
+            .map(|(pace, shift)| {
+                let near = (shift - TOLD_SECS, shift + TOLD_SECS);
+                self.exact(lines, pace, near, TOLD_PACE_STEP)
+            })
+            .collect();
+        found.sort_by(|a, b| b.score.total_cmp(&a.score));
+        distinct(lines, found.into_iter(), |fit| (fit.pace, fit.shift))
+    }
+
+    /// The best of all paces and shifts, one after another. With `taps` only what goes through all
+    /// of them is tried.
+    fn search(&self, lines: &[Line], taps: &[(f64, f64)]) -> Vec<Fit> {
         let reach = |pace: f64| {
             let through = |(from, to): (f64, f64), (line, heard): &(f64, f64)| {
                 let shift = heard - line * pace;
@@ -307,36 +353,38 @@ impl Swells {
             _ => ODD_PACE,
         };
         let steps = ((WIDE_PACES.1 - WIDE_PACES.0) / PACE_STEP) as usize;
-        let mut tries: Vec<(f32, f64, f64)> = (0..=steps)
+        let mut tries: Vec<Fit> = (0..=steps)
             .map(|i| WIDE_PACES.0 + i as f64 * PACE_STEP)
             // The pace of the text itself is tried exactly, not nearly.
             .filter(|pace| (pace - 1.0).abs() > PACE_STEP * 0.6)
             .chain([1.0])
             .filter_map(|pace| {
                 let (score, shift) = self.top(lines, pace, reach(pace)?, FAR_COST);
-                Some((score - cost(pace), pace, shift))
+                Some(Fit { shift, pace, score: score - cost(pace) })
             })
             .collect();
-        tries.sort_by(|a, b| b.0.total_cmp(&a.0));
-        let &(score, pace, shift) = tries.first()?;
-        let (first, last) = (lines[0].time, lines[lines.len() - 1].time);
-        let apart = |pace2: f64, shift2: f64, at: f64| (at * (pace2 - pace) + shift2 - shift).abs();
-        let rival = tries
-            .iter()
-            .find(|(_, p, s)| apart(*p, *s, first).max(apart(*p, *s, last)) > 1.0)
-            .map_or(0.0, |rival| rival.0);
+        tries.sort_by(|a, b| b.score.total_cmp(&a.score));
         // Between two steps of the pace the end of a long song is still a little off. How far the
         // place is does not count any more: it would pull the lines back.
-        let near = (shift - 0.6, shift + 0.6);
-        let (_, pace, shift) = (-6..=6)
+        distinct(lines, tries.into_iter(), |fit| (fit.pace, fit.shift))
+            .into_iter()
+            .map(|Fit { shift, pace, score }| {
+                let near = (shift - 0.6, shift + 0.6);
+                Fit { score, ..self.exact(lines, pace, near, PACE_STEP / 6.0) }
+            })
+            .collect()
+    }
+
+    /// The best place at a pace that is nearly known. The pace of the text itself is not touched.
+    fn exact(&self, lines: &[Line], pace: f64, near: (f64, f64), step: f64) -> Fit {
+        (-6..=6)
             .filter(|i| pace != 1.0 || *i == 0)
-            .map(|i| pace + f64::from(i) * PACE_STEP / 6.0)
+            .map(|i| pace + f64::from(i) * step)
             .map(|pace| {
                 let (score, shift) = self.top(lines, pace, near, 0.0);
-                (score, pace, shift)
+                Fit { shift, pace, score }
             })
-            .fold((f32::MIN, pace, shift), |a, b| if b.0 > a.0 { b } else { a });
-        Some((Fit { shift, pace, score }, score - rival))
+            .fold(Fit { shift: 0.0, pace, score: f32::MIN }, |a, b| if b.score > a.score { b } else { a })
     }
 
     /// The best shift at one pace. Lines that fall outside the recording speak against it.
@@ -434,8 +482,76 @@ pub fn hear(path: &Path) -> Result<Option<Arc<Swells>>, String> {
     Ok(swells)
 }
 
-fn passes((fit, lead): &(Fit, f32), (least, clear): (f32, f32)) -> bool {
-    fit.score >= least && *lead >= clear
+/// Whether the first of the places is good enough and clearly better than the next one.
+fn passes(found: &[Fit], (least, clear): (f32, f32)) -> bool {
+    let next = found.get(1).map_or(0.0, |fit| fit.score);
+    (found.first()).is_some_and(|fit| fit.score >= least && fit.score - next >= clear)
+}
+
+/// How far ahead of the others a place that is known from elsewhere starts.
+fn head(told: &[Fit]) -> f32 {
+    if passes(told, TOLD_SURE) {
+        TOLD_SURE_HEAD
+    } else {
+        TOLD_HEAD
+    }
+}
+
+/// The same places with a word on how far each can be trusted. Only the first one stands out.
+fn trusted(
+    found: &[Fit],
+    sure: (f32, f32),
+    likely: (f32, f32),
+) -> impl Iterator<Item = Place> + use<'_> {
+    let first = match () {
+        () if passes(found, sure) => Trust::Sure,
+        () if passes(found, likely) => Trust::Likely,
+        () => Trust::Guess,
+    };
+    (found.iter().enumerate()).map(move |(i, &Fit { shift, pace, score })| Place {
+        shift,
+        pace,
+        score,
+        trust: if i == 0 { first } else { Trust::Guess },
+    })
+}
+
+/// All places worth trying, the best first; only that one can be more than a guess.
+fn ranked(lines: &[Line], told: &[Fit], found: &[Fit]) -> Vec<Place> {
+    let mut places: Vec<(f32, Place)> = trusted(told, TOLD_SURE, TOLD_LIKELY)
+        .map(|place| (place.score + head(told), place))
+        .chain(trusted(found, SURE, LIKELY).map(|place| (place.score, place)))
+        .collect();
+    places.sort_by(|(a, _), (b, _)| b.total_cmp(a));
+    let mut places = distinct(lines, places.into_iter().map(|(_, place)| place), |p| (p.pace, p.shift));
+    for place in places.iter_mut().skip(1) {
+        place.trust = Trust::Guess;
+    }
+    places
+}
+
+/// Leaves out what puts the lines where an earlier place has put them already.
+fn distinct<T: Copy>(
+    lines: &[Line],
+    places: impl Iterator<Item = T>,
+    at: impl Fn(&T) -> (f64, f64),
+) -> Vec<T> {
+    let ends = [lines[0].time, lines[lines.len() - 1].time];
+    let mut kept: Vec<T> = Vec::new();
+    for place in places {
+        let (pace, shift) = at(&place);
+        let same = |other: &T| {
+            let (p, s) = at(other);
+            ends.iter().all(|end| (end * (pace - p) + shift - s).abs() <= 1.0)
+        };
+        if !kept.iter().any(same) {
+            kept.push(place);
+        }
+        if kept.len() == MOST_PLACES {
+            break;
+        }
+    }
+    kept
 }
 
 #[derive(Clone, Copy)]
@@ -545,14 +661,14 @@ mod tests {
     #[test]
     fn finds_a_later_start() {
         let starts: Vec<f64> = times().iter().map(|t| t + 7.4).collect();
-        let fit = song(&starts, 117.4).fit(&times(), Some(110.0), false).unwrap();
+        let fit = song(&starts, 117.4).fit(&times(), Some(110.0), false, &[]).unwrap();
         assert!((fit.shift - 7.4).abs() < 0.15 && fit.pace == 1.0, "{fit:?}");
     }
 
     #[test]
     fn finds_the_pace_of_a_sped_up_version() {
         let starts: Vec<f64> = times().iter().map(|t| t / 1.25).collect();
-        let fit = song(&starts, 88.0).fit(&times(), Some(110.0), true).unwrap();
+        let fit = song(&starts, 88.0).fit(&times(), Some(110.0), true, &[]).unwrap();
         let last = times()[23];
         let off = (last * fit.pace + fit.shift - last / 1.25).abs();
         assert!(off < 0.3 && fit.shift.abs() < 0.3, "{fit:?}");
@@ -560,49 +676,49 @@ mod tests {
 
     #[test]
     fn leaves_a_text_that_was_timed_to_the_sped_up_version() {
-        let fit = song(&times(), 110.0).fit(&times(), Some(137.5), true);
+        let fit = song(&times(), 110.0).fit(&times(), Some(137.5), true, &[]);
         assert!(fit.is_none_or(|fit| fit.pace == 1.0 && fit.shift.abs() < 0.15), "{fit:?}");
     }
 
     #[test]
     fn hears_a_faster_upload_that_does_not_say_so() {
         let starts: Vec<f64> = times().iter().map(|t| t * 0.96).collect();
-        let fit = song(&starts, 105.6).fit(&times(), Some(110.0), false).unwrap();
+        let fit = song(&starts, 105.6).fit(&times(), Some(110.0), false, &[]).unwrap();
         let off = |t: f64| (t * fit.pace + fit.shift - t * 0.96).abs();
         assert!(off(times()[0]) < 0.3 && off(times()[23]) < 0.3, "{fit:?}");
         // The same length for another reason: the end is cut, the pace is not touched.
-        let cut = song(&times(), 105.6).fit(&times(), Some(110.0), false);
+        let cut = song(&times(), 105.6).fit(&times(), Some(110.0), false, &[]);
         assert!(cut.is_none_or(|fit| fit.pace == 1.0), "{cut:?}");
     }
 
     #[test]
     fn trusts_the_usual_pace_when_the_voice_is_not_heard() {
         let paced = Fit { shift: 0.0, pace: USUAL_PACE, score: 0.0 };
-        assert_eq!(song(&[], 107.9).fit(&times(), Some(110.0), false), Some(paced));
-        assert_eq!(song(&[], 106.0).fit(&times(), Some(110.0), false), None);
+        assert_eq!(song(&[], 107.9).fit(&times(), Some(110.0), false, &[]), Some(paced));
+        assert_eq!(song(&[], 106.0).fit(&times(), Some(110.0), false, &[]), None);
         // The voice is where the text puts it: the length does not matter.
-        let fit = song(&times(), 107.9).fit(&times(), Some(110.0), false).unwrap();
+        let fit = song(&times(), 107.9).fit(&times(), Some(110.0), false, &[]).unwrap();
         assert!(fit.pace == 1.0 && fit.shift.abs() < 0.15, "{fit:?}");
     }
 
     #[test]
     fn places_a_text_that_starts_far_away_at_another_pace() {
         let starts: Vec<f64> = times().iter().map(|t| t * 0.93 + 21.0).collect();
-        let place = song(&starts, 130.0).place(&times(), &[]).unwrap();
+        let place = song(&starts, 130.0).places(&times(), &[], &[])[0];
         let off = |t: f64| (t * place.pace + place.shift - (t * 0.93 + 21.0)).abs();
-        assert!(place.sure && off(times()[0]) < 0.3 && off(times()[23]) < 0.3, "{place:?}");
+        assert!(place.trust == Trust::Sure && off(times()[0]) < 0.3 && off(times()[23]) < 0.3, "{place:?}");
         // At its own pace the pace is left alone, not nearly alone.
         let starts: Vec<f64> = times().iter().map(|t| t - 3.5).collect();
-        let place = song(&starts, 110.0).place(&times(), &[]).unwrap();
+        let place = song(&starts, 110.0).places(&times(), &[], &[])[0];
         assert!(place.pace == 1.0 && (place.shift + 3.5).abs() < 0.15, "{place:?}");
-        assert_eq!(song(&[], 110.0).place(&times(), &[]), None);
+        assert!(song(&[], 110.0).places(&times(), &[], &[]).iter().all(|place| place.trust == Trust::Guess));
     }
 
     #[test]
     fn moves_a_text_without_being_asked() {
         // Cut far into the song and faster, and nothing says so.
         let starts: Vec<f64> = times().iter().map(|t| t * 0.93 + 21.0).collect();
-        let fit = song(&starts, 130.0).fit(&times(), None, false).unwrap();
+        let fit = song(&starts, 130.0).fit(&times(), None, false, &[]).unwrap();
         assert!((fit.pace - 0.93).abs() < 0.003 && (fit.shift - 21.0).abs() < 0.3, "{fit:?}");
     }
 
@@ -612,20 +728,20 @@ mod tests {
         let swells = song(&starts, 170.0);
         let tap = |i: usize, off: f64| (times()[i], starts[i] + off);
         for taps in [vec![tap(2, 0.25)], vec![tap(2, 0.25), tap(15, -0.2)]] {
-            let place = swells.place(&times(), &taps).unwrap();
+            let place = swells.places(&times(), &taps, &[])[0];
             let off = |i: usize| (times()[i] * place.pace + place.shift - starts[i]).abs();
-            assert!(place.sure && off(0) < 0.3 && off(23) < 0.3, "{place:?}");
+            assert!(place.trust == Trust::Sure && off(0) < 0.3 && off(23) < 0.3, "{place:?}");
         }
         // Without help it is farther than anything that is looked at.
-        assert!(swells.place(&times(), &[]).is_none_or(|place| place.shift < 31.0));
+        assert!(swells.places(&times(), &[], &[]).iter().all(|place| place.shift < 31.0));
         // Marks that contradict each other lead nowhere.
-        assert_eq!(swells.place(&times(), &[tap(2, 0.0), tap(3, 9.0)]), None);
+        assert_eq!(swells.places(&times(), &[tap(2, 0.0), tap(3, 9.0)], &[]), []);
     }
 
     #[test]
     fn does_not_guess() {
         // A steady tone says nothing, and neither do a few lines.
-        assert_eq!(song(&[], 110.0).fit(&times(), Some(110.0), false), None);
-        assert_eq!(song(&times(), 110.0).fit(&times()[..5], Some(110.0), false), None);
+        assert_eq!(song(&[], 110.0).fit(&times(), Some(110.0), false, &[]), None);
+        assert_eq!(song(&times(), 110.0).fit(&times()[..5], Some(110.0), false, &[]), None);
     }
 }

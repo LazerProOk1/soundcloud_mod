@@ -6,10 +6,12 @@ import { useCachedUrnsStore } from '../stores/cached-urns';
 import type { Track } from '../stores/player';
 import { useTrackOverridesStore } from '../stores/track-overrides';
 import { getCacheInfo } from './cache';
-import { lrclibLength, lrclibRelease } from './lrclib';
+import { lrclibRelease } from './lrclib';
 import { retimeLyrics } from './lyric-lines';
 import type { LyricLine, LyricsFit, LyricsResult } from './lyrics';
-import { searchNames } from './lyrics-fetch';
+import { toldPlaces, type Version } from './lyrics-agree';
+import { searchNames, versionsFor } from './lyrics-fetch';
+import { sameTimes } from './lyrics-pick';
 import { noteLyrics } from './offline-index';
 import { isRepaced } from './track-variants';
 
@@ -19,9 +21,17 @@ const NOTICED_SECS = 0.4;
 /**
  * What an earlier way of listening could not place is heard once more: the second one notices an
  * upload that runs faster or slower without saying so, the third one asks for the length of the
- * release where a text does not tell it, the fourth one looks far and at any pace.
+ * release where a text does not tell it, the fourth one looks far and at any pace, the fifth one
+ * knows where the text stands in every other release.
  */
-const HEARING = 4;
+const HEARING = 5;
+
+/** The places other releases of the song give a text, the way the native side takes them. */
+export const toldTo = (track: Track, text: LyricsResult, versions: Version[]) =>
+  toldPlaces(text.synced ?? [], versions, track.duration / 1000).map(({ pace, shift }) => [
+    pace,
+    shift,
+  ]);
 
 /** Hears from the sound where the text belongs; null when it already fits or the sound is not clear. */
 async function fitLyrics(track: Track, lyrics: LyricsResult): Promise<LyricsFit | null> {
@@ -29,22 +39,27 @@ async function fitLyrics(track: Track, lyrics: LyricsResult): Promise<LyricsFit 
   if (lyrics.fit !== undefined && lyrics.hearing === HEARING) return lyrics.fit;
   const info = await getCacheInfo(track.urn);
   if (!info || !lyrics.synced) return null;
-  let { duration } = lyrics;
+  const versions = await versionsFor(track).catch(() => null);
+  const { synced } = lyrics;
+  // A copy of the text there was given to more recordings, and most of them have the right length.
+  const copy = versions?.find((version) => sameTimes(version.synced, synced));
+  let duration = copy?.duration ?? lyrics.duration;
   const repaced = isRepaced(track);
-  if (duration === undefined && (repaced || lyrics.source === 'lrclib')) {
+  if (duration === undefined && repaced) {
     const { searchArtist, cleanTitle } = searchNames(track);
-    duration = await lrclibLength(searchArtist, cleanTitle, lyrics.synced);
     // A text that does not say what it was timed to belongs to the release, most likely.
-    if (repaced) duration ??= await lrclibRelease(searchArtist, cleanTitle);
+    duration = await lrclibRelease(searchArtist, cleanTitle);
   }
   const fit = await invoke<LyricsFit | null>('audio_fit_lyrics', {
     path: info.path,
-    times: lyrics.synced.filter((line) => line.text.trim()).map((line) => line.time),
+    times: synced.filter((line) => line.text.trim()).map((line) => line.time),
     madeFor: duration ?? null,
     repaced,
+    told: toldTo(track, lyrics, versions ?? []),
   });
   const noticed = fit && (fit.pace !== 1 || Math.abs(fit.shift) >= NOTICED_SECS) ? fit : null;
-  void noteLyrics(track.urn, { duration, fit: noticed, hearing: HEARING });
+  // Without the other releases the text is heard once more next time.
+  void noteLyrics(track.urn, { duration, fit: noticed, hearing: versions ? HEARING : undefined });
   return noticed;
 }
 

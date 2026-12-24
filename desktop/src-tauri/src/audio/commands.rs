@@ -64,26 +64,29 @@ pub async fn audio_fit_lyrics(
     times: Vec<f64>,
     made_for: Option<f64>,
     repaced: bool,
+    told: Vec<(f64, f64)>,
 ) -> Result<Option<crate::audio::lyric_fit::Fit>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let heard = crate::audio::lyric_fit::hear(std::path::Path::new(&path))?;
-        Ok(heard.and_then(|swells| swells.fit(&times, made_for, repaced)))
+        Ok(heard.and_then(|swells| swells.fit(&times, made_for, repaced, &told)))
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
-/// Where a text belongs in this file, looked for far and at any pace; None when nothing fits.
+/// Where a text may belong in this file, looked for far and at any pace, the best place first.
 /// `taps`: lines the listener has marked, as pairs of the line's own time and when it was heard.
+/// `told`: places that are known from elsewhere, as pairs of the pace and the shift.
 #[tauri::command]
 pub async fn audio_place_lyrics(
     path: String,
     times: Vec<f64>,
     taps: Vec<(f64, f64)>,
-) -> Result<Option<crate::audio::lyric_fit::Place>, String> {
+    told: Vec<(f64, f64)>,
+) -> Result<Vec<crate::audio::lyric_fit::Place>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let heard = crate::audio::lyric_fit::hear(std::path::Path::new(&path))?;
-        Ok(heard.and_then(|swells| swells.place(&times, &taps)))
+        Ok(heard.map_or_else(Vec::new, |swells| swells.places(&times, &taps, &told)))
     })
     .await
     .map_err(|e| e.to_string())?

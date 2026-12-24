@@ -3,21 +3,23 @@ import test from 'node:test';
 import { layOutLyrics } from '../lyric-lines.ts';
 import {
   addTap,
+  bestFirst,
   canImprove,
   fitsBetter,
   isTranscribed,
-  laterBy,
   lineToMark,
+  looksLike,
   placedAfter,
   plainVerses,
   richness,
   SEARCH,
   sameWords,
   type Tap,
+  type Trust,
   throughTaps,
   timedLines,
 } from '../lyrics-pick.ts';
-import { readWordLyrics } from '../word-lines.ts';
+import { readWordLyrics, withSingleQuotes } from '../word-lines.ts';
 
 const syl = (time: number, duration: number, text: string, isBackground?: boolean) => ({
   time,
@@ -84,19 +86,15 @@ test('tells a text of another song and one in the wrong letters', () => {
   assert.ok(sameWords(text('one two three four five'), text('one two', 'three', 'four five')));
 });
 
-test('tells how much later one text is than another', () => {
-  const lines = [
-    'first line',
-    'second line',
-    'third line',
-    'fourth line',
-    'fifth line',
-    'sixth line',
-  ];
-  const a = lines.map((text, i) => ({ time: 10 + i * 4, text }));
-  const b = lines.map((text, i) => ({ time: 6.5 + i * 4, text: `${text}!` }));
-  assert.equal(laterBy(a, b), 3.5);
-  assert.equal(laterBy(a, b.slice(0, 3)), null);
+test('writes a doubled apostrophe once', () => {
+  const words = [{ text: "it''s", start: 0 }];
+  const [line] = withSingleQuotes([{ time: 0, text: "it''s", words }]);
+  assert.equal(line.text, "it's");
+  assert.equal(line.words?.[0].text, "it's");
+  const [read] = readWordLyrics({
+    lyrics: [{ time: 0, duration: 900, text: "it''s", syllabus: [syl(0, 900, "it''s")] }],
+  });
+  assert.equal(read.text, "it's");
 });
 
 test('takes another text only when the voice agrees with it', () => {
@@ -105,43 +103,82 @@ test('takes another text only when the voice agrees with it', () => {
     plain: null,
     synced: [{ time: 1, text: 'one two', words: [{ time: 1, end: 2, text: 'one two' }] }],
   };
-  const at = (score: number, sure = true, shift = 0) => ({ shift, pace: 1, score, sure });
+  const at = (score: number, trust: Trust = 'sure') => ({ shift: 0, pace: 1, score, trust });
   const now = { text: lines, place: at(5) };
   assert.equal(fitsBetter(now, { text: words, place: at(5) }), true);
-  assert.equal(fitsBetter(now, { text: words, place: at(9, false) }), false);
+  assert.equal(fitsBetter(now, { text: words, place: at(9, 'likely') }), false);
   assert.equal(fitsBetter(now, { text: words, place: null }), false);
   assert.equal(fitsBetter(now, { text: lines, place: at(6) }), false);
   assert.equal(fitsBetter(now, { text: lines, place: at(7) }), true);
   assert.equal(fitsBetter({ text: words, place: at(5) }, { text: lines, place: at(9) }), false);
   assert.equal(fitsBetter({ text: words, place: null }, { text: lines, place: at(5) }), true);
-  assert.equal(
-    fitsBetter({ text: words, place: null }, { text: lines, place: at(4, false) }),
-    false,
-  );
+  // The voice says little about the richer text and something about the other one.
+  const guess = { text: words, place: at(3, 'guess') };
+  assert.equal(fitsBetter(guess, { text: lines, place: at(4, 'likely') }), true);
+  assert.equal(fitsBetter(guess, { text: lines, place: at(4, 'guess') }), false);
+  const untimed = { text: { plain: 'one two', synced: null }, place: null };
+  assert.equal(fitsBetter(untimed, { text: lines, place: at(2, 'guess') }), true);
 });
 
+const FIRST = 'red blue green grey pink black white brown gold'.split(' ');
+const verses = (time: (i: number) => number, own = 'line') =>
+  FIRST.map((word, i) => ({ time: time(i), text: `${word} ${own} number ${i}` }));
+
 test('places timed words after the same lines that are already placed', () => {
-  const names = ['first line', 'second line', 'third line', 'fourth line', 'fifth line'];
-  const known = names.map((text, i) => ({ time: 10 + i * 4, text }));
+  const known = verses((i) => 10 + i * 4);
   const words = known.map(({ time, text }) => ({
     time: time - 3,
     text,
     words: [{ time: time - 3, end: time - 1, text }],
   }));
-  const place = { shift: 2, pace: 0.5, score: 5, sure: true };
-  const placed = placedAfter(
-    { text: { plain: null, synced: known }, place },
-    { plain: null, synced: words },
-  );
+  const place = { shift: 2, pace: 0.5, score: 5, trust: 'likely' as const };
+  const text = { plain: null, synced: known };
+  const placed = placedAfter({ text, place }, { plain: null, synced: words });
   // The first line is heard at 10 * 0.5 + 2 by either text.
   assert.equal(placed && words[0].time * placed.pace + placed.shift, 7);
-  assert.equal(
-    placedAfter(
-      { text: { plain: null, synced: known }, place: { ...place, sure: false } },
-      { plain: null, synced: words },
-    ),
-    null,
-  );
+  assert.equal(placed?.trust, 'likely');
+  const guess = { ...place, trust: 'guess' as const };
+  assert.equal(placedAfter({ text, place: guess }, { plain: null, synced: words }), null);
+});
+
+test('does not offer what looks like a text that was shown', () => {
+  const lines = verses((i) => 10 + i * 4);
+  const text = { plain: null, synced: lines };
+  const place = (shift: number, pace = 1) => ({ shift, pace, score: 3, trust: 'likely' as const });
+  const shown = { text, place: place(2) };
+  const later = { plain: null, synced: verses((i) => 13 + i * 4) };
+  // Another source timed the lines three seconds later, and the voice puts them back.
+  assert.ok(looksLike(shown, { text: later, place: place(-1) }));
+  assert.ok(!looksLike(shown, { text: later, place: place(2) }));
+  assert.ok(!looksLike(shown, { text: later, place: place(-1, 1.05) }));
+  const other = {
+    plain: null,
+    synced: verses((i) => 10 + i * 4).map((l) => ({ ...l, text: 'la' })),
+  };
+  assert.ok(!looksLike(shown, { text: other, place: place(2) }));
+  // The same words without times say nothing new, those with the time of each word do.
+  const plain = lines.map((line) => line.text).join('\n');
+  assert.ok(looksLike(shown, { text: { plain, synced: null }, place: null }));
+  const timed = lines.map((line) => ({ ...line, words: [{ text: line.text, start: 0 }] }));
+  assert.ok(!looksLike(shown, { text: { plain: null, synced: timed }, place: place(2) }));
+  const untimed = { text: { plain, synced: null }, place: null };
+  assert.ok(looksLike(untimed, { text: { plain: `${plain}!`, synced: null }, place: null }));
+  assert.ok(!looksLike(untimed, { text, place: null }));
+});
+
+test('offers a text of this song before one of its namesakes', () => {
+  const lines = { plain: null, synced: [{ time: 1, text: 'one two' }] };
+  const plain = { plain: 'one two', synced: null };
+  const at = (trust: Trust) => ({ shift: 0, pace: 1, score: 3, trust });
+  const offers = [
+    { text: lines, own: false, place: at('likely') },
+    { text: plain, own: true, place: null },
+    { text: lines, own: false, place: at('sure') },
+    { text: lines, own: true, place: at('guess') },
+    { text: lines, own: true, place: at('likely') },
+  ];
+  const order = offers.toSorted(bestFirst).map((offer) => offers.indexOf(offer));
+  assert.deepEqual(order, [4, 2, 3, 1, 0]);
 });
 
 test('leaves only the words of an untimed text', () => {

@@ -1,14 +1,21 @@
 import { create } from 'zustand';
 import type { Track } from '../stores/player';
 import { resolveTrackMeta, useTrackOverridesStore } from '../stores/track-overrides';
-import { lrclibGet, lrclibNames, lrclibSearch, lrclibVersions } from './lrclib';
+import {
+  type LyricsVersion,
+  lrclibByTitle,
+  lrclibGet,
+  lrclibNames,
+  lrclibSearch,
+  lrclibVersions,
+} from './lrclib';
 import { nameSingers } from './lyric-lines';
 import { getLyricsByTrack, type LyricsResult, searchLyricsManual } from './lyrics';
+import { placeThrough, relate } from './lyrics-agree';
 import {
   canImprove,
   hasWords,
   isTranscribed,
-  laterBy,
   richness,
   SEARCH,
   sameWords,
@@ -20,6 +27,7 @@ import { queryClient } from './query-client';
 import type { SongNames } from './same-song';
 import { getArtistDisplay, getSong, isArtistKnown } from './track-display';
 import { isRepaced, withoutPace } from './track-variants';
+import { withSingleQuotes } from './word-lines';
 
 /**
  * Normalises a SoundCloud username that may be CamelCase into a spaced name.
@@ -82,12 +90,17 @@ export function searchNames(track: Track) {
   const song = getSong(track);
   const artist = getArtistDisplay(track).primary;
   const resolved = resolveTrackMeta(track.urn, song.title, artist);
+  /** Who sings is known: a song of the same name by somebody else is another song. */
+  const sure = resolved.artist !== artist || isArtistKnown(track);
+  // Some uploads write "й" as two signs, and the servers find nothing by such a name.
+  const title = resolved.title.normalize('NFC');
+  const name = resolved.artist.normalize('NFC').replace(/\s*\(.*\)\s*$/, '') || resolved.artist;
   return {
-    searchArtist: normalizeArtistName(resolved.artist),
-    searchTitle: resolved.title,
-    cleanTitle: cleanSearchTitle(resolved.title),
-    /** Who sings is known: a song of the same name by somebody else is another song. */
-    sure: resolved.artist !== artist || isArtistKnown(track),
+    // Only the name of an account is written together; "OutKast" is spelled that way.
+    searchArtist: sure ? name : normalizeArtistName(name),
+    searchTitle: title,
+    cleanTitle: cleanSearchTitle(title),
+    sure,
   };
 }
 
@@ -113,6 +126,8 @@ async function withSingers(
   return { ...found, synced: nameSingers(synced, sections?.plain ?? null) };
 }
 
+type Asked = SongNames & { artist: string };
+
 /** How long a text with the time of its lines waits for one with the time of its words. */
 const WORDS_WAIT_MS = 1_800;
 
@@ -123,7 +138,7 @@ const ASK_AGAIN_MS = 4_000;
  * The text with word times, asked for by the names of the track and then by the names lrclib has.
  * Undefined when the server gave no answer at all: that says nothing about the song.
  */
-async function findWords(asked: SongNames & { artist: string }) {
+async function findWords(asked: Asked) {
   const ask = (song: typeof asked) =>
     findWordLyrics(song).catch(async () => {
       await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS));
@@ -211,25 +226,58 @@ async function findLyrics(track: Track, words: boolean): Promise<Found> {
 }
 
 /**
- * Every timed text the servers have for a track, each answer as it comes. For a listener who asked
- * for a better one: a track that is only played takes the first text that will do.
+ * One question of the listener's own search for other texts, asked once however often the button is
+ * pressed. Rejects when the server gives no answer, and then the next press asks again.
+ */
+function askOnce<T>(track: Track, what: string, ask: (asked: Asked) => Promise<T>): Promise<T> {
+  const { searchArtist, cleanTitle, sure } = searchNames(track);
+  // The text of a sped up song was made for a longer one.
+  const seconds = track.duration > 0 && !isRepaced(track) ? track.duration / 1000 : undefined;
+  return queryClient.fetchQuery({
+    queryKey: ['lyrics', what, track.urn, searchArtist, cleanTitle],
+    queryFn: () => ask({ artist: searchArtist, title: cleanTitle, seconds, sure }),
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 30 * 60 * 1000,
+    retry: false,
+  });
+}
+
+/** The timed texts lrclib has for a track, with the lengths of the recordings they belong to. */
+export const versionsFor = (track: Track): Promise<LyricsVersion[]> =>
+  askOnce(track, 'versions', lrclibVersions);
+
+function readable(track: Track, texts: (LyricsResult | null)[]): LyricsResult[] {
+  const { searchTitle } = searchNames(track);
+  return texts.filter(
+    (text): text is LyricsResult =>
+      !!text && richness(text) > 0 && !isTranscribed(text, searchTitle),
+  );
+}
+
+/**
+ * Every text the servers have for a track, each answer as it comes. For a listener who asked for a
+ * better one: a track that is only played takes the first text that will do.
  */
 export function askEverywhere(track: Track): Promise<LyricsResult[]>[] {
-  const { searchArtist, searchTitle, cleanTitle, sure } = searchNames(track);
-  // The text of a sped up song was made for a longer one.
-  const length = isRepaced(track) ? 0 : track.duration;
-  const seconds = length > 0 ? length / 1000 : undefined;
-  const asked = { artist: searchArtist, title: cleanTitle, seconds, sure };
-  const timed = (texts: (LyricsResult | null | undefined)[]) =>
-    texts.filter(
-      (text): text is LyricsResult => !!text?.synced?.length && !isTranscribed(text, searchTitle),
-    );
-  return [
-    findWords(asked).then((text) => [text]),
-    lrclibVersions(asked),
-    getLyricsByTrack(track.urn).then((text) => [text]),
-    searchLyricsManual(searchArtist, cleanTitle, length).then((text) => [text]),
-  ].map((answer) => answer.then(timed).catch(() => []));
+  const answers: Promise<(LyricsResult | null)[]>[] = [
+    versionsFor(track).then((texts) => texts.slice(0, 6)),
+    askOnce(track, 'words', async (asked) => {
+      const text = await findWords(asked);
+      if (text === undefined) throw new Error('the word server gave no answer');
+      return [text];
+    }),
+    askOnce(track, 'known', async () => [await getLyricsByTrack(track.urn)]),
+    askOnce(track, 'manual', async ({ artist, title, seconds = 0 }) => [
+      await searchLyricsManual(artist, title, seconds * 1000),
+    ]),
+  ];
+  return answers.map((answer) => answer.then((texts) => readable(track, texts)).catch(() => []));
+}
+
+/** Texts found by the title alone, for a listener who was shown the wrong ones. */
+export async function askByTitle(track: Track) {
+  const { own, others } = await askOnce(track, 'title', lrclibByTitle);
+  return { own: readable(track, own), others: readable(track, others) };
 }
 
 /**
@@ -243,15 +291,16 @@ function offer(track: Track, stored: LyricsResult, found: LyricsResult) {
   const { overrides, setOverride } = useTrackOverridesStore.getState();
   if (wrong) setOverride(track.urn, { lyricsOffset: undefined, lyricsPace: undefined });
   const { lyricsOffset: mine, lyricsPace = 1 } = (!wrong && overrides[track.urn]) || {};
-  const moved =
-    mine === undefined || !stored.synced || !found.synced
-      ? 0
-      : laterBy(stored.synced, found.synced);
-  if ((!wrong && richness(found) <= richness(stored)) || moved === null) {
+  const mark = mine === undefined ? null : { shift: mine, pace: lyricsPace };
+  const by = mark && stored.synced && found.synced ? relate(found.synced, stored.synced) : null;
+  if ((!wrong && richness(found) <= richness(stored)) || (mark && !by && found.synced)) {
     void noteLyrics(track.urn, asked);
     return;
   }
-  if (mine !== undefined) setOverride(track.urn, { lyricsOffset: mine + moved * lyricsPace });
+  if (mark && by) {
+    const { shift, pace } = placeThrough(by, mark);
+    setOverride(track.urn, { lyricsOffset: shift, lyricsPace: pace });
+  }
   const better = { ...found, ...asked };
   void rememberLyrics(track.urn, better);
   queryClient.setQueryData(lyricsQueryKey(track), better);
@@ -260,7 +309,8 @@ function offer(track: Track, stored: LyricsResult, found: LyricsResult) {
 /** The stored text. One without real times counts as untimed, whatever was made of it. */
 async function storedText(track: Track): Promise<LyricsResult | null> {
   const text = await getOfflineLyrics(track.urn);
-  if (!text?.synced?.length || timedLines(text.synced)) return text;
+  if (!text?.synced?.length) return text;
+  if (timedLines(text.synced)) return { ...text, synced: withSingleQuotes(text.synced) };
   // The listener tried to align what could not be aligned.
   const { setOverride } = useTrackOverridesStore.getState();
   setOverride(track.urn, { lyricsOffset: undefined, lyricsPace: undefined });
