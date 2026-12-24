@@ -112,7 +112,11 @@ def scenario(browser, origin, mode, check_feedback=True):
         cancel.click()
     elif mode == "navigate":
         # A same-document route change exercises React unmount, not a browser reload.
-        page.get_by_role("button", name="Settings", exact=True).first.click()
+        # The wave arrives in the same moment, on a slow computer: the router still shows the old page.
+        context.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", {"rate": 10})
+        page.get_by_role("button", name="Settings", exact=True).first.evaluate(
+            "button => { button.click(); window.finishWave(true); }"
+        )
         expect(page).to_have_url(origin + "/settings")
     elif mode == "retune":
         page.get_by_role("button", name="Focus", exact=True).click()

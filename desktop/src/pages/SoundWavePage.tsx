@@ -91,6 +91,7 @@ type StartIntent = {
   trackUrn: string | undefined;
   playing: boolean;
   filterKey: string;
+  address: string;
   session: number;
   expires: number;
   timer: ReturnType<typeof setTimeout>;
@@ -491,6 +492,7 @@ export function SoundWavePage() {
       trackUrn: player.currentTrack?.urn,
       playing: player.isPlaying,
       filterKey,
+      address: window.location.pathname,
       session: getSessionRevision(),
       expires: Date.now() + WAVE_START_TIMEOUT_MS,
       timer: setTimeout(() => clearStartIntent('timeout'), WAVE_START_TIMEOUT_MS),
@@ -509,7 +511,9 @@ export function SoundWavePage() {
       isPlaying !== intent.playing ||
       player.currentTrack?.urn !== intent.trackUrn ||
       player.isPlaying !== intent.playing ||
-      filterKey !== intent.filterKey
+      filterKey !== intent.filterKey ||
+      // The router keeps this page mounted until the file of the next one is read.
+      window.location.pathname !== intent.address
     ) {
       clearStartIntent();
     } else if (Date.now() >= intent.expires) {
