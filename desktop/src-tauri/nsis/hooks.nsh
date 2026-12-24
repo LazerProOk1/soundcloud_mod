@@ -67,8 +67,9 @@ LangString finishText 1033 "SoundCloud Mod is installed. It will offer new versi
   System::Store L
 !macroend
 
-; Windows draws a bright frame around a dark button or field. Cut it off, and round the corners.
-!macro CutFrame
+; Windows draws a bright frame around a dark button or field, IN pixels from its edge. Cut it off, and
+; round the corners.
+!macro CutFrame IN
   System::Store S
   System::Call "*(i, i, i, i) p .r2"
   System::Call "user32::GetWindowRect(p r1, p r2)"
@@ -76,7 +77,15 @@ LangString finishText 1033 "SoundCloud Mod is installed. It will offer new versi
   System::Free $2
   IntOp $5 $5 - $3
   IntOp $6 $6 - $4
-  System::Call "gdi32::CreateRoundRectRgn(i 1, i 1, i r5, i r6, i 6, i 6) p .r2"
+  System::Call "user32::GetDpiForWindow(p r1) i .r7"
+  ${IfThen} $7 = 0 ${|} StrCpy $7 96 ${|}
+  IntOp $7 $7 * ${IN}
+  IntOp $7 $7 / 96
+  IntOp $5 $5 - $7
+  IntOp $5 $5 + 1
+  IntOp $6 $6 - $7
+  IntOp $6 $6 + 1
+  System::Call "gdi32::CreateRoundRectRgn(i r7, i r7, i r5, i r6, i 6, i 6) p .r2"
   System::Call "user32::SetWindowRgn(p r1, p r2, i 1)"
   System::Store L
 !macroend
@@ -104,7 +113,7 @@ LangString finishText 1033 "SoundCloud Mod is installed. It will offer new versi
       Push $1
       GetDlgItem $1 $HWNDPARENT $1
       System::Call `uxtheme::SetWindowTheme(p r1, ${DARK_THEME})`
-      !insertmacro CutFrame
+      !insertmacro CutFrame 2
       Pop $1
     ${Next}
     GetDlgItem $1 $HWNDPARENT 1046
@@ -112,60 +121,64 @@ LangString finishText 1033 "SoundCloud Mod is installed. It will offer new versi
     Pop $1
   FunctionEnd
 
-  ; Everything inside the current page.
+  ; Everything inside the current page. The page before it can still be there, so look at all of them.
   Function ${UN}PaintPage
     System::Store S
-    FindWindow $0 "#32770" "" $HWNDPARENT
-    SetCtlColors $0 "${MUI_TEXTCOLOR}" "${MUI_BGCOLOR}"
-    StrCpy $1 0
+    StrCpy $0 0
     ${Do}
-      FindWindow $1 "" "" $0 $1
-      ${IfThen} $1 P= 0 ${|} ${ExitDo} ${|}
-      ; A page can ask twice: what is painted stays as it is.
-      System::Call 'user32::GetPropW(p r1, w "painted") p .r2'
-      ${IfThen} $2 P<> 0 ${|} ${Continue} ${|}
-      System::Call 'user32::SetPropW(p r1, w "painted", p 1)'
-      System::Call "user32::GetClassNameW(p r1, w .r2, i 64)"
-      System::Call "user32::GetWindowLongW(p r1, i ${GWL_STYLE}) i .r3"
-      ${Select} $2
-        ${Case} "Static"
-          IntOp $3 $3 & 0x1F
-          ${If} $3 = 0xE
-            !insertmacro SmoothPicture "$PLUGINSDIR\modern-wizard.bmp"
-          ${Else}
-            SetCtlColors $1 "${MUI_TEXTCOLOR}" "${MUI_BGCOLOR}"
-          ${EndIf}
-        ${Case} "Edit"
-          SetCtlColors $1 "${MUI_TEXTCOLOR}" "${FIELD_COLOR}"
-          System::Call 'uxtheme::SetWindowTheme(p r1, w "DarkMode_CFD", p 0)'
-          !insertmacro CutFrame
-        ${Case} "Button"
-          IntOp $3 $3 & 0xF
-          ${If} $3 = 7
-            ShowWindow $1 ${SW_HIDE} ; a frame around one text field
-          ${Else}
-            System::Call `uxtheme::SetWindowTheme(p r1, ${DARK_THEME})`
-            ${If} $3 > 1
-              Call ${UN}PaintChoice
+      FindWindow $0 "#32770" "" $HWNDPARENT $0
+      ${IfThen} $0 P= 0 ${|} ${ExitDo} ${|}
+      SetCtlColors $0 "${MUI_TEXTCOLOR}" "${MUI_BGCOLOR}"
+      StrCpy $1 0
+      ${Do}
+        FindWindow $1 "" "" $0 $1
+        ${IfThen} $1 P= 0 ${|} ${ExitDo} ${|}
+        ; A page can ask twice: what is painted stays as it is.
+        System::Call 'user32::GetPropW(p r1, w "painted") p .r2'
+        ${IfThen} $2 P<> 0 ${|} ${Continue} ${|}
+        System::Call 'user32::SetPropW(p r1, w "painted", p 1)'
+        System::Call "user32::GetClassNameW(p r1, w .r2, i 64)"
+        System::Call "user32::GetWindowLongW(p r1, i ${GWL_STYLE}) i .r3"
+        ${Select} $2
+          ${Case} "Static"
+            IntOp $3 $3 & 0x1F
+            ${If} $3 = 0xE
+              !insertmacro SmoothPicture "$PLUGINSDIR\modern-wizard.bmp"
             ${Else}
-              !insertmacro CutFrame
+              SetCtlColors $1 "${MUI_TEXTCOLOR}" "${MUI_BGCOLOR}"
             ${EndIf}
-          ${EndIf}
-        ${Case} "msctls_progress32"
-          ; Only a bar without a theme takes colours. Its sunken edge goes too.
-          System::Call 'uxtheme::SetWindowTheme(p r1, w "", w "")'
-          System::Call "user32::GetWindowLongW(p r1, i ${GWL_EXSTYLE}) i .r3"
-          IntOp $3 $3 & 0xFFFDFDFF
-          System::Call "user32::SetWindowLongW(p r1, i ${GWL_EXSTYLE}, i r3)"
-          System::Call "user32::GetWindowLongW(p r1, i ${GWL_STYLE}) i .r3"
-          IntOp $3 $3 & 0xFF7FFFFF
-          System::Call "user32::SetWindowLongW(p r1, i ${GWL_STYLE}, i r3)"
-          System::Call "user32::SetWindowPos(p r1, p 0, i 0, i 0, i 0, i 0, i 0x37)"
-          SendMessage $1 0x409 0 ${BAR_COLOR}
-          SendMessage $1 0x2001 0 ${BAR_BACK_COLOR}
-        ${CaseElse}
-          System::Call `uxtheme::SetWindowTheme(p r1, ${DARK_THEME})`
-      ${EndSelect}
+          ${Case} "Edit"
+            SetCtlColors $1 "${MUI_TEXTCOLOR}" "${FIELD_COLOR}"
+            System::Call 'uxtheme::SetWindowTheme(p r1, w "DarkMode_CFD", p 0)'
+            !insertmacro CutFrame 1
+          ${Case} "Button"
+            IntOp $3 $3 & 0xF
+            ${If} $3 = 7
+              ShowWindow $1 ${SW_HIDE} ; a frame around one text field
+            ${Else}
+              System::Call `uxtheme::SetWindowTheme(p r1, ${DARK_THEME})`
+              ${If} $3 > 1
+                Call ${UN}PaintChoice
+              ${Else}
+                !insertmacro CutFrame 2
+              ${EndIf}
+            ${EndIf}
+          ${Case} "msctls_progress32"
+            ; Only a bar without a theme takes colours. Its sunken edge goes too.
+            System::Call 'uxtheme::SetWindowTheme(p r1, w "", w "")'
+            System::Call "user32::GetWindowLongW(p r1, i ${GWL_EXSTYLE}) i .r3"
+            IntOp $3 $3 & 0xFFFDFDFF
+            System::Call "user32::SetWindowLongW(p r1, i ${GWL_EXSTYLE}, i r3)"
+            System::Call "user32::GetWindowLongW(p r1, i ${GWL_STYLE}) i .r3"
+            IntOp $3 $3 & 0xFF7FFFFF
+            System::Call "user32::SetWindowLongW(p r1, i ${GWL_STYLE}, i r3)"
+            System::Call "user32::SetWindowPos(p r1, p 0, i 0, i 0, i 0, i 0, i 0x37)"
+            SendMessage $1 0x409 0 ${BAR_COLOR}
+            SendMessage $1 0x2001 0 ${BAR_BACK_COLOR}
+          ${CaseElse}
+            System::Call `uxtheme::SetWindowTheme(p r1, ${DARK_THEME})`
+        ${EndSelect}
+      ${Loop}
     ${Loop}
     System::Store L
   FunctionEnd

@@ -13,7 +13,7 @@ public static class Win {
   public struct Rect { public int L, T, R, B; }
   delegate bool Each(IntPtr h, IntPtr p);
   [DllImport("user32")] static extern bool EnumWindows(Each f, IntPtr p);
-  [DllImport("user32")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32")] public static extern IntPtr GetDlgItem(IntPtr h, int id);
@@ -48,7 +48,8 @@ function Save-Picture([IntPtr]$Window, [string]$Name) {
   Start-Sleep -Milliseconds 500
   $r = New-Object Win+Rect
   [Win]::DwmGetWindowAttribute($Window, 9, [ref]$r, 16) | Out-Null
-  $bmp = New-Object Drawing.Bitmap ($r.R - $r.L), ($r.B - $r.T)
+  # Windows leaves rubbish in the transparency of a picture that has one.
+  $bmp = New-Object Drawing.Bitmap ($r.R - $r.L), ($r.B - $r.T), ([Drawing.Imaging.PixelFormat]::Format24bppRgb)
   $g = [Drawing.Graphics]::FromImage($bmp)
   $g.CopyFromScreen($r.L, $r.T, 0, 0, $bmp.Size)
   $bmp.Save((Join-Path $Out "$Name.png"))
@@ -85,8 +86,13 @@ Wait-For { [Win]::IsWindowEnabled([Win]::GetDlgItem($w, 1)) } 'the end of the in
 Save-Picture $w '4-installed'; Push-Button $w 1
 Save-Picture $w '5-done'
 # A click on the words of the first checkbox must reach the checkbox under them.
-$page = [Win]::FindWindowEx($w, 0, '#32770', $null)
+$page = 0
+do { $page = [Win]::FindWindowEx($w, $page, '#32770', $null) } until ($page -eq 0 -or [Win]::IsWindowVisible($page))
 $box = [Win]::FindWindowEx($page, 0, 'Button', $null)
+for ($c = [Win]::FindWindowEx($page, 0, $null, $null); $c -ne 0; $c = [Win]::FindWindowEx($page, $c, $null, $null)) {
+  $q = New-Object Win+Rect; [Win]::GetWindowRect($c, [ref]$q) | Out-Null
+  Write-Host "$([Win]::Class($c)) [$([Win]::Text($c))] $($q.L),$($q.T) $($q.R - $q.L)x$($q.B - $q.T)"
+}
 $before = [Win]::SendMessage($box, 0xF0, 0, 0)
 $at = New-Object Win+Rect
 [Win]::GetWindowRect($box, [ref]$at) | Out-Null
