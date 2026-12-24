@@ -1035,7 +1035,7 @@ button:not(:disabled):active,
 @keyframes toast-spring-in {
   from {
     opacity: 0;
-    transform: translateY(24px) scale(0.92);
+    translate: 0 -18px;
   }
 }
 
@@ -1983,4 +1983,12 @@ html:not(.liquid-glass) .glass-artwork::after {
   .app-tooltip {
     animation: none;
   }
+}
+
+/* A digit takes its own width here: in columns of one width a one stands in a hole. */
+.rolling-number .ice-digits {
+  font-variant-numeric: proportional-nums;
+}
+.rolling-number .ice-digit {
+  width: auto;
 }

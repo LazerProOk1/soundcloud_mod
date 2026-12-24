@@ -5,6 +5,7 @@ import {
   busiestHour,
   countListening,
   listeningBars,
+  monthOffsets,
   readListening,
   type ServerStats,
   summarizeListening,
@@ -171,6 +172,14 @@ test('a year has a bar for every month, whole months long', () => {
     ],
   );
   assert.equal(read.change, null);
+});
+
+test('every month begins in the history after all later ones', () => {
+  const month = (date: string, plays: number) => ({ date, plays, listenedMs: 0 });
+  assert.deepEqual(
+    monthOffsets([month('2026-09-01', 40), month('2026-10-01', 0), month('2026-11-01', 7)]),
+    [0, 7],
+  );
 });
 
 test('without the server the week is counted from the entries', () => {

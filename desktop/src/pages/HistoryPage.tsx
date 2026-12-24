@@ -21,6 +21,7 @@ import { Loader2, Trash2 } from '../lib/icons';
 import {
   countListening,
   type ListeningPeriod,
+  monthOffsets,
   readListening,
   type ServerStats,
 } from '../lib/listening-stats';
@@ -94,6 +95,35 @@ function useServerStats(period: ListeningPeriod) {
   });
 }
 
+/** How many plays of a month are enough for the covers of its tower. */
+const MONTH_SAMPLE = 30;
+
+/** The latest plays of every month that has any, a few months at a time. */
+function useMonthEntries(stats: ServerStats | undefined, period: ListeningPeriod) {
+  return useQuery({
+    queryKey: ['history', 'months', period],
+    enabled: stats?.unit === 'month',
+    queryFn: async () => {
+      const offsets = monthOffsets(stats?.timeline ?? []);
+      const entries: HistoryEntry[] = [];
+      while (offsets.length) {
+        const pages = await Promise.all(
+          offsets
+            .splice(0, 3)
+            .map((offset) =>
+              api<{ collection: HistoryEntry[] }>(
+                `/history?limit=${MONTH_SAMPLE}&offset=${offset}`,
+              ),
+            ),
+        );
+        entries.push(...pages.flatMap((page) => page.collection));
+      }
+      return entries;
+    },
+    staleTime: 10 * 60_000,
+  }).data;
+}
+
 /** What was played and when: the days as towers of covers, the leaders, then day by day. */
 export function HistoryPage() {
   const { t } = useTranslation();
@@ -109,11 +139,14 @@ export function HistoryPage() {
   });
   const entries = wide.data?.collection;
   const counted = useServerStats(period);
+  const months = useMonthEntries(counted.isPlaceholderData ? undefined : counted.data, period);
   const listening = useMemo(() => {
     if (!entries) return null;
-    if (counted.data && !counted.isError) return readListening(counted.data, entries);
+    if (counted.data && !counted.isError) {
+      return readListening(counted.data, counted.data.unit === 'month' ? (months ?? []) : entries);
+    }
     return counted.isError ? countListening(entries, period) : null;
-  }, [entries, counted.data, counted.isError, period]);
+  }, [entries, months, counted.data, counted.isError, period]);
   const sentinelRef = useInfiniteScroll(
     !!history.hasNextPage,
     !!history.isFetchingNextPage,
@@ -158,11 +191,11 @@ export function HistoryPage() {
               <ListeningTowers key={period} {...listening} onPoint={setPointed} />
             ) : entries?.length && !listening ? (
               <div className="towers-wait" />
-            ) : (
+            ) : entries?.length || tracks.length ? (
               <p className="text-[14px] text-white/65">
                 {entries?.length ? t('stats.empty') : meta}
               </p>
-            )}
+            ) : null}
           </div>
         </header>
       )}

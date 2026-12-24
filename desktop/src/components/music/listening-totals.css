@@ -4,6 +4,8 @@
   display: flex;
   align-items: flex-end;
   gap: var(--gap);
+  /* The highest tower holds a whole number of square covers. */
+  --wide: calc(var(--height) / var(--floors));
   height: var(--height);
   margin-top: 6px;
 }
@@ -17,19 +19,23 @@
   flex: 1;
   flex-direction: column-reverse;
   align-items: center;
-  gap: var(--gap);
   /* The whole height answers to the pointer, not only the covers. */
   height: 100%;
   min-width: 0;
 }
-/* A day without music keeps its place on the ground. */
-.tower:not(:has(> img, > i))::before {
+.tower::before {
   content: "";
+  position: absolute;
+  bottom: 0;
   width: 100%;
-  max-width: calc(var(--height) / 7 - var(--gap));
+  max-width: var(--wide);
   height: 3px;
   border-radius: 2px;
   background: rgba(255, 255, 255, 0.16);
+}
+/* Only a day without music shows the ground. */
+.tower:has(> .tower-body)::before {
+  content: none;
 }
 .towers[data-named] {
   margin-bottom: 26px;
@@ -42,31 +48,44 @@
   font-size: 13px;
   font-weight: 400;
 }
-.tower > :not(.tower-name) {
-  display: block;
-  flex: none;
+/* The covers stand on the ground and the top one is cut where the time ends. */
+.tower-body {
+  display: flex;
+  flex-direction: column-reverse;
   width: 100%;
-  /* Seven floors at most (BAR_COVERS): the highest tower ends where the page expects it. */
-  max-width: calc(var(--height) / 7 - var(--gap));
-  aspect-ratio: 1;
-  object-fit: cover;
-  border-radius: 20%;
-  background: rgba(255, 255, 255, 0.4);
-  animation: tower-floor 0.6s var(--spring-soft) var(--late) backwards;
+  max-width: var(--wide);
+  min-height: 6px;
+  overflow: hidden;
+  border-radius: clamp(4px, 0.9cqw, 9px);
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--cover-deep) 55%, var(--cover-light)),
+    color-mix(in srgb, var(--cover-light) 70%, #fff)
+  );
+  animation: tower-rise 0.75s var(--ease-out-soft) var(--late) backwards;
   transition:
     filter 0.25s ease-out,
     translate 0.5s var(--spring-soft);
 }
-@keyframes tower-floor {
+.tower-body > img {
+  display: block;
+  flex: none;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+@keyframes tower-rise {
   from {
-    opacity: 0;
-    transform: translateY(-46px);
+    clip-path: inset(100% 0 0 0 round 9px);
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 9px);
   }
 }
-.towers[data-pointed] .tower:not([data-picked]) > :not(.tower-name) {
+.towers[data-pointed] .tower:not([data-picked]) > .tower-body {
   filter: brightness(0.42) saturate(0.7);
 }
-.tower[data-picked] > :not(.tower-name) {
+.tower[data-picked] > .tower-body {
   translate: 0 -5px;
 }
 
@@ -160,7 +179,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tower > :not(.tower-name) {
+  .tower-body {
     animation: none;
   }
 }

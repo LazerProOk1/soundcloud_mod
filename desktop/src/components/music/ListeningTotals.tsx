@@ -2,19 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { art } from '../../lib/formatters';
-import {
-  BAR_COVERS,
-  busiestHour,
-  type ListeningBar,
-  type ListeningStats,
-} from '../../lib/listening-stats';
+import { busiestHour, type ListeningBar, type ListeningStats } from '../../lib/listening-stats';
 import { CoverArt } from '../ui/CoverArt';
 import { RollingNumber } from '../ui/RollingNumber';
 import './listening-totals.css';
 
 /**
- * The days of a period as towers of covers: the more was played, the higher the tower. Pointed at,
- * a day tells its own numbers and reports its cover, so the page can take its light.
+ * The days or months of a period as towers of covers, exactly as high as the time listened. Pointed
+ * at, a tower tells its own numbers and reports its cover, so the page can take its light.
  */
 export function ListeningTowers({
   stats,
@@ -50,6 +45,8 @@ export function ListeningTowers({
       months ? { month: 'short' } : { weekday: 'short' },
     );
   }, [bars, i18n.language]);
+  // How many covers the highest tower has: few bars are wide, so their covers are large.
+  const floors = names ? 4 : 9;
   const caption = !bar
     ? [
         t('stats.playsCount', { count: stats.plays }),
@@ -73,12 +70,12 @@ export function ListeningTowers({
         className="towers"
         data-pointed={bar ? '' : undefined}
         data-named={names ? '' : undefined}
+        style={{ '--floors': floors } as React.CSSProperties}
         onPointerLeave={() => setPicked(null)}
         aria-hidden="true"
       >
         {bars.map((item, i) => {
-          const height =
-            item.plays > 0 ? Math.max(1, Math.round((item.minutes / most) * BAR_COVERS)) : 0;
+          const share = item.plays > 0 ? Math.max(0.05, item.minutes / most) : 0;
           return (
             <span
               key={item.from}
@@ -87,17 +84,24 @@ export function ListeningTowers({
               onPointerEnter={() => setPicked(i)}
             >
               {names && <b className="tower-name">{names.format(item.from)}</b>}
-              {Array.from({ length: height }, (_, floor) => {
-                const src = art(item.covers[floor % (item.covers.length || 1)], 't67x67');
-                const style = { '--late': `${i * 16 + floor * 45}ms` } as React.CSSProperties;
-                return src ? (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: a floor is its place
-                  <img key={floor} src={src} alt="" style={style} />
-                ) : (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: a floor is its place
-                  <i key={floor} style={style} />
-                );
-              })}
+              {share > 0 && (
+                <span
+                  className="tower-body"
+                  style={
+                    { height: `${share * 100}%`, '--late': `${i * 18}ms` } as React.CSSProperties
+                  }
+                >
+                  {item.covers.length > 0 &&
+                    Array.from({ length: Math.ceil(share * floors) }, (_, floor) => (
+                      <img
+                        // biome-ignore lint/suspicious/noArrayIndexKey: a floor is its place
+                        key={floor}
+                        src={art(item.covers[floor % item.covers.length], 't120x120') ?? undefined}
+                        alt=""
+                      />
+                    ))}
+                </span>
+              )}
             </span>
           );
         })}

@@ -145,7 +145,7 @@ export interface Listening {
 
 const MONTH = 30;
 /** No bar shows more covers than this. */
-export const BAR_COVERS = 7;
+const BAR_COVERS = 9;
 
 const midnight = (time: number) => new Date(time).setHours(0, 0, 0, 0);
 /** By the calendar, not by 24 hours: a day with a clock change is shorter or longer. */
@@ -229,7 +229,24 @@ const dayOf = (date: string) => {
   return new Date(year, month - 1, day);
 };
 
-/** The statistics of the server. The covers of the days come from the entries that are loaded. */
+/**
+ * Where the plays of every month begin in the history, which goes from the newest to the oldest: all
+ * later months lie before them. So a month can show its covers without loading the whole history.
+ */
+export function monthOffsets(timeline: ServerStats['timeline']): number[] {
+  let later = 0;
+  return timeline
+    .filter(({ plays }) => plays > 0)
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, MOST_BARS)
+    .map(({ plays }) => {
+      const offset = later;
+      later += plays;
+      return offset;
+    });
+}
+
+/** The statistics of the server. The covers of the bars come from the entries that are loaded. */
 export function readListening(server: ServerStats, entries: HistoryEntry[]): Listening {
   const played = new Map(server.timeline.map((point) => [dayOf(point.date).getTime(), point]));
   const bars: ListeningBar[] = [];
@@ -249,8 +266,7 @@ export function readListening(server: ServerStats, entries: HistoryEntry[]): Lis
       covers: [],
     });
   }
-  // A month is longer than what is loaded: covers in the latest one only would look like a mistake.
-  for (const { playedAt, artworkUrl } of server.unit === 'day' ? entries : []) {
+  for (const { playedAt, artworkUrl } of entries) {
     const at = midnight(Date.parse(playedAt));
     const bar = bars.find(({ from, to }) => at >= from && at <= to);
     if (!bar || !artworkUrl || bar.covers.length >= BAR_COVERS) continue;
