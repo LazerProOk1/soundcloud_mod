@@ -21,7 +21,6 @@ public static class Win {
   [DllImport("user32")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
   [DllImport("user32")] public static extern bool IsWindowEnabled(IntPtr h);
-  [DllImport("user32")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32")] public static extern bool SetProcessDPIAware();
@@ -57,11 +56,21 @@ function Save-Picture([IntPtr]$Window, [string]$Name) {
   $bmp.Save((Join-Path $Out "$Name.png"))
   Write-Host "$Name $($bmp.Width)x$($bmp.Height)"
 }
+# With the mouse, like a person: a message sent to a button does nothing when its window is not in front.
+function Click-At([IntPtr]$Control, [int]$FromLeft) {
+  $r = New-Object Win+Rect
+  [Win]::GetWindowRect($Control, [ref]$r) | Out-Null
+  $x = if ($FromLeft) { $r.L + $FromLeft } else { [int](($r.L + $r.R) / 2) }
+  [Win]::SetCursorPos($x, [int](($r.T + $r.B) / 2)) | Out-Null
+  Start-Sleep -Milliseconds 60
+  [Win]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 60; [Win]::mouse_event(4, 0, 0, 0, 0)
+}
 function Push-Button([IntPtr]$Window, [int]$Id) {
   $button = Wait-For { $b = [Win]::GetDlgItem($Window, $Id); if ([Win]::IsWindowEnabled($b)) { $b } } "button $Id"
-  [Win]::PostMessage($button, 0xF5, 0, 0) | Out-Null
+  Click-At $button
   Start-Sleep -Milliseconds 700
 }
+function Wait-Exit($Process, [string]$What) { $Process.WaitForExit(20000) | Out-Null; Assert $Process.HasExited $What }
 function Assert($Condition, [string]$What) { if (-not $Condition) { throw "Failed: $What" }; Write-Host "ok   $What" }
 
 $exe = "$env:LOCALAPPDATA\SoundCloud Mod\soundcloud-desktop.exe"
@@ -71,8 +80,7 @@ $language = 'HKCU:\Software\LazerProOk1\SoundCloud Mod'
 $p = Start-Process $Setup -PassThru
 $w = Get-Dialog; Save-Picture $w '0-language'; Push-Button $w 1
 $w = Get-Dialog; Save-Picture $w '1-welcome-en'; Push-Button $w 2
-$p.WaitForExit(20000) | Out-Null
-Assert $p.HasExited 'cancel closes the installer'
+Wait-Exit $p 'cancel closes the installer'
 
 # Russian, to the end.
 New-Item -Force $language | Out-Null
@@ -81,7 +89,7 @@ $p = Start-Process $Setup -PassThru
 $w = Get-Dialog; Save-Picture $w '1-welcome'; Push-Button $w 1
 Save-Picture $w '2-folder'
 $install = [Win]::GetDlgItem($w, 1)
-[Win]::PostMessage($install, 0xF5, 0, 0) | Out-Null
+Click-At $install
 Start-Sleep -Milliseconds 250
 Save-Picture $w '3-installing'
 Wait-For { [Win]::IsWindowEnabled([Win]::GetDlgItem($w, 1)) } 'the end of the installation' | Out-Null
@@ -93,14 +101,11 @@ do { $page = [Win]::FindWindowEx($w, $page, '#32770', $any) } until ($page -eq 0
 $box = [Win]::FindWindowEx($page, 0, 'Button', $any)
 Assert ([Win]::Text($box)) 'the page has a checkbox'
 $before = [Win]::SendMessage($box, 0xF0, 0, 0)
-$at = New-Object Win+Rect
-[Win]::GetWindowRect($box, [ref]$at) | Out-Null
-[Win]::SetCursorPos($at.L + 60, [int](($at.T + $at.B) / 2)) | Out-Null
-[Win]::mouse_event(2, 0, 0, 0, 0); [Win]::mouse_event(4, 0, 0, 0, 0)
+Click-At $box 60
 Start-Sleep -Milliseconds 400
 Assert ([Win]::SendMessage($box, 0xF0, 0, 0) -ne $before) 'a click on the words changes the checkbox'
 Save-Picture $w '6-done-unchecked'; Push-Button $w 1
-$p.WaitForExit(20000) | Out-Null
+Wait-Exit $p 'the last button closes the installer'
 Assert (Test-Path $exe) 'the app is installed'
 
 # The updater of the app installs without a question.
@@ -110,7 +115,7 @@ Assert ($p.WaitForExit(90000) -and $p.ExitCode -eq 0) 'the update installs by it
 # A second start offers to reinstall.
 $p = Start-Process $Setup -PassThru
 $w = Get-Dialog; Push-Button $w 1; Save-Picture $w '7-already-installed'; Push-Button $w 2
-$p.WaitForExit(20000) | Out-Null
+Wait-Exit $p 'cancel closes the second start'
 
 $p = Start-Process "$env:LOCALAPPDATA\SoundCloud Mod\uninstall.exe" -PassThru
 $w = Get-Dialog; Save-Picture $w '8-remove'; Push-Button $w 1
