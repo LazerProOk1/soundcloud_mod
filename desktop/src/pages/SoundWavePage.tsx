@@ -47,6 +47,7 @@ import {
 } from '../lib/track-display';
 import { matchesLanguages } from '../lib/track-language';
 import { dedupeSongs, isVariant } from '../lib/track-variants';
+import { findRadio, mergeRadios, type RadioSong } from '../lib/wave-radio';
 import { mixIn, rankWave } from '../lib/wave-rank';
 import { tuneWaveTracks } from '../lib/wave-vibes';
 import { useAuthStore } from '../stores/auth';
@@ -81,6 +82,8 @@ function preferQuality(list: Track[]): Track[] {
 }
 
 const NO_TRACKS: Track[] = [];
+/** How soon a search that a busy server cut short goes on. */
+const RADIO_AGAIN_MS = 20_000;
 const WAVE_START_TIMEOUT_MS = 8_000;
 type StartIntent = {
   trackUrn: string | undefined;
@@ -281,49 +284,37 @@ export function SoundWavePage() {
     return out;
   }, [radioLikes, seeds, refreshSeed]);
   const ytmKey = ytmSeeds.map((s) => s.urn).join(',');
-  const { data: ytmData = NO_TRACKS, isFetching: ytmFetching } = useQuery({
-    queryKey: ['wave-ytm', ytmKey],
+  const { data: radio, isLoading: radioLoading } = useQuery({
+    queryKey: ['wave-ytm-radio', ytmKey],
     enabled: isAuthenticated && useYtm && ytmSeeds.length > 0,
     staleTime: 30 * 60_000,
-    queryFn: async () => {
-      const radios = await Promise.all(
-        ytmSeeds.map((s) =>
-          invoke<{ artist: string; title: string; durationMs: number | null }[]>('wave_ytm_radio', {
-            query: `${getArtistDisplay(s).primary} ${getDisplayTitle(s)}`,
-            durationMs: s.duration || null,
-            limit: 20,
-          }).catch(() => []),
+    queryFn: async () => ({
+      songs: mergeRadios(
+        await Promise.all(
+          ytmSeeds.map((s) =>
+            invoke<RadioSong[]>('wave_ytm_radio', {
+              query: `${getArtistDisplay(s).primary} ${getDisplayTitle(s)}`,
+              durationMs: s.duration || null,
+              limit: 20,
+            }).catch(() => []),
+          ),
         ),
-      );
-      // Round-robin over the radios, one song once.
-      const seen = new Set<string>();
-      const items: { artist: string; title: string; durationMs: number | null }[] = [];
-      for (let i = 0; i < 20; i++) {
-        for (const r of radios) {
-          const it = r[i];
-          if (!it) continue;
-          const key = `${it.artist}|${it.title}`.toLowerCase();
-          if (seen.has(key)) continue;
-          seen.add(key);
-          items.push(it);
-        }
-      }
-      const found: Track[] = [];
-      let next = 0;
-      const worker = async () => {
-        while (next < items.length && found.length < 30) {
-          const it = items[next++];
-          const tr = await matchOnSoundCloud(it);
-          if (tr) found.push(tr);
-        }
-      };
-      // Search is slow (seconds per query): 6 in parallel, stop at 30 hits.
-      await Promise.all(Array.from({ length: 6 }, worker));
-      return found;
-    },
+      ),
+      /** What each song turned out to be here; it outlives a search that a busy server cut short. */
+      known: new Map<string, Track | null>(),
+    }),
+    structuralSharing: false,
   });
+  const { data: ytmData, isLoading: ytmMatching } = useQuery({
+    queryKey: ['wave-ytm', ytmKey],
+    enabled: isAuthenticated && useYtm && !!radio && !likes.busy,
+    staleTime: 30 * 60_000,
+    queryFn: () => findRadio(radio?.songs ?? [], radio?.known ?? new Map(), matchOnSoundCloud),
+    refetchInterval: ({ state }) => (state.data?.whole === false ? RADIO_AGAIN_MS : false),
+  });
+  const ytmFetching = radioLoading || ytmMatching;
   // Off: ignore radio picks still in the query cache too.
-  const ytmTracks = useYtm ? ytmData : NO_TRACKS;
+  const ytmTracks = (useYtm && ytmData?.found) || NO_TRACKS;
 
   const allTracks = useMemo(() => {
     const base = backendWorking ? rawAllTracks : localRecs;
@@ -451,7 +442,8 @@ export function SoundWavePage() {
     (!hideLiked && waveMode === 'similar' && awaitingLikes && latestLikes.length === 0) ||
     (useYtm && (awaitingLikes || ytmFetching));
 
-  const waveFailed = !!data?.failed && !gatheringWave;
+  // Likes that a busy server holds back are no reason to ask for more likes.
+  const waveFailed = (!!data?.failed || likes.busy) && !gatheringWave;
 
   const clearStartIntent = useCallback((status: 'idle' | 'timeout' = 'idle') => {
     if (startPending.current) clearTimeout(startPending.current.timer);
@@ -555,10 +547,11 @@ export function SoundWavePage() {
   const reshapeAfterSeed = useRef(false);
   const ytmApplied = useRef(false);
   useEffect(() => {
-    if (ytmApplied.current || ytmTracks.length === 0 || !isWaveTrack) return;
+    // Once, with the whole pick: a queue rebuilt on every few new songs would never settle.
+    if (ytmApplied.current || !ytmData?.whole || ytmTracks.length === 0 || !isWaveTrack) return;
     ytmApplied.current = true;
     reshapeAfterSeed.current = true;
-  }, [ytmTracks, isWaveTrack]);
+  }, [ytmData, ytmTracks, isWaveTrack]);
   useEffect(() => {
     if (!reshapeAfterSeed.current || !isWaveTrack) return;
     if (seedRelated.length === 0 && ytmTracks.length === 0) return;

@@ -5,6 +5,7 @@ import { TrackCard } from '../components/music/TrackCard';
 import { HorizontalScroll } from '../components/ui/HorizontalScroll';
 import { ShelfSkeleton } from '../components/ui/ShelfSkeleton';
 import { Sleeve } from '../components/ui/Sleeve';
+import { BusyNote } from '../components/ui/Waiting';
 import { art } from '../lib/formatters';
 import {
   type Playlist,
@@ -262,6 +263,7 @@ const FollowingShelf = React.memo(function FollowingShelf({
 
 export function Home() {
   const likedTracksQuery = useLikedTracks();
+  const { busy: playlistsBusy } = useMyPlaylists();
   const followingQuery = useFollowingTracks(20);
 
   // Stable array identities: the hydration hook compares URN lists, but a brand-new
@@ -287,6 +289,7 @@ export function Home() {
       <SoundWavePage />
 
       <div className="px-8 pt-2 pb-6 space-y-9">
+        {(likedTracksQuery.busy || playlistsBusy) && <BusyNote />}
         <QuickTiles liked={likedTracks} />
         {/* Personal shelves: Recently Played -> Liked -> Fresh Releases */}
         <RecentlyPlayedShelf />

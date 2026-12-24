@@ -6,6 +6,7 @@ import type { Track } from '../stores/player';
 import { ApiError, api } from './api';
 import { type ImportItem, matchScore } from './import-match';
 import { queryClient } from './query-client';
+import { isBusy } from './server-busy';
 
 export type { ImportItem };
 
@@ -47,7 +48,7 @@ export async function matchOnSoundCloud(
   } catch (e) {
     // A refusal stops the caller; a network error is thrown too, so the import can retry
     // instead of marking a song "not found" that was never really searched.
-    if (isRefusal(e) || throwOnError) throw e;
+    if (isRefusal(e) || isBusy(e) || throwOnError) throw e;
     return null;
   }
 }

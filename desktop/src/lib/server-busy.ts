@@ -38,14 +38,21 @@ export const isBusy = (error: unknown): boolean =>
 
 /**
  * Repeats for what is the listener's own (likes, playlists, history): no page can do without it, so a
- * busy server is asked until it answers. React Query waits longer every time, half a minute at most.
+ * busy server is asked until it answers, with the pauses of `busyDelay`.
  */
 export const untilFree = (failures: number, error: unknown): boolean =>
   isBusy(error) || failures < 1;
 
 /**
+ * How long to wait after a refusal. The server itself asks for three seconds (`Retry-After`); pauses of
+ * half a minute missed the short moments when it is free, and the lists stayed away for minutes.
+ */
+export const busyDelay = (failures: number, longestMs = 10_000): number =>
+  Math.min(1_000 * 2 ** failures, longestMs);
+
+/**
  * The longest pause while somebody looks at the screen and waits: a busy server has free moments of a
- * few seconds, and a sign-in that sleeps for half a minute misses them.
+ * few seconds, and a sign-in must not sleep through them.
  */
 export const WATCHED_PAUSE_MS = 4_000;
 
@@ -53,16 +60,14 @@ export const WATCHED_PAUSE_MS = 4_000;
 export async function untilAnswered<T>(
   ask: () => Promise<T>,
   needed: () => boolean,
-  longestMs = 30_000,
+  longestMs?: number,
 ): Promise<T> {
   for (let failures = 0; ; failures++) {
     try {
       return await ask();
     } catch (error) {
       if (!isBusy(error)) throw error;
-      await new Promise((resolve) =>
-        setTimeout(resolve, Math.min(1_000 * 2 ** failures, longestMs)),
-      );
+      await new Promise((resolve) => setTimeout(resolve, busyDelay(failures, longestMs)));
       if (!needed()) throw error;
     }
   }
