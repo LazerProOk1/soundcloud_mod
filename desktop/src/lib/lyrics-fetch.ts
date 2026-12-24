@@ -290,8 +290,8 @@ function offer(track: Track, stored: LyricsResult, found: LyricsResult) {
   const wrong = stored.search !== SEARCH && !sameWords(stored, found);
   const { overrides, setOverride } = useTrackOverridesStore.getState();
   if (wrong) setOverride(track.urn, { lyricsOffset: undefined, lyricsPace: undefined });
-  const { lyricsOffset: mine, lyricsPace = 1 } = (!wrong && overrides[track.urn]) || {};
-  const mark = mine === undefined ? null : { shift: mine, pace: lyricsPace };
+  const { lyricsOffset: mine, lyricsPace } = (!wrong && overrides[track.urn]) || {};
+  const mark = mine === undefined ? null : { shift: mine, pace: lyricsPace ?? 1 };
   const by = mark && stored.synced && found.synced ? relate(found.synced, stored.synced) : null;
   if ((!wrong && richness(found) <= richness(stored)) || (mark && !by && found.synced)) {
     void noteLyrics(track.urn, asked);
@@ -299,7 +299,9 @@ function offer(track: Track, stored: LyricsResult, found: LyricsResult) {
   }
   if (mark && by) {
     const { shift, pace } = placeThrough(by, mark);
-    setOverride(track.urn, { lyricsOffset: shift, lyricsPace: pace });
+    // A mark that said nothing about the pace still says nothing.
+    const told = lyricsPace !== undefined || pace !== 1;
+    setOverride(track.urn, { lyricsOffset: shift, lyricsPace: told ? pace : undefined });
   }
   const better = { ...found, ...asked };
   void rememberLyrics(track.urn, better);

@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useMemo } from 'react';
 import { useCachedUrnsStore } from '../stores/cached-urns';
 import type { Track } from '../stores/player';
-import { useTrackOverridesStore } from '../stores/track-overrides';
+import { type TrackOverride, useTrackOverridesStore } from '../stores/track-overrides';
 import { getCacheInfo } from './cache';
 import { lrclibRelease } from './lrclib';
 import { retimeLyrics } from './lyric-lines';
@@ -22,16 +22,24 @@ const NOTICED_SECS = 0.4;
  * What an earlier way of listening could not place is heard once more: the second one notices an
  * upload that runs faster or slower without saying so, the third one asks for the length of the
  * release where a text does not tell it, the fourth one looks far and at any pace, the fifth one
- * knows where the text stands in every other release.
+ * knows where the text stands in every other release, the sixth one hears single words and believes
+ * the text itself before other releases.
  */
-const HEARING = 5;
+const HEARING = 6;
+/** A shift set by hand this close to a place that was heard means that very place. */
+const SAME_PLACE_SECS = 1.5;
 
-/** The places other releases of the song give a text, the way the native side takes them. */
-export const toldTo = (track: Track, text: LyricsResult, versions: Version[]) =>
-  toldPlaces(text.synced ?? [], versions, track.duration / 1000).map(({ pace, shift }) => [
-    pace,
-    shift,
-  ]);
+/** Everything the native side needs to look for the place of a text. */
+export const toPlace = (track: Track, text: LyricsResult, versions: Version[]) => {
+  const lines = text.synced?.filter((line) => line.text.trim()) ?? [];
+  return {
+    times: {
+      lines: lines.map((line) => line.time),
+      words: lines.flatMap(({ time, words }) => words?.map((word) => time + word.start) ?? []),
+    },
+    told: toldPlaces(text.synced ?? [], versions, track.duration / 1000, text.duration),
+  };
+};
 
 /** Hears from the sound where the text belongs; null when it already fits or the sound is not clear. */
 async function fitLyrics(track: Track, lyrics: LyricsResult): Promise<LyricsFit | null> {
@@ -41,26 +49,38 @@ async function fitLyrics(track: Track, lyrics: LyricsResult): Promise<LyricsFit 
   if (!info || !lyrics.synced) return null;
   const versions = await versionsFor(track).catch(() => null);
   const { synced } = lyrics;
-  // A copy of the text there was given to more recordings, and most of them have the right length.
+  // A text that does not say what it was timed to: most of its copies elsewhere do.
   const copy = versions?.find((version) => sameTimes(version.synced, synced));
-  let duration = copy?.duration ?? lyrics.duration;
+  let duration = lyrics.duration ?? copy?.duration;
   const repaced = isRepaced(track);
   if (duration === undefined && repaced) {
     const { searchArtist, cleanTitle } = searchNames(track);
-    // A text that does not say what it was timed to belongs to the release, most likely.
+    // It belongs to the release, most likely.
     duration = await lrclibRelease(searchArtist, cleanTitle);
   }
   const fit = await invoke<LyricsFit | null>('audio_fit_lyrics', {
     path: info.path,
-    times: synced.filter((line) => line.text.trim()).map((line) => line.time),
+    ...toPlace(track, { ...lyrics, duration }, versions ?? []),
     madeFor: duration ?? null,
     repaced,
-    told: toldTo(track, lyrics, versions ?? []),
   });
   const noticed = fit && (fit.pace !== 1 || Math.abs(fit.shift) >= NOTICED_SECS) ? fit : null;
   // Without the other releases the text is heard once more next time.
   void noteLyrics(track.urn, { duration, fit: noticed, hearing: versions ? HEARING : undefined });
   return noticed;
+}
+
+/**
+ * Where the listener has put the lines. A mark without a pace was made when only the start could be
+ * moved: if the voice puts the middle of the text where the mark does, the mark meant that place.
+ */
+function markedPlace(lines: LyricLine[], mine: TrackOverride, fit: LyricsFit | null | undefined) {
+  const { lyricsOffset: shift = 0, lyricsPace: pace } = mine;
+  if (pace !== undefined) return { shift, pace };
+  const middle = (lines[0].time + lines[lines.length - 1].time) / 2;
+  const heard = fit && middle * (fit.pace - 1) + fit.shift;
+  if (fit && Math.abs((heard ?? 0) - shift) < SAME_PLACE_SECS) return fit;
+  return { shift, pace: 1 };
 }
 
 /**
@@ -71,8 +91,7 @@ export function useFittedLyrics(track: Track, lyrics: LyricsResult | null | unde
   const lines = lyrics?.synced?.length ? lyrics.synced : null;
   // The whole file is needed; it is there soon after a track starts.
   const onDisk = useCachedUrnsStore((s) => s.urns.has(track.urn));
-  const mine = useTrackOverridesStore((s) => s.overrides[track.urn]?.lyricsOffset);
-  const myPace = useTrackOverridesStore((s) => s.overrides[track.urn]?.lyricsPace);
+  const mine = useTrackOverridesStore((s) => s.overrides[track.urn]);
   const { data: fit } = useQuery({
     queryKey: ['lyrics', 'fit', track.urn, lines?.map((line) => line.time)],
     queryFn: () => (lyrics ? fitLyrics(track, lyrics) : null),
@@ -80,8 +99,8 @@ export function useFittedLyrics(track: Track, lyrics: LyricsResult | null | unde
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   });
-  const shift = mine ?? fit?.shift ?? 0;
-  const pace = myPace ?? fit?.pace ?? 1;
+  const marked = lines && mine?.lyricsOffset !== undefined;
+  const { shift, pace } = (marked ? markedPlace(lines, mine, fit) : fit) ?? { shift: 0, pace: 1 };
   const fitted: LyricLine[] | null = useMemo(
     () => (lines && (shift || pace !== 1) ? retimeLyrics(lines, shift, pace) : lines),
     [lines, shift, pace],

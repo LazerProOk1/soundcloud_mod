@@ -106,8 +106,10 @@ export interface Version {
 const MOST_AFTER_SECS = 60;
 /** Lengths of one recording differ this much from upload to upload. */
 const SAME_SECS = 1.5;
-/** A recording of the usual length runs at the usual speed, give or take. */
-const NEAR_PACE = 0.03;
+/** Lengths are rounded to a second: this close they are of one recording. */
+const SAME_PACE = 0.002;
+/** How seldom nothing but the text itself, or the usual pace, is right against what is known. */
+const UNTOLD = 1 / 8;
 /** One upload in eight runs this much faster than the release, whatever its title says. */
 const USUAL_PACE = 0.981;
 
@@ -123,34 +125,43 @@ export function usualLength(lines: Line[], lengths: number[]): number | undefine
   return real.sort((a, b) => votes(b) - votes(a))[0];
 }
 
+/** A place and how many releases speak for it. */
+export interface Told extends Relation {
+  votes: number;
+}
+
 /**
- * Where a text belongs in a recording this long if that is one of the known releases, sped up or
- * slowed down as a whole: the places worth a closer look.
+ * Where a text may belong in a recording this long if that is one of the known releases, sped up or
+ * slowed down as a whole. `own` is the length the text came with: it goes before all others.
  */
-export function toldPlaces(text: Line[], versions: Version[], seconds: number): Relation[] {
+export function toldPlaces(
+  text: Line[],
+  versions: Version[],
+  seconds: number,
+  own?: number,
+): Told[] {
   const known = versions.flatMap(({ lines, lengths }) => {
     const real = possible(lengths, lines[lines.length - 1]?.time ?? 0);
     const by = real.length ? relate(text, lines) : null;
-    return by ? real.map((length) => ({ by, length })) : [];
+    return by ? real.map((length) => ({ by, length, votes: 1 })) : [];
   });
-  const same = known.filter(({ length }) => Math.abs(length - seconds) < SAME_SECS).length;
-  const usual = same > known.length / 2;
-  const told: Relation[] = [];
-  const places = known.map(({ by, length }) => ({
-    pace: (by.pace * seconds) / length,
-    shift: (by.shift * seconds) / length,
-    speed: seconds / length,
-  }));
-  for (const { pace, shift, speed } of [
-    ...places,
-    { pace: USUAL_PACE, shift: 0, speed: USUAL_PACE },
-  ])
-    if (
-      pace > 0.6 &&
-      pace < 1.7 &&
-      !(usual && Math.abs(speed - 1) > NEAR_PACE) &&
-      !told.some((one) => Math.abs(one.pace - pace) < 0.003 && Math.abs(one.shift - shift) < 1)
-    )
-      told.push({ pace, shift });
+  const itself: Relation = { pace: 1, shift: 0 };
+  if (own && own >= (text[text.length - 1]?.time ?? 0))
+    known.push({ by: itself, length: own, votes: known.length + 1 });
+  const told: Told[] = [];
+  const tell = ({ pace, shift }: Relation, votes: number) => {
+    if (pace < 0.6 || pace > 1.7) return;
+    const near = told.find(
+      (one) => Math.abs(one.pace - pace) < 0.003 && Math.abs(one.shift - shift) < 1,
+    );
+    if (near) near.votes += votes;
+    else told.push({ pace: Math.abs(pace - 1) < SAME_PACE ? 1 : pace, shift, votes });
+  };
+  // The most trusted place is kept as it is, and the ones next to it only speak for it.
+  for (const { by, length, votes } of known.sort((a, b) => b.votes - a.votes))
+    tell(placeThrough(by, { pace: seconds / length, shift: 0 }), votes);
+  const most = Math.max(1, ...told.map((one) => one.votes));
+  tell(itself, most * UNTOLD);
+  tell({ pace: USUAL_PACE, shift: 0 }, most * UNTOLD);
   return told;
 }

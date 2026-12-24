@@ -41,12 +41,20 @@ test('takes the length most copies of a text agree on', () => {
   assert.equal(usualLength(lines(), [95]), undefined);
 });
 
-test('tells where a text belongs by the lengths of the other releases', () => {
+test('tells where a text belongs by the lengths of the releases', () => {
   const versions = [{ lines: lines((at) => at + 5), lengths: [150] }];
   const told = toldPlaces(lines(), versions, 135);
   // The same recording played in nine tenths of the time.
   assert.ok(told.some(({ pace, shift }) => Math.abs(pace - 0.9) < 1e-6 && shift === 4.5));
-  // Most releases are as long as this one: it is not sped up, whatever the odd one says.
-  const usual = [{ lines: lines(), lengths: [135, 135.5, 134.6, 150] }];
-  assert.ok(toldPlaces(lines(), usual, 135).every(({ pace }) => Math.abs(pace - 1) < 0.03));
+  // Nobody knows the length of the text: it may still stand right, or run at the usual pace.
+  for (const usual of [1, 0.981]) assert.ok(told.some(({ pace }) => pace === usual));
+});
+
+test('believes the length a text came with before all others', () => {
+  const versions = [{ lines: lines(), lengths: [140, 141, 139.4] }];
+  const first = toldPlaces(lines(), versions, 135, 135.2)[0];
+  assert.deepEqual([first.pace, first.shift], [1, 0]);
+  assert.ok(toldPlaces(lines(), versions, 135, 135.2).every((one) => one.votes <= first.votes));
+  // A length the text does not fit into says nothing.
+  near(toldPlaces(lines(), versions, 135, 60)[0].pace, 135 / 140, 0.001);
 });

@@ -2,6 +2,7 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::audio::device;
 use crate::audio::engine;
+use crate::audio::lyric_fit::{self, Fit, Place, Times, Told};
 use crate::audio::state::AudioState;
 use crate::audio::timing;
 use crate::audio::types::{AudioLoadResult, AudioSink, StreamLoadResult};
@@ -61,13 +62,13 @@ pub async fn audio_analyze_track(
 #[tauri::command]
 pub async fn audio_fit_lyrics(
     path: String,
-    times: Vec<f64>,
+    times: Times,
     made_for: Option<f64>,
     repaced: bool,
-    told: Vec<(f64, f64)>,
-) -> Result<Option<crate::audio::lyric_fit::Fit>, String> {
+    told: Vec<Told>,
+) -> Result<Option<Fit>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let heard = crate::audio::lyric_fit::hear(std::path::Path::new(&path))?;
+        let heard = lyric_fit::hear(std::path::Path::new(&path))?;
         Ok(heard.and_then(|swells| swells.fit(&times, made_for, repaced, &told)))
     })
     .await
@@ -76,16 +77,16 @@ pub async fn audio_fit_lyrics(
 
 /// Where a text may belong in this file, looked for far and at any pace, the best place first.
 /// `taps`: lines the listener has marked, as pairs of the line's own time and when it was heard.
-/// `told`: places that are known from elsewhere, as pairs of the pace and the shift.
+/// `told`: places that are known from elsewhere.
 #[tauri::command]
 pub async fn audio_place_lyrics(
     path: String,
-    times: Vec<f64>,
+    times: Times,
     taps: Vec<(f64, f64)>,
-    told: Vec<(f64, f64)>,
-) -> Result<Vec<crate::audio::lyric_fit::Place>, String> {
+    told: Vec<Told>,
+) -> Result<Vec<Place>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let heard = crate::audio::lyric_fit::hear(std::path::Path::new(&path))?;
+        let heard = lyric_fit::hear(std::path::Path::new(&path))?;
         Ok(heard.map_or_else(Vec::new, |swells| swells.places(&times, &taps, &told)))
     })
     .await

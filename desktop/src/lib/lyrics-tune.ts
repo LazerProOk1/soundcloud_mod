@@ -7,8 +7,9 @@ import { useCachedUrnsStore } from '../stores/cached-urns';
 import type { Track } from '../stores/player';
 import { getCacheInfo } from './cache';
 import type { LyricsResult } from './lyrics';
+import type { Version } from './lyrics-agree';
 import { askByTitle, askEverywhere, versionsFor } from './lyrics-fetch';
-import { toldTo } from './lyrics-fit';
+import { toPlace } from './lyrics-fit';
 import {
   bestFirst,
   fitsBetter,
@@ -52,18 +53,17 @@ async function fileOf(urn: string, signal: AbortSignal): Promise<string> {
 }
 
 /** The places a text may stand at, the best first. */
-const hear = (path: string, text: LyricsResult, near: { taps?: Tap[]; told?: number[][] }) =>
-  invoke<Place[]>('audio_place_lyrics', {
-    path,
-    times: text.synced?.filter((line) => line.text.trim()).map((line) => line.time) ?? [],
-    taps: near.taps ?? [],
-    told: near.told ?? [],
-  });
+const hear = (
+  path: string,
+  track: Track,
+  text: LyricsResult,
+  { taps = [], versions = [] }: { taps?: Tap[]; versions?: Version[] },
+) => invoke<Place[]>('audio_place_lyrics', { path, ...toPlace(track, text, versions), taps });
 
 /** Where the voice puts a text near the marked lines; null while the track is not on the disk. */
 export async function placeByTaps(track: Track, text: LyricsResult, taps: Tap[]) {
   const file = await getCacheInfo(track.urn);
-  return file ? ((await hear(file.path, text, { taps }))[0] ?? null) : null;
+  return file ? ((await hear(file.path, track, text, { taps }))[0] ?? null) : null;
 }
 
 /** A text and all places it may stand at, the best first. */
@@ -90,8 +90,7 @@ export async function tuneLyrics(
   const path = await fileOf(track.urn, signal);
   const versions = await known;
   const placed = async (text: LyricsResult): Promise<Heard> => {
-    const told = toldTo(track, text, versions);
-    const places = text.synced ? await hear(path, text, { told }) : [];
+    const places = text.synced ? await hear(path, track, text, { versions }) : [];
     signal.throwIfAborted();
     return { text, place: places[0] ?? null, places };
   };
@@ -162,8 +161,8 @@ export async function otherLyrics(
   ];
   const offers = await Promise.all(
     texts.map(async ({ text, own }): Promise<Offered<LyricsResult>> => {
-      const told = own ? toldTo(track, text, versions) : [];
-      const places = file && text.synced ? await hear(file.path, text, { told }) : [];
+      const near = own ? { versions } : {};
+      const places = file && text.synced ? await hear(file.path, track, text, near) : [];
       return { text, own, place: places[0] ?? null };
     }),
   );

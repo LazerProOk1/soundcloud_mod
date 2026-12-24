@@ -149,9 +149,7 @@ export function useLyrics(track: Track) {
   const { marks, history } = mine;
   /** The place the listener gave the text; undefined while the app decides. */
   const place: LyricsFit | undefined =
-    override?.lyricsOffset === undefined
-      ? undefined
-      : { shift: override.lyricsOffset, pace: override.lyricsPace ?? pace };
+    override?.lyricsOffset === undefined ? undefined : { shift, pace };
   /** To be called before a change that can be taken back. */
   const remember = (small = false) => {
     if (!data || (small && history[history.length - 1]?.small)) return;
