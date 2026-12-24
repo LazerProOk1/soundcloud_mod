@@ -72,6 +72,19 @@ test('the profile is asked for with longer pauses, and only while somebody needs
   await pass(1);
   assert.equal(await answer, 'profile');
 
+  let tries = 0;
+  const watched = untilAnswered(
+    async () => {
+      if (++tries < 6) throw { status: 503 };
+      return 'page';
+    },
+    () => true,
+    4_000,
+  );
+  await pass(0);
+  for (const pause of [1_000, 2_000, 4_000, 4_000, 4_000]) await pass(pause);
+  assert.equal(await watched, 'page');
+
   let needed = true;
   let stray = 0;
   const left = untilAnswered(

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createLinkRequest, getLinkStatus } from '../../lib/qr-link';
-import { isBusy, untilAnswered } from '../../lib/server-busy';
+import { isBusy, untilAnswered, WATCHED_PAUSE_MS } from '../../lib/server-busy';
 
 interface QrLinkState {
   status: 'idle' | 'creating' | 'pending' | 'claimed' | 'failed' | 'expired';
@@ -53,14 +53,18 @@ export function useQrLink(mode: 'pull' | 'push', onSuccess?: (sessionId: string)
     const wanted = () => runRef.current === run;
     setState({ status: 'creating' });
     try {
-      const created = await untilAnswered(async () => {
-        try {
-          return await createLinkRequest(mode);
-        } catch (error) {
-          if (wanted() && isBusy(error)) setState({ status: 'creating', busy: true });
-          throw error;
-        }
-      }, wanted);
+      const created = await untilAnswered(
+        async () => {
+          try {
+            return await createLinkRequest(mode);
+          } catch (error) {
+            if (wanted() && isBusy(error)) setState({ status: 'creating', busy: true });
+            throw error;
+          }
+        },
+        wanted,
+        WATCHED_PAUSE_MS,
+      );
       if (!wanted()) return;
       setState({
         status: 'pending',

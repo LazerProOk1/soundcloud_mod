@@ -43,14 +43,26 @@ export const isBusy = (error: unknown): boolean =>
 export const untilFree = (failures: number, error: unknown): boolean =>
   isBusy(error) || failures < 1;
 
+/**
+ * The longest pause while somebody looks at the screen and waits: a busy server has free moments of a
+ * few seconds, and a sign-in that sleeps for half a minute misses them.
+ */
+export const WATCHED_PAUSE_MS = 4_000;
+
 /** The same for a request outside React Query, for as long as somebody needs the answer. */
-export async function untilAnswered<T>(ask: () => Promise<T>, needed: () => boolean): Promise<T> {
+export async function untilAnswered<T>(
+  ask: () => Promise<T>,
+  needed: () => boolean,
+  longestMs = 30_000,
+): Promise<T> {
   for (let failures = 0; ; failures++) {
     try {
       return await ask();
     } catch (error) {
       if (!isBusy(error)) throw error;
-      await new Promise((resolve) => setTimeout(resolve, Math.min(1_000 * 2 ** failures, 30_000)));
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.min(1_000 * 2 ** failures, longestMs)),
+      );
       if (!needed()) throw error;
     }
   }

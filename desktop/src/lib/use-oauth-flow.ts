@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchWithAuthFallback } from './api-client';
 import { API_HOSTS } from './constants';
 import { pickHealthy } from './host-health';
-import { isBusy, untilAnswered } from './server-busy';
+import { isBusy, untilAnswered, WATCHED_PAUSE_MS } from './server-busy';
 
 interface LoginResponse {
   url: string;
@@ -23,8 +23,6 @@ export type OAuthFlowError = { kind: 'failed' | 'expired' | 'unreachable'; messa
 
 const POLL_INTERVAL_MS = 700;
 const POLL_TIMEOUT_MS = 8_000;
-/** A busy server is asked less often. */
-const BUSY_INTERVAL_MS = 4_000;
 /** No answer of any kind for this long, a busy "retry shortly" included: the server is gone. */
 const UNREACHABLE_AFTER_MS = 45_000;
 
@@ -79,7 +77,11 @@ export function useOAuthFlow(
 
     let login: LoginResponse;
     try {
-      login = await untilAnswered(() => ask<LoginResponse>('/auth/login'), wanted);
+      login = await untilAnswered(
+        () => ask<LoginResponse>('/auth/login'),
+        wanted,
+        WATCHED_PAUSE_MS,
+      );
     } catch (error) {
       console.error('[Auth] /auth/login FAILED', error);
       fail({ kind: 'unreachable', message: String(error) });
@@ -106,7 +108,7 @@ export function useOAuthFlow(
         // The listener may be done in the browser by now: one refusal must not end the sign-in.
         if (isBusy(error)) {
           answeredAt = performance.now();
-          interval = BUSY_INTERVAL_MS;
+          interval = WATCHED_PAUSE_MS;
         } else if (performance.now() - answeredAt > UNREACHABLE_AFTER_MS) {
           console.error('[Auth] No answer for', UNREACHABLE_AFTER_MS, 'ms:', error);
           fail({ kind: 'unreachable', message: 'Backend not responding' });
