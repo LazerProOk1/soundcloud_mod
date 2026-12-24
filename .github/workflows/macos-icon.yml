@@ -1,0 +1,35 @@
+name: macOS icon
+
+# Xcode compiles the icon that follows the system's light and dark mode. The result is kept in
+# desktop/src-tauri/icons/Assets.car, so that a build does not need Xcode: after a change of the
+# source take the artifact of this run and commit it.
+on:
+  push:
+    paths: ['desktop/macos-icons/**', '.github/workflows/macos-icon.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash desktop/macos-icons/compile.sh "$RUNNER_TEMP/icon"
+      - name: Draw every look for a check by eye
+        run: |
+          tool=$(find /Applications/Xcode*.app/Contents -name ictool -type f 2>/dev/null | head -1)
+          test -n "$tool"
+          for look in Default Dark ClearLight ClearDark TintedLight TintedDark; do
+            "$tool" desktop/macos-icons/AppIcon.icon --export-preview macOS "$look" 512 512 1 \
+              "$RUNNER_TEMP/icon/$look.png"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-icon
+          path: ${{ runner.temp }}/icon
+          if-no-files-found: error
