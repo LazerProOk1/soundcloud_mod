@@ -2,8 +2,8 @@
 //! re-upload starts later, is cut or runs faster. The voice swells where a line begins, so the
 //! lines are slid along the recording until most of them meet such a swell.
 
-use std::path::Path;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use rodio::Source;
 use rustfft::{num_complex::Complex, FftPlanner};
@@ -37,6 +37,18 @@ const USUAL_PACE: f64 = 0.981;
 /// Without a third of its lines the text has to land on the same spot.
 const SAME_SPOT_SECS: f64 = 0.2;
 const MIN_LINES: usize = 10;
+/// How far and at which paces a text is looked for when the listener asks for it.
+const WIDE_SECS: f64 = 30.0;
+const WIDE_PACES: (f64, f64) = (0.72, 1.4);
+/// Two neighbouring paces part by a quarter of a second over a song.
+const PACE_STEP: f64 = 0.0012;
+/// Among so many places some fit by chance: those that rarely happen have to fit better.
+const ODD_PACE: f32 = 1.2;
+const USUAL_PACE_COST: f32 = 0.6;
+const FAR_COST: f32 = 0.02;
+/// Texts of other songs get this far about once in forty times.
+const SURE: (f32, f32) = (4.5, 0.7);
+const LIKELY: (f32, f32) = (3.7, 0.45);
 
 /// `time * pace + shift` is when a line sounds here.
 #[derive(serde::Serialize, Clone, Copy, Debug, PartialEq)]
@@ -47,10 +59,22 @@ pub struct Fit {
     pub score: f32,
 }
 
+/// A place found without trusting the length or the pace a text claims.
+#[derive(serde::Serialize, Clone, Copy, Debug, PartialEq)]
+pub struct Place {
+    pub shift: f64,
+    pub pace: f64,
+    pub score: f32,
+    /// False when it only looks right and has to be checked by ear.
+    pub sure: bool,
+}
+
 /// How sharply the voice swells at every moment of a recording.
 pub struct Swells {
     rise: Vec<f32>,
     hop: f64,
+    /// How loud the voice is, ten times a second, for the eye.
+    voice: Vec<u8>,
 }
 
 impl Swells {
@@ -129,7 +153,12 @@ impl Swells {
         Some(Self {
             rise: soften(&sum, 3),
             hop,
+            voice: outline(&centre, hop),
         })
+    }
+
+    pub fn voice(&self) -> &[u8] {
+        &self.voice
     }
 
     fn duration(&self) -> f64 {
@@ -238,6 +267,83 @@ impl Swells {
         })
     }
 
+    /// Tries the text at every pace and every shift within reach.
+    pub fn place(&self, times: &[f64]) -> Option<Place> {
+        let lines = Line::all(times);
+        if lines.len() < MIN_LINES {
+            return None;
+        }
+        let cost = |pace: f64| match pace {
+            1.0 => 0.0,
+            p if (p - USUAL_PACE).abs() < 0.002 || (p * USUAL_PACE - 1.0).abs() < 0.002 => {
+                USUAL_PACE_COST
+            }
+            _ => ODD_PACE,
+        };
+        let steps = ((WIDE_PACES.1 - WIDE_PACES.0) / PACE_STEP) as usize;
+        let mut tries: Vec<(f32, f64, f64)> = (0..=steps)
+            .map(|i| WIDE_PACES.0 + i as f64 * PACE_STEP)
+            // The pace of the text itself is tried exactly, not nearly.
+            .filter(|pace| (pace - 1.0).abs() > PACE_STEP * 0.6)
+            .chain([1.0])
+            .map(|pace| {
+                let (score, shift) = self.top(&lines, pace, (-WIDE_SECS, WIDE_SECS));
+                (score - cost(pace), pace, shift)
+            })
+            .collect();
+        tries.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let (score, pace, shift) = tries[0];
+        let (first, last) = (lines[0].time, lines[lines.len() - 1].time);
+        let apart = |pace2: f64, shift2: f64, at: f64| (at * (pace2 - pace) + shift2 - shift).abs();
+        let rival = tries
+            .iter()
+            .find(|(_, p, s)| apart(*p, *s, first).max(apart(*p, *s, last)) > 1.0)
+            .map_or(0.0, |rival| rival.0);
+        let passes = |(least, lead): (f32, f32)| score >= least && score - rival >= lead;
+        if !passes(LIKELY) {
+            return None;
+        }
+        // Between two steps of the pace the end of a long song is still a little off.
+        let near = (shift - 0.6, shift + 0.6);
+        let (_, pace, shift) = (-6..=6)
+            .filter(|_| pace != 1.0)
+            .map(|i| pace + f64::from(i) * PACE_STEP / 6.0)
+            .map(|pace| {
+                let (score, shift) = self.top(&lines, pace, near);
+                (score, pace, shift)
+            })
+            .fold((f32::MIN, pace, shift), |a, b| if b.0 > a.0 { b } else { a });
+        Some(Place { shift, pace, score, sure: passes(SURE) })
+    }
+
+    /// The best shift at one pace. Lines that fall outside the recording speak against it.
+    fn top(&self, lines: &[Line], pace: f64, (from, to): (f64, f64)) -> (f32, f64) {
+        let first = (from / self.hop).round() as i64;
+        let count = ((to - from) / self.hop) as usize + 1;
+        let (mut sums, mut weights) = (vec![0.0f32; count], vec![0.0f32; count]);
+        let mut total = 0.0;
+        for line in lines {
+            let square = line.weight * line.weight;
+            total += square;
+            let at = (line.time * pace / self.hop).round() as i64 + first;
+            let skip = (-at).clamp(0, count as i64) as usize;
+            let rises = &self.rise[(at.max(0) as usize).min(self.rise.len())..];
+            for ((sum, weight), rise) in
+                (sums[skip..].iter_mut().zip(&mut weights[skip..])).zip(rises)
+            {
+                *sum += line.weight * rise.clamp(-1.5, 2.5);
+                *weight += square;
+            }
+        }
+        let score = |i: usize| {
+            let secs = (first + i as i64) as f64 * self.hop;
+            let far = FAR_COST * (secs.abs() - 5.0).max(0.0) as f32;
+            sums[i] / weights[i].max(0.8 * total).sqrt() - far
+        };
+        let best = (0..count).max_by(|&a, &b| score(a).total_cmp(&score(b))).unwrap_or(0);
+        (score(best), (first + best as i64) as f64 * self.hop)
+    }
+
     /// The pace the lengths tell, when the lines sit clearly better at it than anywhere at their own.
     /// Uploads that run faster or slower rarely say so in the title.
     fn other_pace(&self, lines: &[Line], ratio: f64) -> Option<Fit> {
@@ -274,13 +380,16 @@ impl Swells {
     }
 }
 
-/// The same for an audio file.
-pub fn fit_file(
-    path: &Path,
-    times: &[f64],
-    made_for: Option<f64>,
-    repaced: bool,
-) -> Result<Option<Fit>, String> {
+/// The recording that was listened to last: its text is tried many times, and hearing it takes
+/// a second.
+static HEARD: Mutex<Option<(PathBuf, Arc<Swells>)>> = Mutex::new(None);
+
+/// Listens to an audio file; None when it is too short to say anything.
+pub fn hear(path: &Path) -> Result<Option<Arc<Swells>>, String> {
+    let mut heard = HEARD.lock().map_err(|e| e.to_string())?;
+    if let Some((_, swells)) = heard.as_ref().filter(|(known, _)| known == path) {
+        return Ok(Some(swells.clone()));
+    }
     let bytes: Arc<[u8]> = std::fs::read(path).map_err(|e| e.to_string())?.into();
     let opus = |bytes| OpusSource::new(bytes).map_err(|e| format!("decode: {e}"));
     let swells = if is_ogg_opus(&bytes) {
@@ -291,7 +400,9 @@ pub fn fit_file(
             Err(_) => Swells::of(opus(bytes)?),
         }
     };
-    Ok(swells.and_then(|swells| swells.fit(times, made_for, repaced)))
+    let swells = swells.map(Arc::new);
+    *heard = swells.clone().map(|swells| (path.to_path_buf(), swells));
+    Ok(swells)
 }
 
 #[derive(Clone, Copy)]
@@ -315,6 +426,24 @@ impl Line {
         }
         lines
     }
+}
+
+/// The loudness of the voice from 0 to 255, ten times a second, between its quiet and loud moments.
+fn outline(levels: &[[f32; BANDS]], hop: f64) -> Vec<u8> {
+    let count = (levels.len() as f64 * hop * 10.0) as usize;
+    let loud: Vec<f32> = (0..count)
+        .map(|i| {
+            let from = (i as f64 / 10.0 / hop) as usize;
+            let to = (((i + 1) as f64 / 10.0 / hop) as usize).clamp(from + 1, levels.len());
+            let sum: f32 = levels[from..to].iter().flatten().sum();
+            sum / ((to - from) * BANDS) as f32
+        })
+        .collect();
+    let mut sorted = loud.clone();
+    sorted.sort_by(f32::total_cmp);
+    let at = |share: f64| sorted.get((count as f64 * share) as usize).copied().unwrap_or(0.0);
+    let (low, high) = (at(0.1), at(0.97));
+    loud.iter().map(|v| ((v - low) / (high - low).max(1e-3) * 255.0) as u8).collect()
 }
 
 /// The average and the usual distance from it.
@@ -438,6 +567,26 @@ mod tests {
         // The voice is where the text puts it: the length does not matter.
         let fit = song(&times(), 107.9).fit(&times(), Some(110.0), false).unwrap();
         assert!(fit.pace == 1.0 && fit.shift.abs() < 0.15, "{fit:?}");
+    }
+
+    #[test]
+    fn places_a_text_that_starts_far_away_at_another_pace() {
+        let starts: Vec<f64> = times().iter().map(|t| t * 0.93 + 21.0).collect();
+        let place = song(&starts, 130.0).place(&times()).unwrap();
+        let off = |t: f64| (t * place.pace + place.shift - (t * 0.93 + 21.0)).abs();
+        assert!(place.sure && off(times()[0]) < 0.3 && off(times()[23]) < 0.3, "{place:?}");
+        // At its own pace the pace is left alone, not nearly alone.
+        let starts: Vec<f64> = times().iter().map(|t| t - 3.5).collect();
+        let place = song(&starts, 110.0).place(&times()).unwrap();
+        assert!(place.pace == 1.0 && (place.shift + 3.5).abs() < 0.15, "{place:?}");
+        assert_eq!(song(&[], 110.0).place(&times()), None);
+    }
+
+    #[test]
+    fn draws_the_voice() {
+        let voice = song(&times(), 110.0).voice;
+        assert!((1095..=1100).contains(&voice.len()), "{}", voice.len());
+        assert!(voice[70] > 200 && voice[90] < 60, "{:?}", &voice[60..100]);
     }
 
     #[test]

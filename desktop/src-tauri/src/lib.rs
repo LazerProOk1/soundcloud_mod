@@ -276,6 +276,8 @@ pub fn run() {
             audio::audio_set_handoff_fade,
             audio::audio_analyze_track,
             audio::audio_fit_lyrics,
+            audio::audio_hear_voice,
+            audio::audio_place_lyrics,
             audio::audio_set_analyser,
             audio::audio_set_playback_rate,
             audio::audio_set_eq,

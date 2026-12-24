@@ -66,7 +66,33 @@ pub async fn audio_fit_lyrics(
     repaced: bool,
 ) -> Result<Option<crate::audio::lyric_fit::Fit>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        crate::audio::lyric_fit::fit_file(std::path::Path::new(&path), &times, made_for, repaced)
+        let heard = crate::audio::lyric_fit::hear(std::path::Path::new(&path))?;
+        Ok(heard.and_then(|swells| swells.fit(&times, made_for, repaced)))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// How loud the voice is in this file, ten times a second.
+#[tauri::command]
+pub async fn audio_hear_voice(path: String) -> Result<Vec<u8>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let heard = crate::audio::lyric_fit::hear(std::path::Path::new(&path))?;
+        Ok(heard.map(|swells| swells.voice().to_vec()).unwrap_or_default())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Where a text belongs in this file, looked for far and at any pace; None when nothing fits.
+#[tauri::command]
+pub async fn audio_place_lyrics(
+    path: String,
+    times: Vec<f64>,
+) -> Result<Option<crate::audio::lyric_fit::Place>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let heard = crate::audio::lyric_fit::hear(std::path::Path::new(&path))?;
+        Ok(heard.and_then(|swells| swells.place(&times)))
     })
     .await
     .map_err(|e| e.to_string())?
