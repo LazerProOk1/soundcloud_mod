@@ -9,7 +9,7 @@ on:
       - 'desktop/src-tauri/nsis/**'
       - 'desktop/src-tauri/dmg/**'
       - 'desktop/src-tauri/tauri*.conf.json'
-      - 'scripts/check-windows-installer.ps1'
+      - 'scripts/check-windows-*.ps1'
       - 'scripts/check-macos-dmg.sh'
       - '.github/workflows/installers.yml'
   workflow_dispatch:
@@ -66,6 +66,14 @@ jobs:
         run: |
           $setup = (Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1).FullName
           scripts/check-windows-installer.ps1 $setup pictures
+      - name: Update the last release to it
+        shell: pwsh
+        run: |
+          gh release download --pattern '*installer-windows-x64.exe' --dir released
+          $released = (Get-Item released/*.exe).FullName
+          $setup = (Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1).FullName
+          $version = (Get-Content desktop/package.json | ConvertFrom-Json).version
+          scripts/check-windows-upgrade.ps1 $released $setup $version
       - uses: actions/upload-artifact@v4
         if: always()
         with:
