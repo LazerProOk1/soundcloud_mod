@@ -61,16 +61,22 @@
       width: 32px;
     }
 
-    /* Finder prints the names of the icons in black or in white, as the Mac is light or dark:
-       both can be read on this orange. */
+    /* Finder prints the names of the icons in black or in white, as the Mac is light or dark.
+       Both can be read on the light that falls on the floor under them (#c2571f). */
     .dmg.dmg {
       background:
-        radial-gradient(74px 9px at 190px 268px, rgb(90 16 0 / 0.55), transparent 100%),
-        radial-gradient(74px 9px at 546px 268px, rgb(90 16 0 / 0.5), transparent 100%),
-        linear-gradient(transparent 261px, rgb(150 34 0 / 0.42) 269px, rgb(196 58 0 / 0.16) 322px, transparent),
-        radial-gradient(330px 90px at 190px 284px, rgb(255 190 120 / 0.42), transparent 100%),
-        radial-gradient(250px 215px at 190px 200px, rgb(255 206 140 / 0.72), rgb(255 150 70 / 0.34) 46%, transparent 100%),
-        linear-gradient(100deg, #ff7420, #f45608 45%, #c93a00);
+        radial-gradient(66px 6px at 190px 269px, rgb(40 10 2 / 0.75), transparent 100%),
+        radial-gradient(66px 6px at 546px 269px, rgb(40 10 2 / 0.75), transparent 100%),
+        linear-gradient(90deg, rgb(11 7 6 / 0.55), transparent 90px 630px, rgb(11 7 6 / 0.62)),
+        linear-gradient(#0b0706 264px, #a84818 268px, #c2571f 288px 310px, #8c3a12 334px, #4a1c09 366px, #1c0c07 404px, #0b0706 440px);
+    }
+    .dmg i {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(270px 230px at 190px 205px, rgb(255 98 20 / 0.78), rgb(190 50 8 / 0.34) 46%, transparent 100%),
+        radial-gradient(230px 200px at 546px 205px, rgb(160 62 24 / 0.5), rgb(90 30 12 / 0.24) 50%, transparent 100%);
+      mask: linear-gradient(#000 263px, transparent 267px);
     }
     svg {
       position: absolute;
@@ -83,6 +89,7 @@
     <div class="sidebar"><img src="../app-icon.svg" /><img src="../app-icon.svg" /></div>
     <div class="header"><img src="../app-icon.svg" /></div>
     <div class="dmg">
+      <i></i>
       <svg viewBox="0 0 28 28" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
         <path d="M3 14h21M15.5 5.5 24 14l-8.5 8.5" />
       </svg>
