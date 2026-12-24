@@ -54,7 +54,8 @@
   flex-direction: column-reverse;
   width: 100%;
   max-width: var(--wide);
-  min-height: 6px;
+  /* A day with little music still shows its cover, not a slit of it. */
+  min-height: min(22px, var(--wide));
   overflow: hidden;
   border-radius: clamp(4px, 0.9cqw, 9px);
   background: linear-gradient(

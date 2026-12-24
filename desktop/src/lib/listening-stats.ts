@@ -229,21 +229,33 @@ const dayOf = (date: string) => {
   return new Date(year, month - 1, day);
 };
 
+/** The latest plays that are always loaded, and the most that one request brings. */
+export const LATEST_PLAYS = 200;
+/** How many plays of a day or a month are enough for the covers of its tower. */
+const SAMPLE = 30;
+
 /**
- * Where the plays of every month begin in the history, which goes from the newest to the oldest: all
- * later months lie before them. So a month can show its covers without loading the whole history.
+ * The pieces of the history that bring covers for the days or months older than the latest plays.
+ * The history goes from the newest to the oldest, so the plays of a day lie behind all later ones.
+ * Quiet days next to each other come in one piece.
  */
-export function monthOffsets(timeline: ServerStats['timeline']): number[] {
+export function coverPages(timeline: ServerStats['timeline']): { offset: number; limit: number }[] {
+  const pages: { offset: number; limit: number }[] = [];
   let later = 0;
-  return timeline
+  const played = timeline
     .filter(({ plays }) => plays > 0)
     .sort((a, b) => b.date.localeCompare(a.date))
-    .slice(0, MOST_BARS)
-    .map(({ plays }) => {
-      const offset = later;
-      later += plays;
-      return offset;
-    });
+    .slice(0, MOST_BARS);
+  for (const { plays } of played) {
+    const offset = later;
+    const end = offset + Math.min(plays, SAMPLE);
+    later += plays;
+    if (end <= LATEST_PLAYS) continue;
+    const last = pages[pages.length - 1];
+    if (last && end - last.offset <= LATEST_PLAYS) last.limit = end - last.offset;
+    else pages.push({ offset, limit: end - offset });
+  }
+  return pages;
 }
 
 /** The statistics of the server. The covers of the bars come from the entries that are loaded. */

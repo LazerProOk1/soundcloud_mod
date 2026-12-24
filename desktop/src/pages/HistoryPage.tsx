@@ -20,8 +20,9 @@ import { type HistoryEntry, useHistory, useInfiniteScroll } from '../lib/hooks';
 import { Loader2, Trash2 } from '../lib/icons';
 import {
   countListening,
+  coverPages,
+  LATEST_PLAYS,
   type ListeningPeriod,
-  monthOffsets,
   readListening,
   type ServerStats,
 } from '../lib/listening-stats';
@@ -95,25 +96,22 @@ function useServerStats(period: ListeningPeriod) {
   });
 }
 
-/** How many plays of a month are enough for the covers of its tower. */
-const MONTH_SAMPLE = 30;
+const NO_ENTRIES: HistoryEntry[] = [];
 
-/** The latest plays of every month that has any, a few months at a time. */
-function useMonthEntries(stats: ServerStats | undefined, period: ListeningPeriod) {
+/** Plays of the days or months that lie behind the latest ones, a few pieces at a time. */
+function useOlderEntries(stats: ServerStats | undefined, period: ListeningPeriod) {
   return useQuery({
-    queryKey: ['history', 'months', period],
-    enabled: stats?.unit === 'month',
+    queryKey: ['history', 'older', period],
+    enabled: !!stats,
     queryFn: async () => {
-      const offsets = monthOffsets(stats?.timeline ?? []);
+      const pieces = coverPages(stats?.timeline ?? []);
       const entries: HistoryEntry[] = [];
-      while (offsets.length) {
+      while (pieces.length) {
         const pages = await Promise.all(
-          offsets
+          pieces
             .splice(0, 3)
-            .map((offset) =>
-              api<{ collection: HistoryEntry[] }>(
-                `/history?limit=${MONTH_SAMPLE}&offset=${offset}`,
-              ),
+            .map(({ limit, offset }) =>
+              api<{ collection: HistoryEntry[] }>(`/history?limit=${limit}&offset=${offset}`),
             ),
         );
         entries.push(...pages.flatMap((page) => page.collection));
@@ -134,19 +132,20 @@ export function HistoryPage() {
   // The list loads page by page; the covers of the days want a wider slice of the same plays.
   const wide = useQuery({
     queryKey: ['history', 'wide'],
-    queryFn: () => api<{ collection: HistoryEntry[] }>('/history?limit=200&offset=0'),
+    queryFn: () => api<{ collection: HistoryEntry[] }>(`/history?limit=${LATEST_PLAYS}&offset=0`),
     staleTime: 60_000,
   });
   const entries = wide.data?.collection;
   const counted = useServerStats(period);
-  const months = useMonthEntries(counted.isPlaceholderData ? undefined : counted.data, period);
+  const older =
+    useOlderEntries(counted.isPlaceholderData ? undefined : counted.data, period) ?? NO_ENTRIES;
   const listening = useMemo(() => {
     if (!entries) return null;
     if (counted.data && !counted.isError) {
-      return readListening(counted.data, counted.data.unit === 'month' ? (months ?? []) : entries);
+      return readListening(counted.data, [...entries, ...older]);
     }
     return counted.isError ? countListening(entries, period) : null;
-  }, [entries, months, counted.data, counted.isError, period]);
+  }, [entries, older, counted.data, counted.isError, period]);
   const sentinelRef = useInfiniteScroll(
     !!history.hasNextPage,
     !!history.isFetchingNextPage,

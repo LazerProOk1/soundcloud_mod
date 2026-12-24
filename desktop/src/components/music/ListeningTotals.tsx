@@ -91,8 +91,9 @@ export function ListeningTowers({
                     { height: `${share * 100}%`, '--late': `${i * 18}ms` } as React.CSSProperties
                   }
                 >
+                  {/* Narrow towers have lower floors, so twice as many of them; the rest is cut off. */}
                   {item.covers.length > 0 &&
-                    Array.from({ length: Math.ceil(share * floors) }, (_, floor) => (
+                    Array.from({ length: Math.ceil(share * floors * 2) }, (_, floor) => (
                       <img
                         // biome-ignore lint/suspicious/noArrayIndexKey: a floor is its place
                         key={floor}

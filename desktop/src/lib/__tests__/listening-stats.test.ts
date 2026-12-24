@@ -4,8 +4,8 @@ import type { HistoryEntry } from '../hooks.ts';
 import {
   busiestHour,
   countListening,
+  coverPages,
   listeningBars,
-  monthOffsets,
   readListening,
   type ServerStats,
   summarizeListening,
@@ -174,12 +174,27 @@ test('a year has a bar for every month, whole months long', () => {
   assert.equal(read.change, null);
 });
 
-test('every month begins in the history after all later ones', () => {
-  const month = (date: string, plays: number) => ({ date, plays, listenedMs: 0 });
+test('covers of older days come from where these days lie in the history', () => {
+  const day = (date: string, plays: number) => ({ date, plays, listenedMs: 0 });
+  // A busy day hides all others behind it: the quiet ones come in one piece.
   assert.deepEqual(
-    monthOffsets([month('2026-09-01', 40), month('2026-10-01', 0), month('2026-11-01', 7)]),
-    [0, 7],
+    coverPages([
+      day('2026-12-01', 70),
+      day('2026-12-05', 0),
+      day('2026-12-20', 4),
+      day('2026-12-24', 450),
+    ]),
+    [{ offset: 450, limit: 34 }],
   );
+  // Busy months are far from each other.
+  assert.deepEqual(
+    coverPages([day('2026-10-01', 900), day('2026-11-01', 800), day('2026-12-01', 500)]),
+    [
+      { offset: 500, limit: 30 },
+      { offset: 1300, limit: 30 },
+    ],
+  );
+  assert.deepEqual(coverPages([day('2026-12-23', 90), day('2026-12-24', 60)]), []);
 });
 
 test('without the server the week is counted from the entries', () => {
