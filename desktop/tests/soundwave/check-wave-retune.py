@@ -34,8 +34,8 @@ FIXTURE = FIXTURES["FIXTURE"].replace(
     "track_ids:['91']",
     "track_ids:['91','92']",
 ).replace(
-    "u.searchParams.get('ids')==='91') result=[track]",
-    "u.searchParams.get('ids')==='91,92') result=[track,focus]",
+    "u.searchParams.get('ids')===track.urn) result.collection=[track]",
+    "u.searchParams.get('ids')===track.urn+','+focus.urn) result.collection=[track,focus]",
 )
 
 

@@ -72,8 +72,7 @@ window.__TAURI_INTERNALS__ = {
         const haveTrack = await new Promise(resolve => pending.push(resolve));
         result={clusters:haveTrack?[{id:'wave',track_ids:['91']}]:[]};
       }
-      if(u.pathname==='/tracks'&&u.searchParams.get('ids')==='91') result=[track];
-      if(u.pathname.startsWith('/tracks/')&&decodeURIComponent(u.pathname).endsWith(track.urn)) result=track;
+      if(u.pathname==='/tracks'&&u.searchParams.get('ids')===track.urn) result.collection=[track];
       if(u.pathname.startsWith('/recommendations/wave/')) result={tracks:[],cursor:''};
       return [...new TextEncoder().encode(JSON.stringify(result)),0];
     }

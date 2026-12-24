@@ -76,7 +76,10 @@ export async function fetchAndHydrate(url: string): Promise<ClusterData> {
   }
 
   const fakeRecs: RecommendResult[] = uniqueIds.map((id) => ({ id }));
-  const hydrated = await hydrateByIds(fakeRecs);
+  const hydrated = await hydrateByIds(fakeRecs).catch(() => {
+    failed = true;
+    return [] as Track[];
+  });
 
   const byId = new Map<string, Track>();
   for (const t of hydrated) {

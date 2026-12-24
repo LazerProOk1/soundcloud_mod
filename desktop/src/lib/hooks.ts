@@ -24,6 +24,7 @@ import { rememberFollowingTracks, rememberLikedTracks, rememberTracks } from './
 import { appendToOwnedPlaylist, saveOwnedOrder } from './playlist-append';
 import type { PlaylistDraft } from './playlist-list';
 import { savePlaylist } from './playlist-save';
+import { tracksByUrn } from './tracks-by-urn';
 
 /* ── Types ─────────────────────────────────────────────────────── */
 
@@ -332,11 +333,8 @@ export function useBatchTrackHydration(tracks: Track[]) {
         const batch = needsHydration.slice(i, i + BATCH);
         // Mark immediately — prevents parallel duplicate requests
         for (const t of batch) _hydratedUrns.add(t.urn);
-        const ids = batch.map((t) => t.urn).join(',');
         try {
-          const fresh = await api<Track[]>(`/tracks?ids=${encodeURIComponent(ids)}`, {
-            silent: true,
-          });
+          const fresh = await tracksByUrn(batch.map((t) => t.urn));
           if (cancelled) break;
           // Build a lookup map for O(1) access
           const byUrn = new Map<string, Track>(fresh.map((t) => [t.urn, t]));
@@ -417,9 +415,9 @@ export function useCurrentTrackHydration() {
     if (_hydratedUrns.has(currentTrack.urn)) return;
 
     _hydratedUrns.add(currentTrack.urn);
-    api<Track[]>(`/tracks?ids=${encodeURIComponent(currentTrack.urn)}`, { silent: true })
-      .then((fresh) => {
-        if (fresh?.[0]) usePlayerStore.getState().replaceTrackMetadata(fresh[0]);
+    tracksByUrn([currentTrack.urn])
+      .then(([fresh]) => {
+        if (fresh) usePlayerStore.getState().replaceTrackMetadata(fresh);
       })
       .catch(() => {
         _hydratedUrns.delete(currentTrack.urn);

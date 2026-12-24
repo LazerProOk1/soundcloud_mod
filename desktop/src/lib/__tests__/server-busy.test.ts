@@ -10,6 +10,17 @@ test('a write that a busy server turned away is sent again twice, later each tim
   assert.equal(busyPause('DELETE', '/likes/tracks/1', busy, 2), null);
 });
 
+test('a played song waits for its place in the history longer than a click does', () => {
+  assert.equal(busyPause('POST', '/history', busy, 4), 90_000);
+  assert.equal(busyPause('POST', '/history', busy, 5), null);
+  assert.equal(busyPause('POST', '/events', busy, 2), null);
+});
+
+test('of all reads only the list of songs is repeated here', () => {
+  assert.equal(busyPause('GET', '/tracks?ids=1&limit=1&page=0', busy, 0), 1_500);
+  assert.equal(busyPause('GET', '/tracks/1', busy, 0), null);
+});
+
 test('the server may name the pause, but nobody waits for a long one', () => {
   assert.equal(busyPause('POST', '/events', { ...busy, retryAfter: '3' }, 0), 3_000);
   assert.equal(busyPause('POST', '/events', { ...busy, retryAfter: '60' }, 0), null);
