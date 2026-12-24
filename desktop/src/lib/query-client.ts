@@ -1,5 +1,9 @@
-import { QueryClient } from '@tanstack/react-query';
+import { focusManager, QueryClient } from '@tanstack/react-query';
 import { isBusy } from './server-busy';
+
+// Music is listened to with the window behind others, and the sign-in happens in the browser. By default
+// a hidden window stops asking a busy server again, and the pages take the paused lists for empty ones.
+focusManager.setFocused(true);
 
 export const queryClient = new QueryClient({
   defaultOptions: {
