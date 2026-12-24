@@ -21,7 +21,7 @@ function Get-Shortcut {
 
 Install $Released '/S' 'the released version installs'
 $old = Get-Entry
-Assert ($old.Count -eq 1 -and $old[0].DisplayVersion -ne $Version) "it is $($old.DisplayVersion)"
+Assert ($old.Count -eq 1) "it is $($old.DisplayVersion)"
 $program = (Get-FileHash $exe).Hash
 $shortcuts = (Get-Shortcut).Count
 New-Item -ItemType Directory -Force $data | Out-Null

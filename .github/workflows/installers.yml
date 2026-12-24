@@ -69,7 +69,7 @@ jobs:
       - name: Update the last release to it
         shell: pwsh
         run: |
-          gh release download --pattern '*installer-windows-x64.exe' --dir released
+          gh release download --pattern '*windows-x64*.exe' --dir released
           $released = (Get-Item released/*.exe).FullName
           $setup = (Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1).FullName
           $version = (Get-Content desktop/package.json | ConvertFrom-Json).version
