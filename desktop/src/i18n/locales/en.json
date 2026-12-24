@@ -654,11 +654,15 @@
     "hostsReset": "Streaming host health reset",
     "whatsNewTitle": "What's new in v{{version}}",
     "whatsNewItems": [
-      "Offline mode, a tray with like and pause, launch at login and start in the tray",
-      "Skip silence and stuck tracks, SQ / HQ quality picker",
-      "Catalog: real fresh releases, no duplicate editions or blank covers",
-      "All dislikes from the server, preview tracks download, a Report a problem button",
-      "New icon, smoother Liquid Glass, an installer half the size"
+      "A window in the colour of the song: the cover lights it, and every page is rebuilt",
+      "Lyrics word by word. The app places the lines by the voice and finds their speed itself",
+      "History with real minutes, top artists and top songs",
+      "A new equalizer: one curve, your own presets and the sound itself behind it",
+      "A playlist editor: cover, order, removing repeats, undo",
+      "A mini player in three sizes, two of them with lyrics",
+      "A song goes on from the same second, and songs flow into one another",
+      "Hotkeys over other programs, live backgrounds and a clip behind the lyrics",
+      "A first build for Mac"
     ],
     "sources": "Music sources",
     "sourcesDesc": "Where tracks are downloaded from, top first. If a source has no song, the next one is tried. SoundCloud keeps likes and playlists; the rest search by artist and title.",
