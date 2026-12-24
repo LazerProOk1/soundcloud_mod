@@ -127,13 +127,7 @@ const FsContent = React.memo(({ track, visible, onClose }: FsContentProps) => {
               {artistDisplay.primary}
             </p>
           </div>
-          <LikeButton
-            track={track}
-            variant="always"
-            size={26}
-            className="-mr-3 h-12 w-12"
-            title={t('tray.like')}
-          />
+          <LikeButton track={track} variant="always" size={26} className="-mr-3 h-12 w-12" />
         </div>
 
         <div className="flex w-full items-center gap-2">

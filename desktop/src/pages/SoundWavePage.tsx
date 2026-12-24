@@ -794,7 +794,6 @@ export function SoundWavePage() {
               track={currentTrack}
               variant="always"
               size={24}
-              title={t('tray.like')}
               className="h-12 w-12"
             />
           )}

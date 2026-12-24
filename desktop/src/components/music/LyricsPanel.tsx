@@ -319,7 +319,6 @@ const TrackColumn = React.memo(
             variant="always"
             size={24}
             className="-mr-2 h-11 w-11"
-            title={t('tray.like')}
           />
         </div>
 

@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import React, { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { api } from '../../lib/api';
 import { invalidateAllLikesCache } from '../../lib/hooks';
 import { Heart } from '../../lib/icons';
@@ -12,15 +13,15 @@ export const LikeButton = React.memo(function LikeButton({
   variant = 'inline',
   size,
   className = '',
-  title,
 }: {
   track: Track;
   variant?: 'overlay' | 'inline' | 'always';
   size?: number;
   className?: string;
-  title?: string;
 }) {
+  const { t } = useTranslation();
   const liked = useLiked(track.urn);
+  const title = t(liked ? 'trackMenu.unlike' : 'trackMenu.like');
   const ref = useRef<HTMLButtonElement>(null);
   useBurst(ref, liked);
 

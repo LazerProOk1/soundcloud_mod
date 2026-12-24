@@ -199,7 +199,6 @@ export const MiniPlayer = React.memo(function MiniPlayer() {
               variant="always"
               size={18}
               className="-mx-2 h-8 w-8"
-              title={t('tray.like')}
             />
           )}
           <Quiet icon="expand" label={t('window.exitMiniPlayer')} onClick={() => void exit()} />
