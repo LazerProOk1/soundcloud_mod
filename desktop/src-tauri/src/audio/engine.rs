@@ -59,6 +59,7 @@ fn commit_loaded_track(
     generation: u64,
 ) -> bool {
     apply_current_rate(state, &new_player);
+    state.wake_output();
     let mut player_guard = state.player.lock().unwrap();
     // `stop` and the next load raise the number before they take this lock, so a late track
     // cannot start over what the listener asked for after it.
@@ -294,6 +295,7 @@ pub(super) fn can_reload_current_track(state: &AudioState) -> bool {
 
 pub fn reload_current_track(state: &AudioState) -> Result<(), String> {
     suppress_ended_temporarily(state);
+    state.wake_output();
     let generation = state.load_gen.load(Ordering::Relaxed);
     let bytes = source_bytes_or_cached(state);
     let Some(bytes) = bytes else {
@@ -522,6 +524,7 @@ pub async fn load_stream(
 
 /// `fade_ms`: a paused track comes back from silence instead of starting with a jolt.
 pub fn play(fade_ms: u64, state: &AudioState) {
+    state.wake_output();
     // If the device errored (sleep/wake, headphone unplug), reconnect immediately
     // instead of waiting for stall detection (2s delay).
     if state.device_error.load(Ordering::Relaxed) {
@@ -603,6 +606,7 @@ pub fn stop(fade_ms: u64, state: &AudioState) {
 /// `keep_fades`: the jump to the first sound of a track that is just rising.
 pub fn seek(position: f64, keep_fades: bool, state: State<'_, AudioState>) -> Result<(), String> {
     suppress_ended_temporarily(&state);
+    state.wake_output();
     let generation = state.load_gen.load(Ordering::Relaxed);
     if !keep_fades {
         silence_leaving(&state);

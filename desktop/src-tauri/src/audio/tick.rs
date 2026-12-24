@@ -46,6 +46,7 @@ pub fn start_tick_emitter(app: &AppHandle) {
                 }
 
                 if !state.has_track.load(Ordering::Relaxed) {
+                    state.rest_when_quiet(false);
                     last_pos_ms = 0;
                     last_progress_at = std::time::Instant::now();
                     continue;
@@ -69,6 +70,11 @@ pub fn start_tick_emitter(app: &AppHandle) {
                         }
                     }
                 };
+
+                state.rest_when_quiet(matches!(
+                    snapshot,
+                    PlayerSnapshot::Track { playing: true, .. }
+                ));
 
                 match snapshot {
                     PlayerSnapshot::NoPlayer => {}

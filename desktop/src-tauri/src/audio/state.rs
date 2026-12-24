@@ -1,7 +1,7 @@
 use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rodio::mixer::Mixer;
 use rodio::Player;
@@ -9,9 +9,11 @@ use tauri::AppHandle;
 
 use crate::app::diagnostics;
 use crate::audio::analyser::AnalyserBuffer;
-use crate::audio::device::open_device_sink;
+use crate::audio::device::{open_device_sink, OutputSink};
 use crate::audio::output_policy::OutputSelection;
-use crate::audio::types::{AudioThreadCmd, EqParams, LyricsTimingLine, MediaCmd};
+use crate::audio::types::{
+    AudioThreadCmd, EqParams, LyricsTimingLine, MediaCmd, REST_AFTER_MS,
+};
 
 pub struct LyricsTimelineState {
     pub lines: Vec<LyricsTimingLine>,
@@ -24,6 +26,12 @@ pub struct Glide {
     /// False once it is over or was called off. While true, the volume belongs to it.
     pub alive: Arc<AtomicBool>,
     pub pausing: bool,
+}
+
+/// When the output was last needed, and whether it rests since.
+pub struct OutputRest {
+    needed_at: Instant,
+    resting: bool,
 }
 
 pub struct AudioState {
@@ -66,6 +74,42 @@ pub struct AudioState {
     pub last_known_default_output: Mutex<Option<String>>,
     pub lyrics_timeline: Mutex<Option<LyricsTimelineState>>,
     pub analyser_buffer: Arc<AnalyserBuffer>,
+    pub output_rest: Mutex<OutputRest>,
+}
+
+/// A device that does not answer must not hold up the caller for good.
+const WAKE_TIMEOUT: Duration = Duration::from_secs(1);
+
+impl AudioState {
+    /// Call before the sound starts and before a seek: rodio seeks on the output's own thread, so
+    /// with a resting output a seek would wait for ever.
+    pub fn wake_output(&self) {
+        let mut rest = self.output_rest.lock().unwrap();
+        rest.needed_at = Instant::now();
+        if !rest.resting {
+            return;
+        }
+        rest.resting = false;
+        let (reply_tx, reply_rx) = std::sync::mpsc::channel();
+        if self.audio_tx.send(AudioThreadCmd::Wake(reply_tx)).is_ok() {
+            reply_rx.recv_timeout(WAKE_TIMEOUT).ok();
+        }
+    }
+
+    /// Lets the output rest once nothing has sounded for a while.
+    pub fn rest_when_quiet(&self, sounding: bool) {
+        let mut rest = self.output_rest.lock().unwrap();
+        if sounding {
+            rest.needed_at = Instant::now();
+        } else if !rest.resting
+            // Without a device the thread is busy looking for one, and would not answer.
+            && !self.device_error.load(Ordering::Relaxed)
+            && rest.needed_at.elapsed() >= Duration::from_millis(REST_AFTER_MS)
+            && self.audio_tx.send(AudioThreadCmd::Rest).is_ok()
+        {
+            rest.resting = true;
+        }
+    }
 }
 
 /// Without an output device the audio thread keeps retrying with this backoff.
@@ -128,6 +172,13 @@ pub fn init(app: AppHandle) -> AudioState {
             }
 
             let mut selected = OutputSelection::default();
+            // A device that appears while nothing plays rests at once too.
+            let mut resting = false;
+            let settle = |sink: &OutputSink, resting: bool| {
+                if resting {
+                    sink.rest().ok();
+                }
+            };
             loop {
                 match cmd_rx.recv() {
                     Ok(AudioThreadCmd::SwitchDevice { name, reply }) => {
@@ -137,6 +188,7 @@ pub fn init(app: AppHandle) -> AudioState {
                             open_device_sink(id, &cmd_tx_for_thread, &error_flag_for_thread)
                         }) {
                             Ok(new_sink) => {
+                                settle(&new_sink, resting);
                                 let mixer = new_sink.mixer().clone();
                                 *mixer_for_thread.lock().unwrap() = mixer.clone();
                                 // Release the old sink only once the new device is open.
@@ -161,6 +213,7 @@ pub fn init(app: AppHandle) -> AudioState {
                             open_device_sink(id, &cmd_tx_for_thread, &error_flag_for_thread)
                         }) {
                             Ok(new_sink) => {
+                                settle(&new_sink, resting);
                                 *mixer_for_thread.lock().unwrap() = new_sink.mixer().clone();
                                 drop(std::mem::replace(&mut device_sink, new_sink));
                                 error_flag_for_thread.store(false, Ordering::Relaxed);
@@ -176,6 +229,30 @@ pub fn init(app: AppHandle) -> AudioState {
                                 );
                             }
                         }
+                    }
+                    Ok(AudioThreadCmd::Rest) => {
+                        resting = true;
+                        if let Err(error) = device_sink.rest() {
+                            diagnostics::log_native(
+                                &app,
+                                "WARN",
+                                format!("[Audio] the output did not pause: {error}"),
+                            );
+                        }
+                    }
+                    Ok(AudioThreadCmd::Wake(reply)) => {
+                        resting = false;
+                        if let Err(error) = device_sink.wake() {
+                            // The device went away meanwhile: open it anew.
+                            error_flag_for_thread.store(true, Ordering::Relaxed);
+                            cmd_tx_for_thread.send(AudioThreadCmd::Reconnect).ok();
+                            diagnostics::log_native(
+                                &app,
+                                "WARN",
+                                format!("[Audio] the output did not resume: {error}"),
+                            );
+                        }
+                        reply.send(()).ok();
                     }
                     Err(_) => break,
                 }
@@ -221,5 +298,52 @@ pub(super) fn state_for_output(
         last_known_default_output: Mutex::new(None),
         lyrics_timeline: Mutex::new(None),
         analyser_buffer: AnalyserBuffer::new(),
+        output_rest: Mutex::new(OutputRest {
+            needed_at: Instant::now(),
+            resting: false,
+        }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_output_rests_after_silence_and_wakes_before_the_sound() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (mixer, _output) = rodio::mixer::mixer(NonZeroU16::MIN, NonZeroU32::MIN);
+        let state = state_for_output(
+            Arc::new(Mutex::new(mixer)),
+            tx,
+            Arc::default(),
+            Arc::default(),
+        );
+        state.rest_when_quiet(false);
+        assert!(rx.try_recv().is_err(), "too early to rest");
+
+        let long_ago = Instant::now() - Duration::from_millis(REST_AFTER_MS);
+        state.output_rest.lock().unwrap().needed_at = long_ago;
+        state.rest_when_quiet(true);
+        assert!(rx.try_recv().is_err(), "music plays");
+
+        state.output_rest.lock().unwrap().needed_at = long_ago;
+        state.rest_when_quiet(false);
+        state.rest_when_quiet(false);
+        assert!(matches!(rx.try_recv(), Ok(AudioThreadCmd::Rest)));
+        assert!(rx.try_recv().is_err(), "asked once");
+
+        let output = std::thread::spawn(move || {
+            let Ok(AudioThreadCmd::Wake(reply)) = rx.recv() else {
+                panic!("unexpected command")
+            };
+            reply.send(()).unwrap();
+            rx
+        });
+        state.wake_output();
+        let rx = output.join().unwrap();
+        state.wake_output();
+        state.rest_when_quiet(false);
+        assert!(rx.try_recv().is_err(), "awake, and needed a moment ago");
     }
 }

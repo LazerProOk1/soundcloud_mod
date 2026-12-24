@@ -50,6 +50,10 @@ pub enum AudioThreadCmd {
         reply: Sender<Result<Mixer, String>>,
     },
     Reconnect,
+    /// Pauses the output while nothing sounds, so that the computer can go to sleep.
+    Rest,
+    /// Answers once the output runs again.
+    Wake(Sender<()>),
 }
 
 #[derive(serde::Serialize)]
@@ -70,6 +74,8 @@ pub struct AudioSink {
     pub is_default: bool,
 }
 
+/// Silence this long and the output rests.
+pub const REST_AFTER_MS: u64 = 20_000;
 pub const STALL_THRESHOLD_MS: u64 = 2_000;
 pub const STALL_COOLDOWN_MS: u64 = 10_000;
 

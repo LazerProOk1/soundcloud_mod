@@ -1,9 +1,11 @@
+use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use rodio::mixer::Mixer;
-use rodio::stream::{DeviceSinkBuilder, MixerDeviceSink};
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::{FromSample, SizedSample};
+use rodio::mixer::{Mixer, MixerSource};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::app::diagnostics;
@@ -15,13 +17,100 @@ use crate::audio::types::{AudioSink, AudioThreadCmd};
 /// the caller (the settings menu, the tray) for good.
 const DEVICE_SWITCH_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// An open output and the mixer it plays. rodio's own one cannot be paused, and an open stream
+/// keeps the computer awake even in silence.
+pub struct OutputSink {
+    mixer: Mixer,
+    stream: cpal::Stream,
+}
+
+impl OutputSink {
+    pub fn mixer(&self) -> &Mixer {
+        &self.mixer
+    }
+
+    pub fn rest(&self) -> Result<(), String> {
+        self.stream.pause().map_err(|e| e.to_string())
+    }
+
+    pub fn wake(&self) -> Result<(), String> {
+        self.stream.play().map_err(|e| e.to_string())
+    }
+
+    fn open(
+        device: &cpal::Device,
+        channels: Option<NonZeroU16>,
+        on_error: impl FnMut(cpal::StreamError) + Send + 'static,
+    ) -> Result<Self, String> {
+        let default = device
+            .default_output_config()
+            .map_err(|e| format!("no output format: {e}"))?;
+        let channels = channels
+            .or(NonZeroU16::new(default.channels()))
+            .ok_or("the output has no channels")?;
+        let rate = NonZeroU32::new(default.sample_rate()).ok_or("the output has no sample rate")?;
+        let config = cpal::StreamConfig {
+            channels: channels.get(),
+            sample_rate: rate.get(),
+            buffer_size: cpal::BufferSize::Fixed(buffer_frames(rate.get())),
+        };
+        let (mixer, source) = rodio::mixer::mixer(channels, rate);
+        let stream = match default.sample_format() {
+            cpal::SampleFormat::F32 => build::<f32>(device, &config, source, on_error),
+            cpal::SampleFormat::F64 => build::<f64>(device, &config, source, on_error),
+            cpal::SampleFormat::I8 => build::<i8>(device, &config, source, on_error),
+            cpal::SampleFormat::I16 => build::<i16>(device, &config, source, on_error),
+            cpal::SampleFormat::I24 => build::<cpal::I24>(device, &config, source, on_error),
+            cpal::SampleFormat::I32 => build::<i32>(device, &config, source, on_error),
+            cpal::SampleFormat::I64 => build::<i64>(device, &config, source, on_error),
+            cpal::SampleFormat::U8 => build::<u8>(device, &config, source, on_error),
+            cpal::SampleFormat::U16 => build::<u16>(device, &config, source, on_error),
+            cpal::SampleFormat::U24 => build::<cpal::U24>(device, &config, source, on_error),
+            cpal::SampleFormat::U32 => build::<u32>(device, &config, source, on_error),
+            cpal::SampleFormat::U64 => build::<u64>(device, &config, source, on_error),
+            other => return Err(format!("unsupported sample format {other}")),
+        }
+        .map_err(|e| e.to_string())?;
+        let sink = Self { mixer, stream };
+        sink.wake()?;
+        Ok(sink)
+    }
+}
+
+/// About 50 ms of sound, in a power of two.
+fn buffer_frames(rate: u32) -> u32 {
+    let frames = rate / 20;
+    let above = frames.next_power_of_two();
+    if above - frames < frames - above / 2 {
+        above
+    } else {
+        above / 2
+    }
+}
+
+fn build<T: SizedSample + FromSample<f32>>(
+    device: &cpal::Device,
+    config: &cpal::StreamConfig,
+    mut source: MixerSource,
+    on_error: impl FnMut(cpal::StreamError) + Send + 'static,
+) -> Result<cpal::Stream, cpal::BuildStreamError> {
+    device.build_output_stream::<T, _, _>(
+        config,
+        move |data, _| {
+            for sample in data.iter_mut() {
+                *sample = source.next().map_or(T::EQUILIBRIUM, T::from_sample);
+            }
+        },
+        on_error,
+        None,
+    )
+}
+
 pub fn open_device_sink(
     device_id: Option<&str>,
     reconnect_tx: &std::sync::mpsc::Sender<AudioThreadCmd>,
     error_flag: &Arc<AtomicBool>,
-) -> Result<MixerDeviceSink, String> {
-    use cpal::traits::{DeviceTrait, HostTrait};
-
+) -> Result<OutputSink, String> {
     let host = cpal::default_host();
     let device = if let Some(id) = device_id {
         host.output_devices()
@@ -46,33 +135,24 @@ pub fn open_device_sink(
         cfg!(windows),
         default_channels,
         |channels| {
-            let builder = DeviceSinkBuilder::from_device(device.clone())?;
-            let builder = match channels {
-                Some(count) => builder.with_channels(count),
-                None => builder,
-            };
             let tx = reconnect_tx.clone();
             let err_flag = error_flag.clone();
             let sent = AtomicBool::new(false);
-            builder
-                .with_error_callback(move |err: cpal::StreamError| {
-                    eprintln!("[audio] stream error: {err}");
-                    err_flag.store(true, Ordering::Relaxed);
-                    if !sent.swap(true, Ordering::Relaxed) {
-                        tx.send(AudioThreadCmd::Reconnect).ok();
-                    }
-                })
-                .open_stream()
+            OutputSink::open(&device, channels, move |err| {
+                eprintln!("[audio] stream error: {err}");
+                err_flag.store(true, Ordering::Relaxed);
+                if !sent.swap(true, Ordering::Relaxed) {
+                    tx.send(AudioThreadCmd::Reconnect).ok();
+                }
+            })
         },
     );
-    let mut sink = opened.map_err(|e| {
+    opened.map_err(|e| {
         format!(
             "Failed to open audio output '{}': {e}",
             device_id.unwrap_or("default")
         )
-    })?;
-    sink.log_on_drop(false);
-    Ok(sink)
+    })
 }
 
 pub fn list_devices() -> Vec<AudioSink> {
@@ -247,8 +327,6 @@ fn audio_list_devices_pactl() -> Vec<AudioSink> {
 
 #[cfg(not(target_os = "linux"))]
 fn audio_list_devices_cpal() -> Vec<AudioSink> {
-    use cpal::traits::{DeviceTrait, HostTrait};
-
     let host = cpal::default_host();
     let default_id = host
         .default_output_device()
@@ -295,8 +373,6 @@ pub fn current_default_output_name() -> Option<String> {
     }
     #[cfg(not(target_os = "linux"))]
     {
-        use cpal::traits::{DeviceTrait, HostTrait};
-
         cpal::default_host()
             .default_output_device()
             .and_then(|device| device.id().ok())
@@ -394,6 +470,14 @@ mod tests {
         *state.source_bytes.lock().unwrap() = Some(silence_wav());
         state.has_track.store(true, Ordering::Relaxed);
         (state, rx)
+    }
+
+    #[test]
+    fn the_buffer_holds_about_fifty_milliseconds() {
+        assert_eq!(buffer_frames(44_100), 2048);
+        assert_eq!(buffer_frames(48_000), 2048);
+        assert_eq!(buffer_frames(96_000), 4096);
+        assert_eq!(buffer_frames(8_000), 512);
     }
 
     #[test]
