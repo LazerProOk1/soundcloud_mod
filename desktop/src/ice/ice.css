@@ -1,0 +1,8 @@
+/* The whole kit. For a small first load take core.css and only the parts you use. */
+@import './core.css';
+@import './sheet.css';
+@import './prose.css';
+@import './calendar.css';
+@import './chart.css';
+@import './magic.css';
+@import './spectrum.css';

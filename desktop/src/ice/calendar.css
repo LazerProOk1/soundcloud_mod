@@ -1,0 +1,47 @@
+/* Date field and calendar. calendar.js builds it over native date inputs, CATALOG.md describes the markup. */
+.ice-ui input.ice-date-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; border: 0; padding: 0 }
+.ice-ui .ice-date { flex: 1; min-width: 0; min-height: var(--control); justify-content: flex-start; text-align: start; font-size: var(--ice-text); color: var(--ink); outline: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.ice-ui .ice-date[data-empty] { color: var(--faint) }
+/* The whole field opens it. */
+.ice-date::after { content: ""; position: absolute; inset: 0; border-radius: inherit }
+.ice-field[data-ice-date] { cursor: pointer }
+[data-ice-date]:not(.ice-field) { position: relative }
+
+.ice-calendar { --ice-day: 36px; display: grid; gap: 8px; width: max-content; color: var(--ink); font-size: var(--ice-text) }
+[data-ice-style=strict] .ice-calendar { --ice-day: 32px; gap: 6px }
+.ice-popover.ice-calendar { min-width: 0; max-height: none; padding: 10px; border-radius: 14px }
+[data-ice-style=strict] .ice-popover.ice-calendar { padding: 8px; border-radius: 10px }
+.ice-calendar > [data-top] { display: flex; align-items: center; justify-content: space-between }
+.ice-ui .ice-calendar > [data-top] > .ice-quiet { height: 32px; font-weight: 600; color: var(--ink) } .ice-ui .ice-calendar > [data-top] > .ice-square { width: 32px; padding: 0 }
+/* Months slide past each other inside this box; the ring of a focused day still fits. */
+.ice-days { overflow: clip; margin: -4px; padding: 4px; width: calc(var(--ice-day) * 7 + 8px); box-sizing: border-box }
+.ice-calendar table { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: calc(var(--ice-day) * 7) }
+.ice-calendar th { height: 28px; padding: 0; font-size: max(12px, var(--ice-small) - .5px); font-weight: 400; color: var(--faint); text-align: center }
+.ice-calendar td { height: calc(var(--ice-day) + 2px); padding: 1px 0; text-align: center }
+.ice-ui .ice-calendar :is([data-day], [data-month]) { position: relative; width: 100%; height: var(--ice-day); border-radius: var(--ice-r); font-size: inherit; transition: color .14s ease-out, background-color .14s ease-out, scale var(--ice-release) }
+.ice-ui .ice-calendar :is([data-day], [data-month]):active { scale: .92; transition: scale var(--ice-press-in) }
+.ice-calendar :is([data-day], [data-month]):focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; z-index: 2 }
+@media (hover: hover) { .ice-calendar :is([data-day], [data-month]):not([data-on], [aria-disabled=true]):hover { background: color-mix(in srgb, var(--ink) 8%, transparent) } }
+/* Days of the neighbouring months can be chosen too, so they stay readable. */
+.ice-ui .ice-calendar [data-out] button:not([aria-disabled=true]) { color: var(--faint) }
+.ice-ui .ice-calendar [aria-disabled=true] { color: color-mix(in srgb, var(--faint) 42%, transparent); cursor: default; text-decoration: line-through; scale: none }
+/* Today is a dot under its number: it says where we are, not what is chosen. */
+.ice-calendar [aria-current=date]::after { content: ""; position: absolute; inset: auto 0 5px; margin-inline: auto; width: 4px; height: 4px; border-radius: 50%; background: var(--mark, var(--accent)) }
+.ice-calendar [data-on][aria-current=date]::after { background: currentColor }
+.ice-ui .ice-calendar .ice-days .ice-highlight { --ice-highlight: var(--ice-accent-fill, var(--solid)); --ice-highlight-radius: var(--ice-r); box-shadow: var(--ice-accent-shadow-sm, none) }
+.ice-ui .ice-calendar [data-on] { color: var(--on); font-weight: 600 }
+/* A period: one band from end to end, the ends are filled. While the second end is being looked for the band is paler. */
+.ice-calendar { --ice-span: 13% } [data-tone=dark] .ice-calendar { --ice-span: 26% }
+.ice-calendar [data-in] { background: color-mix(in oklab, var(--solid) var(--ice-span), transparent) }
+.ice-calendar[data-draft] [data-in] { background: color-mix(in oklab, var(--solid) calc(var(--ice-span) * .65), transparent) }
+.ice-calendar td { background-clip: content-box }
+.ice-calendar :is([data-in][data-from], tr > [data-in]:first-child) { border-start-start-radius: calc(var(--ice-r) + 1px); border-end-start-radius: calc(var(--ice-r) + 1px) }
+.ice-calendar :is([data-in][data-to], tr > [data-in]:last-child) { border-start-end-radius: calc(var(--ice-r) + 1px); border-end-end-radius: calc(var(--ice-r) + 1px) }
+.ice-ui .ice-calendar :is([data-from], [data-to]) > button { background: var(--ice-accent-fill, var(--solid)) }
+.ice-months { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px }
+.ice-ui .ice-calendar [data-month] { height: calc(var(--ice-day) * 1.3) }
+.ice-calendar > [data-end] { display: flex; flex-wrap: wrap; gap: 2px; max-width: calc(var(--ice-day) * 7); padding-top: 6px; border-top: 1px solid var(--line) }
+.ice-ui .ice-calendar > [data-end] > .ice-quiet { height: 30px; padding-inline: 9px; font-size: var(--ice-small) }
+@media (pointer: coarse) { .ice-calendar, [data-ice-style=strict] .ice-calendar { --ice-day: 42px } .ice-ui .ice-calendar > :is([data-top], [data-end]) > .ice-quiet { height: 40px } .ice-ui .ice-calendar > [data-top] > .ice-square { width: 40px } }
+@media (prefers-reduced-motion: reduce) { .ice-ui .ice-calendar :is([data-day], [data-month]) { transition: none } }
+@media (forced-colors: active) { .ice-ui .ice-calendar [data-on] { outline: 2px solid Highlight; outline-offset: -2px } .ice-calendar [data-in] { background: Highlight } }

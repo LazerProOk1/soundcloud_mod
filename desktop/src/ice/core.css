@@ -1,0 +1,13 @@
+/* What a page always needs. Import it instead of ice.css and add the parts you use, in any order:
+   sheet.css, prose.css, calendar.css, chart.css, magic.css, spectrum.css. See "Styles in parts" in CATALOG.md. */
+@import './fonts.css';
+@import './animate.css';
+@import './highlight.css';
+@import './presets.css';
+@import './button.css';
+@import './live.css';
+@import './parts.css';
+@import './data.css';
+@import './surface.css';
+@import './strict.css';
+@import './base.css';

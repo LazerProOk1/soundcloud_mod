@@ -1,0 +1,101 @@
+/* Buttons. .ice-button is the everyday button, [data-main] the one main action, .ice-quiet a toolbar button.
+   Four things set them apart: light runs along the edge after the pointer, a loading button keeps its width
+   and answers with a drawn tick, a dangerous action is held instead of confirmed in a window, and icons and
+   key hints sit on optical, not equal, paddings. States and timings live in button.js. See CATALOG.md. */
+.ice-ui .ice-button, .ice-ui .ice-quiet {
+  position: relative; isolation: isolate; flex: none; gap: 8px; vertical-align: middle; border-radius: var(--radius); font-size: var(--ice-text); font-weight: 500; letter-spacing: -.008em; white-space: nowrap; user-select: none; -webkit-user-select: none;
+  text-decoration: none; transition: scale var(--ice-release), background-color .12s ease-out, box-shadow .15s ease-out, color .12s ease-out, filter .12s ease-out;
+}
+.ice-ui .ice-button {
+  display: inline-flex; align-items: center; justify-content: center; height: var(--control); padding: 0 14px; color: var(--ink); --ice-edge: var(--ink);
+  background: var(--ice-btn-fill, color-mix(in srgb, var(--ink) 3%, var(--panel)));
+  box-shadow: var(--ice-btn-shadow, 0 0 #0000), 0 0 0 1px var(--hair, var(--line));
+}
+.ice-ui .ice-quiet { display: inline-flex; align-items: center; justify-content: center; height: calc(var(--control) - 4px); padding: 0 12px; border-radius: var(--ice-r); color: var(--faint) }
+.ice-ui :is(.ice-button, .ice-quiet):active { scale: var(--ice-press, .97); transition: scale var(--ice-press-in), background-color .12s ease-out }
+.ice-ui .ice-quiet:is([aria-expanded=true], [aria-pressed=true]) { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink) }
+
+/* The main action: a solid accent, lit from above. */
+.ice-ui .ice-button[data-main] {
+  --ice-edge: #fff; background: var(--ice-accent-fill, var(--solid)); color: var(--on); font-weight: 500;
+  box-shadow: inset 0 1px 0 #ffffff2e, 0 1px 2px #0000002b;
+}
+.ice-ui .ice-button[data-danger], .ice-ui .ice-quiet[data-danger] { color: var(--ice-danger-ink); --ice-edge: var(--ice-danger-ink) }
+[data-tone=light] { --ice-danger-ink: #C62A2F } [data-tone=dark] { --ice-danger-ink: #FF8B8D }
+
+@media (hover: hover) {
+  .ice-ui .ice-button:hover { background-color: color-mix(in srgb, var(--ink) 4%, var(--raise, var(--panel))) }
+  .ice-ui .ice-quiet:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink) }
+  .ice-ui .ice-quiet[data-danger]:hover { background: color-mix(in srgb, var(--ice-danger-ink) 12%, transparent); color: var(--ice-danger-ink) }
+  /* The fill is a colour on some surfaces and a gradient on others: it has to be said again whole. */
+  .ice-ui .ice-button[data-main]:hover { background: var(--ice-accent-fill, var(--solid)); filter: brightness(1.04) saturate(1.05) }
+  /* The lit edge: a one-pixel ring, visible only near the pointer. surface.js writes --ice-gx/--ice-gy. */
+  .ice-button::before {
+    content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none; opacity: 0; transition: opacity .3s ease-out;
+    background: radial-gradient(64px circle at var(--ice-gx, 50%) var(--ice-gy, 0%), color-mix(in srgb, var(--ice-edge) 62%, transparent), transparent);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
+  .ice-button:hover::before { opacity: 1; transition-duration: .12s }
+}
+.ice-ui :is(.ice-button, .ice-quiet):is(:disabled, [aria-disabled=true]) { pointer-events: none; opacity: .45; filter: none }
+
+/* Optical padding: an icon or a key hint carries its own air, so that side is tighter. A trailing icon needs the
+   label in its own <span>, because CSS cannot see bare text. .ice-layer marks spans added by the scripts. */
+.ice-ui .ice-button:not(.ice-square):has(> :is(svg, [data-ice-icon]):first-child) { padding-inline-start: 11px }
+.ice-ui .ice-button:not(.ice-square):has(> kbd:last-child, > kbd + .ice-layer, > * + :is(svg, [data-ice-icon]):last-child, > * + :is(svg, [data-ice-icon]) + .ice-layer) { padding-inline-end: 10px }
+.ice-ui .ice-quiet:not(.ice-square):has(> :is(svg, [data-ice-icon]):first-child) { padding-inline-start: 9px }
+.ice-ui :is(.ice-button, .ice-quiet) kbd { min-width: 18px; height: 18px; padding: 0 4px; border-radius: 5px; display: inline-grid; place-items: center; font-size: max(11px, var(--ice-small) - 1.5px); color: inherit; opacity: .62; background: color-mix(in srgb, currentColor 13%, transparent) }
+.ice-ui .ice-square.ice-square { width: calc(var(--control) - 4px); padding: 0; flex: none }
+.ice-ui .ice-button.ice-square.ice-square { width: var(--control) }
+.ice-icon { width: 1.25em; height: 1.25em; flex: none; display: block; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+
+[data-ice-style=strict] :is(.ice-button, .ice-quiet) { font-weight: 500 }
+[data-ice-style=strict].ice-ui .ice-button, [data-ice-style=strict] .ice-ui .ice-button { padding-inline: 12px }
+[data-ice-style=strict] .ice-button[data-main] { font-weight: 500 }
+[data-ice-style=strict].ice-ui .ice-quiet, [data-ice-style=strict] .ice-ui .ice-quiet { padding-inline: 8px }
+[data-ice-style=strict] .ice-button.ice-button:not(.ice-square):has(> :is(svg, [data-ice-icon]):first-child) { padding-inline-start: 9px }
+[data-ice-style=strict] .ice-button.ice-button:not(.ice-square):has(> kbd:last-child, > kbd + .ice-layer, > * + :is(svg, [data-ice-icon]):last-child, > * + :is(svg, [data-ice-icon]) + .ice-layer) { padding-inline-end: 7px }
+[data-ice-style=strict] .ice-square.ice-square.ice-square { padding: 0 }
+
+/* A joined group: one body, hairlines between the parts. Also a split button. */
+.ice-ui .ice-round.ice-round.ice-round { border-radius: 50% }
+
+.ice-group { display: inline-flex; isolation: isolate }
+.ice-ui .ice-group > .ice-button { border-radius: 0; margin-inline-start: 1px }
+.ice-ui .ice-group > .ice-button:first-child { border-start-start-radius: var(--radius); border-end-start-radius: var(--radius); margin: 0 }
+.ice-ui .ice-group > .ice-button:last-of-type { border-start-end-radius: var(--radius); border-end-end-radius: var(--radius) }
+.ice-group > .ice-button:is(:hover, :focus-visible) { z-index: 1 }
+.ice-ui .ice-group > .ice-button:active { scale: 1 }
+.ice-ui .ice-group > .ice-button.ice-square { width: calc(var(--control) - 4px) }
+.ice-ui .ice-group > .ice-button[aria-pressed=true] { background: color-mix(in srgb, var(--ink) 12%, var(--panel)) }
+
+/* Loading → done. The label only turns transparent, so the width never changes. */
+.ice-ui [data-ice-state] { cursor: default }
+.ice-state { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; color: var(--ice-state-ink, currentColor); border-radius: inherit }
+.ice-ui [data-ice-state=busy], .ice-ui [data-ice-state=done], .ice-ui [data-ice-state=error] { color: transparent !important; transition: color .1s ease-out, scale var(--ice-release) }
+.ice-ui [data-ice-state] > kbd { opacity: 0 }
+.ice-state svg { grid-area: 1 / 1; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transition: opacity .15s ease-out }
+/* Twelve rays that light up in turn: the rays of the mark, not a spinning arc. */
+.ice-state .rays { stroke-width: 2.1 }
+.ice-state .rays line { opacity: .18; animation: ice-ray .96s linear infinite; animation-delay: calc(var(--n) * .08s - .96s) }
+@keyframes ice-ray { 0% { opacity: 1 } 70%, 100% { opacity: .18 } }
+[data-ice-state=busy] > .ice-state .rays { opacity: 1; transition-delay: .12s }
+.ice-state .tick path { stroke-dasharray: 1; stroke-dashoffset: 1 }
+[data-ice-state=done] > .ice-state .tick, [data-ice-state=error] > .ice-state .cross { opacity: 1 }
+[data-ice-state=done] > .ice-state .tick path { stroke-dashoffset: 0; transition: stroke-dashoffset .32s cubic-bezier(.65, 0, .35, 1) .04s }
+.ice-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+
+/* Hold to confirm: the colour rises from the left while the button is held and falls back when let go. */
+.ice-ui [data-ice-hold] { touch-action: manipulation; -webkit-touch-callout: none }
+.ice-hold { position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: color-mix(in srgb, var(--ice-danger-ink) 30%, transparent); clip-path: inset(0 100% 0 0) }
+.ice-hold-hint { position: absolute; inset: 0; display: grid; place-items: center; font-weight: inherit; color: var(--ice-danger-ink); opacity: 0; translate: 0 4px; transition: opacity .15s ease-out, translate .2s ease-out; pointer-events: none }
+.ice-ui [data-ice-hinting] { color: transparent !important }
+[data-ice-hinting] > .ice-hold-hint { opacity: 1; translate: 0 0 }
+
+.still :is(.ice-button, .ice-quiet), .still .ice-button::before, .still .ice-state svg, .still .ice-state path, .still .ice-hold-hint { transition: none !important }
+@media (prefers-reduced-motion: reduce) {
+  .ice-ui :is(.ice-button, .ice-quiet), .ice-button::before, .ice-state svg, .ice-state path, .ice-hold-hint { transition: none !important }
+  .ice-state .rays line { animation: none; opacity: .7 }
+}
+@media (forced-colors: active) { .ice-ui .ice-button { border: 1px solid ButtonText } .ice-hold { background: Highlight } }

@@ -1,0 +1,119 @@
+/* Magic UI (MIT), revision 1b6ac353. See SOURCES.md and MAGIC-LICENSE.txt. */
+.ice-hover, .ice-magic {
+  /* The source's 300 ms transition follows the playback rate of Ice (320 ms at 1×). */
+  --ice-magic-duration: calc(var(--time, 320ms) * .9375);
+  --ice-magic-ease: cubic-bezier(.4, 0, .2, 1);
+}
+
+/* Interactive Hover Button.
+   The fill grows from the dot as a clip-path circle instead of scaling an 8px dot a hundred times,
+   so the edge travels at an even pace. Leaving is shorter than entering. */
+:where(.ice-hover) {
+  padding: 8px 24px;
+  border: 0;
+  border-radius: var(--radius, 999px);
+  background: var(--ice-accent-fill, var(--solid));
+  box-shadow: var(--ice-accent-shadow, none);
+  color: var(--on);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ice-hover {
+  --ice-enter: 0;
+  --ice-fill: color-mix(in oklab, var(--accent) 86%, var(--on));
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  transition: scale 140ms ease-out;
+}
+/* Deeper and richer than the accent, never muddier: mixing a light accent with dark text made yellow olive. */
+@supports (color: oklch(from red l c h)) {
+  .ice-hover { --ice-fill: oklch(from var(--accent) calc(l - .06) calc(c * 1.35) h) }
+}
+.ice-hover::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--ice-fill);
+  clip-path: circle(calc(3px + 156% * var(--ice-enter)) at var(--ice-dot, 26px) 50%);
+  opacity: var(--ice-enter);
+  transition: clip-path calc(var(--ice-magic-duration) * (.8 + .7 * var(--ice-enter))) cubic-bezier(.22, 1, .36, 1),
+              opacity calc(var(--ice-magic-duration) * .6) ease-out;
+}
+.ice-hover-base, .ice-hover-next {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.ice-hover-dot, .ice-hover-text, .ice-hover-next {
+  transition: transform calc(var(--ice-magic-duration) * (.8 + .3 * var(--ice-enter))) cubic-bezier(.22, 1, .36, 1),
+              opacity calc(var(--ice-magic-duration) * .7) var(--ice-magic-ease);
+}
+/* Only a place to grow from: a visible dot looked like a bullet. */
+.ice-hover-dot { position: absolute; inset-inline-start: 18px; width: 5px; height: 5px; opacity: 0 }
+.ice-hover-text {
+  transform: translateX(calc(16px * var(--ice-enter)));
+  opacity: calc(1 - var(--ice-enter));
+}
+.ice-hover-next {
+  position: absolute;
+  inset: 0;
+  opacity: var(--ice-enter);
+  transform: translateX(calc(-14px * (1 - var(--ice-enter))));
+}
+.ice-hover .ice-hover-next svg { display: block; flex: none; translate: none; width: 16px; height: 16px }
+.ice-hover:where(:enabled:is(:focus-visible, [data-preview]):not([aria-disabled=true])) { --ice-enter: 1 }
+.ice-hover:where(:enabled:active:not([aria-disabled=true])) { scale: .98 }
+@media (hover: hover) {
+  .ice-hover:where(:enabled:hover:not([aria-disabled=true])) { --ice-enter: 1 }
+}
+@media (hover: none) {
+  .ice-hover:where(:enabled:active:not([aria-disabled=true])) { --ice-enter: 1 }
+}
+
+/* Magic Card, gradient mode. Isolated negative layers leave menus unclipped. */
+:where(.ice-magic) {
+  border: 1px solid var(--line);
+  border-radius: var(--round, 21px);
+  background: var(--panel);
+}
+.ice-magic {
+  --ice-glow: 240px circle at var(--ice-pointer, -240px -240px);
+  position: relative;
+  isolation: isolate;
+}
+.ice-magic::before, .ice-magic::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+}
+.ice-magic::before {
+  inset: -1px;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--ice-magic-fill, var(--panel)) 0 0) padding-box,
+    radial-gradient(var(--ice-glow), color-mix(in srgb, var(--accent) 70%, var(--line)), var(--line) 100%) border-box;
+}
+.ice-magic::after {
+  inset: 1px;
+  opacity: 0;
+  background: radial-gradient(var(--ice-glow), color-mix(in srgb, var(--active, var(--accent)) 9%, transparent), transparent 100%);
+  transition: opacity var(--ice-magic-duration) var(--ice-magic-ease);
+}
+.ice-magic:hover::after { opacity: var(--ice-glow-opacity, .8) }
+.still .ice-hover, .ice-hover.still { --ice-enter: 0 }
+.still .ice-hover::before, .ice-hover.still::before { transition: none }
+.still .ice-hover *, .ice-hover.still * { transition: none }
+.still .ice-magic::before, .still .ice-magic::after, .ice-magic.still::before, .ice-magic.still::after { content: none }
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  .ice-magic::before, .ice-magic::after { content: none }
+  .ice-hover { --ice-enter: 0 }
+  .ice-hover *, .ice-hover::before { transition: none }
+}

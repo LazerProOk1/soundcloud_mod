@@ -1,0 +1,31 @@
+/* Animate UI Highlight (MIT, 38b91776). See SOURCES.md and ANIMATE-LICENSE.txt. */
+/* Low specificity: a host that is already positioned (absolute, fixed, sticky) keeps its position. */
+:where(.ice-highlighted) { position: relative }
+.ice-highlighted { isolation: isolate }
+:where(.ice-highlighted > :not(.ice-highlight)) { position: relative; z-index: 1 }
+.ice-highlight {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: var(--ice-highlight-radius, 8px);
+  background: var(--ice-highlight, var(--wash));
+  opacity: 0;
+  transition: opacity 140ms ease-out;
+  will-change: transform, width, height;
+}
+.ice-highlight[data-visible] { opacity: 1; transition-duration: 90ms }
+/* Underline variant for page tabs. */
+.ice-highlight.ice-line { background: none; border-radius: 0 }
+.ice-highlight.ice-line::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+}
+@media (forced-colors: active) {
+  .ice-highlight { background: none; outline: 2px solid Highlight; outline-offset: -2px }
+}

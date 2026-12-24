@@ -1,0 +1,77 @@
+/* Port of Animate UI's Radix controls (MIT, 38b91776). See SOURCES.md and ANIMATE-LICENSE.txt. */
+.ice-ui button.control {
+  --ice-unit: calc(var(--time, 320ms) / 320);
+  scale: 1;
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  .ice-ui .control.switch { --ice-spring: var(--ice-thumb-ease) }
+  .ice-ui .control.radio { --ice-spring: var(--ice-dot-ease) }
+}
+
+/* The thumb grows towards the centre while its outer edge stays anchored. */
+.ice-ui .control.switch {
+  border-width: 1px;
+  scale: 1;
+  transition: none;
+}
+.ice-ui .control.switch > i {
+  left: 2px;
+  transform: translate(0, -50%);
+  transition-property: transform, width;
+  transition-duration: calc(var(--ice-unit) * var(--ice-thumb-ms, 730));
+  transition-timing-function: var(--ice-spring, ease-out);
+}
+.ice-ui .control.switch[aria-checked=true] > i {
+  transform: translate(calc(var(--switch, 49px) - 6px - 100%), -50%);
+}
+
+/* Draw and erase using the existing Ice icon with a normalised path length. */
+.ice-ui .control.checkbox {
+  transition: background-color calc(var(--ice-unit) * 140) ease-out,
+              border-color calc(var(--ice-unit) * 140) ease-out,
+              scale calc(var(--ice-unit) * 160) ease-out;
+}
+.ice-ui .control.checkbox > i { transform: none; transition: none }
+.ice-ui .control.checkbox path {
+  --ice-check-length: 24;
+  stroke-dasharray: var(--ice-check-length);
+  stroke-dashoffset: var(--ice-check-length);
+  opacity: 0;
+  transition-property: stroke-dashoffset, opacity;
+  transition-duration: calc(var(--ice-unit) * var(--ice-check-ms, 220));
+  transition-timing-function: var(--ice-check-ease, ease-out);
+}
+.ice-ui .control.checkbox path[pathLength="1"] { --ice-check-length: 1 }
+.ice-ui .control.checkbox[aria-checked=true] path {
+  stroke-dashoffset: 0;
+  opacity: 1;
+  transition-delay: calc(var(--ice-unit) * var(--ice-check-delay, 40));
+}
+
+.ice-ui .control.radio {
+  transition: background-color calc(var(--ice-unit) * 220) ease-out, border-color calc(var(--ice-unit) * 220) ease-out,
+              scale calc(var(--ice-unit) * 160) ease-out;
+}
+/* Filled like the checkbox: the accent fills the ring and the dot takes the text colour on it. */
+.ice-ui .control.radio > i {
+  background: var(--on, #fff);
+  opacity: 0;
+  transition-property: transform, opacity;
+  transition-duration: calc(var(--ice-unit) * var(--ice-dot-ms, 790));
+  transition-timing-function: var(--ice-spring, ease-out);
+}
+.ice-ui .control.radio[aria-checked=true] > i { opacity: 1 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ice-ui .control.switch[data-ice-pressed]:not(.still *, .rewind *) > i {
+    width: calc(var(--knob, 22px) * 19 / 16);
+  }
+  .ice-ui .control:is(.checkbox, .radio):enabled:active:not(.still *, .rewind *, [aria-disabled=true]) {
+    scale: .95;
+  }
+}
+.ice-ui .control:is(.still *, .rewind *),
+.ice-ui .control:is(.still *, .rewind *) * { transition: none !important }
+@media (prefers-reduced-motion: reduce) {
+  .ice-ui .control, .ice-ui .control * { transition: none !important }
+}

@@ -1,0 +1,90 @@
+/* Strict: the second Ice style. data-ice-style="strict" on the root (setStyle in index.js).
+   Dense (32 px controls, 13 px text), small radii, one neutral scale. The accent is kept for the main action
+   and the focus ring; a checked control is simply the text colour. Materials (surface.css) still apply, but
+   only to floating layers: buttons and fields look the same in all five.
+   Loaded last, so its (0,2,0) selectors win over surface.css. */
+[data-ice-style=strict], [data-ice-style=strict] [data-tone] {
+  --ice-press: .985;
+  --ice-btn-fill: var(--raise, var(--panel));
+  --ice-btn-edge: var(--hair, var(--line));
+  --ice-btn-shadow: inset 0 1px 0 var(--rim, #0000), 0 1px 1px color-mix(in srgb, var(--shade, #0003) 22%, transparent);
+  --ice-accent-fill: var(--solid);
+  --ice-accent-shadow: inset 0 1px 0 #ffffff40, inset 0 0 0 .5px #00000026, 0 1px 2px #00000024;
+  --ice-accent-shadow-sm: none;
+  --ice-raised-fill: var(--surface, #fff);
+  --ice-raised-shadow: inset 0 1px 0 var(--rim, #0000), 0 0 0 .5px var(--hair, #00000014), 0 1px 2px color-mix(in srgb, var(--shade, #0003) 45%, transparent);
+  --ice-track-shadow: none;
+  --ice-knob-fill: #fff;
+  --ice-knob-shadow: 0 1px 2px #00000033;
+}
+[data-ice-style=strict].ice-ui, [data-ice-style=strict] .ice-ui {
+  --control: 32px; --switch: 30px; --knob: 14px; --box: 16px; --radius: 8px; --round: 12px;
+  font-family: var(--ice-font); font-size: var(--ice-text); letter-spacing: -.006em;
+}
+
+/* Main action: a calm fill. No dot, no sweep, no arrow: hover only lifts the tone. */
+[data-ice-style=strict] .ice-hover {
+  --ice-enter: 0;
+  padding-inline: 12px; font-weight: 500; letter-spacing: -.008em;
+  transition: scale 140ms ease-out, background-color .12s ease-out, filter .12s ease-out;
+}
+[data-ice-style=strict] .ice-hover-dot { display: none }
+[data-ice-style=strict] .ice-hover[data-preview] { filter: brightness(1.05) saturate(1.06) }
+@media (hover: hover) { [data-ice-style=strict] .ice-hover:enabled:hover { filter: brightness(1.05) saturate(1.06) } }
+[data-ice-style=strict] .ice-hover:enabled:active { filter: brightness(.96) }
+
+/* Switch, checkbox, radio: the text colour when on. */
+[data-ice-style=strict] .control { --accent: var(--ink); --solid: var(--ink); --on: var(--panel); --ice-accent-fill: var(--ink); border-radius: 5px; border-width: 1px }
+[data-ice-style=strict] .control.switch { height: 18px; border-radius: 9px }
+[data-ice-style=strict] .control.switch[aria-checked=true] { --ice-knob-fill: var(--panel) }
+[data-ice-style=strict] .control.radio { border-radius: 50% }
+[data-ice-style=strict] .control.checkbox svg { width: 12px; height: 12px }
+[data-ice-style=strict] .control.checkbox i { display: grid; place-items: center; width: 100%; height: 100% }
+/* The visible control is small; the area that takes the pointer is not. */
+[data-ice-style=strict] .control::before { inset: -8px -6px }
+
+/* Cards: an even hairline that brightens near the pointer, no coloured glow. */
+[data-ice-style=strict] .ice-magic::before {
+  background: linear-gradient(var(--ice-magic-fill, var(--panel)) 0 0) padding-box,
+    radial-gradient(var(--ice-glow), color-mix(in srgb, var(--ink) 34%, var(--line)), var(--line) 100%) border-box;
+}
+[data-ice-style=strict] .ice-magic::after { content: none }
+
+/* Floating layers */
+[data-ice-style=strict] .ice-popover { font-family: var(--ice-font) }
+[data-ice-style=strict] .ice-popover [role^=menuitem] { min-height: max(28px, var(--ice-text) * 2.1); padding: 0 8px; gap: 8px; letter-spacing: -.006em }
+[data-ice-style=strict] .ice-popover [aria-checked=true]::after { color: var(--ink) }
+[data-ice-style=strict] .ice-popover :is([role=menuitemradio],[role=menuitemcheckbox])::after { width: 11px; height: 6px; border-width: 0 0 1.6px 1.6px }
+[data-ice-style=strict] .ice-popover .ice-highlight { --ice-highlight: color-mix(in srgb, var(--ink) 8%, transparent) }
+[data-ice-style=strict] .ice-toast { border-radius: 10px; padding: 10px 12px; font-family: var(--ice-font) }
+[data-ice-style=strict] .ice-toast[data-tone=success] > svg { color: var(--ink) }
+[data-ice-style=strict] .ice-toast > button { height: 24px; border-radius: 6px }
+[data-ice-style=strict] .ice-material { border-radius: 12px }
+
+/* Tabs */
+[data-ice-style=strict] .ice-tabs:not([data-ice-tabs=line]) { padding: 2px; gap: 0 }
+[data-ice-style=strict] .ice-tabs:not([data-ice-tabs=line]) > :is([role=tab], [role=radio]) { height: max(26px, var(--ice-text) * 2); padding: 0 10px; font-size: calc(var(--ice-text) - .5px) }
+[data-ice-style=strict] .ice-tabs[data-ice-tabs=line] { gap: 20px }
+[data-ice-style=strict] .ice-tabs[data-ice-tabs=line] > :is([role=tab], [role=radio]) { height: 34px }
+[data-ice-style=strict] .ice-tabs[data-ice-tabs=line] > :is([role=tab], [role=radio])::before { inset-inline: -10px }
+
+/* Dock: a compact rail with square keys. dock.js still writes --ice-icon from a 40 px base. */
+[data-ice-style=strict] .ice-dock { height: 42px; padding: 5px; gap: 2px; border-radius: 12px; font-family: var(--ice-font) }
+[data-ice-style=strict] .ice-dock > :is(button, a) {
+  width: calc(var(--ice-icon, 40px) * .75); height: calc(var(--ice-icon, 40px) * .75); padding: 6px; border-radius: 7px }
+[data-ice-style=strict] .ice-dock > :is(button, a) svg { stroke-width: 1.7 }
+[data-ice-style=strict] .ice-dock-pill { --ice-highlight-radius: 7px }
+[data-ice-style=strict] .ice-dock > [aria-label]::before { font: 500 11.5px/1.15 var(--ice-font); border-radius: 6px }
+
+/* Fingers need more than 32 px. */
+@media (pointer: coarse) {
+  [data-ice-style=strict].ice-ui, [data-ice-style=strict] .ice-ui { --control: 40px }
+  [data-ice-style=strict] .ice-popover [role^=menuitem] { min-height: 38px }
+  [data-ice-style=strict] .ice-tabs:not([data-ice-tabs=line]) > :is([role=tab], [role=radio]) { height: max(34px, var(--ice-text) * 2) }
+  [data-ice-style=strict] .ice-tabs[data-ice-tabs=line] > :is([role=tab], [role=radio]) { height: 42px }
+  [data-ice-style=strict] .ice-dock { height: 52px }
+  [data-ice-style=strict] .ice-dock > :is(button, a) { width: 40px; height: 40px; padding: 9px }
+}
+@media (forced-colors: active) {
+  [data-ice-style=strict] .control[aria-checked=true] { background: Highlight }
+}

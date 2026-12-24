@@ -1,0 +1,36 @@
+/* vanilla-colorful, MIT. See COLOR-LICENSE.txt. */
+.ice-spectrum {
+  display:grid; gap:12px;
+  user-select:none; -webkit-user-select:none;
+}
+.ice-spectrum [role=slider] {
+  position:relative; touch-action:none; cursor:crosshair;
+  box-shadow:inset 0 0 0 1px #00000014;
+  forced-color-adjust:none;
+}
+.ice-spectrum .ice-saturation {
+  height:136px; border-radius:10px;
+  /* Eased value ramp: the dark end arrives gradually instead of as a flat black band. */
+  background-image:linear-gradient(to top,#000 0%,#000000c4 12%,#00000080 34%,#0000 100%),linear-gradient(to right,#fff,#fff0);
+}
+.ice-spectrum .ice-hue {
+  height:10px; border-radius:5px; cursor:ew-resize;
+  background:linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);
+}
+.ice-spectrum .ice-hue::before {
+  content:""; position:absolute; inset:-8px 0;
+}
+.ice-spectrum [role=slider]::after {
+  content:""; position:absolute; left:var(--ice-x); top:var(--ice-y,50%);
+  box-sizing:border-box; width:18px; height:18px;
+  border:3px solid #fff; border-radius:50%; background:currentColor;
+  box-shadow:0 0 0 .5px #00000038,0 2px 6px -1px #0000004d,inset 0 0 0 .5px #0000002e;
+  transform:translate(-50%,-50%);
+  transition:transform calc(var(--time,320ms) * .5) var(--curve,ease-out);
+}
+.ice-spectrum [role=slider]:is(:focus-visible,:active)::after { transform:translate(-50%,-50%) scale(1.15) }
+.ice-spectrum [role=slider]:focus-visible { outline:2px solid color-mix(in srgb,var(--ink,#555) 45%,transparent); outline-offset:2px }
+.still .ice-spectrum [role=slider]::after { transition:none }
+@media(prefers-reduced-motion:reduce) {
+  .ice-spectrum [role=slider]::after { transition:none }
+}

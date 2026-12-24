@@ -1,0 +1,136 @@
+/* Ice motion presets. See CATALOG.md. Colours come from theme.js tokens. */
+:where(.ice-ui) {
+  --ice-ease-out: cubic-bezier(.16, 1, .3, 1);
+  --ice-ease-in: cubic-bezier(.4, 0, 1, 1);
+  --ice-ease-in-out: cubic-bezier(.65, 0, .35, 1);
+}
+
+/* Hidden wins over any display set below or by the host. */
+:is(.ice-popover, .ice-disclosure, .ice-toast, [role=tabpanel])[hidden] { display: none !important }
+
+/* Popover and dropdown menu */
+.ice-popover {
+  position: fixed;
+  z-index: 50;
+  min-width: 180px;
+  max-height: min(360px, calc(100vh - 16px));
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--hair, var(--line));
+  /* Corners inside corners: all of them follow --ice-r, down to square ones. */
+  border-radius: min(var(--ice-r) * 2, var(--ice-r) * .5 + 7px);
+  background: var(--pop, var(--surface, var(--panel)));
+  color: var(--ink);
+  box-shadow: 0 0 0 .5px color-mix(in srgb, var(--shade, #0003) 25%, transparent), 0 12px 32px -12px var(--shade, #0003),
+    0 3px 8px -4px color-mix(in srgb, var(--shade, #0003) 60%, transparent);
+}
+.ice-popover[data-closing] { pointer-events: none }
+/* In the top layer, over a dialog. */
+.ice-popover[popover] { inset: auto; margin: 0 }
+.ice-popover[role=menu] { display: flex; flex-direction: column; gap: 1px }
+.ice-popover [role^=menuitem] {
+  display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; min-height: max(34px, var(--ice-text) * 2.4); padding: 0 10px;
+  border: 0; border-radius: min(var(--ice-r), var(--ice-r) * .5 + 3px); background: none; color: inherit; font: inherit; font-size: var(--ice-text);
+  font-weight: 400; letter-spacing: -.01em; text-align: start; cursor: pointer; transition: color .15s;
+  color: color-mix(in srgb, var(--ink) 86%, transparent);
+}
+.ice-popover [role^=menuitem]:focus-visible { outline: none }
+.ice-popover [role^=menuitem] svg { flex: none; width: 16px; height: 16px; color: var(--faint) }
+.ice-popover [role^=menuitem] kbd { margin-inline-start: auto; font-family: inherit; font-size: .86em; line-height: 1; color: var(--faint) }
+.ice-popover :is([role=menuitemradio],[role=menuitemcheckbox])::after {
+  content: ""; margin-inline-start: auto; width: 14px; height: 8px; flex: none;
+  border: solid currentColor; border-width: 0 0 2px 2px; rotate: -45deg; translate: 0 -2px;
+  opacity: 0; scale: .6; transition: opacity .15s, scale .2s var(--ice-ease-out);
+}
+.ice-popover [aria-checked=true]::after { opacity: 1; scale: 1; color: var(--mark, var(--accent)) }
+.ice-popover [aria-checked=true], .ice-popover [role^=menuitem]:is(:hover, :focus-visible) { color: var(--ink) }
+.ice-popover [aria-checked=true] { font-weight: 500 }
+/* A destructive item: red text, and a red wash under the pointer. */
+.ice-popover [role=menuitem][data-ice-danger] { color: var(--ice-danger, #E5484D) }
+.ice-popover [role=menuitem][data-ice-danger]:is(:hover, :focus-visible) { color: var(--ice-danger, #E5484D) }
+.ice-popover :is([role=separator], hr) { border: 0; height: 1px; margin: 3px 6px; background: var(--line) }
+.ice-popover .ice-highlight { --ice-highlight: color-mix(in srgb, var(--ink) 6%, transparent); --ice-highlight-radius: min(var(--ice-r), var(--ice-r) * .75 + 1.5px) }
+
+/* Tabs. A choice of one that is not a tab, a theme or a size, is role="radiogroup" with role="radio" and looks the same. */
+.ice-tabs {
+  box-shadow: var(--ice-track-shadow, none);
+  display: inline-flex; gap: 2px; padding: 3px; border-radius: min(var(--ice-r) * 1.4, var(--ice-r) * .5 + 5px); background: var(--wash);
+  max-width: 100%; overflow-x: auto; scrollbar-width: none;
+}
+.ice-tabs > :is([role=tab], [role=radio]) {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  height: max(30px, var(--ice-text) * 2.14); gap: 7px; padding: 0 12px; border: 0; border-radius: min(var(--ice-r), var(--ice-r) * .25 + 4.5px); background: none; flex: none;
+  color: var(--faint); font: inherit; font-size: calc(var(--ice-text) - 1px); font-weight: 500; cursor: pointer; transition: color .2s ease-out;
+}
+.ice-tabs > :is([aria-selected=true], [aria-checked=true]), .ice-tabs > :is([role=tab], [role=radio]):hover { color: var(--ink) }
+/* Before the script comes, or without it. */
+.ice-tabs:not(.ice-highlighted, [data-ice-tabs=line]) > :is([aria-selected=true], [aria-checked=true]) { background: var(--ice-raised-fill, var(--surface, var(--panel))) }
+.ice-tabs > :is([role=tab], [role=radio]):disabled { opacity: .45; pointer-events: none }
+.ice-tabs > :is([role=tab], [role=radio]):focus-visible { outline: 2px solid var(--focus); outline-offset: -2px }
+.ice-tabs .ice-highlight {
+  --ice-highlight: var(--ice-raised-fill, var(--surface, var(--panel))); --ice-highlight-radius: min(var(--ice-r), var(--ice-r) * .25 + 4.5px);
+  box-shadow: var(--ice-raised-shadow, 0 0 0 .5px #0000000a, 0 1px 2px #00000012, 0 2px 8px #0000000a);
+}
+
+/* A trailing number. */
+.ice-tabs > :is([role=tab], [role=radio]) > small { font-size: .9em; font-variant-numeric: tabular-nums; color: var(--faint) }
+/* data-ice-tabs="line": the sections of a page, a level above the switches in it. The mark runs along one line. */
+.ice-tabs[data-ice-tabs=line] { display: flex; gap: 24px; padding: 0; border-radius: 0; background: none; box-shadow: inset 0 -1px var(--line) }
+.ice-tabs[data-ice-tabs=line] > :is([role=tab], [role=radio]) { height: 40px; padding: 0; border-radius: 4px; font-size: var(--ice-text) }
+/* The gap belongs to the tabs around it: no dead zone between two names. */
+.ice-tabs[data-ice-tabs=line] > :is([role=tab], [role=radio])::before { content: ""; position: absolute; inset: 0 -12px }
+.ice-tabs[data-ice-tabs=line] > .ice-highlight { background: none; box-shadow: none; border-radius: 0; outline: none }
+.ice-tabs[data-ice-tabs=line] > .ice-highlight::after { content: ""; position: absolute; inset: auto 0 0; height: 2px; border-radius: 2px 2px 0 0; background: var(--mark, var(--accent)) }
+@media (forced-colors: active) { .ice-tabs[data-ice-tabs=line] > .ice-highlight::after { background: Highlight } }
+@media (pointer: coarse) { .ice-tabs[data-ice-tabs=line] > :is([role=tab], [role=radio]) { height: 46px } }
+
+/* Toasts */
+.ice-toasts {
+  position: fixed; z-index: 100; inset: auto 0 var(--ice-toast-bottom, 20px); margin: 0 auto; width: min(380px, calc(100% - 24px));
+  display: grid; align-items: end; background: none; pointer-events: none;
+  height: auto; max-height: none; padding: 0; border: 0; overflow: visible; color: inherit;
+}
+/* A stack, newest in front. Older toasts sit behind it, 10 px higher and 5 % smaller each, cut to the front
+   toast's height and blank, so no half-covered text shows. Hover or focus fans them out upwards. */
+.ice-toast {
+  --lift: calc(var(--i, 0) * 10px);
+  grid-area: 1 / 1; position: relative; z-index: calc(10 - var(--i, 0));
+  translate: 0 calc(-1 * var(--lift)); scale: calc(1 - var(--i, 0) * .05); transform-origin: 50% 0;
+  transition: translate .45s cubic-bezier(.16, 1, .3, 1), scale .45s cubic-bezier(.16, 1, .3, 1), opacity .25s ease-out;
+  display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; pointer-events: auto;
+  border: 1px solid var(--hair, var(--line)); border-radius: 12px; background: var(--pop, var(--panel)); color: var(--ink);
+  font-size: var(--ice-text, 14px); line-height: 1.35;
+  box-shadow: 0 0 0 .5px #00000008, 0 12px 32px -12px #00000045, 0 3px 10px -6px #00000024;
+}
+/* One line with an action: everything on one axis. With a title the icon stays at the first line. */
+.ice-toast:not(:has(strong)) { align-items: center }
+.ice-toast:not(:has(strong)) > svg { margin-top: 0 }
+.ice-toast:not([data-front]) { height: var(--ice-front, auto); overflow: hidden }
+.ice-toast > * { transition: opacity .2s ease-out }
+.ice-toast:not([data-front]) > * { opacity: 0 }
+.ice-toast[data-deep] { opacity: 0 }
+.ice-toasts:is(:hover, :focus-within) .ice-toast { --lift: var(--y, 0px); scale: 1; height: auto; opacity: 1 }
+.ice-toasts:is(:hover, :focus-within) .ice-toast > * { opacity: 1 }
+/* Bridges the gap above each toast, so the stack stays open while the pointer moves between them. */
+.ice-toast::before { content: ""; position: absolute; inset: auto 0 100%; height: 10px }
+.still .ice-toast, .still .ice-toast > * { transition: none }
+@media (prefers-reduced-motion: reduce) { .ice-toast, .ice-toast > * { transition: none } }
+.ice-toast > svg { flex: none; margin-top: 1px; color: var(--faint) }
+.ice-toast[data-tone=success] > svg { color: var(--label, var(--ink)) }
+.ice-toast[data-tone=error] > svg { color: #E5484D }
+.ice-toast > div { flex: 1; display: grid; gap: 2px; min-width: 0 }
+.ice-toast strong { font-weight: 600 }
+.ice-toast span { color: var(--faint) }
+.ice-toast strong + span { font-size: max(13px, var(--ice-text, 14px) - 1px) }
+.ice-toast > div > span:only-child { color: inherit }
+.ice-toast > button {
+  flex: none; align-self: center; height: 28px; padding: 0 10px; border: 0; border-radius: 8px;
+  background: var(--wash); color: var(--ink); font: inherit; font-size: calc(var(--ice-text, 14px) - 1px); font-weight: 600; cursor: pointer;
+}
+
+/* Disclosure: height is animated by presets.js; the open state needs no extra style. */
+.ice-disclosure { overflow: clip }
+
+@media (forced-colors: active) {
+  .ice-popover, .ice-toast { border: 1px solid CanvasText }
+}

@@ -1,0 +1,122 @@
+/* A sheet and what lies on it: a card with a name, pairs of a name and a value, code with its changes, a journal
+   and a feed of events. sheet.js adds what needs a script. See CATALOG.md. */
+
+/* ---------------------------------------------------------------- Sheet */
+/* A border and not a ring inside: a table on the sheet has a face of its own and would lie over the ring. */
+.ice-sheet { min-width: 0; overflow: clip; border: 1px solid var(--line); border-radius: var(--ice-r-pane); background: var(--ice-pane-bg, var(--panel)); color: var(--ink); font-size: var(--ice-text); line-height: 1.45 }
+.ice-sheet > header { display: flex; align-items: center; gap: 8px; min-height: calc(var(--ice-row) + 6px); padding: 6px 10px 6px var(--ice-sheet-pad) }
+.ice-sheet > header :is(h2, h3) { min-width: 0; margin: 0; font-size: calc(var(--ice-text) + 1px); font-weight: 600; line-height: 1.35; letter-spacing: -.012em }
+.ice-sheet > header small { font-size: var(--ice-small); color: var(--faint) }
+.ice-sheet > header > div { display: grid; gap: 1px; min-width: 0 }
+.ice-sheet > footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px var(--ice-sheet-pad); border-top: 1px solid var(--line) }
+.ice-sheet > footer > small { margin-inline-end: auto; font-size: var(--ice-small); color: var(--faint) }
+/* What is inside keeps away from the edge. A margin, not a padding: a note or a button must keep its own. */
+.ice-sheet:not(.ice-form) > :not(header, footer, .ice-table, .ice-list, .ice-settings, .ice-source, .ice-log, .ice-form, .ice-empty) { margin: 0 var(--ice-sheet-pad) var(--ice-sheet-pad) }
+.ice-sheet:not(.ice-form) > :not(header, footer, .ice-table, .ice-list, .ice-settings, .ice-source, .ice-log, .ice-form, .ice-empty):first-child { margin-top: var(--ice-sheet-pad) }
+/* These go from edge to edge. The sheet is their frame, a line parts them from what is above. */
+.ice-sheet > :is(.ice-list, .ice-settings, .ice-source, .ice-log) { border-radius: 0; box-shadow: none; background: none }
+.ice-sheet > :is(.ice-table, .ice-list, .ice-settings, .ice-source, .ice-log):not(:first-child) { border-top: 1px solid var(--line) }
+.ice-sheet > .ice-list:last-child > :is(:last-child, :has(+ [hidden]:last-child)), .ice-sheet > .ice-list:last-child > :last-child > .ice-list > :last-child { border-bottom: 0 }
+.ice-sheet > .ice-table { --ice-table-bg: var(--ice-pane-bg, var(--panel)) }
+:is(.ice-sheet > .ice-form, .ice-sheet.ice-form) { padding-inline: var(--ice-sheet-pad) }
+.ice-sheet > header + .ice-form { padding-top: 4px }
+.ice-sheet > .ice-source { --ice-source-pad: var(--ice-sheet-pad) }
+
+/* ---------------------------------------------------------------- Facts */
+/* <dl>: a name and its value. data-lines parts the pairs, data-ends moves the values to the far side. */
+.ice-facts { display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); align-items: baseline; gap: 10px 20px; margin: 0; font-size: var(--ice-text); line-height: 1.45 }
+.ice-facts > div { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: baseline }
+.ice-facts dt { color: var(--faint) }
+.ice-facts dd { min-width: 0; margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums }
+.ice-facts[data-ends] dd { text-align: end }
+.ice-facts[data-lines] { gap: 0 }
+.ice-facts[data-lines] :is(dt, dd) { padding-block: 9px; border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent) }
+.ice-facts[data-lines] dd { padding-inline-start: 20px }
+.ice-facts[data-lines] > :is(dd, div):last-child, .ice-facts[data-lines] > dt:nth-last-child(2), .ice-facts[data-lines] > div:last-child > * { border-bottom: 0 }
+/* A value that can be changed: the button does not make its line taller, its words stand where a plain value would. */
+.ice-ui .ice-facts.ice-facts dd > .ice-quiet:not(.ice-square) { max-width: calc(100% + 8px); height: 28px; margin-block: -6px; margin-inline: -8px 0; padding-inline: 8px; font-weight: inherit; color: var(--ink) }
+.ice-ui .ice-facts.ice-facts[data-ends] dd > .ice-quiet:not(.ice-square) { margin-inline: 0 -8px }
+
+/* ---------------------------------------------------------------- Code */
+.ice-source { position: relative; min-width: 0; margin: 0; overflow: clip; border-radius: var(--ice-r); background: color-mix(in srgb, var(--ink) 4%, var(--ice-pane-bg, var(--panel))); font-size: var(--ice-small) }
+.ice-source > figcaption { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 6px 4px var(--ice-source-pad, 14px); border-bottom: 1px solid var(--line); font-weight: 500 }
+.ice-source > figcaption small { font-size: inherit; font-weight: 400; color: var(--faint) }
+/* data-ice-disclosure in the name folds the code away. */
+.ice-source > figcaption:has(+ [hidden]) { border-color: transparent }
+.ice-source > figcaption > [data-ice-disclosure] { margin-inline-start: -10px }
+.ice-source > figcaption > :first-child:not(button, .ice-changes) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.ice-source > pre { max-height: var(--ice-source-height, none); margin: 0; overflow: auto; font: max(12px, var(--ice-small) - .5px)/1.65 var(--ice-mono); tab-size: 2; scrollbar-width: thin; scrollbar-color: var(--idle) transparent }
+.ice-source > pre > code { display: block; width: max-content; min-width: 100%; padding: 10px var(--ice-source-pad, 14px); font: inherit }
+.ice-source > pre:not(:has(> code)) { padding: 10px var(--ice-source-pad, 14px) }
+.ice-source[data-wrap] > pre > code { width: auto; white-space: pre-wrap; overflow-wrap: anywhere }
+.ice-source > pre:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px }
+.ice-ui .ice-source-copy.ice-square.ice-square { width: 30px; height: 30px; margin-inline-start: auto; border-radius: 8px; font-size: 13px }
+.ice-ui .ice-push ~ .ice-source-copy.ice-square.ice-square { margin-inline-start: 0 }
+/* Without a name the button lies over the code and shows up when it is needed. */
+.ice-ui .ice-source > .ice-source-copy { position: absolute; z-index: 1; inset: 6px 6px auto auto; background: color-mix(in srgb, var(--ink) 9%, var(--ice-pane-bg, var(--panel))) }
+@media (hover: hover) { .ice-source > .ice-source-copy { opacity: 0 } .ice-source:is(:hover, :focus-within) > .ice-source-copy { opacity: 1 } }
+.ice-changes { display: inline-flex; gap: 8px; flex: none; font-weight: 500; font-variant-numeric: tabular-nums }
+.ice-changes > :first-child { color: var(--ice-ok) } .ice-changes > :last-child { color: var(--ice-danger-ink) }
+/* Lines: the number stands in the gutter and is not copied. */
+.ice-source > pre > code:has(> :is(.ice-line, .ice-lines)) { padding: 10px 0 }
+/* A long text in blocks: what is out of sight costs nothing and keeps its height. The longest line is counted, or the width would grow on the way down. */
+.ice-lines { display: block; content-visibility: auto; contain-intrinsic-height: auto calc(var(--ice-count) * 1.65em); white-space: pre }
+.ice-lines:not(:has(> .ice-line)) { padding: 0 14px 0 calc(var(--ice-digits, 2) * 1ch + 30px) }
+.ice-source:not([data-wrap]) > pre > code:has(> .ice-lines) { min-width: max(100%, (var(--ice-wide, 0) + var(--ice-digits, 2)) * 1ch + 44px) }
+.ice-line { display: block; min-height: 1.65em; padding: 0 14px 0 calc(var(--ice-digits, 2) * 1ch + 30px); text-indent: calc(var(--ice-digits, 2) * -1ch - 16px); white-space: pre }
+.ice-source[data-wrap] :is(.ice-line, .ice-lines) { white-space: pre-wrap }
+.ice-line::before { content: attr(data-number); display: inline-block; width: calc(var(--ice-digits, 2) * 1ch); margin-inline-end: 16px; text-align: end; text-indent: 0; color: color-mix(in srgb, var(--faint) 72%, transparent) }
+.ice-line[data-line="+"] { --ice-line: var(--ice-ok) } .ice-line[data-line="-"] { --ice-line: var(--ice-danger-ink) }
+.ice-line:is([data-line="+"], [data-line="-"]) { background: color-mix(in srgb, var(--ice-line) 11%, transparent); box-shadow: inset 2px 0 0 color-mix(in srgb, var(--ice-line) 70%, transparent) }
+.ice-line:is([data-line="+"], [data-line="-"])::before { color: var(--ice-line) }
+.ice-line > mark { border-radius: 3px; background: color-mix(in srgb, var(--ice-line) 26%, transparent); color: inherit }
+.ice-line[data-line="@"] { padding-block: 3px; margin-block: 6px; color: var(--faint); background: color-mix(in srgb, var(--ink) 4%, transparent) }
+.ice-line[data-line="@"]:first-child, .ice-line[hidden] + .ice-line[data-line="@"] { margin-top: -4px }
+.ice-line[data-line="file"] { padding: 10px 14px 6px; text-indent: 0; font-weight: 600 } .ice-line[data-line="file"]::before { content: none }
+.ice-source > pre > code > .ice-line[data-line="file"]:first-child { padding-top: 2px }
+.ice-line[data-line="file"]:not(:first-child) { margin-top: 10px; border-top: 1px solid var(--line) }
+.ice-line[data-line="note"] { color: var(--faint) }
+/* A file without lines, a picture or a new name: words instead of the lines of git. */
+.ice-line[data-say] { text-indent: 0; padding: 4px var(--ice-source-pad, 14px) } .ice-line[data-say]::before { content: none } .ice-line[data-say]::after { content: attr(data-say); font-family: var(--ice-font); font-size: var(--ice-small) }
+.ice-source > img, .ice-source > div:has(> img) { display: block; width: auto; max-width: 100%; max-height: var(--ice-source-height, 320px); margin: 0 auto; padding: 14px; object-fit: contain }
+/* Was and is, side by side. */
+.ice-source > div:has(> img) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 14px; max-height: none }
+.ice-source > div > img { display: block; max-width: 100%; max-height: var(--ice-source-height, 320px); margin: auto; object-fit: contain }
+.ice-source > p { margin: 0; padding: 12px var(--ice-source-pad, 14px); color: var(--faint) }
+
+/* ---------------------------------------------------------------- Journal */
+/* Dense and long: when, what. data-ice-follow keeps the end in sight. */
+.ice-log { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-content: start; max-height: var(--ice-log-height, none); margin: 0; padding: 8px 0; overflow: hidden auto; list-style: none; font-size: var(--ice-small); line-height: 1.5; scrollbar-width: thin; scrollbar-color: var(--idle) transparent }
+.ice-log > li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; column-gap: 14px; align-items: baseline; padding: 3px var(--ice-sheet-pad) }
+.ice-log > li > :not(time) { grid-column: 2; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere }
+.ice-log time { color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap }
+.ice-log [data-ice-icon] { margin-inline-end: 6px; vertical-align: -.15em }
+.ice-log > [data-quiet] { color: var(--faint) }
+.ice-log > [data-ice-tone] { --ice-tone: var(--ink); color: var(--ice-tone) }
+.ice-log a:not([class]) { color: inherit }
+@media (hover: hover) { .ice-log > li:hover { background: color-mix(in srgb, var(--ink) 4%, transparent) } }
+:is(.ice-log, .ice-feed):focus-visible { outline: 2px solid var(--focus); outline-offset: -2px }
+
+/* ---------------------------------------------------------------- Feed */
+/* Who did or said what. A face or an icon, a line down to the next one. */
+.ice-feed { --ice-feed-face: 28px; display: grid; margin: 0; padding: 0; list-style: none; font-size: var(--ice-text); line-height: 1.45 }
+.ice-feed > li { position: relative; display: grid; grid-template-columns: var(--ice-feed-face) minmax(0, 1fr); gap: 0 12px; padding-bottom: 20px }
+.ice-feed > li:last-child { padding-bottom: 0 }
+.ice-feed > li:not(:last-child)::before { content: ""; position: absolute; inset: calc(var(--ice-feed-face) + 5px) auto 5px calc(var(--ice-feed-face) / 2); width: 1px; background: var(--line) }
+.ice-feed > li > .ice-avatar { --ice-avatar-size: var(--ice-feed-face) }
+.ice-feed > li > [data-ice-icon] { display: grid; place-items: center; width: var(--ice-feed-face); height: var(--ice-feed-face); border-radius: 50%; font-size: 15px; --ice-tone: var(--faint); color: var(--ice-tone); background: color-mix(in srgb, var(--ice-tone) 12%, transparent) }
+/* The words begin level with the middle of the face, whatever their size. */
+.ice-feed > li > div { min-width: 0; padding-top: calc((var(--ice-feed-face) - 1.45em) / 2); color: color-mix(in srgb, var(--ink) 74%, transparent); overflow-wrap: anywhere }
+.ice-feed :is(strong, b) { font-weight: 600; color: var(--ink) }
+/* What it happened to: a name, not a sign to go away. The words of a person keep plain links. */
+.ice-feed a:not([class], .ice-feed p a, .ice-feed .ice-prose a) { font-weight: 500; color: var(--ink); text-decoration: none } .ice-feed a:not([class], .ice-feed p a, .ice-feed .ice-prose a):hover { text-decoration: underline }
+.ice-feed time { margin-inline-start: 6px; font-size: var(--ice-small); color: var(--faint); white-space: nowrap }
+.ice-feed p:where(:not(.ice-feed .ice-prose *)) { margin: 4px 0 0; color: var(--ink); white-space: pre-line; text-wrap: pretty }
+.ice-feed > li > div > :is(.ice-source, .ice-sheet, .ice-note) { margin-top: 10px }
+/* A dense feed: small dots instead of faces. */
+.ice-feed[data-small] { --ice-feed-face: 20px; font-size: var(--ice-small) } .ice-feed[data-small] > li { padding-bottom: 12px; column-gap: 10px } .ice-feed[data-small] > li > [data-ice-icon] { font-size: 12px }
+.ice-feed > [data-ice-tone=success], .ice-log > [data-ice-tone=success], .ice-feed > li > [data-ice-tone=success] { --ice-tone: var(--ice-ok) }
+.ice-feed > [data-ice-tone=error], .ice-log > [data-ice-tone=error], .ice-feed > li > [data-ice-tone=error] { --ice-tone: var(--ice-danger-ink) }
+.ice-feed > [data-ice-tone=warning], .ice-log > [data-ice-tone=warning], .ice-feed > li > [data-ice-tone=warning] { --ice-tone: var(--ice-warn) }
+.ice-feed > [data-ice-tone=info], .ice-log > [data-ice-tone=info], .ice-feed > li > [data-ice-tone=info] { --ice-tone: var(--label, var(--accent)) }
+@media (forced-colors: active) { .ice-line[data-line="+"], .ice-line[data-line="-"] { font-weight: 600 } }

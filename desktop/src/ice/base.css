@@ -1,0 +1,124 @@
+/* What every part stands on: sizes, buttons, links, switches. Loaded after the parts of core.css, most of it weighs nothing,
+   so a class of the project and of any part wins over it. */
+/* auto.js dresses the page a moment after the first paint. Until then bare markup would flash; if the script never
+   comes, the page shows itself anyway. */
+body:is([data-ice-style], [data-ice-surface], [data-ice-theme], [data-ice-accent]):not(.ice-ui, :has(.ice-ui, [data-ice-root])) { opacity: 0; animation: ice-wait 0s 1.5s forwards }
+@keyframes ice-wait { to { opacity: 1 } }
+
+/* One press for every control: in quickly, out on a light spring (≈10% overshoot of the 3% dip). */
+:root {
+  --ice-font: "Onest", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  --ice-press: .97;
+  --ice-press-in: 90ms cubic-bezier(.2, 0, .4, 1);
+  --ice-release: 420ms linear(0, .082, .264, .479, .684, .853, .975, 1.052, 1.091, 1.101, 1.093, 1.074, 1.052, 1.032, 1.015, 1.002, .995, .991, .99, .991, 1);
+}
+
+/* The portable layer is scoped so the host can supply its own layout. */
+:where(.ice-ui) {
+  --control:36px; --switch:36px; --box:18px; --knob:16px; --round:18px; --radius:10px;
+  --time:320ms; --curve:cubic-bezier(.3,.06,.21,1);
+  font-family:var(--ice-font);
+  color:var(--ink); background:var(--panel);
+}
+/* Here and not in parts.css: the imports come first, so the size above would win over it. */
+@media (pointer:coarse) { :where(.ice-ui) { --control:44px } }
+:where(.ice-ui, .ice-ui *, .ice-ui *::before, .ice-ui *::after, .ice-dock, .ice-dock *) { box-sizing:border-box }
+:where(.ice-ui button, .ice-dock button) {
+  border:none; background:none; padding:0; color:inherit; font:inherit;
+  display:inline-flex; align-items:center; justify-content:center;
+  cursor:pointer; -webkit-tap-highlight-color:transparent;
+}
+:where(.ice-ui button, .ice-dock button):disabled { opacity:.5; cursor:default }
+:where(.ice-ui button, .ice-dock button):focus-visible { outline:2px solid var(--focus); outline-offset:3px }
+:where(.ice-ui a[href]) { color:var(--label, var(--accent)); text-decoration-color:color-mix(in srgb, currentColor 40%, transparent); text-underline-offset:.2em }
+:where(.ice-ui a[href]:hover) { text-decoration-color:currentColor }
+/* All of it weighs nothing: a button, a row or a tile that is a link keeps its own looks and corners. */
+:where(.ice-ui a[href]:focus-visible) { outline:2px solid var(--focus); outline-offset:2px; border-radius:3px }
+/* The way into a row or a tile. Its layout weighs nothing: with display:grid in a class of yours it is a grid. */
+:where(.ice-ui .ice-open) { display:flex; align-items:center; justify-content:flex-start; text-align:start; font-weight:500; color:inherit; text-decoration:none }
+:where(.ice-ui) :where(code, pre, samp) { font-family:var(--ice-mono); font-size:.93em }
+/* A link that is a part looks like the part. */
+:where(.ice-ui) a:is(.ice-tag, .ice-count, .ice-avatar, .ice-tile, .ice-stat, [role^=menuitem], [role=option], [role=tab], [role=radio]) { text-decoration:none }
+:where(.ice-ui) .ice-hover {
+  height:var(--control); padding-inline:16px; border:0;
+  border-radius:var(--radius); background:var(--ice-accent-fill, var(--solid)); color:var(--on);
+  box-shadow:var(--ice-accent-shadow, none);
+  font-size:var(--ice-text); font-weight:600; letter-spacing:-.015em; line-height:1.15;
+}
+:where(.ice-ui) .control {
+  position:relative; flex:none; width:var(--box); height:var(--box);
+  border:1.5px solid var(--neutral); border-radius:5px; vertical-align:middle;
+}
+:where(.ice-ui) .control::before { content:""; position:absolute; inset:-7px -4px }
+:where(.ice-ui) .control[aria-checked=true]:not(.radio) { background:var(--ice-accent-fill, var(--solid)); border-color:transparent; background-origin:border-box; box-shadow:var(--ice-accent-shadow-sm, none) }
+:where(.ice-ui) .switch {
+  width:var(--switch); height:calc(var(--knob) + 4px); border-radius:30px; background:var(--idle); border-color:transparent;
+  box-shadow:var(--ice-track-shadow, none);
+}
+:where(.ice-ui) .switch i {
+  position:absolute; top:50%; width:var(--knob); height:var(--knob); background:var(--ice-knob-fill, var(--knob-ink));
+  border-radius:30px; box-shadow:var(--ice-knob-shadow, 0 0 0 .5px #0000000f,0 1px 2px #0000001f,0 2px 6px #00000014);
+}
+:where(.ice-ui) .checkbox svg { display:block; stroke-width:3; color:var(--on) }
+:where(.ice-ui) .radio, :where(.ice-ui) .radio i { border-radius:50% }
+:where(.ice-ui) .radio[aria-checked=true] { border-color:transparent; background-origin:border-box; background:var(--ice-accent-fill, var(--solid)); box-shadow:var(--ice-accent-shadow-sm, none) }
+:where(.ice-ui) .radio i { width:40%; height:40%; transform:scale(0) }
+:where(.ice-ui) .radio[aria-checked=true] i { transform:scale(1) }
+
+/* Dock. The rail keeps its size; with data-ice-dock=magnify the items grow inside it (Magic UI).
+   The rail takes the host's tone; the accent only tints the current item. */
+.ice-dock {
+  display:flex; align-items:center; justify-content:center; width:max-content;
+  gap:6px; height:52px; padding:7px; border:1px solid var(--hair,var(--dock-edge,var(--line))); border-radius:14px;
+  background:color-mix(in srgb,var(--dock-panel,var(--surface)) 86%,transparent);
+  -webkit-backdrop-filter:blur(18px) saturate(1.6); backdrop-filter:blur(18px) saturate(1.6);
+  color:var(--dock-ink,var(--ink));
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--rim,#fff) 60%,transparent),0 1px 2px color-mix(in srgb,var(--shade,#0003) 35%,transparent),
+    0 12px 30px -14px var(--shade,#0003);
+}
+.ice-dock > :is(button,a) {
+  flex:none; position:relative; border-radius:50%; display:grid; grid-template:100% / 100%; place-items:center;
+  width:var(--ice-icon,40px); height:var(--ice-icon,40px); padding:9px;
+  color:inherit; text-decoration:none;
+  transition:background-color 160ms ease-out, color 160ms ease-out;
+}
+.ice-dock > :is(button,a) svg { width:100%; height:100%; max-width:30px; max-height:30px; stroke-width:1.6 }
+.ice-dock > :is(button,a):is(:hover,:focus-visible) { background:color-mix(in srgb,var(--ink) 6%,transparent); color:var(--ink) }
+.ice-dock > :is(button,a):is([aria-current]:not([aria-current=false]),[aria-pressed=true]) {
+  background:var(--dock-active,var(--wash)); color:var(--ink);
+}
+.ice-dock.ice-highlighted > :is(button,a):is(:hover,:focus-visible),
+.ice-dock-choice > :is(button,a):is([aria-current]:not([aria-current=false]),[aria-pressed=true]) { background:none }
+.ice-dock-pill { --ice-highlight-radius:50%; background:color-mix(in srgb,var(--ink) 7%,transparent) }
+.ice-dock-chosen { background:var(--dock-active,var(--wash)) }
+.ice-dock:not(.ice-dock-choice) > .ice-dock-chosen { display:none }
+/* The picture steps towards the pointer, its button and its neighbours stay. */
+.ice-dock.ice-highlighted > :is(button,a) > :is(svg,i,img) { transition:scale 520ms var(--ice-lift-spring,ease-out) }
+.ice-dock.ice-highlighted > :is(button,a):is(:hover,:focus-visible) > :is(svg,i,img) { scale:1.09 }
+.ice-dock.ice-highlighted > :is(button,a):active > :is(svg,i,img) { scale:.94; transition:scale var(--ice-press-in,90ms) }
+.ice-dock:not(.ice-highlighted) > :is(button,a):active { scale:.94 }
+.ice-dock-tips > [aria-label]::before { display:none }
+.ice-dock:not(.ice-dock-tips) > [aria-label]::before {
+  content:attr(aria-label); pointer-events:none; position:absolute; z-index:12; left:50%; bottom:calc(100% + 10px);
+  padding:5px 8px; white-space:nowrap; border-radius:7px;
+  font:500 12px/1.15 var(--ice-font); letter-spacing:-.005em;
+  background:var(--pop,var(--panel)); color:var(--ink); border:.5px solid var(--hair,var(--line));
+  box-shadow:0 0 0 .5px color-mix(in srgb,var(--shade,#0003) 30%,transparent),0 6px 16px -6px var(--shade,#0003);
+  opacity:0; transform:translate(-50%,4px) scale(.94);
+  transition:opacity 140ms ease-out, transform 260ms cubic-bezier(.16,1,.3,1);
+}
+.ice-dock > :focus-visible::before { opacity:1; transform:translate(-50%,0) }
+@media(hover:hover) {
+  .ice-dock > :hover::before { opacity:1; transform:translate(-50%,0); transition-delay:80ms }
+}
+.still .ice-dock > *, .still .ice-dock > *::before, .still .ice-dock > * > * { transition:none !important }
+.still .ice-dock > :is(button,a) { --ice-icon:40px !important }
+@media(prefers-reduced-motion:reduce) {
+  .ice-dock > *, .ice-dock > *::before, .ice-dock > * > * { transition:none !important }
+}
+@media(forced-colors:active) {
+  .ice-ui .control { border:2px solid ButtonText }
+  .ice-ui .control i { forced-color-adjust:none }
+  .ice-ui .control:is(.switch,.radio) i { background:ButtonText }
+  .ice-ui .control.checkbox svg { color:ButtonText }
+}
