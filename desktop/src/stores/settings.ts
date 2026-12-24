@@ -131,6 +131,9 @@ export interface SettingsState {
   /** How bright the light of the cover behind the window is, in percent. */
   lightStrength: number;
   setLightStrength: (v: number) => void;
+  /** Darkness over a living background, 0–90 %. */
+  livingDim: number;
+  setLivingDim: (v: number) => void;
   /** The mini player stays over other windows. */
   miniOnTop: boolean;
   setMiniOnTop: (v: boolean) => void;
@@ -263,6 +266,7 @@ const DEFAULTS = {
   lyricsSize: 'm' as LyricsSize,
   lyricsSoft: true,
   lightStrength: 100,
+  livingDim: 0,
   miniOnTop: true,
   videoEnabled: true,
   videoPlace: 'background' as 'background' | 'cover',
@@ -354,6 +358,7 @@ export const useSettingsStore = create<SettingsState>()(
       setLyricsSize: (lyricsSize) => set({ lyricsSize }),
       setLyricsSoft: (lyricsSoft) => set({ lyricsSoft }),
       setLightStrength: (lightStrength) => set({ lightStrength }),
+      setLivingDim: (livingDim) => set({ livingDim }),
       setMiniOnTop: (miniOnTop) => set({ miniOnTop }),
       setVideoEnabled: (videoEnabled) => set({ videoEnabled }),
       setVideoPlace: (videoPlace) => set({ videoPlace }),
@@ -376,6 +381,7 @@ export const useSettingsStore = create<SettingsState>()(
           backgroundOpacity: DEFAULTS.backgroundOpacity,
           backgroundBlur: DEFAULTS.backgroundBlur,
           lightStrength: DEFAULTS.lightStrength,
+          livingDim: DEFAULTS.livingDim,
         }),
     }),
     {
@@ -479,6 +485,7 @@ export const useSettingsStore = create<SettingsState>()(
         lyricsSize: s.lyricsSize,
         lyricsSoft: s.lyricsSoft,
         lightStrength: s.lightStrength,
+        livingDim: s.livingDim,
         miniOnTop: s.miniOnTop,
         videoEnabled: s.videoEnabled,
         videoPlace: s.videoPlace,

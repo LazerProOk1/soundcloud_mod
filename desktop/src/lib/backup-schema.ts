@@ -48,6 +48,7 @@ export const SETTINGS_BACKUP_KEYS = [
   'lyricsSize',
   'lyricsSoft',
   'lightStrength',
+  'livingDim',
   'miniOnTop',
   'videoEnabled',
   'videoPlace',
@@ -160,6 +161,9 @@ export function parseProfileBackupPayload(raw: unknown): ProfileBackupPayload | 
       if (key === 'videoPlace' && value !== 'background' && value !== 'cover') continue;
       if (key === 'lyricsSize' && value !== 's' && value !== 'm' && value !== 'l') continue;
       if (key === 'lightStrength' && !(typeof value === 'number' && value >= 0 && value <= 100)) {
+        continue;
+      }
+      if (key === 'livingDim' && !(typeof value === 'number' && value >= 0 && value <= 90)) {
         continue;
       }
       if (key === 'videoDarkness' && !(typeof value === 'number' && value >= 0 && value <= 100)) {

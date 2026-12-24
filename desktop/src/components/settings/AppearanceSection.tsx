@@ -463,6 +463,9 @@ export const AppearanceSection = React.memo(function AppearanceSection() {
   const setAccentColor = useSettingsStore((s) => s.setAccentColor);
   const lightStrength = useSettingsStore((s) => s.lightStrength);
   const setLightStrength = useSettingsStore((s) => s.setLightStrength);
+  const living = !!livingLook(backgroundImage);
+  const livingDim = useSettingsStore((s) => s.livingDim);
+  const setLivingDim = useSettingsStore((s) => s.setLivingDim);
   const setBackgroundOpacity = useSettingsStore((s) => s.setBackgroundOpacity);
   const setBackgroundBlur = useSettingsStore((s) => s.setBackgroundBlur);
   const resetTheme = useSettingsStore((s) => s.resetTheme);
@@ -531,7 +534,17 @@ export const AppearanceSection = React.memo(function AppearanceSection() {
             onChange={(v) => setBackgroundOpacity(v / 100)}
           />
         )}
-        {(picture || livingLook(backgroundImage)) && (
+        {living && (
+          <SliderRow
+            title={t('settings.bgOpacity')}
+            value={livingDim}
+            shown={`${livingDim}%`}
+            min={0}
+            max={90}
+            onChange={setLivingDim}
+          />
+        )}
+        {(picture || living) && (
           <SliderRow
             title={t('settings.bgBlur')}
             value={backgroundBlur}

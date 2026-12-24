@@ -224,7 +224,9 @@ export const DynamicBackground = React.memo(function DynamicBackground() {
   const picture = useSettingsStore((s) => isOwnPicture(s.backgroundImage));
   const look = useSettingsStore((s) => livingLook(s.backgroundImage));
   const flat = useSettingsStore((s) => s.panelStyle === 'flat');
-  const strength = useSettingsStore((s) => s.lightStrength / 100);
+  const strength = useSettingsStore(
+    (s) => (s.lightStrength / 100) * (livingLook(s.backgroundImage) ? 1 - s.livingDim / 100 : 1),
+  );
   const light = useTrackLight(artwork);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [painted, setPainted] = useState(true);
