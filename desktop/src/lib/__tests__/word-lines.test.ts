@@ -2,15 +2,19 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { layOutLyrics } from '../lyric-lines.ts';
 import {
+  addTap,
   canImprove,
   fitsBetter,
   isTranscribed,
   laterBy,
+  lineToMark,
   placedAfter,
   plainVerses,
   richness,
   SEARCH,
   sameWords,
+  type Tap,
+  throughTaps,
   timedLines,
 } from '../lyrics-pick.ts';
 import { readWordLyrics } from '../word-lines.ts';
@@ -151,4 +155,33 @@ test('lines that all stand at the very beginning have no times', () => {
   assert.equal(timedLines([]), null);
   assert.equal(timedLines(undefined), null);
   assert.equal(timedLines(lines(0, 0, 4))?.length, 3);
+});
+
+test('lines marked while they are sung give the shift and then the speed', () => {
+  const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ${b}`);
+  let taps = addTap([], [20, 27]);
+  assert.deepEqual(throughTaps(taps, 1), { shift: 7, pace: 1 });
+  near(throughTaps(taps, 1.1).shift, 5);
+  // Close to the first one: a correction, not a second mark.
+  taps = addTap(taps, [24, 32]);
+  assert.deepEqual(taps, [[24, 32]]);
+  taps = addTap(taps, [124, 142]);
+  const { shift, pace } = throughTaps(taps, 1);
+  near(pace, 1.1);
+  near(shift, 5.6);
+  // The same line in two places of the song: only the last mark is believed.
+  const wrong: Tap[] = [
+    [20, 90],
+    [60, 65],
+  ];
+  assert.deepEqual(throughTaps(wrong, 1), { shift: 5, pace: 1 });
+});
+
+test('the line to wait for leaves time to get ready and is far from the marked ones', () => {
+  const lines = [10, 14, 18, 30, 40].map((time) => ({ time, text: time === 14 ? ' ' : 'la' }));
+  const here = { shift: 2, pace: 1 };
+  assert.equal(lineToMark(lines, here, 0, []), 10);
+  assert.equal(lineToMark(lines, here, 9, []), 18);
+  assert.equal(lineToMark(lines, here, 9, [[17, 19]]), 40);
+  assert.equal(lineToMark(lines, here, 45, []), undefined);
 });

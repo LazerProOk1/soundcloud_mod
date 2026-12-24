@@ -19,6 +19,8 @@ import {
   useLyricsSearch,
 } from '../../../lib/lyrics-fetch';
 import { useFittedLyrics } from '../../../lib/lyrics-fit';
+import { addTap, lineToMark, type Tap, throughTaps } from '../../../lib/lyrics-pick';
+import { placeByTaps } from '../../../lib/lyrics-tune';
 import { findWordLyrics } from '../../../lib/lyricsplus';
 import { forgetLyrics, noteLyrics, rememberLyrics } from '../../../lib/offline-index';
 import { getArtistDisplay, getSong } from '../../../lib/track-display';
@@ -60,10 +62,15 @@ interface Mine {
   urn: string;
   words: Words | null;
   searching: boolean;
-  /** The panel that moves the text against the voice is open. */
+  /** The panel that puts the text where the voice is is open. */
   tuning: boolean;
-  /** The next line pressed is the one being sung. */
-  picking: boolean;
+  /**
+   * Given while the listener shows which lines are being sung: those already marked, and the own
+   * time of the one to wait for.
+   */
+  marks: { taps: Tap[]; next: number | undefined } | null;
+  /** The text goes through the lines the listener has marked. */
+  marked: boolean;
 }
 
 /** From hearing a line begin to pressing it. */
@@ -73,7 +80,14 @@ export function useLyrics(track: Track) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { urn } = track;
-  const clean: Mine = { urn, words: null, searching: false, tuning: false, picking: false };
+  const clean: Mine = {
+    urn,
+    words: null,
+    searching: false,
+    tuning: false,
+    marks: null,
+    marked: false,
+  };
   const [state, setState] = useState<Mine>(clean);
   const mine = state.urn === urn ? state : clean;
   const change = (next: Partial<Mine>) =>
@@ -85,6 +99,8 @@ export function useLyrics(track: Track) {
   const onDisk = useCachedUrnsStore((s) => s.urns.has(urn));
   // A file read for the track before must not land on this one.
   const reading = useRef(0);
+  // The same for the voice that is listened to after a mark.
+  const marking = useRef(0);
   /** The text a file took the place of: closing the file brings it back without the network. */
   const before = useRef<{ urn: string; text: LyricsResult } | null>(null);
   const current = useRef(urn);
@@ -119,6 +135,30 @@ export function useLyrics(track: Track) {
     change({ words: null });
   };
   const plain = data?.plain ?? null;
+  const { marks } = mine;
+  const marksAfter = (taps: Tap[], place: LyricsFit) => ({
+    taps,
+    next: lineToMark(data?.synced ?? [], place, getCurrentTime(), taps),
+  });
+  /** `marked`: what was marked so far is enough. */
+  const stopMarking = (marked = false) => {
+    marking.current++;
+    change({ marks: null, marked });
+  };
+  /** The line of this own time is being sung now. */
+  const mark = async (line: number) => {
+    if (!marks || !data) return;
+    const id = ++marking.current;
+    const taps = addTap(marks.taps, [line, getCurrentTime() - REACTION_SECS]);
+    const place = throughTaps(taps, pace);
+    setPlace(place);
+    change({ marks: marksAfter(taps, place) });
+    // Next to a marked line the voice tells the speed and corrects the finger.
+    const heard = await placeByTaps(track, data, taps).catch(() => null);
+    if (id !== marking.current || current.current !== urn) return;
+    if (heard) setPlace(heard);
+    if (heard || taps.length > 1) change({ marks: null, marked: true });
+  };
 
   return {
     loading: isLoading,
@@ -144,15 +184,21 @@ export function useLyrics(track: Track) {
     show,
     tuning: mine.tuning,
     startTuning: () => change({ tuning: true }),
-    stopTuning: () => change({ tuning: false, picking: false }),
-    picking: mine.picking,
-    startPicking: () => change({ picking: true }),
-    stopPicking: () => change({ picking: false }),
-    /** The line shown at `time` is being sung now. */
-    pick: (time: number) => {
-      setPlace({ shift: shift + getCurrentTime() - REACTION_SECS - time, pace });
-      change({ picking: false });
+    stopTuning: () => {
+      stopMarking();
+      change({ tuning: false });
     },
+    marks,
+    marked: mine.marked,
+    /** Also asks for another line when the one to wait for has passed. */
+    startMarking: () =>
+      change({ marks: marksAfter(marks?.taps ?? [], { shift, pace }), marked: false }),
+    stopMarking,
+    markNext: () => marks?.next !== undefined && void mark(marks.next),
+    /** The line shown at `time` is being sung now. */
+    markShown: (time: number) => void mark((time - shift) / pace),
+    /** When the line to wait for comes, as the text stands now. */
+    nextAt: marks?.next === undefined ? undefined : marks.next * pace + shift,
 
     fromFile: source === 'local',
     openFile: async (file: File) => {

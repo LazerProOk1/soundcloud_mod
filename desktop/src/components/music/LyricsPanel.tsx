@@ -552,7 +552,8 @@ const LyricsPane = React.memo(({ track, lyrics }: { track: Track; lyrics: Lyrics
         <SyncedLyrics
           lines={lyrics.synced}
           byWord={wordMode}
-          onPick={lyrics.picking ? lyrics.pick : undefined}
+          onPick={lyrics.marks ? lyrics.markShown : undefined}
+          next={lyrics.nextAt}
         />
         {lyrics.tuning && <LyricsTuner track={track} lyrics={lyrics} />}
       </>

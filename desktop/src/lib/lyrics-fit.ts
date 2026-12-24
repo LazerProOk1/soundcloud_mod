@@ -19,9 +19,9 @@ const NOTICED_SECS = 0.4;
 /**
  * What an earlier way of listening could not place is heard once more: the second one notices an
  * upload that runs faster or slower without saying so, the third one asks for the length of the
- * release where a text does not tell it.
+ * release where a text does not tell it, the fourth one looks far and at any pace.
  */
-const HEARING = 3;
+const HEARING = 4;
 
 /** Hears from the sound where the text belongs; null when it already fits or the sound is not clear. */
 async function fitLyrics(track: Track, lyrics: LyricsResult): Promise<LyricsFit | null> {

@@ -206,17 +206,23 @@ const Part = ({ part }: { part: LyricPart }) =>
     <span className="lyric-part lyric-segment lyric-whole">{part.text}</span>
   );
 
+const heightOf = (container: HTMLElement, line: HTMLElement) =>
+  line.offsetTop - container.clientHeight * 0.44 + line.clientHeight / 2;
+
 const LYRIC_SCALE: Record<LyricsSize, number> = { s: 0.8, m: 1, l: 1.22 };
 
 export const SyncedLyrics = React.memo(function SyncedLyrics({
   lines,
   byWord,
   onPick,
+  next,
 }: {
   lines: LyricLine[];
   byWord: boolean;
   /** Given while the listener shows which line is being sung; a click then does not seek. */
   onPick?: (time: number) => void;
+  /** When the line they wait for comes. */
+  next?: number;
 }) {
   const items = useMemo(() => layOutLyrics(lines, byWord), [lines, byWord]);
   const duet = items.some((item) => item.side === 'right');
@@ -311,7 +317,7 @@ export const SyncedLyrics = React.memo(function SyncedLyrics({
     };
 
     const bringUp = (line: HTMLElement) => {
-      container.scrollTop = line.offsetTop - container.clientHeight * 0.44 + line.clientHeight / 2;
+      container.scrollTop = heightOf(container, line);
     };
     const setActive = (idx: number, jump: boolean) => {
       const prev = active;
@@ -427,6 +433,16 @@ export const SyncedLyrics = React.memo(function SyncedLyrics({
     if (!picking) syncRef.current?.(true);
   }, [picking]);
 
+  // The line to wait for stands where the sung one would.
+  const awaited = items.find((item) => next !== undefined && Math.abs(item.time - next) < 0.01);
+  useEffect(() => {
+    const container = containerRef.current;
+    const line = awaited && container?.querySelector<HTMLElement>('.lyric-line[data-next]');
+    if (!container || !line || manualScrollRef.current) return;
+    const behavior = REDUCED_MOTION.matches ? 'auto' : 'smooth';
+    container.scrollTo({ top: heightOf(container, line), behavior });
+  }, [awaited]);
+
   const size = useSettingsStore((state) => state.lyricsSize);
   const soft = useSettingsStore((state) => state.lyricsSoft);
   const jumpTo = (time: number) => {
@@ -466,6 +482,7 @@ export const SyncedLyrics = React.memo(function SyncedLyrics({
             dir="auto"
             className="lyric-line"
             data-side={item.side}
+            data-next={item === awaited || undefined}
             data-flow={item.backwards ? 'backwards' : undefined}
             onClick={() => (onPick ? onPick(item.time) : jumpTo(item.time))}
           >

@@ -109,12 +109,13 @@
 
 /* ── The listener shows which line is being sung ──────────────── */
 .lyrics-scroll[data-picking] .lyric-line:not(.lyric-gap) {
-  --sung: 0.75;
-  --rest: 0.75;
+  --sung: 0.45;
+  --rest: 0.45;
   transform: none;
   filter: none;
   opacity: 1;
 }
+.lyrics-scroll[data-picking] .lyric-line[data-next],
 .lyrics-scroll[data-picking] .lyric-line:hover {
   --sung: 1;
   --rest: 1;
@@ -362,19 +363,4 @@
   .lyrics-tuner {
     animation: none;
   }
-}
-@container (width < 400px) {
-  .lyrics-tuner-step {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-  }
-}
-.voice-strip {
-  display: block;
-  width: 100%;
-  cursor: ew-resize;
-  touch-action: none;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 90%, transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 7%, #000 90%, transparent);
 }

@@ -1,90 +1,52 @@
 /**
- * The panel that puts the text where the voice is: by itself, while the listener watches, and by
- * hand. Everything it does can be taken back.
+ * The panel for a text that is out of step with the song. The voice decides where it belongs, or
+ * the listener marks a line while it is sung. Everything it does can be taken back.
  */
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getCurrentTime } from '../../../lib/audio';
+import { getCurrentTime, subscribe } from '../../../lib/audio';
 import { MicVocal, RotateCcw, X } from '../../../lib/icons';
-import type { LyricsFit, LyricsResult } from '../../../lib/lyrics';
+import type { LyricsResult } from '../../../lib/lyrics';
 import { hasWords, type Placed } from '../../../lib/lyrics-pick';
-import { hearVoice, tuneLyrics } from '../../../lib/lyrics-tune';
+import { tuneLyrics } from '../../../lib/lyrics-tune';
 import { useCachedUrnsStore } from '../../../stores/cached-urns';
 import type { Track } from '../../../stores/player';
 import { Button } from '../../ui/Button';
 import type { LyricsState } from './useLyrics';
-import { VoiceStrip } from './VoiceStrip';
 
 /** Lines closer than this to where the voice puts them are left alone. */
 const SAME_SECS = 0.25;
-const SHIFT_STEP = 0.1;
-/** A second over a song of three minutes. */
-const SPEED_STEP = 0.005;
+/** A line is waited for this long after its time, and no longer than this before it. */
+const LATE_SECS = 10;
+const EARLY_SECS = 60;
 
 type Outcome = 'sure' | 'likely' | 'same' | 'none' | 'words' | 'other' | 'failed';
 
-function Stepper({
-  label,
-  less,
-  more,
-  reset,
-  onStep,
-  onReset,
-  children,
-}: {
-  label: string;
-  less: string;
-  more: string;
-  reset: string;
-  onStep: (by: 1 | -1) => void;
-  onReset: () => void;
-  children: ReactNode;
-}) {
-  const step = 'h-9 w-9 text-[17px] text-white/70 hover:text-white cursor-pointer';
-  return (
-    <div className="lyrics-tuner-step flex items-center gap-2.5">
-      <span className="text-[13px] text-white/70">{label}</span>
-      <div className="ui-track flex items-center rounded-[11px]">
-        <button type="button" className={step} aria-label={less} onClick={() => onStep(-1)}>
-          −
-        </button>
-        <button
-          type="button"
-          title={reset}
-          onClick={onReset}
-          className="h-9 min-w-12 text-center text-[13px] tabular-nums cursor-pointer"
-        >
-          {children}
-        </button>
-        <button type="button" className={step} aria-label={more} onClick={() => onStep(1)}>
-          +
-        </button>
-      </div>
-    </div>
-  );
-}
-
 export function LyricsTuner({ track, lyrics }: { track: Track; lyrics: LyricsState }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const onDisk = useCachedUrnsStore((s) => s.urns.has(track.urn));
-  const [voice, setVoice] = useState<number[] | null>(null);
   const [busy, setBusy] = useState<'listening' | 'searching' | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const live = useRef(lyrics);
   live.current = lyrics;
   /** How the text stood when the panel was opened. */
   const [before] = useState({ text: lyrics.found, place: lyrics.place });
-  const [changed, setChanged] = useState(false);
   const job = useRef<AbortController | null>(null);
+
+  const stop = useCallback(() => {
+    job.current?.abort();
+    setBusy(null);
+    setOutcome(null);
+  }, []);
 
   const run = useCallback(() => {
     let onScreen = live.current.found;
     if (!onScreen) return;
-    job.current?.abort();
+    stop();
+    live.current.stopMarking();
     const mine = new AbortController();
     job.current = mine;
     setBusy('listening');
-    setOutcome(null);
     const found = ({ text, place }: Placed<LyricsResult>) => {
       setBusy('searching');
       const { shift, pace, show, setPlace } = live.current;
@@ -97,54 +59,55 @@ export function LyricsTuner({ track, lyrics }: { track: Track; lyrics: LyricsSta
       if (!other && near(lines[0]) && near(lines[lines.length - 1])) return setOutcome('same');
       if (other) show({ ...text, chosen: true });
       setPlace(place);
-      setChanged(true);
       setOutcome(other ? (hasWords(text) ? 'words' : 'other') : place.sure ? 'sure' : 'likely');
     };
-    hearVoice(track, mine.signal).then(
-      (heard) => !mine.signal.aborted && setVoice(heard),
-      () => !mine.signal.aborted && setVoice([]),
-    );
     tuneLyrics(track, onScreen, found, mine.signal)
       .catch(() => !mine.signal.aborted && setOutcome((was) => was ?? 'failed'))
       .finally(() => !mine.signal.aborted && setBusy(null));
-  }, [track]);
+  }, [track, stop]);
 
   useEffect(() => {
-    run();
+    // A place the listener has set is not moved by a look at the panel.
+    if (!live.current.place) run();
     return () => job.current?.abort();
   }, [run]);
 
-  /** The listener has taken over: nothing may move the text under their hands. */
-  const byHand = (place: LyricsFit | undefined) => {
-    job.current?.abort();
-    setBusy(null);
-    setOutcome(null);
-    setChanged(true);
-    lyrics.setPlace(place);
-  };
-  const { shift, pace } = lyrics;
-  /** Another speed must not carry away the line that is being sung. */
-  const setSpeed = (speed: number) => {
-    const next = 1 / (Math.round(speed / SPEED_STEP) * SPEED_STEP);
-    const at = (getCurrentTime() - shift) / pace;
-    byHand({ shift: shift + at * (pace - next), pace: next });
+  const { marks, nextAt } = lyrics;
+  const marking = !!marks;
+  // The line that is waited for was missed, or the song was wound to another place.
+  useEffect(() => {
+    if (!marking) return;
+    return subscribe(() => {
+      const away = getCurrentTime() - (nextAt ?? Number.POSITIVE_INFINITY);
+      if (away > LATE_SECS || (away < -EARLY_SECS && nextAt !== undefined))
+        live.current.startMarking();
+    });
+  }, [marking, nextAt]);
+
+  const startMarking = () => {
+    stop();
+    lyrics.startMarking();
   };
   const undo = () => {
-    job.current?.abort();
-    setBusy(null);
-    setOutcome(null);
-    setChanged(false);
+    stop();
+    lyrics.stopMarking();
     lyrics.setPlace(before.place);
     if (before.text) {
       lyrics.show({ ...before.text, chosen: before.text.chosen || !!before.place });
     }
   };
 
-  const says = lyrics.picking
-    ? t('track.lyricsPickHint')
+  const touched =
+    lyrics.found?.synced !== before.text?.synced ||
+    lyrics.place?.shift !== before.place?.shift ||
+    lyrics.place?.pace !== before.place?.pace;
+  const says = marks
+    ? t(marks.taps.length ? 'track.tune.markMore' : 'track.tune.mark')
     : busy === 'listening'
       ? t(onDisk ? 'track.tune.listening' : 'track.tune.waiting')
-      : t(`track.tune.${outcome ?? 'hint'}`);
+      : t(`track.tune.${outcome ?? (lyrics.marked ? 'marked' : 'hint')}`);
+  const number = (value: number, digits: number) =>
+    value.toLocaleString(i18n.language, { maximumFractionDigits: digits });
   return (
     <section className="lyrics-tuner app-surface" aria-label={t('track.lyricsTune')}>
       <div className="flex items-start gap-3">
@@ -154,7 +117,7 @@ export function LyricsTuner({ track, lyrics }: { track: Track; lyrics: LyricsSta
             <span className="ml-2 text-white/60">{t('track.tune.searching')}</span>
           )}
         </p>
-        {changed && (
+        {touched && (
           <Button
             kind="quiet"
             onClick={undo}
@@ -173,46 +136,33 @@ export function LyricsTuner({ track, lyrics }: { track: Track; lyrics: LyricsSta
           icon={<X size={18} />}
         />
       </div>
-      <VoiceStrip
-        voice={voice}
-        lines={lyrics.found?.synced ?? []}
-        place={{ shift, pace }}
-        onMove={(secs) => byHand({ shift: shift + secs, pace })}
-      />
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-        <Stepper
-          label={t('track.lyricsOffset')}
-          less={t('track.lyricsEarlier')}
-          more={t('track.lyricsLater')}
-          reset={t('track.lyricsOffsetReset')}
-          onStep={(by) => byHand({ shift: shift + by * SHIFT_STEP, pace })}
-          // Without a place of the listener's own the text is where the app puts it.
-          onReset={() => byHand(undefined)}
-        >
-          {shift > 0 ? '+' : ''}
-          {shift.toFixed(1)}
+        <span className="text-[13px] tabular-nums text-white/60">
+          {t('track.lyricsOffset')} {lyrics.shift > 0.05 ? '+' : ''}
+          {number(Math.round(lyrics.shift * 10) / 10 || 0, 1)}
           {t('track.secondsShort')}
-        </Stepper>
-        <Stepper
-          label={t('track.lyricsSpeed')}
-          less={t('track.lyricsSlower')}
-          more={t('track.lyricsFaster')}
-          reset={t('track.lyricsSpeedReset')}
-          onStep={(by) => setSpeed(1 / pace + by * SPEED_STEP)}
-          onReset={() => setSpeed(1)}
-        >
-          ×{Number((1 / pace).toFixed(3))}
-        </Stepper>
+        </span>
+        <span className="text-[13px] tabular-nums text-white/60">
+          {t('track.lyricsSpeed')} ×{number(1 / lyrics.pace, 2)}
+        </span>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          <Button
-            aria-pressed={lyrics.picking}
-            onClick={lyrics.picking ? lyrics.stopPicking : lyrics.startPicking}
-          >
-            {t(lyrics.picking ? 'common.cancel' : 'track.lyricsPick')}
-          </Button>
-          <Button kind="main" onClick={run} disabled={!!busy} icon={<MicVocal size={17} />}>
-            {t('track.tune.start')}
-          </Button>
+          {marks ? (
+            <>
+              <Button onClick={() => lyrics.stopMarking(marks.taps.length > 0)}>
+                {t(marks.taps.length ? 'track.tune.enough' : 'common.cancel')}
+              </Button>
+              <Button kind="main" onClick={lyrics.markNext} disabled={nextAt === undefined}>
+                {t('track.tune.now')}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button onClick={startMarking}>{t('track.tune.byHand')}</Button>
+              <Button kind="main" onClick={run} disabled={!!busy} icon={<MicVocal size={17} />}>
+                {t('track.tune.auto')}
+              </Button>
+            </>
+          )}
         </div>
       </div>
     </section>

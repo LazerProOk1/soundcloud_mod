@@ -86,6 +86,48 @@ export function placedAfter({ text: known, place }: Placed, text: Timed): Place 
   return later === null ? null : { ...place, shift: place.shift + later * place.pace };
 }
 
+/** A line pressed at the moment it was sung: its own time in the text and the time it was heard at. */
+export type Tap = [line: number, heard: number];
+
+/** Marks closer than this say too little about the speed. */
+const TAPS_APART_SECS = 15;
+/** Time to find the line on the screen and get ready. */
+const GET_READY_SECS = 4;
+
+/** A mark near an earlier one corrects it. */
+export const addTap = (taps: Tap[], tap: Tap): Tap[] => [
+  ...taps.filter(([line]) => Math.abs(line - tap[0]) >= TAPS_APART_SECS),
+  tap,
+];
+
+/** The place that goes through the marked lines: one gives the shift, more give the speed too. */
+export function throughTaps(taps: Tap[], pace: number): { shift: number; pace: number } {
+  const mean = (of: (tap: Tap) => number) =>
+    taps.reduce((sum, tap) => sum + of(tap), 0) / taps.length;
+  const [line, heard] = [mean((tap) => tap[0]), mean((tap) => tap[1])];
+  const spread = mean((tap) => (tap[0] - line) ** 2);
+  const slope = mean((tap) => (tap[0] - line) * (tap[1] - heard)) / spread;
+  // Nobody sings twice as fast: one of the marks belongs to another line, the last one counts.
+  const sane = slope > 0.5 && slope < 2;
+  if (taps.length > 1 && !sane) return throughTaps(taps.slice(-1), pace);
+  const own = sane ? slope : pace;
+  return { shift: heard - line * own, pace: own };
+}
+
+/** The next line worth waiting for: one that is not sung at once and is far from the marked ones. */
+export const lineToMark = (
+  lines: { time: number; text: string }[],
+  { shift, pace }: { shift: number; pace: number },
+  now: number,
+  taps: Tap[],
+): number | undefined =>
+  lines.find(
+    ({ time, text }) =>
+      text.trim() &&
+      time * pace + shift > now + GET_READY_SECS &&
+      taps.every(([line]) => Math.abs(line - time) >= TAPS_APART_SECS),
+  )?.time;
+
 const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
 /** Russian words in Latin letters under a Russian title: hard to read, for when nothing else is found. */
