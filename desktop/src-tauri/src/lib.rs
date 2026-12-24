@@ -138,6 +138,10 @@ pub fn run() {
         })
         .setup(move |app| {
             app::global_shortcuts::init(app.handle());
+            app.manage(app::window_memory::WindowMemory::default());
+            if let Some(w) = app.get_webview_window("main") {
+                app::window_memory::restore(&w);
+            }
             // The window starts hidden (tauri.conf.json); a login launch with --minimized
             // leaves it in the tray, anything else shows it right away.
             if !app::startup::started_minimized() {
@@ -226,9 +230,20 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
+            let main = window.label() == "main";
+            match event {
+                tauri::WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+                tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) if main => {
+                    app::window_memory::notice(window);
+                }
+                // Also when it is hidden or the computer is shut down with the app running.
+                tauri::WindowEvent::Focused(false) if main => {
+                    app::window_memory::save(window.app_handle());
+                }
+                _ => {}
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -308,6 +323,7 @@ pub fn run() {
                 app::tray::show_main(app);
             }
             if let tauri::RunEvent::Exit = event {
+                app::window_memory::save(app);
                 app::diagnostics::mark_session_ended(app);
             }
         });
