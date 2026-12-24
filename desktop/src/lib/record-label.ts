@@ -28,11 +28,7 @@ function around(
   }
 }
 
-/** `bare` leaves the middle empty: in the window of the disk image the icon of the app lies there. */
-export function recordLabel(
-  size: number,
-  { font, bare = false }: { font: string; bare?: boolean },
-) {
+export function recordLabel(size: number, { font }: { font: string }) {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -45,23 +41,21 @@ export function recordLabel(
   ink.fillStyle = '#0d0808';
   ink.strokeStyle = '#0d0808';
 
-  if (!bare) {
-    ink.save();
-    ink.translate(-172, -318);
-    ink.scale(0.46, 0.46);
-    for (const [x, height] of BARS) {
-      ink.beginPath();
-      ink.ellipse(x, 200, 22, height, 0, 0, Math.PI * 2);
-      ink.fill();
-    }
-    ink.fill(new Path2D(CLOUD));
-    ink.restore();
+  ink.save();
+  ink.translate(-172, -318);
+  ink.scale(0.46, 0.46);
+  for (const [x, height] of BARS) {
+    ink.beginPath();
+    ink.ellipse(x, 200, 22, height, 0, 0, Math.PI * 2);
+    ink.fill();
   }
+  ink.fill(new Path2D(CLOUD));
+  ink.restore();
 
   ink.textAlign = 'center';
   ink.textBaseline = 'alphabetic';
   ink.font = `800 118px ${font}`;
-  if (!bare) ink.fillText('Mod', 0, 232);
+  ink.fillText('Mod', 0, 232);
   ink.lineWidth = 3;
   ink.beginPath();
   ink.arc(0, 0, 462, 0, Math.PI * 2);

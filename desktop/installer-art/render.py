@@ -1,4 +1,4 @@
-"""Save the pictures of the installers. Needs `vite` of this folder on :1420, Playwright and a Mac (sips).
+"""Save the pictures of the installers. Needs Playwright and a Mac (sips).
 
     python3 installer-art/render.py
 """
@@ -10,7 +10,8 @@ import tempfile
 
 from playwright.sync_api import sync_playwright
 
-TAURI = pathlib.Path(__file__).resolve().parents[1] / 'src-tauri'
+HERE = pathlib.Path(__file__).resolve().parent
+TAURI = HERE.parent / 'src-tauri'
 # part: size on the page, scale of the file. 144 dots per inch keep Finder sharp on a Retina screen;
 # the installer takes only plain BMP, and 1.5 is the usual scale of a Windows laptop.
 PARTS = {
@@ -34,11 +35,10 @@ def turn_over(bmp):
 
 
 with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
-    browser = p.chromium.launch(args=['--use-angle=metal'])
+    browser = p.chromium.launch()
     for part, (width, height, scale, target, options) in PARTS.items():
         page = browser.new_page(viewport={'width': width, 'height': height}, device_scale_factor=scale * 2)
-        page.goto(f'http://127.0.0.1:1420/installer-art/index.html?part={part}')
-        page.wait_for_function('window.ready')
+        page.goto(f'{(HERE / "index.html").as_uri()}?part={part}')
         shot = pathlib.Path(tmp) / f'{part}.png'
         page.screenshot(path=shot)
         size = [str(round(height * scale)), str(round(width * scale))]
