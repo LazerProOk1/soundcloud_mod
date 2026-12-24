@@ -1,8 +1,6 @@
 <!doctype html>
-<!-- Source of docs/banner.webp. Render (1280x640 @2x):
-  msedge --headless --hide-scrollbars --force-device-scale-factor=2 --window-size=1280,640
-         --screenshot=banner.png docs/banner.html
-     then save as docs/banner.webp (README) and a 1280x640 docs/social-preview.png -->
+<!-- Source of docs/banner.webp and docs/social-preview.png.
+     Render at 1280x640, scale 2, with any Chromium; the windows are real screenshots. -->
 <html lang="ru">
 <meta charset="utf-8" />
 <style>
@@ -14,76 +12,65 @@
   * { box-sizing: border-box; margin: 0; }
   html, body { width: 1280px; height: 640px; overflow: hidden; }
   body {
+    position: relative;
     font-family: Manrope, system-ui, sans-serif;
     color: #fff;
+    /* Each window throws the light of its own cover on the wall behind it. */
     background:
-      radial-gradient(520px 420px at 8% 18%, rgba(255, 85, 0, 0.42), transparent 70%),
-      radial-gradient(560px 460px at 62% 110%, rgba(124, 58, 237, 0.38), transparent 70%),
-      radial-gradient(420px 360px at 98% 8%, rgba(20, 184, 166, 0.22), transparent 70%),
-      #09090d;
-    position: relative;
+      radial-gradient(430px 330px at 17% 64%, rgba(196, 70, 14, 0.5), transparent 72%),
+      radial-gradient(520px 360px at 50% 58%, rgba(190, 58, 116, 0.5), transparent 72%),
+      radial-gradient(430px 330px at 83% 64%, rgba(104, 72, 200, 0.5), transparent 72%),
+      #070608;
   }
-  body::after { /* film grain, same feel as the app's ambiance */
+  body::after { /* a little grain keeps the dark gradients from banding */
     content: '';
     position: absolute;
     inset: 0;
-    opacity: 0.07;
+    opacity: 0.05;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-    pointer-events: none;
   }
-  .copy { position: absolute; left: 72px; top: 76px; width: 520px; z-index: 2; }
-  .brand { display: flex; align-items: center; gap: 14px; font-weight: 800; font-size: 22px; }
-  .brand img { width: 48px; height: 48px; border-radius: 12px; box-shadow: 0 8px 30px rgba(255, 85, 0, 0.45); }
-  .brand .mod {
-    font-size: 12px; letter-spacing: 0.08em; padding: 4px 8px; border-radius: 8px;
-    background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.7);
+  .title {
+    position: absolute;
+    inset: 52px 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 22px;
+    font-size: 68px;
+    font-weight: 700;
+    letter-spacing: -0.045em;
+    line-height: 1;
   }
-  h1 { margin-top: 54px; font-size: 60px; line-height: 1.02; font-weight: 800; letter-spacing: -0.03em; }
-  h1 em { font-style: normal; color: #ff5500; }
+  .title img { width: 68px; height: 68px; }
   p {
-    margin-top: 22px; font-size: 19px; line-height: 1.5; font-weight: 500;
-    color: rgba(255, 255, 255, 0.68);
+    position: absolute;
+    inset: 140px 0 auto;
+    text-align: center;
+    font-size: 23px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    color: rgba(255, 255, 255, 0.74);
   }
-  .chips { margin-top: 30px; display: flex; gap: 10px; flex-wrap: wrap; }
-  .chip {
-    padding: 9px 16px; border-radius: 999px; font-size: 15px; font-weight: 700;
-    background: rgba(255, 255, 255, 0.07);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
-    backdrop-filter: blur(12px);
+  .deck { position: absolute; inset: 206px 0 0; perspective: 1500px; }
+  .deck img {
+    position: absolute;
+    left: 50%;
+    display: block;
+    border-radius: 14px;
+    box-shadow: 0 34px 80px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.07);
   }
-  .chip.accent { background: #ff5500; border-color: transparent; }
-  .stage { position: absolute; left: 640px; top: 70px; perspective: 1600px; }
-  .shot {
-    position: absolute; width: 760px; border-radius: 18px; overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    box-shadow: 0 40px 90px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-    transform: rotateY(-16deg) rotateX(4deg);
-    transform-origin: left center;
-  }
-  .shot img { display: block; width: 100%; }
-  .back { top: -36px; left: 120px; opacity: 0.55; filter: saturate(1.1); }
-  .front { top: 40px; left: 0; }
+  .main { width: 740px; margin-left: -370px; top: 0; }
+  .left, .right { width: 640px; top: 42px; }
+  .left { margin-left: -900px; transform: rotateY(20deg); transform-origin: right center; }
+  .right { margin-left: 96px; transform: rotateY(-20deg); transform-origin: left center; }
 </style>
 <body>
-  <div class="copy">
-    <div class="brand">
-      <img src="../desktop/src-tauri/icons/128x128@2x.png" alt="" />
-      SoundCloud <span class="mod">MOD</span>
-    </div>
-    <h1>SoundCloud<br />без рекламы <em>и&nbsp;капчи</em></h1>
-    <p>Неофициальный клиент для Windows и Linux: своя волна, каталог, офлайн и три стиля
-      интерфейса.</p>
-    <div class="chips">
-      <span class="chip accent">Бесплатно, без подписок</span>
-      <span class="chip">Windows</span>
-      <span class="chip">Linux</span>
-      <span class="chip">Liquid Glass</span>
-    </div>
-  </div>
-  <div class="stage">
-    <div class="shot back"><img src="screenshots/catalog.webp" alt="" /></div>
-    <div class="shot front"><img src="screenshots/home.webp" alt="" /></div>
+  <div class="title"><img src="../desktop/src-tauri/icons/128x128@2x.png" alt="" />SoundCloud Mod</div>
+  <p>Без рекламы и капчи. Для Windows, Linux и macOS</p>
+  <div class="deck">
+    <img class="left" src="screenshots/home-amber.webp" alt="" />
+    <img class="right" src="screenshots/home-violet.webp" alt="" />
+    <img class="main" src="screenshots/home.webp" alt="" />
   </div>
 </body>
 </html>
