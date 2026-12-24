@@ -15,6 +15,7 @@ export function recordClusterFeedback(cluster: string, type: 'click' | 'complete
   if (!cluster) return;
   api('/recommendations/feedback', {
     method: 'POST',
+    silent: true,
     body: JSON.stringify({ clusterId: cluster, type }),
   }).catch(() => {});
 }

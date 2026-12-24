@@ -30,6 +30,7 @@ export function recordEvent(
 
   api('/events', {
     method: 'POST',
+    silent: true,
     body: JSON.stringify(body),
   }).catch(() => {});
 }

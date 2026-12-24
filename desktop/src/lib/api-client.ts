@@ -1,5 +1,6 @@
 import { type ClientOptions, fetch } from '@tauri-apps/plugin-http';
 import { toast } from 'sonner';
+import i18n from '../i18n';
 import { useAppStatusStore } from '../stores/app-status';
 import { noteAuthGap, noteRateLimit, noteSuccess } from './auth-recovery';
 import { API_HOSTS } from './constants';
@@ -7,6 +8,7 @@ import { logHttpError, logHttpFailure, trackAsync } from './diagnostics';
 import { markHealthy, markUnhealthy, pickHealthy } from './host-health';
 
 import { getSessionId, getSessionRevision } from './live-session';
+import { busyPause, yieldsToLater } from './server-busy';
 
 export { getSessionId, setSessionId } from './live-session';
 
@@ -57,10 +59,11 @@ export function fetchWithTimeout(
 function handleApiError(err: ApiError): void {
   if (err.status >= 500) {
     // Deduplicate: same status code reuses the same toast ID
-    toast.error(`Server error (${err.status})`, {
-      id: `api-server-error-${err.status}`,
-      duration: 4000,
-    });
+    const text =
+      err.status === 503
+        ? i18n.t('errors.serverBusy')
+        : i18n.t('errors.server', { status: err.status });
+    toast.error(text, { id: `api-server-error-${err.status}`, duration: 4000 });
   } else if (err.status >= 400 && err.status !== 401 && err.status !== 404) {
     // 404 = endpoint/resource gone on the backend; not actionable, don't spam toasts.
     try {
@@ -68,9 +71,9 @@ function handleApiError(err: ApiError): void {
       const msg: string = parsed.message || parsed.error || '';
       // Suppress subscription-gate errors — they're not actionable for the user.
       if (/star|subscription|premium|boosty/i.test(msg)) return;
-      toast.error(msg || `Error ${err.status}`);
+      toast.error(msg || i18n.t('errors.request', { status: err.status }));
     } catch {
-      toast.error(`Error ${err.status}`);
+      toast.error(i18n.t('errors.request', { status: err.status }));
     }
   }
 }
@@ -89,8 +92,19 @@ export async function apiRequest<T = unknown>(
 ): Promise<T> {
   const { silent, ...fetchOptions } = options;
   const headers = new Headers(fetchOptions.headers);
-  return _apiRequestInner<T>(path, options, timeoutMs, { silent, fetchOptions, headers });
+  const send = (turn?: object) =>
+    _apiRequestInner<T>(path, options, timeoutMs, { silent, fetchOptions, headers, turn });
+  if ((fetchOptions.method ?? 'GET').toUpperCase() === 'GET') return send();
+
+  const turn = {};
+  latestWrite.set(path, turn);
+  return send(turn).finally(() => {
+    if (latestWrite.get(path) === turn) latestWrite.delete(path);
+  });
 }
+
+/** The latest write to every address that has one on its way. */
+const latestWrite = new Map<string, object>();
 
 async function _apiRequestInner<T>(
   path: string,
@@ -101,6 +115,8 @@ async function _apiRequestInner<T>(
     fetchOptions: Omit<ApiOptions, 'silent'>;
     headers: Headers;
     retried?: boolean;
+    busyRepeats?: number;
+    turn?: object;
   },
 ): Promise<T> {
   const { silent, fetchOptions, headers } = ctx;
@@ -139,6 +155,20 @@ async function _apiRequestInner<T>(
       if (revision !== getSessionRevision())
         throw new DOMException('Session changed', 'AbortError');
       logHttpError(label, res.status, url, body);
+
+      const repeats = ctx.busyRepeats ?? 0;
+      const answer = { status: res.status, body, retryAfter: res.headers.get('retry-after') };
+      const pause = busyPause(method.toUpperCase(), path, answer, repeats);
+      if (pause !== null) {
+        await new Promise((resolve) => setTimeout(resolve, pause));
+        if (revision !== getSessionRevision() || fetchOptions.signal?.aborted) {
+          throw new DOMException('No longer needed', 'AbortError');
+        }
+        if (latestWrite.get(path) !== ctx.turn && yieldsToLater(method.toUpperCase(), path)) {
+          return undefined as T;
+        }
+        return _apiRequestInner<T>(path, _options, timeoutMs, { ...ctx, busyRepeats: repeats + 1 });
+      }
 
       // 429: rate-limit — fail fast, auth-recovery counts hits and triggers
       // silent renewal after 3+ events in 15 s. No toast, no retry.

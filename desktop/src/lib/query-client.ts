@@ -5,7 +5,9 @@ export const queryClient = new QueryClient({
     queries: {
       staleTime: 1000 * 60 * 5,
       gcTime: 1000 * 60 * 3,
-      retry: 1,
+      // 503: the server is busy for a few seconds and asks to come again.
+      retry: (failures, error) =>
+        failures < ((error as { status?: number }).status === 503 ? 3 : 1),
       refetchOnWindowFocus: false,
     },
   },

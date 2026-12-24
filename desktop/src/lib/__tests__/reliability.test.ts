@@ -219,6 +219,25 @@ test('cancelling a request during navigation is not a host or connectivity failu
   assert.equal(visited.length, 1);
 });
 
+test('a like that waits for a busy server is not repeated after it was taken back', async () => {
+  const { apiRequest } = await load('api-client');
+  const sent: string[] = [];
+  state.fetch = async (_url, init) => {
+    sent.push(init.method ?? 'GET');
+    return sent.length === 1
+      ? Response.json(
+          { code: 'api_overloaded' },
+          { status: 503, headers: { 'retry-after': '0.05' } },
+        )
+      : Response.json({});
+  };
+  const like = apiRequest('/likes/tracks/1', { method: 'POST' });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  await apiRequest('/likes/tracks/1', { method: 'DELETE' });
+  await like;
+  assert.deepEqual(sent, ['POST', 'DELETE']);
+});
+
 test('bulk likes isolate cached promises, delayed responses and offline snapshots by account', async () => {
   const { fetchAllLikedTracks } = await load('hooks');
   const { setSessionId } = await load('api-client');

@@ -150,6 +150,7 @@ export async function sendWaveFeedback(opts: {
       '/recommendations/wave/feedback',
       {
         method: 'POST',
+        silent: true,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(opts),
       },
