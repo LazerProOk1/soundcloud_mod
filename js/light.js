@@ -7,8 +7,7 @@ const FS = `#version 300 es
 precision highp float;
 uniform vec2 uSize;
 uniform vec4 uPanel;          // middle x, foot y, width, height, in heights of the screen
-uniform float uYaw, uSplit, uPower, uRoom, uFace, uFlood, uTime, uBeat, uCorner;
-uniform vec3 uPaint;          // the colour of the last section, which the lamp pours out
+uniform float uYaw, uSplit, uPower, uRoom, uFace, uTime, uBeat, uCorner;
 uniform float uBand[10], uTall[10];
 uniform sampler2D uOld, uNew;
 out vec4 o;
@@ -44,8 +43,9 @@ vec3 shine(vec3 P, vec3 n, vec3 C, vec3 U, float bias){
     vec2 q = vec2(clamp(at.x, mid-wide, mid+wide), clamp(at.y, 0., high));
     vec3 L = C+U*(q.x-.5)*uPanel.z+vec3(0.,q.y*uPanel.w,0.)-P;
     float d = dot(L, L);
-    vec3 c = textureLod(uOld, vec2(mid, q.y), 6.).rgb; c *= c;
-    if (uFace > 0.) { vec3 b = textureLod(uNew, vec2(mid, q.y), 6.).rgb; c = mix(c, b*b, smoothstep(.1,.9,uFace)); }
+    float lod = clamp(5.5+sqrt(d)*7., 6., 9.); // from afar the parts of the picture mix
+    vec3 c = textureLod(uOld, vec2(mid, q.y), lod).rgb; c *= c;
+    if (uFace > 0.) { vec3 b = textureLod(uNew, vec2(mid, q.y), lod).rgb; c = mix(c, b*b, smoothstep(.1,.9,uFace)); }
     float facing = .35+.65*max(dot(n, L)/sqrt(d+1e-5), 0.);
     e += c*level(i)*wide*2.*uPanel.z*min(high*uPanel.w, .9)*facing/(d*1.7+bias);
   }
@@ -124,18 +124,17 @@ void main(){
       vec2 flow = vec2(sin(m.y*6.+uTime*.55), cos(m.x*5.-uTime*.45))*.007*(1.+uBeat*2.5)*smoothstep(0.,.12,min(min(m.x,1.-m.x),min(m.y,1.-m.y)));
       vec3 face = sqrt(cover(clamp(m+flow, 0., 1.), 0.));
       face = face*lit*uPower+edge*.05*uPower;
-      face = mix(face, uPaint, uFlood);
       col = mix(col, face, in_);
     }
   }
-  col += (hash(gl_FragCoord.xy+fract(uTime)*61.)-.5)*.012*(1.-uFlood);
+  col += (hash(gl_FragCoord.xy+fract(uTime)*61.)-.5)*.012;
   o = vec4(col, 1.);
 }`;
 
-const NUMBERS = { yaw: 'uYaw', split: 'uSplit', power: 'uPower', room: 'uRoom', face: 'uFace', flood: 'uFlood', time: 'uTime', beat: 'uBeat', corner: 'uCorner' };
+const NUMBERS = { yaw: 'uYaw', split: 'uSplit', power: 'uPower', room: 'uRoom', face: 'uFace', time: 'uTime', beat: 'uBeat', corner: 'uCorner' };
 
 /** Null when the browser has no WebGL 2. */
-export function createLight(canvas, paint) {
+export function createLight(canvas) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' });
   if (!gl) return null;
   const program = gl.createProgram();
@@ -152,7 +151,7 @@ export function createLight(canvas, paint) {
   const place = gl.getAttribLocation(program, 'a');
   gl.enableVertexAttribArray(place); gl.vertexAttribPointer(place, 2, gl.FLOAT, false, 0, 0);
   const at = {}, u = (name) => (at[name] ??= gl.getUniformLocation(program, name));
-  gl.uniform1i(u('uOld'), 0); gl.uniform1i(u('uNew'), 1); gl.uniform3fv(u('uPaint'), paint);
+  gl.uniform1i(u('uOld'), 0); gl.uniform1i(u('uNew'), 1);
 
   const pictures = new Map(), sheet = document.createElement('canvas');
   sheet.width = sheet.height = 768;

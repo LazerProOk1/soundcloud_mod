@@ -11,7 +11,7 @@ const soft = (t) => 1 - (1 - clamp(t)) ** 3;
 const part = (v, a, b) => clamp((v - a) / (b - a));
 const near = (dt, speed) => Math.min(1, dt * speed);
 
-const light = createLight($('#light'), [1, 85 / 255, 0]);
+const light = createLight($('#light'));
 if (!light) { root.classList.remove('motion'); root.classList.add('still'); }
 const motion = root.classList.contains('motion');
 const target = new Float32Array(10);
@@ -36,12 +36,11 @@ const setSound = async (want) => {
 for (const { b } of soundButtons) { b.hidden = !(window.AudioContext || window.webkitAudioContext); b.addEventListener('click', () => setSound()); }
 document.addEventListener('visibilitychange', () => { if (document.hidden && sound.on) setSound(false); });
 
-/* ── the picture of the lamp: a cover, the window of the app, or plain colour ── */
+/* ── the picture of the lamp: a cover, the window of the app, or the icon ── */
 light?.keep('dark', () => {});
-light?.keep('orange', (ink) => { ink.fillStyle = '#ff5500'; ink.fillRect(0, 0, 768, 768); });
 const lamp = { old: 'dark', new: 'dark', face: 0, wanted: 'dark', busy: false };
 const small = matchMedia('(max-width: 700px)');
-const address = (id) => (Number.isNaN(Number(id)) ? `./assets/app/${small.matches ? 'n-' : ''}${id}.webp` : `./assets/covers/${id}.webp`);
+const address = (id) => (id === 'icon' ? './assets/icon.webp' : Number.isNaN(Number(id)) ? `./assets/app/${small.matches ? 'n-' : ''}${id}.webp` : `./assets/covers/${id}.webp`);
 const showPicture = async (id) => {
   lamp.wanted = id;
   if (lamp.busy || id === lamp.old || !light) return;
@@ -119,16 +118,16 @@ fetch('https://api.github.com/repos/LazerProOk1/soundcloud_mod/releases/latest')
 
 /* ── scenes ── */
 const el = { hero: $('#hero'), stage: $('#wave'), sound: $('#sound'), lyrics: $('#lyrics'), disk: $('#offline'), glass: $('#styles'), more: $('#more'), download: $('#download') };
-const win = $('.window'), shots = $$('.window picture'), lightText = $('.light-text'), waveText = $('.wave-text'), sleeve = $('.sleeve');
+const win = $('.window'), shots = $$('.window picture'), lightText = $('.light-text'), waveText = $('.wave-text');
 const linesBox = $('.lines'), lines = $$('.lines p').map((p) => ({ p, words: $$('span', p) }));
 const tiles = $$('.wall i'), diskA = $('.disk-a'), diskB = $('.disk-b');
 const bars = $$('.sound b');
 const vp = { w: 1, h: 1, narrow: false }, at = {};
 let stops = [], cover = {}, wall = [];
 // The lamp: its middle, its foot, width and height in heights of the screen; how it is turned; whether it is ten
-// columns; how bright it is and how much of its light reaches the room; whether it pours out the last colour;
+// columns; how bright it is and how much of its light reaches the room;
 // free: whether it may follow the mouse, or has to stay exactly under something on the page.
-const BASE = { x: 0, foot: -0.3, w: 0.6, h: 0.6, yaw: 0, split: 0, power: 1, room: 1, flood: 0, free: 1, corner: 0.012 };
+const BASE = { x: 0, foot: -0.3, w: 0.6, h: 0.6, yaw: 0, split: 0, power: 1, room: 1, free: 1, corner: 0.012 };
 
 const layout = () => {
   vp.w = root.clientWidth; vp.h = motion ? $('.stage .pin').clientHeight : window.innerHeight; vp.narrow = vp.w <= 860;
@@ -165,7 +164,7 @@ const layout = () => {
   const alone = narrow ? { x: 0, foot: -0.08, w: 0.36, h: 0.36 } : { x: 0, foot: -0.13, w: 0.5, h: 0.5 };
   const above = { x: 0, foot: 0.62, w: wide * 0.7, h: 0.3, power: 0.5, room: 1.4 };
   const aside = narrow ? { x: wide * 0.62, foot: -0.3, w: 0.5, h: 0.5, yaw: -0.7, power: 0.35 } : { x: wide * 0.45, foot: -0.32, w: 0.62, h: 0.62, yaw: -0.72, power: 0.8 };
-  const plain = { foot: -0.16, w: narrow ? 0.24 : 0.36, h: narrow ? 0.24 : 0.36, pic: 'orange', flood: 1 };
+const sign = narrow ? { x: 0, foot: -0.02, w: 0.2, h: 0.2, yaw: -0.3, corner: 0.044, pic: 'icon' } : { x: wide * 0.29, foot: -0.03, w: 0.4, h: 0.4, yaw: -0.4, corner: 0.088, room: 0.8, pic: 'icon' };
   stops = [
     v('hero', 0, { ...hero, pic: 0 }), v('hero', 0.12, { ...hero, pic: 0 }),
     v('stage', 0.05, { ...app, pic: 'wine' }), v('stage', 4.3, { ...app, pic: 'violet' }),
@@ -176,8 +175,8 @@ const layout = () => {
     v('disk', 3.3, { ...alone, pic: 19 }), v('disk', 5.0, { ...alone, pic: 19 }),
     v('glass', -0.3, { ...above, pic: 21 }), v('glass', 0.7, { ...above, pic: 21 }),
     v('more', -0.25, { ...aside, pic: 13 }), v('more', 0.35, { ...aside, pic: 13 }),
-    v('download', -1.95, plain), v('download', -1.75, plain),
-    v('download', -1.02, { ...plain, foot: -0.8, w: wide * 1.5 + 0.2, h: 1.7 }), v('download', 1, { ...plain, foot: -0.8, w: wide * 1.5 + 0.2, h: 1.7 }),
+    // On a phone the text needs the whole width, so the lamp leaves over the top.
+    v('download', -0.6, sign), v('download', 0, narrow ? { ...sign, foot: 0.62 } : sign), v('download', 1, narrow ? { ...sign, foot: 0.62 } : sign),
   ];
 };
 
@@ -270,7 +269,6 @@ function frame(now) {
   // On the first screen the lamp comes on like a real one: a flicker, then warm.
   const on = opened >= 1 ? 1 : opened < 0.16 ? 0.35 * part(opened, 0.08, 0.1) : opened < 0.24 ? 0.05 : ease(part(opened, 0.24, 1));
   light?.draw({ ...cur, yaw: cur.yaw + mouse.x * 0.09 * cur.free, power: cur.power * on, old: lamp.old, new: lamp.new, face: lamp.face, time: T % 600, beat, bands: level, tall });
-  root.classList.toggle('on-sleeve', sleeve.getBoundingClientRect().top < 40 || (cur.flood > 0.5 && cur.foot + cur.h > 0.47 && cur.w > (vp.w / vp.h) * 0.9));
   if (dt > 0.024 && last > 4000) { if (++slow > 40) { slow = -200; light?.lighter(); } } else if (slow > 0) slow -= 0.25;
   const r = eqBox.getBoundingClientRect();
   if (r.bottom > -200 && r.top < vp.h + 200) { const range = (r.height - 34) / 24; knobs.forEach((k, i) => { k.style.transform = `translateY(${(-shown[i] * range).toFixed(2)}px)`; }); }
@@ -285,7 +283,7 @@ if (motion && matchMedia('(hover: hover)').matches) {
   const main = $('#main');
   const onLamp = (e) => {
     const x = (e.clientX - vp.w / 2) / vp.h - cur.x, y = (vp.h / 2 - e.clientY) / vp.h - cur.foot;
-    return cur.free > 0.9 && cur.power > 0.6 && !cur.flood && Math.abs(x) < (cur.w / 2) * Math.cos(cur.yaw) && y > 0 && y < cur.h && !e.target.closest?.('a, button, input, h1, h2, p, .wall, .slices, header');
+    return cur.free > 0.9 && cur.power > 0.6 && Math.abs(x) < (cur.w / 2) * Math.cos(cur.yaw) && y > 0 && y < cur.h && !e.target.closest?.('a, button, input, h1, h2, p, .wall, .slices, header');
   };
   addEventListener('pointermove', (e) => { mouse.tx = (e.clientX / vp.w - 0.5) * 2; main.classList.toggle('press', onLamp(e)); }, { passive: true });
   main.addEventListener('click', (e) => { if (onLamp(e)) setSound(); });
