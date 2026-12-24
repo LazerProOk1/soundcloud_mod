@@ -13,6 +13,7 @@ export const ReAuthOverlay = React.memo(() => {
   const sessionExpired = useSessionExpiryStore((s) => s.sessionExpired);
   const setSessionExpired = useSessionExpiryStore((s) => s.setSessionExpired);
   const markReAuthed = useSessionExpiryStore((s) => s.markReAuthed);
+  const dismiss = useSessionExpiryStore((s) => s.dismiss);
   const setSession = useAuthStore((s) => s.setSession);
   const fetchUser = useAuthStore((s) => s.fetchUser);
   const logout = useAuthStore((s) => s.logout);
@@ -25,15 +26,6 @@ export const ReAuthOverlay = React.memo(() => {
     fetchUser().catch(() => {});
     queryClient.invalidateQueries();
   });
-
-  const stepLabel =
-    step === 'token'
-      ? t('auth.stepToken')
-      : step === 'profile'
-        ? t('auth.stepProfile')
-        : step === 'session'
-          ? t('auth.stepSession')
-          : t('reauth.signingIn');
 
   const handleLogin = async () => {
     try {
@@ -51,7 +43,7 @@ export const ReAuthOverlay = React.memo(() => {
   return (
     <Sheet
       open={sessionExpired}
-      onOpenChange={(open) => !open && setSessionExpired(false)}
+      onOpenChange={(open) => !open && dismiss()}
       title={t('reauth.title')}
       desc={t('reauth.description')}
       width={440}
@@ -72,7 +64,13 @@ export const ReAuthOverlay = React.memo(() => {
             icon={isPolling ? <Loader2 size={17} className="animate-spin" /> : undefined}
             onClick={handleLogin}
           >
-            {isPolling ? stepLabel : t('reauth.signIn')}
+            {t(
+              !isPolling
+                ? 'reauth.signIn'
+                : step === 'waiting'
+                  ? 'reauth.signingIn'
+                  : 'auth.almost',
+            )}
           </Button>
         </>
       }

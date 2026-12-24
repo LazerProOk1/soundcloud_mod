@@ -3,46 +3,60 @@
   display: flex;
   align-items: center;
   height: 100vh;
-  padding: 0 clamp(32px, 8vw, 120px);
+  padding: 24px clamp(36px, 7vw, 104px);
   overflow: hidden;
-  background: radial-gradient(80% 110% at 88% 24%, #7c260c, #120808 62%);
+  background: #070506;
 }
 .login-scene {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: 100% 0;
-}
-.login::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  background: linear-gradient(90deg, rgba(8, 6, 10, 0.72), transparent 62%);
 }
 .login-words {
   position: relative;
-  z-index: 2;
-  max-width: 560px;
-}
-.login-words > img {
-  border-radius: 18px;
+  width: min(100%, 372px);
 }
 .login h1 {
-  margin-top: 26px;
-  font-size: clamp(44px, 6.4vw, 84px);
-  font-weight: 800;
-  line-height: 0.95;
-  letter-spacing: -0.06em;
   color: #fff;
-  text-wrap: balance;
+  font-size: clamp(44px, 3.7vw, 68px);
+  font-weight: 750;
+  line-height: 1.02;
+  letter-spacing: -0.052em;
+  white-space: nowrap;
 }
-.login-error {
-  max-width: 420px;
-  margin-top: 26px;
-  padding: 14px 18px;
+.login-lead {
+  margin-top: 14px;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 18px;
+  line-height: 1.45;
+  letter-spacing: -0.012em;
+  text-wrap: pretty;
+}
+.login-note {
+  margin-top: 8px;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 14px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.login-ways {
+  display: grid;
+  gap: 10px;
+  margin: 32px 0 24px;
+}
+.login-ways > button {
+  justify-content: center;
+  height: 52px;
   border-radius: 16px;
-  background: rgba(214, 48, 49, 0.42);
+  font-size: 15.5px;
+}
+/* A low window: the words must not touch its edges. */
+@media (max-height: 560px) {
+  .login-ways {
+    margin: 22px 0 16px;
+  }
+  .login-ways > button {
+    height: 46px;
+  }
 }

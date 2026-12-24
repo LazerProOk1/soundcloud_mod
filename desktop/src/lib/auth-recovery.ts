@@ -1,93 +1,53 @@
 /**
- * Session recovery orchestrator.
- *
- * Tracks rate-limit events and auth gaps, then drives silent renewal
- * followed by a modal if silent renewal fails.
- *
- * Public API (called from api-client.ts):
- *   noteRateLimit() — call on every 429
- *   noteAuthGap()   — call on 401 / missing user
- *   noteSuccess()   — call on every successful response
+ * A server that refuses the session: ask for the profile once more, quietly. If that is refused too,
+ * the login has really run out, and the window asks to sign in again.
  */
 
 import { useAuthStore } from '../stores/auth';
-import { useAuthRecoveryStore } from '../stores/auth-recovery';
+import { useSessionExpiryStore } from '../stores/session-expiry';
+import { ApiError } from './api-client';
 import { queryClient } from './query-client';
 
-// ─── Rate-limit accumulator ──────────────────────────────────
-
-const RL_WINDOW_MS = 15_000; // sliding window
-const RL_THRESHOLD = 3; // hits before triggering recovery
+const RL_WINDOW_MS = 15_000;
+const RL_THRESHOLD = 3;
+/** Requests that were already on their way come back refused as well: they are the same news. */
+const QUIET_MS = 5_000;
 
 let rlHits: number[] = [];
+let renewing = false;
+let quietUntil = 0;
 
-// ─── Single-flight guard ─────────────────────────────────────
-
-let inFlight = false;
-let gen = 0; // incremented on each new recovery attempt
-let cancelledGen = -1; // generation we decided to cancel
-const COOLDOWN_MS = 5_000;
-
-// ─── Internal helpers ────────────────────────────────────────
-
-async function runRenew(manual: boolean): Promise<void> {
-  const store = useAuthRecoveryStore.getState();
-
-  if (manual) store.setBusy(true);
-
-  const myGen = ++gen;
-  inFlight = true;
-
+async function renew() {
+  if (renewing || Date.now() < quietUntil) return;
+  renewing = true;
   try {
     await useAuthStore.getState().fetchUser();
-    // Success — clear state
-    if (myGen !== cancelledGen) {
-      useAuthRecoveryStore.getState().markRecovered();
-      queryClient.invalidateQueries();
+    queryClient.invalidateQueries();
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      useSessionExpiryStore.getState().setSessionExpired(true);
     }
-  } catch {
-    if (myGen === cancelledGen) return; // was superseded
-    // Silent renewal failed → show modal
-    useAuthRecoveryStore.getState().setPhase('modal');
   } finally {
-    inFlight = false;
-    if (manual) useAuthRecoveryStore.getState().setBusy(false);
+    renewing = false;
+    quietUntil = Date.now() + QUIET_MS;
   }
 }
 
-function startRecovery(): void {
-  const s = useAuthRecoveryStore.getState();
-
-  // Cooldown: don't re-trigger within 5 s of a successful recovery
-  if (s.recoveredAt && Date.now() - s.recoveredAt < COOLDOWN_MS) return;
-
-  if (s.phase !== 'idle') return; // already recovering
-  if (inFlight) return;
-
-  s.setPhase('silent');
-  void runRenew(false);
-}
-
-// ─── Public API ──────────────────────────────────────────────
-
+/** Every 429. */
 export function noteRateLimit(): void {
   const now = Date.now();
-  rlHits.push(now);
-  rlHits = rlHits.filter((t) => now - t < RL_WINDOW_MS);
+  rlHits = [...rlHits, now].filter((t) => now - t < RL_WINDOW_MS);
   if (rlHits.length >= RL_THRESHOLD) {
     rlHits = [];
-    startRecovery();
+    void renew();
   }
 }
 
+/** Every 401. */
 export function noteAuthGap(): void {
-  startRecovery();
+  void renew();
 }
 
 export function noteSuccess(): void {
-  if (rlHits.length) rlHits = [];
-  const s = useAuthRecoveryStore.getState();
-  if (s.phase === 'idle' || s.busy || s.oauthActive) return;
-  cancelledGen = gen;
-  s.markRecovered();
+  rlHits = [];
 }
