@@ -13,8 +13,11 @@ import {
   linePose,
   type Pose,
   RESTING,
+  rideWaves,
   type Spring,
   stepSpring,
+  WAVE_MS,
+  type Wave,
   wordPose,
 } from '../../../lib/lyric-motion';
 import { wordFill } from '../../../lib/lyric-timing';
@@ -50,15 +53,19 @@ function placesAround(container: HTMLElement, lines: HTMLElement[], idx: number)
   return places;
 }
 
+/** The waves every line still rides on, and the animation that carries it. */
+const rides = new WeakMap<HTMLElement, { waves: Wave[]; by: Animation }>();
+
 /**
  * Lets the lines go from where they stood to where they stand now, with a delay that grows with the
  * distance from line `idx`. The page is already in its new place: the scroll and the row of a break
  * that opened or closed are both made up for by moving the lines.
  *
- * Uses additive Web Animations rather than toggling CSS transitions: switching transitions off
- * for a frame also snapped the line's own highlight (scale, colour, blur) that had just changed,
- * and a new wave started mid-flight made lines jump. Additive offsets stack, so quick lines
- * stay smooth.
+ * Uses Web Animations rather than toggling CSS transitions: switching transitions off for a frame
+ * also snapped the line's own highlight (scale, colour, blur) that had just changed. A wave that
+ * comes while an earlier one still runs goes on top of it, so quick lines stay smooth. The sum is
+ * worked out here: WebKit moves additive animations on the page's own thread, and on battery that
+ * is half as often.
  */
 function wave(
   container: HTMLElement,
@@ -66,19 +73,25 @@ function wave(
   idx: number,
   before: Map<number, number>,
 ) {
-  const now = placesAround(container, lines, idx);
-  for (const [i, place] of now) {
-    const delta = (before.get(i) ?? place) - place;
-    if (Math.abs(delta) < 1) continue;
+  for (const [i, place] of placesAround(container, lines, idx)) {
+    const by = (before.get(i) ?? place) - place;
+    if (Math.abs(by) < 1) continue;
+    const ride = rides.get(lines[i]);
+    const passed = Number(ride?.by.currentTime ?? 0);
+    const waves = (ride?.waves ?? [])
+      .map((one) => ({ ...one, start: one.start - passed }))
+      .filter((one) => one.start + WAVE_MS > 0);
     // Lines above the sung one lead, the ones below trail a little more.
-    const steps = i < idx ? 0 : i - idx + 1;
-    lines[i].animate([{ translate: `0 ${delta}px` }, { translate: '0 0' }], {
-      duration: 680,
-      delay: steps * 38,
-      easing: 'cubic-bezier(0.2, 1.18, 0.35, 1)',
-      fill: 'backwards',
-      composite: 'add',
-    });
+    waves.push({ by, start: (i < idx ? 0 : i - idx + 1) * 38 });
+    const { duration, places } = rideWaves(waves);
+    const next = lines[i].animate(
+      places.map((y) => ({ translate: `0 ${y.toFixed(2)}px` })),
+      { duration },
+    );
+    // What already moves goes on without waiting for the next frame.
+    if (waves.length > 1) next.startTime = document.timeline.currentTime;
+    ride?.by.cancel();
+    rides.set(lines[i], { waves, by: next });
   }
 }
 

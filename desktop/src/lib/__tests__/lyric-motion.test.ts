@@ -5,11 +5,13 @@ import {
   letterPose,
   linePose,
   RESTING,
+  rideWaves,
   type Spring,
   SUNG,
   stepSpring,
   sungWords,
   WAITING,
+  WAVE_MS,
   wordPose,
 } from '../lyric-motion.ts';
 
@@ -80,4 +82,20 @@ test('a spring comes to rest at its goal, late frames included', () => {
     while (stepSpring(s, 1, dt, 2, 0.6)) assert.ok(++steps < 2000 && Math.abs(s.at) < 2);
     assert.equal(s.at, 1);
   }
+});
+
+test('a line waits for its wave, and a new one goes on top of what is left of the last', () => {
+  const { duration, places } = rideWaves([{ by: 100, start: 160 }]);
+  assert.equal(duration, WAVE_MS + 160);
+  assert.equal(places[5], 100);
+  assert.ok(places[25] < 40);
+  assert.equal(places[places.length - 1], 0);
+
+  const later = rideWaves([
+    { by: 100, start: 160 - 400 },
+    { by: 50, start: 0 },
+  ]);
+  const left = places[Math.round((400 / duration) * (places.length - 1))];
+  assert.ok(Math.abs(later.places[0] - 50 - left) < 1);
+  assert.equal(later.places[later.places.length - 1], 0);
 });

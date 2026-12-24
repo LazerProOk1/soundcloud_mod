@@ -40,11 +40,13 @@
   /* --d: distance from the sung line (0-6): deeper lines are softer and dimmer. */
   filter: blur(calc(var(--d, 3) * 0.75px));
   opacity: calc(1.12 - var(--d, 3) * 0.1);
-  /* The scroll wave is a Web Animation (SyncedLyrics waveScroll). */
+  /* The lines glide by a Web Animation (SyncedLyrics `wave`). No linear() curve on `transform`: with
+     one WebKit moves the line on the page's own thread, the glide too, and on battery that is half
+     as often. */
   transition:
     --sung 0.45s ease,
     --rest 0.45s ease,
-    transform 0.6s var(--spring-soft),
+    transform 0.6s cubic-bezier(0.2, 1.18, 0.35, 1),
     filter 0.45s ease,
     opacity 0.45s ease;
   -webkit-font-smoothing: antialiased;

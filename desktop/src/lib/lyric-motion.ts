@@ -149,3 +149,41 @@ export function stepSpring(s: Spring, goal: number, dt: number, hertz: number, d
   s.speed = 0;
   return false;
 }
+
+/* ── The wave of lines ────────────────────────────────────────── */
+
+/** One push that brings a line to its new place from `by` pixels away. */
+export interface Wave {
+  by: number;
+  /** When it sets out, in milliseconds from now. */
+  start: number;
+}
+
+export const WAVE_MS = 680;
+/** Places worked out for a moving line: one for every frame of a common screen. */
+const PLACE_MS = 16;
+
+/** The part of its way a wave has still to go: `cubic-bezier(0.2, 1.18, 0.35, 1)`, a soft spring. */
+function wayLeft(passed: number): number {
+  if (passed <= 0) return 1;
+  if (passed >= 1) return 0;
+  const curve = (s: number, a: number, b: number) =>
+    3 * (1 - s) ** 2 * s * a + 3 * (1 - s) * s ** 2 * b + s ** 3;
+  let [low, high] = [0, 1];
+  while (high - low > 1e-4) {
+    const mid = (low + high) / 2;
+    if (curve(mid, 0.2, 0.35) < passed) low = mid;
+    else high = mid;
+  }
+  return 1 - curve(low, 1.18, 1);
+}
+
+/** The places of a line from now until all its waves have died down, evenly spread in time. */
+export function rideWaves(waves: Wave[]): { duration: number; places: number[] } {
+  const duration = Math.max(...waves.map((wave) => wave.start)) + WAVE_MS;
+  const steps = Math.ceil(duration / PLACE_MS);
+  const at = (time: number) =>
+    waves.reduce((y, { by, start }) => y + by * wayLeft((time - start) / WAVE_MS), 0);
+  const places = Array.from({ length: steps + 1 }, (_, i) => at((duration * i) / steps));
+  return { duration, places };
+}
