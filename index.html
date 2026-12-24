@@ -1,58 +1,182 @@
 <!doctype html>
-<html lang="ru"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#09090d">
-<title>SoundCloud Mod — настольный плеер</title><meta name="description" content="Неофициальный настольный плеер для SoundCloud. Своя волна, медиатека и звук, который можно настроить.">
-<link rel="icon" href="./assets/128x128@2x.png" type="image/png"><link rel="stylesheet" href="./style.css"><script defer src="./app.js"></script>
-</head><body>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#030204">
+<title>SoundCloud Mod: SoundCloud отдельным плеером</title>
+<meta name="description" content="Бесплатный настольный плеер для SoundCloud на Windows, Linux и macOS. Моя волна, эквалайзер, тексты песен и музыка без интернета. Без рекламы.">
+<link rel="canonical" href="https://lazerprook1.github.io/soundcloud_mod/">
+<meta property="og:type" content="website"><meta property="og:locale" content="ru_RU">
+<meta property="og:title" content="SoundCloud отдельным плеером">
+<meta property="og:description" content="Поставь и слушай: бесплатно, без рекламы, на Windows, Linux и macOS.">
+<meta property="og:url" content="https://lazerprook1.github.io/soundcloud_mod/">
+<meta property="og:image" content="https://lazerprook1.github.io/soundcloud_mod/assets/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="./assets/128x128@2x.png" type="image/png">
+<link rel="preload" href="./assets/onest-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./style.css">
+<script>if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('motion')</script>
+<script type="module" src="./js/app.js" onerror="document.documentElement.classList.remove('motion')"></script>
+</head>
+<body>
 <a class="skip" href="#main">К содержанию</a>
-<main id="main"><div class="opening"><div class="wrap">
-<header class="top">
-<a class="wordmark" href="#main" aria-label="SoundCloud Mod, начало"><img src="./assets/128x128@2x.png" alt="" width="34" height="34"><span>SoundCloud</span><strong>MOD</strong></a>
-<nav aria-label="Разделы"><a class="nav-desktop" href="#interface">Интерфейс</a><a href="https://github.com/LazerProOk1/soundcloud_mod">GitHub <svg class="external" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 12 12 4M5 4h7v7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a></nav>
+<canvas id="light" aria-hidden="true"></canvas>
+
+<header class="bar">
+  <a class="brand" href="#main" aria-label="SoundCloud Mod, наверх"><img src="./assets/128x128@2x.png" alt="" width="30" height="30"><span>SoundCloud Mod</span></a>
+  <nav aria-label="Основное">
+    <button class="sound" type="button" aria-pressed="false" data-sound="Включить звук|Выключить звук" hidden><i aria-hidden="true"><b></b><b></b><b></b><b></b></i><span>Включить звук</span></button>
+    <a class="quiet" href="https://github.com/LazerProOk1/soundcloud_mod">GitHub</a>
+    <a class="get" href="#download">Скачать</a>
+  </nav>
 </header>
-<section class="hero" aria-labelledby="title">
-<div class="pitch">
-<p class="pretitle">Неофициальный настольный клиент</p>
-<h1 id="title">SoundCloud <br><em>на компьютере.</em></h1>
-<p class="lede">«Моя волна», 10-полосный эквалайзер и офлайн-медиатека в отдельном настольном плеере.</p>
-<div class="actions"><a href="#download" class="button primary">Скачать <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a class="outline" href="#interface">Посмотреть плеер <span aria-hidden="true">↓</span></a></div>
-<p class="availability">Windows и Linux <span>·</span> macOS в тестировании</p>
-</div>
-<figure class="real-product">
-<button class="stack shot-open" type="button" aria-label="Увеличить экран «Моя волна»" data-enlarge="hero-home">
-<img class="front" id="hero-home" src="./assets/home.webp" width="1664" height="1119" fetchpriority="high" alt="Реальный SoundCloud Mod: «Моя волна», обложка, волны визуализатора и нижний плеер">
-<span class="magnify" aria-hidden="true">Увеличить</span>
-</button>
-<figcaption><span class="active-dot"></span> «Моя волна» в SoundCloud Mod</figcaption>
-</figure>
+
+<main id="main">
+
+<section class="hero" id="hero">
+  <div class="hero-in">
+    <h1><span class="line"><span>Просто</span></span> <span class="line"><span>слушай</span></span></h1>
+    <div class="hero-side">
+      <p>SoundCloud отдельным плеером. Бесплатно, без рекламы и капчи, работает в России.</p>
+      <div class="buttons">
+        <a class="btn main" data-os href="#download">Скачать</a>
+        <button class="btn" type="button" aria-pressed="false" data-sound="Включить музыку|Выключить музыку" hidden><span>Включить музыку</span></button>
+      </div>
+    </div>
+  </div>
 </section>
-</div></div>
-<section class="interface wrap" id="interface" aria-labelledby="interface-title">
-<div class="section-head"><div><p class="pretitle">Один плеер · три стиля</p><h2 id="interface-title">Стекло или ничего лишнего.</h2></div><p>Мягкое стекло, выразительный Liquid Glass или чистый интерфейс без эффектов.</p></div>
-<div class="style-chooser" role="group" aria-label="Стиль реального интерфейса">
-<button type="button" aria-pressed="false" data-style="home">Матовое стекло</button><button type="button" aria-pressed="true" data-style="liquid-home">Liquid Glass</button><button type="button" aria-pressed="false" data-style="flat-home">Просто</button>
-</div>
-<figure class="style-figure"><button class="style-shot shot-open" type="button" aria-label="Увеличить пример оформления" data-enlarge="style-image"><img id="style-image" src="./assets/liquid-home.webp" width="1664" height="1119" alt="Реальный интерфейс плеера в стиле «Liquid Glass»" loading="lazy"><span class="magnify" aria-hidden="true">Увеличить</span></button><figcaption id="style-caption" aria-live="polite">Прозрачные панели с преломлением и светом по краям.</figcaption></figure>
+
+<section class="stage" id="wave">
+  <div class="pin">
+    <div class="light-text">
+      <h2>Окно светится обложкой</h2>
+      <p>Сменился трек, и вся программа меняет цвет вместе с ним.</p>
+    </div>
+    <div class="space">
+      <div class="window"><picture><source media="(max-width: 700px)" srcset="./assets/app/n-wine.webp" width="1400" height="1707"><img class="shot" src="./assets/app/wine.webp" width="2200" height="1375" alt="Окно SoundCloud Mod: «Моя волна», играет «Последний трамвай», окно подсвечено цветом обложки" fetchpriority="high" decoding="async"></picture>
+<picture><source media="(max-width: 700px)" srcset="./assets/app/n-emerald.webp" width="1400" height="1707"><img class="shot" src="./assets/app/emerald.webp" width="2200" height="1375" alt="" loading="lazy" decoding="async"></picture>
+<picture><source media="(max-width: 700px)" srcset="./assets/app/n-blue.webp" width="1400" height="1707"><img class="shot" src="./assets/app/blue.webp" width="2200" height="1375" alt="" loading="lazy" decoding="async"></picture>
+<picture><source media="(max-width: 700px)" srcset="./assets/app/n-violet.webp" width="1400" height="1707"><img class="shot" src="./assets/app/violet.webp" width="2200" height="1375" alt="" loading="lazy" decoding="async"></picture></div>
+    </div>
+    <div class="wave-text">
+      <h2>Моя волна</h2>
+      <p>Поток, который не заканчивается. Он собирается из твоих лайков, а кнопки «Не то» и «Ещё такого» меняют то, что пойдёт дальше.</p>
+      <div class="moods" role="group" aria-label="Настроение волны">
+        <button type="button" aria-pressed="true" data-mood="all">Любой вайб</button><button type="button" aria-pressed="false" data-mood="focus">Фокус</button><button type="button" aria-pressed="false" data-mood="energy">Энергия</button><button type="button" aria-pressed="false" data-mood="chill">Чилл</button><button type="button" aria-pressed="false" data-mood="night">Ночь</button><button type="button" aria-pressed="false" data-mood="workout">Тренировка</button>
+      </div>
+      <button class="btn" type="button" aria-pressed="false" data-sound="Включить музыку|Выключить музыку" hidden><span>Включить музыку</span></button>
+      <p class="hint" data-needs-js hidden>Мелодия написана для этой страницы. Выбери настроение, и она изменится.</p>
+    </div>
+  </div>
 </section>
-<section class="wave-band" aria-labelledby="wave-title"><div class="wrap wave-inner"><div class="wave-copy">
-<p class="pretitle">Визуализатор «Моей волны»</p><h2 id="wave-title">Звук рисует.</h2><p>В плеере внутренние линии отвечают на бас и удары, внешние — на высокие частоты. Попробуй изменить их прямо здесь.</p>
-</div><div class="wave-panel">
-<svg class="ribbon" viewBox="0 0 760 145" aria-hidden="true" preserveAspectRatio="none"><path class="baseline" d="M0 72.5H760"/><path id="ribbon-one"/><path/><path/><path/></svg>
-<div class="meters"><label>Низкие <input aria-label="Усиление низких частот" type="range" min="0" max="100" step="1" value="60" id="low"></label><label>Высокие <input aria-label="Усиление высоких частот" type="range" min="0" max="100" step="1" value="45" id="high"></label></div>
-<p class="wave-note">Здесь — синтетические значения, без воспроизведения и входа.</p>
-</div></div></section>
-<section class="downloads wrap" id="download" aria-labelledby="download-title">
-<div><p class="pretitle">SoundCloud Mod для компьютера</p><h2 id="download-title">Выбери сборку.</h2><p>Релизы для Windows и Linux. Для Mac — тестовые сборки и инструкция по сборке.</p></div>
-<div class="download-list">
-<div class="download-row"><div><strong>Windows</strong><small>Windows 10 / 11 · x64 · 1.4.2</small></div><div class="files"><a aria-label="Windows · EXE" href="https://github.com/LazerProOk1/soundcloud_mod/releases/download/v1.4.2/soundcloud-mod-1.4.2-installer-windows-x64.exe">EXE</a><a aria-label="Windows · ZIP" href="https://github.com/LazerProOk1/soundcloud_mod/releases/download/v1.4.2/soundcloud-mod-1.4.2-portable-windows-x64.zip">ZIP</a></div></div>
-<div class="download-row"><div><strong>Linux</strong><small>x86_64 · 1.4.2</small></div><div class="files"><a aria-label="Linux · AppImage" href="https://github.com/LazerProOk1/soundcloud_mod/releases/download/v1.4.2/soundcloud-mod-1.4.2-x86_64.AppImage">AppImage</a><a aria-label="Linux · DEB" href="https://github.com/LazerProOk1/soundcloud_mod/releases/download/v1.4.2/soundcloud-mod-1.4.2-linux-amd64.deb">DEB</a><a aria-label="Linux · RPM" href="https://github.com/LazerProOk1/soundcloud_mod/releases/download/v1.4.2/soundcloud-mod-1.4.2-linux-x86_64.rpm">RPM</a></div></div>
-<div class="download-row mac-row"><div><strong>macOS <b>тестовая версия</b></strong><small id="mac-note">Временные ZIP в GitHub Actions. Нужен вход в GitHub.</small><small id="mac-expired" hidden>Истекли ссылки на тестовые архивы. Собери приложение из исходников.</small></div>
-<div class="files"><a aria-label="Apple Silicon · ZIP" data-expires="2027-01-01T14:58:18Z" hidden href="https://github.com/LazerProOk1/soundcloud_mod/actions/runs/50318031709/artifacts/17237009983">Apple Silicon</a><a aria-label="Intel · ZIP" data-expires="2027-01-01T15:13:35Z" hidden href="https://github.com/LazerProOk1/soundcloud_mod/actions/runs/50318031709/artifacts/17238129922">Intel</a></div></div>
-<div class="other-downloads"><a class="guide" href="https://github.com/LazerProOk1/soundcloud_mod/blob/d8e5246ce84a7e8496547c0cc0d468062714b9b3/docs/macos.md">Собрать для Mac</a><a class="guide" href="https://github.com/LazerProOk1/soundcloud_mod/releases">Все релизы</a></div>
-</div></section>
-</main><footer class="wrap"><a class="wordmark" href="#main"><img src="./assets/128x128@2x.png" alt="" width="30" height="30"><span>SoundCloud</span><strong>MOD</strong></a><p>Независимый проект, не связан с SoundCloud.</p><a href="https://github.com/LazerProOk1/soundcloud_mod/issues">Сообщить о проблеме</a></footer>
-<dialog id="screenshot-dialog" aria-label="Крупный снимок интерфейса">
-<div class="dialog-top"><span id="dialog-caption">Интерфейс SoundCloud Mod</span><button type="button" id="dialog-zoom" aria-pressed="false">Приблизить</button><button type="button" id="dialog-close" autofocus>Закрыть</button></div>
-<div class="dialog-scroll" id="dialog-scroll"><img id="dialog-image" alt=""></div>
-</dialog><noscript><style>#mac-note{display:none}</style></noscript>
-</body></html>
+
+<section class="sound-scene" id="sound">
+  <div class="pin">
+    <div class="eq-text">
+      <h2>Десять полос под твой слух</h2>
+      <p>Потяни любую: музыка на странице изменится по-настоящему, а столб покажет, как звучит его полоса.</p>
+    </div>
+    <div class="eq" role="group" aria-label="Эквалайзер страницы">
+      <label><input type="range" min="-12" max="12" step="0.5" value="0" aria-label="32 герца" data-band="0"><i class="knob" aria-hidden="true"></i><span aria-hidden="true">32</span></label>
+<label><input type="range" min="-12" max="12" step="0.5" value="0" aria-label="64 герца" data-band="1"><i class="knob" aria-hidden="true"></i><span aria-hidden="true">64</span></label>
+<label><input type="range" min="-12" max="12" step="0.5" value="0" aria-label="125 герц" data-band="2"><i class="knob" aria-hidden="true"></i><span aria-hidden="true">125</span></label>
+<label><input type="range" min="-12" max="12" step="0.5" value="0" aria-label="250 герц" data-band="3"><i class="knob" aria-hidden="true"></i><span aria-hidden="true">250</span></label>
+<label><input type="range" min="-12" max="12" step="0.5" value="0" aria-label="500 герц" data-band="4"><i class="knob" aria-hidden="true"></i><span aria-hidden="true">500</span></label>
+<label><input type="range" min="-12" max="12" step="0.5" value="0" aria-label="1 килогерц" data-band="5"><i class="knob" aria-hidden="true"></i><span aria-hidden="true">1K</span></label>
+<label><input type="range" min="-12" max="12" step="0.5" value="0" aria-label="2 килогерца" data-band="6"><i class="knob" aria-hidden="true"></i><span aria-hidden="true">2K</span></label>
+<label><input type="range" min="-12" max="12" step="0.5" value="0" aria-label="4 килогерца" data-band="7"><i class="knob" aria-hidden="true"></i><span aria-hidden="true">4K</span></label>
+<label><input type="range" min="-12" max="12" step="0.5" value="0" aria-label="8 килогерц" data-band="8"><i class="knob" aria-hidden="true"></i><span aria-hidden="true">8K</span></label>
+<label><input type="range" min="-12" max="12" step="0.5" value="0" aria-label="16 килогерц" data-band="9"><i class="knob" aria-hidden="true"></i><span aria-hidden="true">16K</span></label>
+    </div>
+    <div class="eq-foot">
+      <div class="moods" role="group" aria-label="Готовые настройки">
+        <button type="button" aria-pressed="true" data-eq="flat">Ровный</button><button type="button" aria-pressed="false" data-eq="bass">Бас+</button><button type="button" aria-pressed="false" data-eq="sub">Сабвуфер</button><button type="button" aria-pressed="false" data-eq="treble">Верха+</button><button type="button" aria-pressed="false" data-eq="vocal">Вокал</button><button type="button" aria-pressed="false" data-eq="rock">Рок</button>
+      </div>
+      <button class="btn" type="button" aria-pressed="false" data-sound="Включить музыку|Выключить музыку" hidden><span>Включить музыку</span></button>
+    </div>
+  </div>
+</section>
+
+<section class="lyrics" id="lyrics">
+  <div class="pin">
+    <h2>Текст идёт вместе с песней</h2>
+    <div class="lines"><p><span>Последний</span> <span>трамвай</span> <span>уходит</span> <span>в</span> <span>туман</span></p>
+<p><span>Огни</span> <span>на</span> <span>стекле</span> <span>рисуют</span> <span>экран</span></p>
+<p><span>Я</span> <span>еду</span> <span>домой,</span> <span>а</span> <span>город</span> <span>не</span> <span>спит</span></p>
+<p><span>И</span> <span>где-то</span> <span>внутри</span> <span>мой</span> <span>плеер</span> <span>звучит</span></p>
+<p><span>Не</span> <span>выключай,</span> <span>пока</span> <span>не</span> <span>рассвет</span></p>
+<p><span>Ещё</span> <span>один</span> <span>круг,</span> <span>ещё</span> <span>один</span> <span>свет</span></p></div>
+  </div>
+</section>
+
+<section class="disk" id="offline">
+  <div class="pin">
+    <div class="wall" aria-hidden="true"><i data-disk><img src="./assets/covers/0.webp" alt="" width="480" height="480" loading="lazy" decoding="async"></i><i data-disk><img src="./assets/covers/4.webp" alt="" width="480" height="480" loading="lazy" decoding="async"></i><i><img src="./assets/covers/8.webp" alt="" width="480" height="480" loading="lazy" decoding="async"></i><i><img src="./assets/covers/13.webp" alt="" width="480" height="480" loading="lazy" decoding="async"></i><i data-disk><img src="./assets/covers/23.webp" alt="" width="480" height="480" loading="lazy" decoding="async"></i><i><img src="./assets/covers/11.webp" alt="" width="480" height="480" loading="lazy" decoding="async"></i><i data-disk><img src="./assets/covers/2.webp" alt="" width="480" height="480" loading="lazy" decoding="async"></i><i><img src="./assets/covers/17.webp" alt="" width="480" height="480" loading="lazy" decoding="async"></i><i data-disk><img src="./assets/covers/5.webp" alt="" width="480" height="480" loading="lazy" decoding="async"></i><i><img src="./assets/covers/20.webp" alt="" width="480" height="480" loading="lazy" decoding="async"></i><i data-disk><img src="./assets/covers/10.webp" alt="" width="480" height="480" loading="lazy" decoding="async"></i><i><img src="./assets/covers/14.webp" alt="" width="480" height="480" loading="lazy" decoding="async"></i><i data-disk><img src="./assets/covers/1.webp" alt="" width="480" height="480" loading="lazy" decoding="async"></i><i><img src="./assets/covers/16.webp" alt="" width="480" height="480" loading="lazy" decoding="async"></i><i data-disk><img src="./assets/covers/9.webp" alt="" width="480" height="480" loading="lazy" decoding="async"></i><i data-disk><img src="./assets/covers/3.webp" alt="" width="480" height="480" loading="lazy" decoding="async"></i><i><img src="./assets/covers/12.webp" alt="" width="480" height="480" loading="lazy" decoding="async"></i><i><img src="./assets/covers/6.webp" alt="" width="480" height="480" loading="lazy" decoding="async"></i><i data-disk><img src="./assets/covers/19.webp" alt="" width="480" height="480" loading="lazy" decoding="async"></i><i><img src="./assets/covers/7.webp" alt="" width="480" height="480" loading="lazy" decoding="async"></i><i data-disk><img src="./assets/covers/15.webp" alt="" width="480" height="480" loading="lazy" decoding="async"></i><i><img src="./assets/covers/22.webp" alt="" width="480" height="480" loading="lazy" decoding="async"></i><i data-disk><img src="./assets/covers/18.webp" alt="" width="480" height="480" loading="lazy" decoding="async"></i><i><img src="./assets/covers/21.webp" alt="" width="480" height="480" loading="lazy" decoding="async"></i></div>
+    <div class="disk-a">
+      <h2>Вся твоя музыка в одном окне</h2>
+      <p>Лайки, плейлисты, подписки и история. Плейлисты из Spotify и Яндекс Музыки переезжают по ссылке.</p>
+    </div>
+    <div class="disk-b">
+      <h2><span>Интернет пропал.</span> <span>А музыка нет.</span></h2>
+      <p>Послушанные треки остаются на диске, а любимые можно скачать целиком.</p>
+    </div>
+  </div>
+</section>
+
+<section class="glass" id="styles">
+  <div class="glass-text">
+    <h2>Три стекла на выбор</h2>
+    <p>Одно окно в трёх стилях. Нажми на любой.</p>
+  </div>
+  <div class="slices" data-open="1">
+    <button type="button" aria-pressed="false"><img src="./assets/app/s-liquid.webp" width="2200" height="1375" loading="lazy" alt="Стиль Liquid Glass: стеклянный плеер с бликами по краям"><span>Liquid Glass</span></button>
+    <button type="button" aria-pressed="true"><img src="./assets/app/s-gloss.webp" width="2200" height="1375" loading="lazy" alt="Стиль «Матовое стекло»: окно залито светом обложки, плеер из матового стекла"><span>Матовое стекло</span></button>
+    <button type="button" aria-pressed="false"><img src="./assets/app/s-flat.webp" width="2200" height="1375" loading="lazy" alt="Стиль «Просто»: чёрное окно и плотные панели"><span>Просто</span></button>
+  </div>
+</section>
+
+<section class="more" id="more">
+  <h2>И ещё</h2>
+  <dl>
+    <div><dt>8 МБ</dt><dd>Столько весит установщик для Windows. Внутри Rust и Tauri, а не целый браузер.</dd></div>
+    <div><dt>Каталог</dt><dd>Новые релизы, чарты по жанрам, артисты в тренде и советы по твоим лайкам.</dd></div>
+    <div><dt>Переходы</dt><dd>Кроссфейд, обрезка тишины и одинаковая громкость у всех треков.</dd></div>
+    <div><dt>Таймер сна</dt><dd>Музыка выключится сама: через время или после текущего трека.</dd></div>
+    <div><dt>Discord</dt><dd>Друзья видят, что у тебя сейчас играет.</dd></div>
+    <div><dt>Обновления</dt><dd>Новая версия ставится прямо из программы.</dd></div>
+  </dl>
+</section>
+
+<section class="download" id="download">
+  <div class="sleeve">
+    <div class="sleeve-in">
+      <h2>Скачай и&nbsp;поставь</h2>
+      <p class="os-line"><a class="btn ink big" data-os href="https://github.com/LazerProOk1/soundcloud_mod/releases/latest">Скачать</a> <span data-os-note>Версия 1.4.2</span></p>
+      <div class="files">
+        <div><h3>Windows 10 и 11</h3><ul>
+          <li data-file="setup"><a href="https://github.com/LazerProOk1/soundcloud_mod/releases/download/v1.4.2/soundcloud-mod-1.4.2-installer-windows-x64.exe">Установщик</a><span>обновляется сам, <b>8 МБ</b></span></li>
+          <li data-file="portable"><a href="https://github.com/LazerProOk1/soundcloud_mod/releases/download/v1.4.2/soundcloud-mod-1.4.2-portable-windows-x64.zip">ZIP без установки</a><span><b>9 МБ</b></span></li></ul>
+          <p>Если Windows предупредит о неизвестном издателе, нажми «Подробнее», потом «Выполнить в любом случае».</p></div>
+        <div><h3>Linux x86_64</h3><ul>
+          <li data-file="appimage"><a href="https://github.com/LazerProOk1/soundcloud_mod/releases/download/v1.4.2/soundcloud-mod-1.4.2-x86_64.AppImage">AppImage</a><span>обновляется сам, <b>98 МБ</b></span></li>
+          <li data-file="deb"><a href="https://github.com/LazerProOk1/soundcloud_mod/releases/download/v1.4.2/soundcloud-mod-1.4.2-linux-amd64.deb">DEB</a><span>Ubuntu и Debian, <b>10 МБ</b></span></li>
+          <li data-file="rpm"><a href="https://github.com/LazerProOk1/soundcloud_mod/releases/download/v1.4.2/soundcloud-mod-1.4.2-linux-x86_64.rpm">RPM</a><span>Fedora и openSUSE, <b>10 МБ</b></span></li></ul></div>
+        <div><h3>macOS, пробная сборка</h3><ul>
+          <li data-file="mac-arm" hidden><a href="https://github.com/LazerProOk1/soundcloud_mod/releases/latest">Apple Silicon</a><span>M1 и новее, <b>12 МБ</b></span></li>
+          <li data-file="mac-intel" hidden><a href="https://github.com/LazerProOk1/soundcloud_mod/releases/latest">Intel</a><span><b>12 МБ</b></span></li>
+          <li><a href="https://github.com/LazerProOk1/soundcloud_mod/blob/dev/docs/macos.md">Собрать самому</a><span>инструкция</span></li></ul>
+          <p data-no-mac>Готовый образ появится вместе со следующей версией.</p>
+          <p data-mac hidden>Приложение не подписано у Apple. При первом запуске открой «Системные настройки → Конфиденциальность и безопасность» и нажми «Всё равно открыть».</p></div>
+      </div>
+      <p class="truth" data-old>На экранах показана следующая версия, в 1.4.2 оформление другое. Снимки сделаны из самой программы, а треки, обложки и текст песни придуманы для примера.</p>
+      <footer>
+        <p>Независимый проект, не связан с SoundCloud. Код открыт под лицензией MIT.</p>
+        <ul><li><a href="https://github.com/LazerProOk1/soundcloud_mod">Код на GitHub</a></li><li><a href="https://github.com/LazerProOk1/soundcloud_mod/releases">Все версии</a></li><li><a href="https://github.com/LazerProOk1/soundcloud_mod/issues">Сообщить о проблеме</a></li></ul>
+      </footer>
+    </div>
+  </div>
+</section>
+</main>
+</body>
+</html>

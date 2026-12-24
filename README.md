@@ -1,5 +1,15 @@
-# SoundCloud Mod · GitHub Pages
+# SoundCloud Mod, сайт
 
-This standalone site is published from the `gh-pages` root. `main` contains the desktop app. The screenshots, logo and Manrope originate in the project desktop UI and banner. See `LICENSE` and `assets/OFL-Manrope.txt`.
+Страница https://lazerprook1.github.io/soundcloud_mod/ публикуется из корня ветки `gh-pages`. Сама программа живёт в `main`.
 
-Preview locally with `python3 -m http.server 8000`. Download links identify their release files; time-limited test artifacts are paired with source build instructions. The interactive wave is a synthetic illustration of the desktop "My Wave" visualizer and does not connect to SoundCloud.
+- `index.html`, `style.css` — разметка и стили. Без JavaScript и при включённом «Уменьшить движение» страница остаётся обычной, без закреплённых сцен.
+- `js/ribbon.js` — лента из линий на WebGL 2: шёлк, пластинка, эквалайзер, ровная линия.
+- `js/sound.js` — музыка страницы: секвенсор и 10-полосный эквалайзер на Web Audio, без файлов и сети.
+- `js/app.js` — сцены на прокрутке, кнопки, определение системы.
+- `assets/app` — снимки интерфейса программы с выдуманной медиатекой, `assets/covers` — сгенерированные обложки.
+
+Зависимостей и сборки нет. Посмотреть локально: `python3 -m http.server 8000`.
+
+При новом релизе поменяй версию и размеры файлов в `index.html` и `js/app.js`, и убери строку про следующую версию внизу страницы.
+
+Лицензия MIT (`LICENSE`), шрифт Onest под OFL (`assets/OFL-Onest.txt`).

@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>Рендер музыки</title>
+<script type="module">
+// Two rounds are played and the second one is kept, so the end of the loop already rings in its start.
+// A quarter of a second of the neighbouring round lies on both sides: encoders shift the sound a little.
+import { play, LOOP } from './score.js';
+const RATE = 44100, EDGE = 0.25;
+window.render = async (part) => {
+  const ctx = new OfflineAudioContext(2, Math.ceil((LOOP * 2 + EDGE) * RATE), RATE);
+  play(ctx, part, 3);
+  const all = await ctx.startRendering(), from = Math.round((LOOP - EDGE) * RATE), n = Math.round((LOOP + EDGE * 2) * RATE), pcm = new Int16Array(n * 2);
+  for (let c = 0; c < 2; c++) { const d = all.getChannelData(c); for (let i = 0; i < n; i++) pcm[i * 2 + c] = Math.max(-1, Math.min(1, d[from + i])) * 32767; }
+  let text = ''; const bytes = new Uint8Array(pcm.buffer); for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  return btoa(text);
+};
+window.ready = true;
+</script>
