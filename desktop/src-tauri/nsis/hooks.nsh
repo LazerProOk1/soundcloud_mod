@@ -10,6 +10,8 @@
 !define BAR_BACK_COLOR 0x26201F
 !define CAPTION_COLOR 0x0A090B
 
+; The template sets the icon of the installer only; without this the uninstaller shows the stock one.
+!define MUI_UNICON "${__FILEDIR__}\..\icons\icon.ico"
 !define MUI_HEADERIMAGE_RIGHT
 !define MUI_INSTFILESPAGE_COLORS "${MUTED_COLOR} ${MUI_BGCOLOR}"
 !define MUI_CUSTOMFUNCTION_GUIINIT PaintWindow
