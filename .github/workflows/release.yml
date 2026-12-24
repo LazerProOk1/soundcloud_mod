@@ -232,6 +232,9 @@ jobs:
 
           **Linux:** `.AppImage` (обновляется само), `.deb` для Ubuntu/Debian, `.rpm` для
           Fedora/openSUSE.
+
+          Контрольные суммы всех файлов лежат в `SHA256SUMS.txt`. В Windows сумма своего файла:
+          `Get-FileHash имя-файла`, в Linux и macOS: `shasum -a 256 имя-файла`.
           EOF
             [ -n "$prev" ] && printf '\n[Все изменения](https://github.com/%s/compare/%s...%s)\n' \
               "$GITHUB_REPOSITORY" "$prev" "$tag"
@@ -266,6 +269,15 @@ jobs:
               "linux-x86_64": $linux, "linux-x86_64-appimage": $linux}}' > latest.json
           cat latest.json
           gh release upload "$tag" latest.json -R "$GITHUB_REPOSITORY" --clobber
+
+      # Taken from the files people really download, so a broken upload shows here too.
+      - name: Publish SHA256SUMS.txt
+        run: |
+          mkdir dist && cd dist
+          gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p 'soundcloud-mod-*'
+          sha256sum -- * > ../SHA256SUMS.txt
+          cat ../SHA256SUMS.txt
+          gh release upload "$GITHUB_REF_NAME" ../SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --clobber
 
   # Keep package.json on main at the released version, so dev builds and the next release agree.
   bump-version:
