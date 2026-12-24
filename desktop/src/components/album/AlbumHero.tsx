@@ -12,7 +12,7 @@ import { Sleeve } from '../ui/Sleeve';
 import type { AlbumDetail } from './types';
 import './album-hero.css';
 
-/** The sleeve with its record: the record comes out when the album plays, and turns. */
+/** The cover of an album, its name and the way to listen to it. */
 export const AlbumHero = memo(function AlbumHero({ album }: { album: AlbumDetail }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -44,9 +44,7 @@ export const AlbumHero = memo(function AlbumHero({ album }: { album: AlbumDetail
   return (
     <header className="album">
       <div className="album-sleeve" data-playing={playing || undefined}>
-        <span className="album-disc" aria-hidden="true">
-          {cover && <img src={cover} alt="" />}
-        </span>
+        {cover && <img src={cover} alt="" className="album-light" />}
         <span data-cover-target className="album-cover">
           {cover ? <img src={cover} alt={album.title} /> : <Sleeve name={album.title} />}
         </span>

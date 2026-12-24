@@ -19,8 +19,6 @@
   flex: none;
   width: clamp(200px, 27cqw, 300px);
   aspect-ratio: 1;
-  /* The record keeps its place when it comes out. */
-  margin-right: 34px;
 }
 .album-cover {
   position: relative;
@@ -39,49 +37,21 @@
   height: 100%;
   object-fit: cover;
 }
-.album-disc {
+/* The cover lights the wall behind it, brighter while the album plays. */
+.album-light {
   position: absolute;
-  inset: 3%;
-  overflow: hidden;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle, transparent 17%, rgba(0, 0, 0, 0.9) 17.6% 18.4%, transparent 19%),
-    conic-gradient(
-      from 20deg,
-      transparent 0 8%,
-      rgba(255, 255, 255, 0.16) 13%,
-      transparent 19% 58%,
-      rgba(255, 255, 255, 0.12) 64%,
-      transparent 70%
-    ),
-    repeating-radial-gradient(circle, #16151a 0 1.5px, #0b0a0d 2px 3.5px);
-  translate: 12% 0;
-  transition: translate 0.9s var(--spring-soft);
-}
-.album-disc > img {
-  position: absolute;
-  inset: 33%;
-  width: 34%;
-  height: 34%;
-  border-radius: 50%;
+  inset: 4%;
+  width: 92%;
+  height: 92%;
+  border-radius: 14px;
   object-fit: cover;
+  filter: blur(36px) saturate(1.5);
+  opacity: 0.4;
+  transition:
+    opacity 0.9s ease,
+    scale 0.9s var(--spring-soft);
 }
-.album-sleeve[data-playing] > .album-disc {
-  translate: 34% 0;
-  animation: disc-turn 3.6s linear infinite;
-}
-@container (max-width: 620px) {
-  .album-sleeve[data-playing] > .album-disc {
-    translate: 20% 0;
-  }
-}
-@keyframes disc-turn {
-  to {
-    rotate: 360deg;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .album-sleeve[data-playing] > .album-disc {
-    animation: none;
-  }
+.album-sleeve[data-playing] > .album-light {
+  opacity: 0.85;
+  scale: 1.1;
 }
