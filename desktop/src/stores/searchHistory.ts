@@ -18,9 +18,12 @@ export const useSearchHistoryStore = create<SearchHistoryState>()(
       addQuery: (query) => {
         const q = query.trim();
         if (!q) return;
-        set((s) => ({
-          queries: [q, ...s.queries.filter((item) => item !== q)].slice(0, MAX_HISTORY),
-        }));
+        set((s) => {
+          // A pause in the middle of typing sends the beginning of the query too.
+          const [last, ...older] = s.queries;
+          const before = last && q.startsWith(last) ? older : s.queries;
+          return { queries: [q, ...before.filter((item) => item !== q)].slice(0, MAX_HISTORY) };
+        });
       },
       removeQuery: (query) => set((s) => ({ queries: s.queries.filter((item) => item !== query) })),
       clearHistory: () => set({ queries: [] }),

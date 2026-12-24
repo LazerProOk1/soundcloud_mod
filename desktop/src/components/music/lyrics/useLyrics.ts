@@ -1,0 +1,189 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
+import { getCurrentTime } from '../../../lib/audio';
+import { lrclibGet, lrclibSearch } from '../../../lib/lrclib';
+import { readLocalLrc } from '../../../lib/lyric-timing';
+import { type LyricsResult, type LyricsSource, searchLyricsManual } from '../../../lib/lyrics';
+import {
+  fetchLyricsForTrack,
+  firstSynced,
+  lyricsQueryKey,
+  searchNames,
+  useLyricsSearch,
+} from '../../../lib/lyrics-fetch';
+import { useFittedLyrics } from '../../../lib/lyrics-fit';
+import { findWordLyrics } from '../../../lib/lyricsplus';
+import { forgetLyrics, noteLyrics, rememberLyrics } from '../../../lib/offline-index';
+import { getArtistDisplay, getSong } from '../../../lib/track-display';
+import { isRepaced } from '../../../lib/track-variants';
+import { useCachedUrnsStore } from '../../../stores/cached-urns';
+import type { Track } from '../../../stores/player';
+import { useTrackOverridesStore } from '../../../stores/track-overrides';
+
+interface Words {
+  artist: string;
+  title: string;
+}
+
+/** Lyrics of the words typed by hand; what is found replaces the stored ones. */
+async function searchByHand(track: Track, words: Words): Promise<LyricsResult | null> {
+  // The text of a sped up song was made for a longer one.
+  const { duration } = isRepaced(track) ? { duration: 0 } : track;
+  const seconds = duration > 0 ? duration / 1000 : undefined;
+  // The names were typed by hand: they are what the song is called.
+  const wordsP = findWordLyrics({ ...words, seconds, sure: !!words.artist });
+  const lrcP = lrclibGet(words.artist, words.title, seconds);
+  const backendP = searchLyricsManual(words.artist, words.title, duration);
+  const timed = await wordsP.catch(() => null);
+  let found = timed?.synced ? timed : await firstSynced([lrcP, backendP]);
+  if (!found) {
+    const [lrc, backend] = await Promise.all([lrcP.catch(() => null), backendP.catch(() => null)]);
+    found = lrc?.plain ? lrc : backend?.plain ? backend : timed;
+  }
+  if (!found) {
+    const { searchArtist, cleanTitle, sure } = searchNames(track);
+    found = await lrclibSearch({ artist: searchArtist, title: cleanTitle, seconds, sure });
+  }
+  if (found) void rememberLyrics(track.urn, { ...found, chosen: true });
+  return found;
+}
+
+/** What the listener changed for one track; the next track starts clean. */
+interface Mine {
+  urn: string;
+  words: Words | null;
+  searching: boolean;
+  /** The next line pressed is the one being sung. */
+  picking: boolean;
+}
+
+/** From hearing a line begin to pressing it. */
+const REACTION_SECS = 0.2;
+
+export function useLyrics(track: Track) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const { urn } = track;
+  const clean: Mine = { urn, words: null, searching: false, picking: false };
+  const [state, setState] = useState<Mine>(clean);
+  const mine = state.urn === urn ? state : clean;
+  const change = (next: Partial<Mine>) =>
+    setState((prev) => ({ ...(prev.urn === urn ? prev : clean), ...next }));
+
+  const override = useTrackOverridesStore((s) => s.getOverride(urn));
+  const setOverride = useTrackOverridesStore((s) => s.setOverride);
+  // A downloaded track keeps the corrected name (local rename); others search once.
+  const onDisk = useCachedUrnsStore((s) => s.urns.has(urn));
+  // A file read for the track before must not land on this one.
+  const reading = useRef(0);
+  /** The text a file took the place of: closing the file brings it back without the network. */
+  const before = useRef<{ urn: string; text: LyricsResult } | null>(null);
+  const current = useRef(urn);
+  current.current = urn;
+
+  const { words } = mine;
+  const improving = useLyricsSearch((s) => s.urns.has(urn));
+  const { data, isLoading } = useQuery({
+    queryKey: words
+      ? ['lyrics', 'search', words.artist, words.title, track.duration]
+      : lyricsQueryKey(track),
+    queryFn: () => (words ? searchByHand(track, words) : fetchLyricsForTrack(track)),
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: 1,
+  });
+
+  const { lines: synced, shift, heard } = useFittedLyrics(track, data);
+  const source: LyricsSource = data?.source ?? 'none';
+  const setShift = (seconds: number | undefined) => {
+    setOverride(urn, {
+      lyricsOffset: seconds === undefined ? undefined : Math.round(seconds * 10) / 10,
+    });
+    // Aligned by hand: this text and its place are kept for good.
+    void noteLyrics(urn, { chosen: seconds !== undefined || source === 'local' });
+  };
+  const plain = data?.plain ?? null;
+
+  return {
+    loading: isLoading,
+    /** A text with better times is still being looked for. */
+    improving,
+    synced,
+    plain,
+    source,
+    /** The source gives the time of every word, not only of the lines. */
+    timedWords: !!synced?.some((line) => line.words?.length),
+    text: synced ? synced.map((line) => line.text).join('\n') : plain,
+
+    shift,
+    /** The shift was heard from the sound, not set by hand. */
+    heard,
+    setShift,
+    picking: mine.picking,
+    startPicking: () => change({ picking: true }),
+    stopPicking: () => change({ picking: false }),
+    /** The line shown at `time` is being sung now. */
+    pick: (time: number) => {
+      setShift(shift + getCurrentTime() - REACTION_SECS - time);
+      change({ picking: false });
+    },
+
+    fromFile: source === 'local',
+    openFile: async (file: File) => {
+      const id = ++reading.current;
+      const lines = await readLocalLrc(file).catch(() => null);
+      if (id !== reading.current || current.current !== urn) return;
+      if (!lines) {
+        toast.error(t('track.lyricsFileError'));
+        return;
+      }
+      // Kept like any other text: the file is there again when the track is played next time.
+      const text: LyricsResult = {
+        synced: lines,
+        plain: null,
+        source: 'local',
+        language: null,
+        chosen: true,
+      };
+      if (data && source !== 'local') before.current = { urn, text: data };
+      setOverride(urn, { lyricsOffset: undefined });
+      void rememberLyrics(urn, text);
+      qc.setQueryData(lyricsQueryKey(track), text);
+      change({ words: null });
+    },
+    closeFile: () => {
+      reading.current++;
+      setOverride(urn, { lyricsOffset: undefined });
+      const old = before.current?.urn === urn ? before.current.text : null;
+      before.current = null;
+      if (old) {
+        void rememberLyrics(urn, old);
+        qc.setQueryData(lyricsQueryKey(track), old);
+      } else {
+        void forgetLyrics(urn).then(() => qc.resetQueries({ queryKey: lyricsQueryKey(track) }));
+      }
+    },
+
+    renamed: !!override?.artist || !!override?.title,
+    searching: mine.searching,
+    startSearch: () => change({ searching: true }),
+    stopSearch: () => change({ searching: false }),
+    guess: {
+      artist: words?.artist || override?.artist || getArtistDisplay(track).primary,
+      title: words?.title || override?.title || getSong(track).title,
+    },
+    search: (next: Words) => {
+      reading.current++;
+      // The stored text is the wrong one, or nobody would search.
+      void forgetLyrics(urn);
+      if (onDisk) {
+        setOverride(urn, { title: next.title || undefined, artist: next.artist || undefined });
+        void qc.invalidateQueries({ queryKey: ['lyrics', 'track', urn] });
+      }
+      change({ words: next, searching: false });
+    },
+  };
+}
+
+export type LyricsState = ReturnType<typeof useLyrics>;

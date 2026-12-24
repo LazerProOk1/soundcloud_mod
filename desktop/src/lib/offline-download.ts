@@ -27,6 +27,7 @@ async function saveToProtected(tracks: Track[]): Promise<CacheLikesProgress> {
     urls: streamFallbackUrls(track.urn, hq),
     storageUrls: buildStorageUrls(track.urn),
     sessionId,
+    best: hq,
   }));
   const end = nextRunEnd();
   await cacheLikedTracks(entries);

@@ -53,14 +53,14 @@ export const TrackTitleArtist = React.memo(function TrackTitleArtist({
       </p>
       <p
         className={`${ARTIST_CLS[size]} truncate mt-0.5 flex items-center gap-1 ${
-          isWanted ? 'text-white/30' : 'text-white/40 cursor-pointer hover:text-white/70'
+          isWanted ? 'text-white/55' : 'text-white/55 cursor-pointer hover:text-white/70'
         } transition-colors`}
         onClick={artistTarget && !isWanted ? () => navigate(artistTarget) : undefined}
       >
         <UploadKindDot kind={artistDisplay.uploadKind} />
         <span className="truncate">{artistDisplay.primary}</span>
         {isWanted && (
-          <span className="text-[10px] text-white/25 ml-1">
+          <span className="text-[10px] text-white/55 ml-1">
             · {t('track.notFoundOnSc', 'not found on SoundCloud')}
           </span>
         )}

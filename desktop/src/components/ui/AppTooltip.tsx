@@ -27,7 +27,10 @@ export function AppTooltip() {
     const el = bubble.current;
     if (!tip || !el) return;
     const w = el.offsetWidth;
-    el.style.left = `${Math.min(Math.max(tip.x - w / 2, 8), window.innerWidth - w - 8)}px`;
+    const left = Math.min(Math.max(tip.x - w / 2, 8), window.innerWidth - w - 8);
+    el.style.left = `${left}px`;
+    // At the edge of the window the bubble moves, its point stays at the element.
+    el.style.setProperty('--tip-at', `${Math.min(Math.max(tip.x - left, 14), w - 14)}px`);
   }, [tip]);
 
   useEffect(() => {
@@ -84,13 +87,30 @@ export function AppTooltip() {
     };
   }, []);
 
+  // The page under a resting pointer may change: its button is gone, and no event says so.
+  useEffect(() => {
+    if (!tip) return;
+    const watch = setInterval(() => {
+      if (target.current?.isConnected) return;
+      target.current = null;
+      setTip(null);
+    }, 150);
+    return () => clearInterval(watch);
+  }, [tip]);
+
   if (!tip) return null;
   return createPortal(
     <div
       ref={bubble}
       role="tooltip"
       className="app-tooltip"
-      style={{ left: tip.x, top: tip.y, transform: tip.below ? undefined : 'translateY(-100%)' }}
+      data-below={tip.below || undefined}
+      style={{
+        left: tip.x,
+        top: tip.y,
+        translate: tip.below ? undefined : '0 -100%',
+        transformOrigin: tip.below ? '50% 0' : '50% 100%',
+      }}
     >
       {tip.text}
     </div>,

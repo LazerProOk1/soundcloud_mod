@@ -162,7 +162,7 @@ function TabDockImpl<T extends string>({ tabs, active, onChange }: TabDockProps<
               type="button"
               data-tab={tab.id}
               onClick={() => onChange(tab.id)}
-              className={`relative z-10 shrink-0 inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 md:px-4 h-8 sm:h-9 rounded-full text-[13px] sm:text-[14px] font-semibold transition-colors duration-300 ${
+              className={`relative z-10 shrink-0 inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 md:px-4 h-8 sm:h-9 rounded-[10px] text-[13px] sm:text-[14px] font-semibold transition-colors duration-300 ${
                 overflows ? 'cursor-grab' : 'cursor-pointer'
               } ${isActive ? 'text-black' : 'bar-control text-white/80 hover:text-white'}`}
             >
@@ -170,7 +170,7 @@ function TabDockImpl<T extends string>({ tabs, active, onChange }: TabDockProps<
               {tab.count != null && (
                 <span
                   className={`hidden sm:inline text-[12px] tabular-nums font-medium ${
-                    isActive ? 'text-black/55' : 'text-white/45'
+                    isActive ? 'text-black/55' : 'text-white/55'
                   }`}
                 >
                   {fc(tab.count)}

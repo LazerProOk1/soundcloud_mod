@@ -1,23 +1,26 @@
 import QRCodeStyling, { type Options } from 'qr-code-styling';
 import React, { useEffect, useMemo, useRef } from 'react';
-import { hexToRgba, lightenHex } from '../../lib/color';
-import { useSettingsStore } from '../../stores/settings';
 import './qr-code.css';
 
-interface QrCodeProps {
+const INK = '#17121c';
+const EDGE = 26;
+
+/**
+ * Dark dots on white paper: cameras read that at once, and a light code on glass often not at all.
+ * The line around the paper is the time the code has left.
+ */
+export const QrCode = React.memo(function QrCode({
+  payload,
+  size,
+  left,
+}: {
   payload: string;
-  size?: number;
-}
-
-export const QrCode = React.memo(({ payload, size = 280 }: QrCodeProps) => {
-  const accent = useSettingsStore((s) => s.accentColor);
+  size: number;
+  /** Time left, 1 to 0. */
+  left: number;
+}) {
   const ref = useRef<HTMLDivElement>(null);
-  const qrRef = useRef<QRCodeStyling | null>(null);
-
-  const accentLight = useMemo(() => lightenHex(accent, 0.35), [accent]);
-  const accentSoft = useMemo(() => hexToRgba(accent, 0.55), [accent]);
-  const accentGlow = useMemo(() => hexToRgba(accent, 0.45), [accent]);
-
+  const qr = useRef<QRCodeStyling | null>(null);
   const options = useMemo<Options>(
     () => ({
       width: size,
@@ -25,48 +28,41 @@ export const QrCode = React.memo(({ payload, size = 280 }: QrCodeProps) => {
       type: 'canvas',
       data: payload,
       margin: 0,
-      qrOptions: { errorCorrectionLevel: 'M' },
-      backgroundOptions: { color: 'transparent' },
-      // Plain white code: no accent gradient, readable by any camera.
-      dotsOptions: { type: 'rounded', color: '#ffffff' },
-      cornersSquareOptions: { type: 'extra-rounded', color: '#ffffff' },
-      cornersDotOptions: { type: 'dot', color: '#ffffff' },
+      image: '/app-icon.webp',
+      imageOptions: { margin: 5, imageSize: 0.32, hideBackgroundDots: true },
+      qrOptions: { errorCorrectionLevel: 'Q' },
+      backgroundOptions: { color: '#ffffff' },
+      dotsOptions: { type: 'extra-rounded', color: INK },
+      cornersSquareOptions: { type: 'extra-rounded', color: INK },
+      cornersDotOptions: { type: 'dot', color: INK },
     }),
     [payload, size],
   );
 
   useEffect(() => {
     if (!ref.current) return;
-    if (!qrRef.current) {
-      qrRef.current = new QRCodeStyling(options);
-      qrRef.current.append(ref.current);
-    } else {
-      qrRef.current.update(options);
+    if (qr.current) qr.current.update(options);
+    else {
+      qr.current = new QRCodeStyling(options);
+      qr.current.append(ref.current);
     }
   }, [options]);
 
-  const cssVars = {
-    '--qr-accent': accent,
-    '--qr-accent-light': accentLight,
-    '--qr-accent-soft': accentSoft,
-    '--qr-accent-glow': accentGlow,
-  } as React.CSSProperties;
-
-  const frameSize = size + 56;
-
+  const box = size + EDGE * 2;
   return (
-    <div className="qr-shell" style={{ ...cssVars, width: frameSize, height: frameSize }}>
-      <div className="qr-aurora" aria-hidden />
-      <div className="qr-rim">
-        <div className="qr-frame">
-          <div className="qr-mesh" aria-hidden />
-          <div className="qr-specular" aria-hidden />
-          <div className="qr-canvas">
-            <div ref={ref} style={{ width: size, height: size }} />
-          </div>
-        </div>
-      </div>
+    <div className="qr" style={{ width: box, height: box }}>
+      <svg viewBox={`0 0 ${box} ${box}`} aria-hidden="true">
+        <rect
+          x="2"
+          y="2"
+          width={box - 4}
+          height={box - 4}
+          rx="30"
+          pathLength="1"
+          strokeDasharray={`${left} 1`}
+        />
+      </svg>
+      <div ref={ref} />
     </div>
   );
 });
-QrCode.displayName = 'QrCode';

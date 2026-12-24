@@ -3,9 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
 import { TrackListPage } from '../components/music/TrackListPage';
 import { TrackTableRow } from '../components/music/TrackTableRow';
+import { Button } from '../components/ui/Button';
 import { VirtualList } from '../components/ui/VirtualList';
+import { Nothing } from '../components/ui/Waiting';
 import { ALL_LIKES_PAGE_SIZE, useLikedTracks } from '../lib/hooks';
-import { Download, ExternalLink, Loader2, Trash2, X } from '../lib/icons';
+import { ExternalLink, Loader2, Trash2, X } from '../lib/icons';
 import { runImport } from '../lib/link-import';
 import { type ImportRow, importCounts, useImportsStore } from '../stores/imports';
 import type { Track } from '../stores/player';
@@ -33,7 +35,15 @@ export function ImportPage() {
   }, [job?.rows]);
 
   if (!job) {
-    return <p className="p-10 text-white/60">{t('import.page.gone')}</p>;
+    return (
+      <div className="flex min-h-[70vh] items-center justify-center">
+        <Nothing icon={<Trash2 size={40} />} title={t('import.page.gone')}>
+          <Button kind="main" className="px-5" onClick={() => navigate('/library')}>
+            {t('sidebar.myLibrary')}
+          </Button>
+        </Nothing>
+      </div>
+    );
   }
 
   const { found, done, total } = importCounts(job);
@@ -48,18 +58,9 @@ export function ImportPage() {
         ? t('import.page.paused', { done, total, found })
         : t('import.page.done', { found, total });
 
-  const pill =
-    'h-10 px-4 rounded-full bar-control text-[13px] font-semibold text-white flex items-center gap-2 cursor-pointer';
-
   return (
     <TrackListPage
-      kind={t('import.page.kind')}
       title={job.title}
-      tile={
-        <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#ff5500] to-[#7c3aed] text-white">
-          <Download size={56} />
-        </div>
-      }
       subtitle={
         <div className="max-w-[560px]">
           <p className="text-white/75 tabular-nums">{status}</p>
@@ -80,31 +81,29 @@ export function ImportPage() {
       actions={
         <>
           {job.status === 'paused' && (
-            <button type="button" onClick={() => void runImport(job.id)} className={pill}>
+            <Button kind="main" className="px-5" onClick={() => void runImport(job.id)}>
               {t('import.page.resume')}
-            </button>
+            </Button>
           )}
           {job.status !== 'running' && job.rows.some((r) => r.state === 'missing') && (
-            <button
-              type="button"
+            <Button
+              className="px-4"
               onClick={() => {
                 useImportsStore.getState().requeueMissing(job.id);
                 void runImport(job.id);
               }}
-              className={pill}
             >
               {t('import.page.retryMissing')}
-            </button>
+            </Button>
           )}
           {job.playlistUrn && (
-            <button
-              type="button"
+            <Button
+              className="px-4"
+              icon={<ExternalLink size={17} />}
               onClick={() => navigate(`/playlist/${encodeURIComponent(job.playlistUrn ?? '')}`)}
-              className={pill}
             >
-              <ExternalLink size={15} />
               {t('import.page.openPlaylist')}
-            </button>
+            </Button>
           )}
           {/* Same trash icon as a playlist; the first click arms it (turns red), the second deletes. */}
           <button
@@ -195,9 +194,9 @@ function SourceRow({
         row.state === 'pending' ? 'opacity-60' : 'opacity-40'
       }`}
     >
-      <span className="text-center text-[14px] tabular-nums text-white/50">{index + 1}</span>
+      <span className="text-center text-[14px] tabular-nums text-white/62">{index + 1}</span>
       <span className="flex items-center gap-3 min-w-0">
-        <span className="w-10 h-10 rounded shrink-0 bg-white/[0.06] flex items-center justify-center text-white/40">
+        <span className="w-10 h-10 rounded shrink-0 bg-white/[0.06] flex items-center justify-center text-white/55">
           {searching && <Loader2 size={16} className="animate-spin" />}
         </span>
         <span className="min-w-0">
@@ -205,12 +204,12 @@ function SourceRow({
           <span className="block truncate text-[13px] text-white/60">{row.artist}</span>
         </span>
       </span>
-      <span className="truncate text-[13px] text-white/50">{note}</span>
+      <span className="truncate text-[13px] text-white/62">{note}</span>
       <button
         type="button"
         onClick={onRemove}
         title={t('import.page.remove')}
-        className="w-8 h-8 rounded-full flex items-center justify-center text-white/50 hover:text-white opacity-0 group-hover:opacity-100 cursor-pointer"
+        className="w-8 h-8 rounded-full flex items-center justify-center text-white/62 hover:text-white opacity-0 group-hover:opacity-100 cursor-pointer"
       >
         <X size={16} />
       </button>

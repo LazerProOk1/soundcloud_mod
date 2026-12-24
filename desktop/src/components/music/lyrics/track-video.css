@@ -1,0 +1,27 @@
+.track-video {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: #000;
+  opacity: 0;
+  transition: opacity 0.45s ease-out;
+}
+.track-video[data-shown="true"] {
+  opacity: 1;
+}
+.track-video > video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* The words lie on the picture: darker on their side and at the ends of the page. */
+.track-video[data-place="background"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, transparent 30%, rgb(0 0 0 / 0.28)),
+    linear-gradient(180deg, rgb(0 0 0 / 0.3), transparent 22%, transparent 70%, rgb(0 0 0 / 0.45)),
+    rgb(0 0 0 / var(--darkness));
+}

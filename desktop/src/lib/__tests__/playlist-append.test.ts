@@ -46,6 +46,7 @@ function fixture(existing: string[]) {
 
 let vite: Awaited<ReturnType<typeof createServer>>;
 let append: typeof import('../playlist-append.ts').appendToOwnedPlaylist;
+let saveOrder: typeof import('../playlist-append.ts').saveOwnedOrder;
 before(async () => {
   Object.assign(globalThis, { __playlistFixture: transport });
   const boundaries: Record<string, string> = {
@@ -72,7 +73,9 @@ before(async () => {
       },
     ],
   });
-  ({ appendToOwnedPlaylist: append } = await vite.ssrLoadModule('/src/lib/playlist-append.ts'));
+  ({ appendToOwnedPlaylist: append, saveOwnedOrder: saveOrder } = await vite.ssrLoadModule(
+    '/src/lib/playlist-append.ts',
+  ));
 });
 after(async () => vite?.close());
 
@@ -132,4 +135,10 @@ test('a session change after sending PUT is an unknown result, never a safe-to-r
   };
   await assert.rejects(append(playlist, [urn(2)]), /could not be confirmed/);
   assert.deepEqual(writes, [[urn(1), urn(2)]]);
+});
+
+test('a saved order keeps the tracks that the page could not show', async () => {
+  fixture([urn(1), urn(9), urn(2), urn(3)]);
+  await saveOrder(playlist, [urn(1), urn(2), urn(3)], [urn(3), urn(1), urn(4)]);
+  assert.deepEqual(writes, [[urn(3), urn(1), urn(9), urn(4)]]);
 });

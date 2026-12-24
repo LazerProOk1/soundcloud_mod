@@ -1,0 +1,108 @@
+/*
+ * Everything that opens over the page: it unfolds out of the place that was pressed and folds back
+ * into it. The panels are glass, and glass whose opacity changes loses its blur, so only the place,
+ * the size and the visible part move.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .sheet[data-state="open"],
+  .palette-content[data-state="open"] {
+    --pop-from: inset(34% 8% round 26px);
+    animation: pop-in 0.46s var(--spring-soft);
+  }
+  .sheet[data-state="closed"],
+  .palette-content[data-state="closed"] {
+    --pop-from: inset(49% 12% round 26px);
+    animation: pop-out 0.2s cubic-bezier(0.5, 0, 0.8, 0.4) forwards;
+  }
+  .sheet-veil[data-state="open"] {
+    animation: veil-in 0.28s ease-out;
+  }
+  .sheet-veil[data-state="closed"] {
+    animation: veil-out 0.2s ease-in forwards;
+  }
+
+  .pop,
+  [data-radix-popper-content-wrapper] > * {
+    /* Above its button it opens upwards, below it downwards. */
+    --pop-from: inset(0 0 82% 0 round 22px);
+    transform-origin: var(--radix-popover-content-transform-origin, var(--pop-origin, 50% 100%));
+  }
+  :is(.pop, [data-radix-popper-content-wrapper] > *):is([data-side="top"], [data-up]) {
+    --pop-from: inset(82% 0 0 0 round 22px);
+  }
+  :is(.pop, [data-radix-popper-content-wrapper] > *)[data-state="open"] {
+    animation: pop-in 0.4s var(--spring-soft);
+  }
+  :is(.pop, [data-radix-popper-content-wrapper] > *)[data-state="closed"] {
+    animation: pop-out 0.17s cubic-bezier(0.5, 0, 0.8, 0.4) forwards;
+  }
+
+  .drawer[data-state="open"] {
+    animation: drawer-in 0.5s var(--spring-soft);
+  }
+  .drawer[data-state="closed"] {
+    animation: drawer-out 0.24s cubic-bezier(0.5, 0, 0.8, 0.4) forwards;
+  }
+
+  .curtain[data-state="open"] {
+    animation: curtain-in 0.52s cubic-bezier(0.22, 1, 0.32, 1);
+  }
+  .curtain[data-state="closed"] {
+    animation: curtain-out 0.32s cubic-bezier(0.5, 0, 0.8, 0.4) forwards;
+  }
+}
+/* What is on its way out answers no more clicks. */
+:is(.pop, .drawer, .curtain, .sheet, .sheet-veil, .palette-content)[data-state="closed"] {
+  pointer-events: none;
+}
+
+@keyframes pop-in {
+  from {
+    clip-path: var(--pop-from);
+    transform: scale(0.86);
+  }
+  to {
+    /* Past the edges: the shadow and the light around the panel are not cut. */
+    clip-path: inset(-90px round 26px);
+  }
+}
+@keyframes pop-out {
+  from {
+    clip-path: inset(0 round 26px);
+  }
+  to {
+    clip-path: var(--pop-from);
+    transform: scale(0.88);
+  }
+}
+/* The way out has names of its own: an animation that keeps its name does not start again. */
+@keyframes veil-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes veil-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(calc(100% + 24px));
+  }
+}
+@keyframes drawer-out {
+  to {
+    transform: translateX(calc(100% + 24px));
+  }
+}
+@keyframes curtain-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes curtain-out {
+  to {
+    transform: translateY(100%);
+  }
+}

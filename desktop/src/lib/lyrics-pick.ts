@@ -15,3 +15,109 @@ export function pickByDuration<T extends { duration: number; syncedLyrics: strin
     return looseFallback ? (list.find((t) => t.syncedLyrics) ?? list[0]) : null;
   return near.find((t) => t.syncedLyrics) ?? near[0];
 }
+
+/** Whether two timed texts are copies of one: as many lines, and the ends at the same times. */
+export function sameTimes(a: { time: number }[], b: { time: number }[]): boolean {
+  const near = (i: number) => Math.abs(a[i].time - b[i].time) < 0.05;
+  return a.length > 0 && a.length === b.length && near(0) && near(a.length - 1);
+}
+
+/**
+ * The lines when their times say something, otherwise null: a server that has no times for a song
+ * puts every line at the very beginning.
+ */
+export const timedLines = <T extends { time: number }>(
+  lines: T[] | null | undefined,
+): T[] | null =>
+  lines?.length && (lines.length === 1 || lines[lines.length - 1].time > lines[0].time)
+    ? lines
+    : null;
+
+interface Timed {
+  plain: string | null;
+  synced: { time: number; text: string; words?: unknown[] }[] | null;
+}
+
+/** Whether a text gives the time of the words, not only of the lines. */
+export const hasWords = (text: Timed | null | undefined) =>
+  !!text?.synced?.some((line) => line.words?.length);
+
+/** How much a text can show: words, lines, no times at all, nothing. */
+export function richness(text: Timed | null | undefined): number {
+  if (hasWords(text)) return 3;
+  if (text?.synced?.length) return 2;
+  return text?.plain ? 1 : 0;
+}
+
+const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+/** Russian words in Latin letters under a Russian title: hard to read, for when nothing else is found. */
+export function isTranscribed(text: Timed, title: string): boolean {
+  const words = text.synced?.map((line) => line.text).join(' ') || text.plain || '';
+  const share = (s: string) =>
+    (s.match(/\p{Script=Cyrillic}/gu)?.length ?? 0) / (s.match(/\p{L}/gu)?.length || 1);
+  return share(title) > 0.6 && share(words) < 0.1;
+}
+
+/**
+ * Whether two texts are the words of one song, whatever their times are. Words are compared, not
+ * lines: every source breaks the lines in its own way. Two texts of one song share nine words in
+ * ten, two songs hardly one.
+ */
+export function sameWords(a: Timed, b: Timed): boolean {
+  const words = (text: Timed) => {
+    const all = text.synced?.map((line) => line.text).join(' ') ?? text.plain ?? '';
+    return new Set(all.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu));
+  };
+  const [mine, other] = [words(a), words(b)];
+  const common = [...mine].filter((word) => other.has(word)).length;
+  return common > 0 && common >= Math.min(mine.size, other.size) * 0.4;
+}
+
+/** A search that found no better text is repeated after this long. */
+const LOOK_AGAIN_MS = 3 * 24 * 60 * 60 * 1000;
+/**
+ * Texts of an earlier search are looked at once more: the first took other songs with a similar
+ * title, the second gave up on the time of the words when the server was slow, the third took
+ * another artist's song of the same name and length.
+ */
+export const SEARCH = 4;
+
+/** Whether a stored text is worth another search. One the listener chose or aligned stays. */
+export function canImprove(
+  text: Timed & { chosen?: boolean; askedAt?: number; search?: number },
+  now = Date.now(),
+): boolean {
+  if (text.chosen) return false;
+  if (text.search !== SEARCH) return true;
+  return richness(text) < 3 && now - (text.askedAt ?? 0) > LOOK_AGAIN_MS;
+}
+
+/** An untimed text without the section titles and the advertising that Genius leaves in it. */
+export const plainVerses = (text: string) =>
+  text
+    .replace(/^[ \t]*\[[^\]\n]*\][ \t]*$/gm, '')
+    .replace(/^\s*You might also like\s*$/gim, '')
+    .replace(/\d*Embed\s*$/, '')
+    .replace(/\n\s*\n\s*/g, '\n\n')
+    .trim();
+
+/**
+ * How much later the lines of `a` are than the same lines of `b`, in seconds; null when the texts
+ * have too little in common to tell.
+ */
+export function laterBy(a: { time: number; text: string }[], b: typeof a): number | null {
+  const gaps: number[] = [];
+  let at = 0;
+  for (const line of a) {
+    const own = letters(line.text);
+    if (own.length < 4) continue;
+    const found = b.findIndex((other, i) => i >= at && i < at + 8 && letters(other.text) === own);
+    if (found < 0) continue;
+    gaps.push(line.time - b[found].time);
+    at = found + 1;
+  }
+  if (gaps.length < 5) return null;
+  gaps.sort((x, y) => x - y);
+  return gaps[gaps.length >> 1];
+}

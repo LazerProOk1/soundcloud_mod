@@ -12,7 +12,9 @@ const payload = (settings: Record<string, unknown>) =>
 // User-visible, non-sensitive settings. Both on and off must be transferable.
 const preferences = {
   lyricsWordMode: false,
-  lyricsApproximateTiming: true,
+  videoEnabled: false,
+  videoPlace: 'cover',
+  videoDarkness: 70,
   lyricsVisualizer: false,
   soundwaveHideVariants: false,
   crossfadeCurve: 'scurve',

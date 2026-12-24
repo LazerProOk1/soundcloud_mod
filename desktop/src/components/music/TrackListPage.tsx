@@ -1,23 +1,28 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useArtworkColor } from '../../hooks/useArtworkColor';
-import { durLong } from '../../lib/formatters';
-import { Clock, Loader2, Search, Shuffle } from '../../lib/icons';
+import { art, durLong } from '../../lib/formatters';
+import { Clock, Music, Search, Shuffle, WifiOff } from '../../lib/icons';
 import { type Track, usePlayerStore } from '../../stores/player';
+import { Button } from '../ui/Button';
 import { PILL_BTN } from '../ui/buttonClass';
+import { PageLight } from '../ui/PageLight';
+import { PageTitle } from '../ui/PageTitle';
 import { PlayFab } from '../ui/PlayFab';
+import { SearchField } from '../ui/SearchField';
 import { VirtualList } from '../ui/VirtualList';
+import { Nothing, RowsWait } from '../ui/Waiting';
 import { OfflineDownloadButton } from './OfflineDownloadButton';
 import { TRACK_GRID, TRACK_GRID_NO_ALBUM, TrackTableRow, trackAlbum } from './TrackTableRow';
 
 /**
- * Spotify/Justify-style list page: colour band from the cover, big tile and title,
- * a play/shuffle row, then a plain track table. Used for liked tracks, history, etc.
+ * A list of tracks under a big title. A playlist or an album comes with its cover (`tile`); the lists
+ * the app keeps itself (likes, history, offline) have none and start with the title alone.
  */
 export const TrackListPage = React.memo(function TrackListPage({
   kind,
   title,
   tile,
+  header,
   colorFrom,
   tracks,
   totalCount,
@@ -33,11 +38,14 @@ export const TrackListPage = React.memo(function TrackListPage({
   renderRows,
   rowsWhenEmpty,
 }: {
-  kind: string;
+  /** What it is, over the title of a page with a cover. */
+  kind?: string;
   title: string;
-  /** Square artwork / gradient tile shown in the header. */
-  tile: React.ReactNode;
-  /** Artwork URL to derive the header colour from (falls back to the accent). */
+  /** The cover in the header. */
+  tile?: React.ReactNode;
+  /** Stands instead of the title and the cover; gets the line with the count and the length. */
+  header?: (meta: string) => React.ReactNode;
+  /** Artwork whose light falls on the header; the first cover of the list otherwise. */
   colorFrom?: string | null;
   tracks: Track[];
   totalCount?: number;
@@ -63,7 +71,6 @@ export const TrackListPage = React.memo(function TrackListPage({
   rowsWhenEmpty?: boolean;
 }) {
   const { t } = useTranslation();
-  const colors = useArtworkColor(colorFrom ?? null);
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
 
@@ -75,16 +82,16 @@ export const TrackListPage = React.memo(function TrackListPage({
     );
   }, [tracks, query]);
   const totalMs = useMemo(() => tracks.reduce((sum, tr) => sum + (tr.duration || 0), 0), [tracks]);
+  const meta = t('trackList.meta', {
+    count: totalCount ?? tracks.length,
+    duration: durLong(totalMs),
+  });
   // Most uploads have no album: an almost empty column only wastes width. Lists that draw their
   // own rows (renderRows) keep the full layout.
   const showAlbum = useMemo(
     () => !!renderRows || tracks.filter((tr) => trackAlbum(tr)).length >= tracks.length * 0.25,
     [tracks, renderRows],
   );
-
-  const band = colors?.dominant
-    ? `rgb(${colors.dominant.join(',')})`
-    : 'color-mix(in srgb, var(--color-accent) 55%, #1a1a2e)';
 
   const shuffle = usePlayerStore((s) => s.shuffle);
   const currentUrn = usePlayerStore((s) => s.currentTrack?.urn);
@@ -106,29 +113,42 @@ export const TrackListPage = React.memo(function TrackListPage({
 
   return (
     <div className="min-h-full">
-      <header
-        className="list-hero relative px-8 pt-16 pb-6 flex items-end gap-6"
-        style={{ '--band': band } as React.CSSProperties}
-      >
-        <div className="w-[200px] h-[200px] shrink-0 rounded-md overflow-hidden shadow-[0_8px_40px_rgba(0,0,0,0.5)] np-cover-img">
-          {tile}
-        </div>
-        <div className="min-w-0 pb-2">
-          <p className="text-[13px] font-semibold text-white/90">{kind}</p>
-          <h1 className="text-[clamp(32px,6vw,84px)] font-black tracking-tight leading-[1.15] text-white truncate">
-            {title}
-          </h1>
-          {subtitle && <div className="mt-3 text-[14px] text-white">{subtitle}</div>}
-          <p className="mt-2 text-[14px] text-white/70">
-            {t('trackList.meta', {
-              count: totalCount ?? tracks.length,
-              duration: durLong(totalMs),
-            })}
-          </p>
-        </div>
-      </header>
+      {header ? (
+        header(meta)
+      ) : (
+        <header
+          className={`@container relative flex items-end gap-8 px-8 ${tile ? 'min-h-[300px] pt-14 pb-8' : 'pt-12 pb-7'}`}
+        >
+          <PageLight cover={colorFrom ?? art(tracks[0]?.artwork_url, 't300x300')} />
+          {tile && (
+            <div
+              data-cover-target
+              className="relative size-[clamp(148px,27cqw,228px)] shrink-0 rounded-[12px] overflow-hidden cover-shadow np-cover-img"
+            >
+              {tile}
+            </div>
+          )}
+          <div className="relative min-w-0 pb-1">
+            {tile ? (
+              <>
+                {kind && <p className="text-[13px] font-medium text-white/55">{kind}</p>}
+                <h1
+                  title={title}
+                  className="mt-2 text-[clamp(30px,7.6cqw,76px)] font-bold tracking-[-0.045em] leading-[1.04] text-balance text-white line-clamp-2 pb-[0.08em]"
+                >
+                  {title}
+                </h1>
+              </>
+            ) : (
+              <PageTitle>{title}</PageTitle>
+            )}
+            {subtitle && <div className="mt-3 text-[14px] text-white">{subtitle}</div>}
+            <p className="mt-3 text-[14px] text-white/62">{meta}</p>
+          </div>
+        </header>
+      )}
 
-      <div className="px-8 py-5 flex items-center gap-5">
+      <div className="relative px-8 pb-6 flex items-center gap-3">
         <PlayFab playing={showPause} disabled={!shown.length} onClick={play} />
         {/* Shuffle is a toggle (dot = on), like Spotify/Justify. */}
         <button
@@ -138,22 +158,21 @@ export const TrackListPage = React.memo(function TrackListPage({
           aria-pressed={shuffle}
           className={`relative w-10 h-10 rounded-full flex items-center justify-center cursor-pointer ${
             shuffle ? 'text-accent' : 'text-white/60 hover:text-white'
-          }`}
+          } ml-2 ui-icon`}
         >
-          <Shuffle size={24} />
+          <Shuffle size={20} />
           {shuffle && <span className="absolute bottom-0 w-1 h-1 rounded-full bg-accent" />}
         </button>
         {actions}
         {downloadable && <OfflineDownloadButton tracks={tracks} />}
         <div className="flex-1" />
-        {searchOpen ? (
-          <input
-            autoFocus
+        {searchOpen || !tile ? (
+          <SearchField
+            autoFocus={searchOpen}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={setQuery}
             onBlur={() => !query && setSearchOpen(false)}
             placeholder={t('trackList.searchHere', 'Search in this list')}
-            className="w-64 h-9 px-3 rounded-md bar-control text-[14px] text-white placeholder:text-white/40 outline-none focus:outline focus:outline-white/25"
           />
         ) : (
           <button
@@ -186,38 +205,39 @@ export const TrackListPage = React.memo(function TrackListPage({
       )}
 
       <div className="px-4 pb-8">
-        <div
-          className={`grid ${showAlbum ? TRACK_GRID : TRACK_GRID_NO_ALBUM} items-center gap-4 px-4 h-9 mb-2 border-b border-white/[0.08] text-[13px] text-white/50`}
-        >
-          <span className="text-center">#</span>
-          <span>{t('trackList.title', 'Title')}</span>
-          {showAlbum && <span>{t('trackList.album', 'Album')}</span>}
-          <span />
-          <span className="flex justify-end">
-            <Clock size={15} />
-          </span>
-        </div>
+        {tile && (
+          <div
+            className={`grid ${showAlbum ? TRACK_GRID : TRACK_GRID_NO_ALBUM} items-center gap-4 px-4 h-9 mb-2 border-b border-white/[0.06] text-[12px] text-white/55`}
+          >
+            <span className="text-center">#</span>
+            <span>{t('trackList.title', 'Title')}</span>
+            {showAlbum && <span>{t('trackList.album', 'Album')}</span>}
+            <span />
+            <span className="flex justify-end">
+              <Clock size={15} />
+            </span>
+          </div>
+        )}
 
         {isLoading && tracks.length === 0 ? (
-          <div className="flex justify-center py-16 text-white/30">
-            <Loader2 size={28} className="animate-spin" />
-          </div>
+          <RowsWait count={10} />
         ) : shown.length === 0 && !(rowsWhenEmpty && renderRows && !query) ? (
           onRetry && !query ? (
-            <div className="flex flex-col items-center gap-3 py-16">
-              <p className="text-[14px] text-white/50">{t('trackList.loadFailed')}</p>
-              <button
-                type="button"
-                onClick={onRetry}
-                className="press h-9 rounded-full bar-control px-4 text-[13px] font-semibold text-white/85 cursor-pointer"
-              >
+            <Nothing
+              icon={<WifiOff size={40} />}
+              title={t('trackList.loadFailed')}
+              desc={t('common.errorDesc')}
+            >
+              <Button kind="main" className="px-5" onClick={onRetry}>
                 {t('common.retry')}
-              </button>
-            </div>
+              </Button>
+            </Nothing>
           ) : (
-            <p className="py-16 text-center text-[14px] text-white/40">
-              {query ? t('library.noMatches') : t('trackList.empty', 'Nothing here yet')}
-            </p>
+            <Nothing
+              icon={query ? <Search size={40} /> : <Music size={40} />}
+              title={t(query ? 'library.noMatches' : 'trackList.empty')}
+              desc={query ? undefined : t('trackList.emptyDesc')}
+            />
           )
         ) : renderRows ? (
           renderRows(shown)

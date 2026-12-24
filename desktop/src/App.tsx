@@ -1,4 +1,13 @@
-import { lazy, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type ComponentType,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { Toaster } from 'sonner';
@@ -8,10 +17,12 @@ import { MiniPlayer } from './components/layout/MiniPlayer';
 import { ReAuthOverlay } from './components/ReAuthOverlay';
 import { ThemeProvider } from './components/ThemeProvider';
 import { AppTooltip } from './components/ui/AppTooltip';
+import { Button } from './components/ui/Button';
 import { LiquidGlassDefs } from './components/ui/LiquidGlassDefs';
+import { Nothing, PageWait } from './components/ui/Waiting';
 import { ApiError } from './lib/api';
 import { CHECK_UPDATES } from './lib/constants';
-import { WifiOff } from './lib/icons';
+import { AlertCircle, Check, Info, WifiOff } from './lib/icons';
 import { resumeImports } from './lib/link-import';
 import { initSleepTimer } from './lib/sleep-timer';
 import { checkForAppUpdate, type GithubRelease } from './lib/update-check';
@@ -27,48 +38,68 @@ initSleepTimer();
 // Imports that were still searching when the app closed carry on in the background.
 resumeImports();
 
-const Home = lazy(() => import('./pages/Home').then((module) => ({ default: module.Home })));
-const Library = lazy(() =>
+const pages: (() => Promise<unknown>)[] = [];
+/** A page in its own file, so the window opens fast; all of them are read soon after (below). */
+function page(load: () => Promise<{ default: ComponentType }>) {
+  const Late = lazy(load);
+  let ready: ComponentType | undefined;
+  pages.push(async () => {
+    ready = (await load()).default;
+  });
+  // `lazy` shows the loading screen even for a file it already has. A page keeps the kind it
+  // started with: changing it under way would draw the page anew.
+  return function Page() {
+    const [View] = useState(() => ready ?? Late);
+    return <View />;
+  };
+}
+const Home = page(() => import('./pages/Home').then((module) => ({ default: module.Home })));
+const Library = page(() =>
   import('./pages/Library').then((module) => ({ default: module.Library })),
 );
-const Login = lazy(() => import('./pages/Login').then((module) => ({ default: module.Login })));
-const PlaylistPage = lazy(() =>
+const Login = page(() => import('./pages/Login').then((module) => ({ default: module.Login })));
+const PlaylistPage = page(() =>
   import('./pages/PlaylistPage').then((module) => ({ default: module.PlaylistPage })),
 );
-const OfflinePage = lazy(() =>
+const OfflinePage = page(() =>
   import('./pages/OfflinePage').then((module) => ({ default: module.OfflinePage })),
 );
-const Search = lazy(() => import('./pages/Search').then((module) => ({ default: module.Search })));
-const Settings = lazy(() =>
+const Search = page(() => import('./pages/Search').then((module) => ({ default: module.Search })));
+const Settings = page(() =>
   import('./pages/Settings').then((module) => ({ default: module.Settings })),
 );
-const TrackPage = lazy(() =>
+const TrackPage = page(() =>
   import('./pages/TrackPage').then((module) => ({ default: module.TrackPage })),
 );
-const UserPage = lazy(() =>
+const UserPage = page(() =>
   import('./pages/UserPage').then((module) => ({ default: module.UserPage })),
 );
-const ArtistPage = lazy(() =>
+const ArtistPage = page(() =>
   import('./pages/ArtistPage').then((module) => ({ default: module.ArtistPage })),
 );
-const ImportPage = lazy(() =>
+const ImportPage = page(() =>
   import('./pages/ImportPage').then((module) => ({ default: module.ImportPage })),
 );
-const AlbumPage = lazy(() =>
+const AlbumPage = page(() =>
   import('./pages/AlbumPage').then((module) => ({ default: module.AlbumPage })),
 );
-const Discover = lazy(() =>
+const Discover = page(() =>
   import('./pages/Discover').then((module) => ({ default: module.Discover })),
 );
-const LikedPage = lazy(() =>
+const LikedPage = page(() =>
   import('./pages/LikedPage').then((module) => ({ default: module.LikedPage })),
 );
-const HistoryPage = lazy(() =>
+const HistoryPage = page(() =>
   import('./pages/HistoryPage').then((module) => ({ default: module.HistoryPage })),
 );
 const UpdateChecker = lazy(() =>
   import('./components/UpdateChecker').then((module) => ({ default: module.UpdateChecker })),
 );
+
+// The files lie on this disk: read ahead, a click opens the page without a loading screen between.
+setTimeout(() => {
+  for (const load of pages) void load().catch(() => {});
+}, 1500);
 
 const STARTUP_PAGE_ROUTES: Record<StartupPage, string> = {
   home: '/home',
@@ -246,22 +277,15 @@ export default function App() {
       <LiquidGlassDefs />
       <AppTooltip />
       <Toaster
-        theme="light"
+        theme="dark"
         position="top-center"
         offset={56}
-        toastOptions={{
-          // Plain white pill with a coloured status icon, calm and readable.
-          className: 'app-toast',
-          style: {
-            background: '#fff',
-            border: 'none',
-            color: '#111',
-            fontSize: '14px',
-            fontWeight: 600,
-            borderRadius: '12px',
-            boxShadow: '0 10px 30px rgba(0,0,0,0.35)',
-          },
+        icons={{
+          success: <Check size={14} />,
+          info: <Info size={20} />,
+          error: <AlertCircle size={20} />,
         }}
+        toastOptions={{ className: 'app-toast' }}
       />
       <ReAuthOverlay />
       <BrowserRouter>
@@ -438,50 +462,38 @@ function OfflineNotice() {
   const navigate = useNavigate();
   const bypass = useAppStatusStore((s) => s.offlineBypass);
   return (
-    <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 px-6 text-center">
-      <WifiOff size={28} className="text-white/40" />
-      <p className="text-[17px] font-semibold text-white/85">{t('offline.pageTitle')}</p>
-      <p className="max-w-sm text-[13px] text-white/50">{t('offline.pageDesc')}</p>
-      <div className="mt-2 flex flex-wrap justify-center gap-2">
-        <button
-          type="button"
-          onClick={() => navigate('/offline')}
-          className="press h-9 rounded-full ui-primary px-4 text-[13px] font-semibold text-black cursor-pointer"
+    <Nothing
+      icon={<WifiOff size={40} />}
+      title={t('offline.pageTitle')}
+      desc={t('offline.pageDesc')}
+    >
+      <Button kind="main" className="px-5" onClick={() => navigate('/offline')}>
+        {t('offline.openLibrary')}
+      </Button>
+      {bypass && (
+        <Button
+          className="px-5"
+          onClick={() => useAppStatusStore.getState().setOfflineBypass(false)}
         >
-          {t('offline.openLibrary')}
-        </button>
-        {bypass && (
-          <button
-            type="button"
-            onClick={() => useAppStatusStore.getState().setOfflineBypass(false)}
-            className="press h-9 rounded-full bar-control px-4 text-[13px] font-semibold text-white/85 cursor-pointer"
-          >
-            {t('offline.tryOnline')}
-          </button>
-        )}
-      </div>
-    </div>
+          {t('offline.tryOnline')}
+        </Button>
+      )}
+    </Nothing>
   );
 }
 
+/** The whole window waits: the same picture as in index.html, so the start is one screen. */
 function AppLoadingScreen({ fullscreen = false }: { fullscreen?: boolean }) {
   const { t } = useTranslation();
-
+  if (!fullscreen) return <PageWait />;
   return (
-    <div
-      role="status"
-      className={`flex flex-col items-center justify-center gap-4 px-6 py-8 ${fullscreen ? 'h-screen' : 'min-h-[42vh]'}`}
-    >
-      {fullscreen && (
-        <p className="text-[22px] font-bold tracking-tight text-white">SoundCloud Mod</p>
-      )}
-      {/* Same bouncing bars as the "now playing" marker in track lists. */}
-      <span className="flex h-6 items-end gap-[3px]" aria-hidden>
-        <span className="eq-bar h-full w-[4px] rounded-sm bg-accent" />
-        <span className="eq-bar h-full w-[4px] rounded-sm bg-accent" />
-        <span className="eq-bar h-full w-[4px] rounded-sm bg-accent" />
+    <div role="status" aria-label={t('common.loading')} className="launch">
+      <span>
+        {['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((bar) => (
+          <i key={bar} />
+        ))}
       </span>
-      <p className="text-[13px] font-medium text-white/45">{t('common.loading')}</p>
+      SoundCloud Mod
     </div>
   );
 }

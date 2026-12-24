@@ -24,6 +24,24 @@ export function isVariant(track: Pick<Track, 'title' | 'user' | 'publisher_metad
   return VARIANT_RE.test(haystack(track)) || BRACKET_RE.test(track.title ?? '');
 }
 
+const REPACED_RE =
+  /(^|[^\p{L}\p{N}])(slowed|sped[\s-]*up|speed[\s-]*up|spedup|nightcore|daycore|замедл[её]н\p{L}*|ускор[её]н\p{L}*)(?=[^\p{L}\p{N}]|$)/iu;
+
+/** Does the title say that the song runs faster or slower than the original? */
+export function isRepaced(track: Pick<Track, 'title'>): boolean {
+  return REPACED_RE.test(track.title ?? '');
+}
+
+const PACE_TAIL =
+  /[\s,+&-]+(?:(?:super|ultra|perfectly|slowed|sped|speed|spedup|up|down|nightcore|daycore|reverb(?:ed)?|tiktok|version|and|n|замедл[её]н\p{L}*|ускор[её]н\p{L}*|\+|&|,|-)(?:\s+|$))+$/iu;
+
+/** "Song slowed + reverb", "Nightcore - Song": the song itself, by which its text is known. */
+export function withoutPace(title: string): string {
+  const song = title.replace(/^\s*(?:nightcore|daycore)\s*[-–—:|]\s*/iu, '');
+  const tail = PACE_TAIL.exec(song);
+  return tail && isRepaced({ title: tail[0] }) ? song.slice(0, tail.index).trim() || title : song;
+}
+
 /** Title without brackets, "feat." and punctuation — the same song from different uploaders. */
 export function songKey(track: Pick<Track, 'title' | 'user' | 'publisher_metadata'>): string {
   let title = (track.title ?? '').toLowerCase().replace(/ё/g, 'е');
@@ -87,6 +105,22 @@ export function dedupeSongs<T extends Track>(tracks: T[]): T[] {
     const i = out.findIndex((o) => sameSong(o, tr));
     if (i < 0) out.push(tr);
     else if (plays(tr) > plays(out[i])) out[i] = tr;
+  }
+  return out;
+}
+
+/** Uploads that say the same and last the same ("Повод" and "ПОВОД") are one row: the most played. */
+export function foldUploads<T extends Track>(tracks: T[]): T[] {
+  const out: T[] = [];
+  const places = new Map<string, number[]>();
+  for (const track of tracks) {
+    const key = `${isVariant(track)}:${songKey(track)}`;
+    const same = places.get(key) ?? [];
+    const twin = same.find((i) => Math.abs(out[i].duration - track.duration) <= 4000);
+    if (twin === undefined) {
+      places.set(key, [...same, out.length]);
+      out.push(track);
+    } else if ((track.playback_count ?? 0) > (out[twin].playback_count ?? 0)) out[twin] = track;
   }
   return out;
 }

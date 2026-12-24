@@ -307,3 +307,21 @@ test('a late response for a superseded session cannot trigger auth recovery for 
   delayed.resolve(new Response('expired', { status: 401 }));
   await assert.rejects(pending, { name: 'AbortError' });
 });
+
+test('the queue is written once after a burst, and not at all when nothing it saves changed', async () => {
+  const { quietStorage } = await load('tauri-storage');
+  state.disk.clear();
+  const storage = quietStorage();
+  const queue = [1, 2, 3];
+  storage.setItem('sc-quiet', { state: { queue, at: 1 }, version: 1 });
+  storage.setItem('sc-quiet', { state: { queue, at: 2 }, version: 1 });
+  assert.equal(await storage.getItem('sc-quiet'), null);
+  await new Promise((done) => setTimeout(done, 650));
+  assert.deepEqual((await storage.getItem('sc-quiet')).state, { queue, at: 2 });
+
+  await storage.removeItem('sc-quiet');
+  storage.setItem('sc-quiet', { state: { queue, at: 3 }, version: 1 });
+  await storage.removeItem('sc-quiet');
+  await new Promise((done) => setTimeout(done, 650));
+  assert.equal(await storage.getItem('sc-quiet'), null);
+});

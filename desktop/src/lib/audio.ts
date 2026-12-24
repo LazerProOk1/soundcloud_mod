@@ -28,6 +28,7 @@ import { trackedInvoke as invoke } from './diagnostics';
 import { isUrnDisliked } from './dislikes';
 import { recordEvent } from './events';
 import { art } from './formatters';
+import { createListenMeter } from './listen-meter';
 import { rememberRecentlyPlayed, rememberTracks } from './offline-index';
 import { getUrnCluster, recordClusterFeedback } from './recsFeedback';
 import {
@@ -39,8 +40,10 @@ import {
 } from './refused-tracks';
 import { reportProblem } from './report';
 import { pauseAfterTrack, useSleepTimer } from './sleep-timer';
+import { bitrateOf } from './stream-format';
 import { getArtistDisplay, getDisplayTitle } from './track-display';
 import { dedupeSongs, isVariant } from './track-variants';
+import { planTransition, startOfMusic } from './transition-plan';
 import { rankWave } from './wave-rank';
 
 const SKIP_THRESHOLD_SEC = 30;
@@ -74,17 +77,12 @@ let seekPositionTimer: ReturnType<typeof setTimeout> | null = null;
 
 /* ── Crossfade state ─────────────────────────────────────────── */
 
-/** When crossfade fade-in is active, this is the rAF id. */
-let fadeInRafId: number | null = null;
-/** True while a crossfade is in progress (prevents volume conflicts). */
-let crossfading = false;
-/** Overlap length of the current automatic crossfade, ms. */
-let handoffMs = 0;
 /** Set when we jump to the next track before the current one ends (overlap crossfade):
  *  the old track's own `audio:ended` must not advance the queue a second time. */
 let handoffPending = false;
 /** Set by armHandoff: the next loadTrack must not stop the playing track (Rust fades it out). */
 let handoffArmed = false;
+let handoffTimer: ReturnType<typeof setTimeout> | undefined;
 
 /* ── Seek while streaming ─────────────────────────────────────── */
 /** The current track plays from a file that is still downloading. */
@@ -149,17 +147,52 @@ export function fadeInGain(t: number, curve: CrossfadeCurve): number {
   return Math.sin((x * Math.PI) / 2);
 }
 
-/** Arms Rust to keep the current track playing and fade it out once the next one starts. */
+/** Fades around what the listener does by hand: long enough to be soft, too short to feel slow. */
+const PAUSE_FADE_MS = 280;
+const SKIP_FADE_MS = 450;
+const byHand = (ms: number) => (useSettingsStore.getState().crossfadeOnSkip ? ms : 0);
+
+const setAudible = (playing: boolean) =>
+  void invoke(playing ? 'audio_play' : 'audio_pause', { fadeMs: byHand(PAUSE_FADE_MS) }).catch(
+    console.error,
+  );
+
+/** Arms Rust to keep the current track playing and fade it out once the next one starts, which
+ *  rises from silence meanwhile. */
 function armHandoff(ms: number) {
-  const curve = useSettingsStore.getState().crossfadeCurve;
+  const curve = CURVE_ID[useSettingsStore.getState().crossfadeCurve];
   handoffArmed = true;
   handoffPending = true;
-  invoke('audio_set_handoff_fade', { ms: Math.round(ms), curve: CURVE_ID[curve] }).catch(() => {});
-  // Safety net: if the next track never loads (end of queue, error), stop the old one.
-  setTimeout(() => {
+  invoke('audio_set_handoff_fade', { ms: Math.round(ms), curve }).catch(() => {});
+  // Safety net: if the next track never loads (end of queue, error), stop the old one. One timer
+  // for all handoffs: that of an earlier one used to cut a later one short.
+  clearTimeout(handoffTimer);
+  handoffTimer = setTimeout(() => {
     if (handoffPending && !hasTrack) invoke('audio_stop').catch(() => {});
     handoffPending = false;
   }, ms + 20000);
+}
+
+function endHandoff() {
+  clearTimeout(handoffTimer);
+  handoffPending = false;
+}
+
+/** Seconds of the leaving track heard before a transition that is being tried out. */
+export const PREVIEW_LEAD_SECS = 3;
+
+/** Jumps to just before the next transition, to hear it. False when there is none to come. */
+export function previewTransition(): boolean {
+  const { queue, queueIndex, currentTrack } = usePlayerStore.getState();
+  const { crossfadeDuration, crossfadeSmart, crossfadeKeepAlbums } = useSettingsStore.getState();
+  const next = queue[queueIndex + 1];
+  if (!hasTrack || !next || crossfadeDuration <= 0 || cachedDuration <= crossfadeDuration * 2)
+    return false;
+  if (crossfadeKeepAlbums && sameAlbum(currentTrack, next)) return false;
+  const { at } = planTransition(cachedDuration, currentAnalysis, crossfadeDuration, crossfadeSmart);
+  seek(Math.max(0, at - PREVIEW_LEAD_SECS));
+  usePlayerStore.getState().resume();
+  return true;
 }
 
 function sameAlbum(a: Track | undefined | null, b: Track | undefined | null) {
@@ -167,40 +200,6 @@ function sameAlbum(a: Track | undefined | null, b: Track | undefined | null) {
     t?.enrichment?.album?.title ?? t?.publisher_metadata?.album_title ?? '';
   const x = album(a);
   return !!x && x === album(b) && a?.user?.urn === b?.user?.urn;
-}
-
-function applyVolume(targetVolume: number) {
-  invoke('audio_set_volume', { volume: targetVolume }).catch(() => {});
-}
-
-/** Animate volume from `from` → `to` over `durationMs` ms, then call `onDone`. */
-function animateVolume(
-  from: number,
-  to: number,
-  durationMs: number,
-  onDone?: () => void,
-  shape: (t: number) => number = (t) => t,
-) {
-  const startMs = performance.now();
-  const diff = to - from;
-
-  if (fadeInRafId !== null) {
-    cancelAnimationFrame(fadeInRafId);
-    fadeInRafId = null;
-  }
-
-  const step = () => {
-    const elapsed = performance.now() - startMs;
-    const t = Math.min(1, elapsed / durationMs);
-    applyVolume(from + diff * shape(t));
-    if (t < 1) {
-      fadeInRafId = requestAnimationFrame(step);
-    } else {
-      fadeInRafId = null;
-      onDone?.();
-    }
-  };
-  fadeInRafId = requestAnimationFrame(step);
 }
 
 function notify() {
@@ -295,16 +294,6 @@ export function seek(seconds: number) {
   const resume = resumeAfterPendingSeek;
   resumeAfterPendingSeek = false;
 
-  // Reset any in-progress crossfade so volume is restored after manual seek.
-  if (crossfading || fadeInRafId !== null) {
-    crossfading = false;
-    if (fadeInRafId !== null) {
-      cancelAnimationFrame(fadeInRafId);
-      fadeInRafId = null;
-    }
-    applyVolume(usePlayerStore.getState().volume);
-  }
-
   // Guard: ignore audio:ended for 800ms after seek — Rodio can emit ended mid-seek.
   // Extended guard: store seek position so audio:ended listener can reject events
   // that fire too early relative to the expected remaining playtime.
@@ -312,8 +301,11 @@ export function seek(seconds: number) {
   lastSeekWallMs = performance.now();
   lastSeekPosition = clamped;
 
+  const gen = loadGen;
   invoke('audio_seek', { position: clamped })
     .catch((e) => {
+      // The answer is about a track that has been left.
+      if (gen !== loadGen) return;
       // Still streaming and the decoder can't jump there yet: wait for the download
       // instead of leaving the UI on the new spot while the audio stays on the old one.
       if (streamingPartial) {
@@ -322,6 +314,7 @@ export function seek(seconds: number) {
       } else console.error(e);
     })
     .finally(() => {
+      if (gen !== loadGen) return;
       usePlayerStore.setState({ isBuffering: false });
       if (resume && usePlayerStore.getState().isPlaying) invoke('audio_play').catch(() => {});
     });
@@ -346,8 +339,41 @@ export function handlePrev() {
 
 /* ── Native audio control ────────────────────────────────────── */
 
-function stopTrack() {
-  invoke('audio_stop').catch(console.error);
+/** The track of the latest entry in the listening history. */
+let recordedUrn: string | null = null;
+/** A loaded track that has not sounded yet: the one from last time is loaded at every start. */
+let unrecorded: Track | null = null;
+/** The statistics count the time that was listened, not the length of what was started. */
+const listenMeter = createListenMeter((id, listenedMs) => {
+  api(`/history/${encodeURIComponent(id)}/listened`, {
+    method: 'POST',
+    silent: true,
+    body: JSON.stringify({ listenedMs }),
+  }).catch(() => {});
+});
+
+/** Records to the listening history what has just begun to sound (fire-and-forget). */
+function recordPlay(track: Track) {
+  unrecorded = null;
+  recordedUrn = track.urn;
+  const entry = api<{ id?: string } | null>('/history', {
+    method: 'POST',
+    silent: true,
+    body: JSON.stringify({
+      scTrackId: track.urn,
+      title: track.title,
+      // Same artist the player shows, not the uploader's handle (re-uploaders use names like 42CF80).
+      artistName: getArtistDisplay(track).primary || track.user?.username || '',
+      artistUrn: track.user?.urn || null,
+      artworkUrl: track.artwork_url || null,
+      duration: track.duration || 0,
+    }),
+  });
+  listenMeter.begin(entry.then((saved) => saved?.id ?? null).catch(() => null));
+}
+
+function stopTrack(fadeMs = 0) {
+  invoke('audio_stop', { fadeMs }).catch(console.error);
   hasTrack = false;
   cachedTime = 0;
 }
@@ -367,6 +393,10 @@ export async function reloadCurrentTrack() {
   const wasPlaying = usePlayerStore.getState().isPlaying;
   const pos = cachedTime;
   await loadTrack(track);
+  // Another track was chosen while this one was loading.
+  if (currentUrn !== track.urn || !hasTrack) return;
+  // The same play goes on.
+  if (recordedUrn === track.urn) unrecorded = null;
   if (pos > 0) seek(pos);
   if (!wasPlaying) invoke('audio_pause').catch(console.error);
 }
@@ -526,8 +556,23 @@ async function resolveTrackMetadata(track: Track): Promise<Track> {
   }
 }
 
-async function loadTrack(track: Track) {
+/** Tells the player what it plays: the codec and the bitrate of the file itself. */
+function showStream({ bytes, codec, source }: TrackCacheInfo) {
+  const kbps = bitrateOf(bytes, cachedDuration);
+  usePlayerStore.getState().setStream({ codec, kbps, source });
+}
+
+/** Tracks chosen faster than this are being flicked through: only the last one is loaded. */
+const FLICK_MS = 350;
+let lastLoadMs = Number.NEGATIVE_INFINITY;
+
+/** `leaveMs`: the track that plays fades out over this long, and this one rises. */
+async function loadTrack(track: Track, leaveMs = 0) {
   const gen = ++loadGen;
+  const flicking = performance.now() - lastLoadMs < FLICK_MS;
+  lastLoadMs = performance.now();
+  /** Automatic transition: this track rises while the previous one fades out. */
+  const rises = handoffArmed;
   if (handoffArmed) {
     // Overlapping crossfade: the old track keeps playing until the new one starts,
     // then Rust fades it out. Just forget it on our side.
@@ -535,7 +580,8 @@ async function loadTrack(track: Track) {
     hasTrack = false;
     cachedTime = 0;
   } else {
-    stopTrack();
+    endHandoff();
+    stopTrack(leaveMs);
   }
   streamingPartial = false;
   streamProgress = 0;
@@ -552,14 +598,18 @@ async function loadTrack(track: Track) {
   lastSeekWallMs = 0;
   lastSeekPosition = 0;
 
-  void hydrateTrackMetadata(track, gen);
-
   fallbackDuration = track.duration / 1000;
   cachedDuration = fallbackDuration;
   cachedTime = 0;
   usePlayerStore.setState({ downloadProgress: null, isBuffering: true });
-  usePlayerStore.getState().setPlaybackTransport(null, null);
+  usePlayerStore.getState().setStream(null);
   notify();
+
+  if (flicking) {
+    await new Promise((resolve) => setTimeout(resolve, FLICK_MS - 100));
+    if (gen !== loadGen) return;
+  }
+  void hydrateTrackMetadata(track, gen);
 
   // "Skip stuck tracks": still not playing after N seconds → move on.
   const stuckSecs = useSettingsStore.getState().stuckSkipSecs;
@@ -577,12 +627,7 @@ async function loadTrack(track: Track) {
   invoke('audio_set_normalization', { enabled: normalizeVolume }).catch(console.error);
 
   // Sync volume + playback rate (pitch is folded into the speed value sent to Rust)
-  // If a crossfade is in progress, start the new track silent so the fade-in can
-  // ramp up from 0 — otherwise loadTrack would reset the faded-out volume back to
-  // user volume and the first audio buffer would play at full level.
-  const _cfDuration = useSettingsStore.getState().crossfadeDuration;
-  const startVolume = crossfading && _cfDuration > 0 ? 0 : usePlayerStore.getState().volume;
-  invoke('audio_set_volume', { volume: startVolume }).catch(console.error);
+  invoke('audio_set_volume', { volume: usePlayerStore.getState().volume }).catch(console.error);
   const initialRate = getEffectivePlaybackRate();
   cachedPlaybackRate = initialRate;
   cachedTime = 0;
@@ -594,11 +639,11 @@ async function loadTrack(track: Track) {
 
     // Strategy 1: Cache hit — instant (evict and re-download if decode fails)
     const cached = await getCacheInfo(urn);
+    // Left before it began: a download now would only take the place of the chosen track.
+    if (gen !== loadGen) return;
     if (cached?.path) {
-      if (gen !== loadGen) return;
       useCachedUrnsStore.getState().markCached(urn);
       try {
-        usePlayerStore.getState().setPlaybackTransport(cached.quality, cached.source);
         const loadResult = await invoke<{ duration_secs: number | null }>('audio_load_file', {
           path: cached.path,
           cacheKey: urn,
@@ -612,9 +657,12 @@ async function loadTrack(track: Track) {
           updateMetadata(track, loadResult.duration_secs);
           notify();
         }
+        showStream(cached);
+        // Saved while only a low copy was taken: the richer one is ready by the next play.
+        invoke('track_preload', { entries: [preloadEntry(track)] }).catch(() => {});
         await loadAnalysis(urn, cached.path, gen);
         if (gen !== loadGen) return;
-        afterLoad(track, gen);
+        afterLoad(track, gen, rises);
         return;
       } catch (cacheLoadErr) {
         if (gen !== loadGen) return;
@@ -735,20 +783,17 @@ async function loadTrack(track: Track) {
       }
       download
         .then((info) => {
-          if (gen === loadGen) {
-            usePlayerStore.getState().setPlaybackTransport(info.quality, info.source);
-          }
+          if (gen === loadGen) showStream(info);
           void enforceAudioCacheLimit().catch(console.error);
         })
         .catch((e) => console.warn('[Audio] Background download failed after stream start:', e));
-      afterLoad(track, gen);
+      afterLoad(track, gen, rises);
       return;
     }
 
     const cachedInfo = await download;
     if (gen !== loadGen) return;
     usePlayerStore.setState({ downloadProgress: null });
-    usePlayerStore.getState().setPlaybackTransport(cachedInfo.quality, cachedInfo.source);
 
     let loadResult: { duration_secs: number | null };
     try {
@@ -767,16 +812,17 @@ async function loadTrack(track: Track) {
       updateMetadata(track, loadResult.duration_secs);
       notify();
     }
+    showStream(cachedInfo);
     void enforceAudioCacheLimit().catch(console.error);
 
     if (gen !== loadGen) return;
     await loadAnalysis(urn, cachedInfo.path, gen);
     if (gen !== loadGen) return;
-    afterLoad(track, gen);
+    afterLoad(track, gen, rises);
   } catch (e) {
     console.error('[Audio] Load failed:', e);
     usePlayerStore.setState({ downloadProgress: null });
-    usePlayerStore.getState().setPlaybackTransport(null, null);
+    usePlayerStore.getState().setStream(null);
     if (gen !== loadGen) return;
     const errorText = getLoadErrorText(e);
     toast.error(i18n.t('track.loadError'), {
@@ -801,7 +847,7 @@ function skipUnplayable() {
   else pause();
 }
 
-function afterLoad(track: Track, gen: number) {
+function afterLoad(track: Track, gen: number, rises: boolean) {
   if (gen !== loadGen) {
     invoke('audio_stop').catch(console.error);
     return;
@@ -813,50 +859,26 @@ function afterLoad(track: Track, gen: number) {
       ? usePlayerStore.getState().currentTrack
       : track;
 
-  // Record to listening history (fire-and-forget), skip on repeat-one (same track looping)
-  if (historyTrack?.urn && historyTrack.title && usePlayerStore.getState().repeat !== 'one') {
-    api('/history', {
-      method: 'POST',
-      silent: true,
-      body: JSON.stringify({
-        scTrackId: historyTrack.urn,
-        title: historyTrack.title,
-        // Same artist the player shows, not the uploader's handle (re-uploaders use names like 42CF80).
-        artistName: getArtistDisplay(historyTrack).primary || historyTrack.user?.username || '',
-        artistUrn: historyTrack.user?.urn || null,
-        artworkUrl: historyTrack.artwork_url || null,
-        duration: historyTrack.duration || 0,
-      }),
-    }).catch(() => {});
-  }
+  // A song that repeats itself is one play: its time goes on counting for the entry it already has.
+  const loops = usePlayerStore.getState().repeat === 'one' && historyTrack?.urn === recordedUrn;
+  unrecorded = historyTrack?.urn && historyTrack.title && !loops ? historyTrack : null;
 
   const isPlaying = usePlayerStore.getState().isPlaying;
 
-  // ── Crossfade fade-in ───────────────────────────────────────
-  // applyVolume(0) MUST be called before audio_play, otherwise the first
-  // audio buffer fires at user volume before the IPC set-volume arrives.
-  const crossfadeSecs = useSettingsStore.getState().crossfadeDuration;
-  handoffPending = false;
-  if (crossfading && crossfadeSecs > 0 && isPlaying) {
-    const userVolume = usePlayerStore.getState().volume;
-    const curve = useSettingsStore.getState().crossfadeCurve;
-    applyVolume(0);
-    invoke('audio_play').catch(console.error);
-    animateVolume(
-      0,
-      userVolume,
-      handoffMs || crossfadeSecs * 1000,
-      () => {
-        crossfading = false;
-        // Restore exact user volume in case float drift occurred
-        applyVolume(usePlayerStore.getState().volume);
-      },
-      (t) => fadeInGain(t, curve),
-    );
-  } else {
-    crossfading = false;
-    invoke(isPlaying ? 'audio_play' : 'audio_pause').catch(console.error);
+  endHandoff();
+  // Silence before the first sound would be a hole in the middle of the transition.
+  const from =
+    rises && useSettingsStore.getState().crossfadeSmart && !streamingPartial
+      ? startOfMusic(currentAnalysis)
+      : 0;
+  if (from > 0) {
+    cachedTime = from;
+    cachedTimeWallMs = performance.now();
+    lastSeekPosition = from;
+    seekGuardUntilMs = performance.now() + 800;
+    invoke('audio_seek', { position: from, keepFades: true }).catch(console.error);
   }
+  setAudible(isPlaying);
   updatePlaybackState(isPlaying);
   updateMediaPosition();
   preloadQueue();
@@ -883,10 +905,11 @@ function handleTrackEnd() {
     // rodio sink is empty after track ends — must reload
     if (state.currentTrack) void loadTrack(state.currentTrack);
   } else {
-    const { queue, queueIndex } = state;
+    const { queue, queueIndex, currentTrack } = state;
     const isLast = queueIndex >= queue.length - 1;
-    if (isLast && state.repeat === 'off' && queue.length > 0) {
-      void autoplayRelated(queue[queueIndex]);
+    // The queue can be emptied while its last track still plays.
+    if (currentTrack && (queue.length === 0 || (isLast && state.repeat === 'off'))) {
+      void autoplayRelated(currentTrack);
     } else {
       // Clear currentUrn so subscriber detects change even if next track has same URN
       currentUrn = null;
@@ -914,12 +937,17 @@ tauriListen<number>('audio:tick', (event) => {
   }
   cachedTime = event.payload;
   cachedTimeWallMs = performance.now();
+  if (usePlayerStore.getState().isPlaying) {
+    if (unrecorded) recordPlay(unrecorded);
+    listenMeter.tick(cachedTimeWallMs);
+  }
   if (cachedDuration <= 0) cachedDuration = fallbackDuration;
   notify();
 
   const {
     crossfadeDuration: crossfadeSecs,
     crossfadeKeepAlbums,
+    crossfadeSmart,
     skipSilence,
   } = useSettingsStore.getState();
   const player = usePlayerStore.getState();
@@ -941,7 +969,6 @@ tauriListen<number>('audio:tick', (event) => {
   if (
     musicEnd < cachedDuration &&
     cachedTime >= musicEnd &&
-    !crossfading &&
     player.isPlaying &&
     player.repeat !== 'one'
   ) {
@@ -955,29 +982,19 @@ tauriListen<number>('audio:tick', (event) => {
   // Rust keeps the old track on the mixer and fades it out; the new one fades in.
   if (
     crossfadeSecs > 0 &&
-    !crossfading &&
     !handoffPending &&
     !useSleepTimer.getState().afterTrack &&
     player.isPlaying &&
     player.repeat !== 'one' &&
     cachedDuration > crossfadeSecs * 2
   ) {
-    const remaining = musicEnd - cachedTime;
     const nextTrack = player.queue[player.queueIndex + 1];
     const keepGapless = crossfadeKeepAlbums && sameAlbum(player.currentTrack, nextTrack);
-    // The track fades out by itself: start the transition together with that fade
-    // (if it's not much longer than the chosen length), not N seconds before the end.
-    const a = currentAnalysis;
-    const naturalFade = a ? a.musicEndSecs - a.fadeOutStartSecs : 0;
-    const followFade =
-      !!a &&
-      naturalFade >= crossfadeSecs &&
-      naturalFade <= crossfadeSecs * 2.5 &&
-      cachedTime >= a.fadeOutStartSecs;
-    if (remaining > 0.3 && (remaining <= crossfadeSecs || followFade) && !keepGapless) {
-      crossfading = true;
-      handoffMs = remaining * 1000;
-      armHandoff(handoffMs);
+    const plan = planTransition(musicEnd, currentAnalysis, crossfadeSecs, crossfadeSmart);
+    const remaining = plan.at + plan.length - cachedTime;
+    const follows = nextTrack || player.repeat === 'all';
+    if (follows && remaining > 0.3 && cachedTime >= plan.at && !keepGapless) {
+      armHandoff(remaining * 1000);
       recordFullPlay();
       handleTrackEnd();
     }
@@ -991,6 +1008,9 @@ tauriListen<number>('audio:tick', (event) => {
       void getCacheInfo(next.urn).then((info) => {
         if (info?.path) void analyzeTrack(next.urn, info.path, false);
       });
+    } else if (player.currentTrack && player.repeat === 'off') {
+      // The queue ends here: what goes on after it is found before the silence, not in it.
+      void fillQueue(player.currentTrack);
     }
   }
 });
@@ -1034,7 +1054,8 @@ tauriListen<void>('audio:ended', () => {
   // the expected remaining playtime. E.g. seeking to 5s before end → guard 4s.
   // This catches Rodio emitting ended 1-2s after seek instead of waiting.
   if (lastSeekWallMs > 0 && cachedDuration > 0) {
-    const expectedRemainingMs = (cachedDuration - lastSeekPosition) * 1000;
+    const expectedRemainingMs =
+      ((cachedDuration - lastSeekPosition) / Math.max(1, cachedPlaybackRate)) * 1000;
     const elapsedSinceSeekMs = performance.now() - lastSeekWallMs;
     // If ended fires >1.5s before the expected end, it's a spurious Rodio event
     if (elapsedSinceSeekMs < expectedRemainingMs - 1500) {
@@ -1071,7 +1092,9 @@ function recordFullPlay() {
 
 usePlayerStore.subscribe((state, prev) => {
   const nextUrn = state.currentTrack?.urn ?? null;
-  const trackChanged = nextUrn !== currentUrn;
+  // The same song can stand in the queue twice in a row.
+  const jumped = state.queue === prev.queue && state.queueIndex !== prev.queueIndex;
+  const trackChanged = nextUrn !== currentUrn || (jumped && nextUrn !== null);
   const playToggled = state.isPlaying !== prev.isPlaying;
 
   if (trackChanged) {
@@ -1110,7 +1133,7 @@ usePlayerStore.subscribe((state, prev) => {
         cachedDuration = 0;
         cachedTime = 0;
         hasTrack = false;
-        usePlayerStore.getState().setPlaybackTransport(null, null);
+        usePlayerStore.getState().setStream(null);
         notify();
         dislikedSkips += 1;
         const { queue } = usePlayerStore.getState();
@@ -1123,23 +1146,15 @@ usePlayerStore.subscribe((state, prev) => {
         return;
       }
       dislikedSkips = 0;
-      // Manual skip while playing: let the previous track fade out quickly instead of cutting.
-      if (
-        !crossfading &&
-        previousHadTrack &&
-        prev.isPlaying &&
-        useSettingsStore.getState().crossfadeOnSkip
-      ) {
-        armHandoff(700);
-      }
       updateMetadata(state.currentTrack);
-      void loadTrack(state.currentTrack);
+      // Switched by hand while playing: neither track starts or ends with a jolt.
+      void loadTrack(state.currentTrack, prev.isPlaying ? byHand(SKIP_FADE_MS) : 0);
     } else {
       stopTrack();
       currentUrn = null;
       fallbackDuration = 0;
       cachedDuration = 0;
-      usePlayerStore.getState().setPlaybackTransport(null, null);
+      usePlayerStore.getState().setStream(null);
       notify();
     }
     return;
@@ -1150,10 +1165,10 @@ usePlayerStore.subscribe((state, prev) => {
       if (!hasTrack && state.currentTrack) {
         void loadTrack(state.currentTrack);
       } else {
-        invoke('audio_play').catch(console.error);
+        setAudible(true);
       }
     } else {
-      invoke('audio_pause').catch(console.error);
+      setAudible(false);
     }
     updatePlaybackState(state.isPlaying);
   }
@@ -1257,48 +1272,55 @@ if (import.meta.hot) {
 
 /* ── Autoplay ────────────────────────────────────────────────── */
 
-let autoplayLoading = false;
+/** One search at a time, however many wait for it. */
+let filling: Promise<boolean> | null = null;
+
+/** Adds tracks to go on with after the last one of the queue; false when none were found. */
+function fillQueue(lastTrack: Track): Promise<boolean> {
+  filling ??= addRelated(lastTrack)
+    .catch((e) => {
+      console.error('Autoplay related failed:', e);
+      return false;
+    })
+    .finally(() => {
+      filling = null;
+    });
+  return filling;
+}
 
 async function autoplayRelated(lastTrack: Track) {
-  if (autoplayLoading) return;
-  autoplayLoading = true;
+  const found = await fillQueue(lastTrack);
+  const { currentTrack, isPlaying, next, pause } = usePlayerStore.getState();
+  // Paused, or something else was chosen while the search went on.
+  if (!isPlaying || hasTrack || currentTrack?.urn !== lastTrack.urn) return;
+  if (found) next();
+  else pause();
+}
 
-  try {
-    const { queue, queueIndex } = usePlayerStore.getState();
-    const existingUrns = new Set(queue.map((t) => t.urn));
-    const hideVariants = useSettingsStore.getState().soundwaveHideVariants;
-    // Related tracks of the last one; if they're all filtered out or already played,
-    // try the few before it — the music shouldn't just stop.
-    const seeds = [lastTrack, ...queue.slice(Math.max(0, queueIndex - 3), queueIndex).reverse()];
-    let fresh: Track[] = [];
-    for (const seed of seeds) {
-      const res = await api<{ collection: Track[] }>(
-        `/tracks/${encodeURIComponent(seed.urn)}/related?limit=30`,
-        { silent: true },
-      ).catch(() => ({ collection: [] as Track[] }));
-      fresh = rankWave(
-        dedupeSongs(
-          res.collection.filter(
-            (t) => !existingUrns.has(t.urn) && (!hideVariants || !isVariant(t)),
-          ),
-        ),
-        useWaveTasteStore.getState(),
-      );
-      if (fresh.length > 0) break;
+async function addRelated(lastTrack: Track): Promise<boolean> {
+  const { queue, queueIndex } = usePlayerStore.getState();
+  const existingUrns = new Set(queue.map((t) => t.urn));
+  const hideVariants = useSettingsStore.getState().soundwaveHideVariants;
+  // Related tracks of the last one; if they're all filtered out or already played,
+  // try the few before it — the music shouldn't just stop.
+  const seeds = [lastTrack, ...queue.slice(Math.max(0, queueIndex - 3), queueIndex).reverse()];
+  for (const seed of seeds) {
+    const res = await api<{ collection: Track[] }>(
+      `/tracks/${encodeURIComponent(seed.urn)}/related?limit=30`,
+      { silent: true },
+    ).catch(() => ({ collection: [] as Track[] }));
+    const fresh = rankWave(
+      dedupeSongs(
+        res.collection.filter((t) => !existingUrns.has(t.urn) && (!hideVariants || !isVariant(t))),
+      ),
+      useWaveTasteStore.getState(),
+    );
+    if (fresh.length > 0) {
+      usePlayerStore.getState().addToQueue(fresh);
+      return true;
     }
-    if (fresh.length === 0) {
-      usePlayerStore.getState().pause();
-      return;
-    }
-
-    usePlayerStore.getState().addToQueue(fresh);
-    usePlayerStore.getState().next();
-  } catch (e) {
-    console.error('Autoplay related failed:', e);
-    usePlayerStore.getState().pause();
-  } finally {
-    autoplayLoading = false;
   }
+  return false;
 }
 
 /* ── Preloading ──────────────────────────────────────────────── */
@@ -1307,6 +1329,17 @@ let preloadTimer: ReturnType<typeof setTimeout> | null = null;
 /** Hover this long before a track is fetched: sweeping the mouse over a list fetches nothing. */
 const HOVER_INTENT_MS = 400;
 
+function preloadEntry(track: Pick<Track, 'urn' | 'duration'>) {
+  return {
+    urn: track.urn,
+    urls: streamFallbackUrls(track.urn),
+    storageUrls: buildStorageUrls(track.urn),
+    sessionId: getSessionId(),
+    best: useSettingsStore.getState().highQualityStreaming,
+    durationMs: Math.round(track.duration) || null,
+  };
+}
+
 /** Starts fetching a hovered track so a click plays at once; `cancelPreload` on mouse leave. */
 export function preloadTrack(urn: string) {
   if (!urn || urn === currentUrn || useAppStatusStore.getState().offlineBypass) return;
@@ -1314,12 +1347,7 @@ export function preloadTrack(urn: string) {
   preloadTimer = setTimeout(() => {
     preloadTimer = null;
     if (urn === currentUrn) return;
-    const sessionId = getSessionId();
-    invoke('track_preload', {
-      entries: [
-        { urn, urls: streamFallbackUrls(urn), storageUrls: buildStorageUrls(urn), sessionId },
-      ],
-    }).catch(console.error);
+    invoke('track_preload', { entries: [preloadEntry({ urn, duration: 0 })] }).catch(console.error);
   }, HOVER_INTENT_MS);
 }
 
@@ -1331,32 +1359,19 @@ export function cancelPreload() {
 export function preloadQueue() {
   if (useAppStatusStore.getState().offlineBypass) return;
   const { queue, queueIndex } = usePlayerStore.getState();
-  const entries: Array<{
-    urn: string;
-    urls: string[];
-    storageUrls: string[];
-    sessionId: string | null;
-  }> = [];
   const upcomingTracks: Track[] = [];
-  const sessionId = getSessionId();
 
   for (let i = 1; i <= 2; i++) {
     const idx = queueIndex + i;
     if (idx < queue.length) {
       const track = queue[idx];
       if (!track?.urn || track.urn === currentUrn) continue;
-      entries.push({
-        urn: track.urn,
-        urls: streamFallbackUrls(track.urn),
-        storageUrls: buildStorageUrls(track.urn),
-        sessionId,
-      });
       upcomingTracks.push(track);
     }
   }
 
-  if (entries.length > 0) {
-    invoke('track_preload', { entries })
+  if (upcomingTracks.length > 0) {
+    invoke('track_preload', { entries: upcomingTracks.map(preloadEntry) })
       .then(() => {
         // Refresh reactive cache badge set after preloading upcoming queue entries.
         void import('./cache')

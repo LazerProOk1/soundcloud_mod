@@ -13,12 +13,15 @@ import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useAuthStore } from '../stores/auth';
 import type { Track } from '../stores/player';
 import { usePlayerStore } from '../stores/player';
+import { usePlaylistDraftStore } from '../stores/playlist-draft';
 import { useSettingsStore } from '../stores/settings';
 import { api } from './api';
 import { initLikedUrns } from './likes';
 import { getSessionRevision, subscribeSession } from './live-session';
 import { rememberFollowingTracks, rememberLikedTracks, rememberTracks } from './offline-index';
-import { appendToOwnedPlaylist } from './playlist-append';
+import { appendToOwnedPlaylist, saveOwnedOrder } from './playlist-append';
+import type { PlaylistDraft } from './playlist-list';
+import { savePlaylist } from './playlist-save';
 
 /* ── Types ─────────────────────────────────────────────────────── */
 
@@ -847,18 +850,82 @@ export function useMyPlaylists(limit = 30) {
 
 /* ── Playlist Mutations ────────────────────────────────────────── */
 
+/** Saves the order and the removals made on the page: `base` is the list it showed. */
 export function useUpdatePlaylistTracks(playlistUrn: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (trackUrns: string[]) =>
-      api<Playlist>(`/playlists/${encodeURIComponent(playlistUrn!)}`, {
-        method: 'PUT',
-        body: JSON.stringify({ playlist: { tracks: trackUrns.map((urn) => ({ urn })) } }),
-      }),
-    onSuccess: (data) => {
-      qc.setQueryData(['playlist', playlistUrn], data);
-      qc.invalidateQueries({ queryKey: ['playlist', playlistUrn, 'tracks'] });
+    retry: false,
+    mutationFn: ({ base, mine }: { base: string[]; mine: string[] }) =>
+      saveOwnedOrder(playlistUrn!, base, mine),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['playlist', playlistUrn] });
       qc.invalidateQueries({ queryKey: ['me', 'playlists'] });
+    },
+  });
+}
+
+/** Every track of an own playlist, also those that cannot be played here. */
+export function useWholePlaylist(playlistUrn: string) {
+  return usePagedQuery<Track>({
+    queryKey: ['playlist', playlistUrn, 'whole'],
+    url: (page, limit) =>
+      pagedUrl(
+        `/playlists/${encodeURIComponent(playlistUrn)}/tracks`,
+        page,
+        limit,
+        'access=playable,preview,blocked',
+      ),
+    limit: 200,
+    // An editor starts from what SoundCloud has at this moment.
+    staleTime: 0,
+    gcTime: 0,
+    autoFetchAll: true,
+  });
+}
+
+/** How long SoundCloud may take to show a new cover. */
+const COVER_CHECKS_MS = [4_000, 12_000, 30_000, 60_000];
+
+export function useSavePlaylist(playlistUrn: string) {
+  const qc = useQueryClient();
+  const { settle } = usePlaylistDraftStore.getState();
+  return useMutation({
+    retry: false,
+    mutationFn: ({ from, to }: { from: PlaylistDraft; to: PlaylistDraft }) =>
+      savePlaylist(playlistUrn, from, to, (part) => settle(playlistUrn, part)),
+    onSuccess: (_, { to }) => {
+      const key = ['playlist', playlistUrn];
+      const old = qc.getQueryData<Playlist>(key);
+      qc.setQueryData<Playlist>(
+        key,
+        (it) =>
+          it && {
+            ...it,
+            title: to.title,
+            description: to.description,
+            sharing: to.sharing,
+            track_count: to.places.length,
+            artwork_url: to.cover ?? it.artwork_url,
+          },
+      );
+      void qc.invalidateQueries({ queryKey: [...key, 'tracks'] });
+      const refresh = () => {
+        void qc.invalidateQueries({ queryKey: key, exact: true });
+        void qc.invalidateQueries({ queryKey: ['me', 'playlists'] });
+      };
+      if (!to.cover) {
+        refresh();
+        return;
+      }
+      // The picture that was sent stays on the page until SoundCloud has its own copy of it.
+      const check = async (left: number[]) => {
+        const fresh = await api<Playlist>(`/playlists/${encodeURIComponent(playlistUrn)}`, {
+          silent: true,
+        }).catch(() => null);
+        if (fresh && fresh.artwork_url !== old?.artwork_url) refresh();
+        else if (left.length) setTimeout(check, left[0], left.slice(1));
+      };
+      setTimeout(check, COVER_CHECKS_MS[0], COVER_CHECKS_MS.slice(1));
     },
   });
 }
@@ -894,7 +961,9 @@ export function useCreatePlaylist() {
           },
         }),
       }),
-    onSuccess: () => {
+    onSuccess: (made) => {
+      // Its page opens at once; the server may be a moment behind.
+      if (made?.urn && made.title) qc.setQueryData(['playlist', made.urn], made);
       qc.invalidateQueries({ queryKey: ['me', 'playlists'] });
     },
   });

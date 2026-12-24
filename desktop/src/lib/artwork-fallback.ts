@@ -1,9 +1,8 @@
 import { fetch } from '@tauri-apps/plugin-http';
 import { useAppStatusStore } from '../stores/app-status';
 import type { Track } from '../stores/player';
-import { splitArtistTitle } from './lyrics';
 import { pickByDuration } from './lyrics-pick';
-import { getArtistDisplay } from './track-display';
+import { getArtistDisplay, getSong } from './track-display';
 
 interface ItunesSong {
   trackTimeMillis?: number;
@@ -18,8 +17,8 @@ const found = new Map<string, string | null>();
 export async function findMissingArtwork(track: Track): Promise<string | null> {
   if (track.artwork_url || useAppStatusStore.getState().offlineBypass) return null;
   if (found.has(track.urn)) return found.get(track.urn) ?? null;
-  const parsed = splitArtistTitle(track.title);
-  const term = `${parsed?.[0] ?? getArtistDisplay(track).primary} ${parsed?.[1] ?? track.title}`;
+  const { artist, title } = getSong(track);
+  const term = `${artist ?? getArtistDisplay(track).primary} ${title}`;
   try {
     const res = await fetch(
       `https://itunes.apple.com/search?entity=song&limit=10&term=${encodeURIComponent(term)}`,

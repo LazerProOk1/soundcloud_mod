@@ -1,0 +1,338 @@
+/* Brightness of the sung and of the waiting words; registered, so that a line fades between its
+   states although its words are painted with a gradient. */
+@property --sung {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0.42;
+}
+@property --rest {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0.42;
+}
+
+.lyrics-scroll {
+  position: relative;
+  flex: 1;
+  overflow-y: auto;
+  padding: 64px 48px;
+  -webkit-mask-image: linear-gradient(transparent, #000 14%, #000 82%, transparent);
+  mask-image: linear-gradient(transparent, #000 14%, #000 82%, transparent);
+}
+
+.lyric-line {
+  --sung: 0.42;
+  --rest: 0.42;
+  max-width: 100%;
+  margin-bottom: 8px;
+  padding: 11px 0;
+  cursor: pointer;
+  font-size: calc(clamp(28px, 1.9vw + 13px, 58px) * var(--lyric-scale, 1));
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  color: rgb(255 255 255 / var(--sung));
+  transform: scale(0.95);
+  transform-origin: left center;
+  /* --d: distance from the sung line (0-6): deeper lines are softer and dimmer. */
+  filter: blur(calc(var(--d, 3) * 0.75px));
+  opacity: calc(1.12 - var(--d, 3) * 0.1);
+  /* The scroll wave is a Web Animation (SyncedLyrics waveScroll). */
+  transition:
+    --sung 0.45s ease,
+    --rest 0.45s ease,
+    transform 0.6s var(--spring-soft),
+    filter 0.45s ease,
+    opacity 0.45s ease;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.lyric-line[data-layer] {
+  will-change: transform;
+}
+.lyrics-scroll[data-sharp] .lyric-line {
+  filter: none;
+}
+.lyric-line:dir(rtl) {
+  transform-origin: right center;
+}
+.lyric-line:is([data-state="past-near"], [data-state="next-near"]) {
+  --sung: 0.5;
+  --rest: 0.5;
+}
+.lyric-line[data-state="active"] {
+  --sung: 1;
+  --rest: 0.42;
+  transform: none;
+  filter: none;
+  opacity: 1;
+}
+.lyrics-paused .lyric-line[data-state="active"] {
+  --sung: 0.85;
+}
+/* Reading ahead by hand: every line has to be legible. */
+.lyrics-scroll.is-browsed .lyric-line,
+.lyric-line:hover {
+  filter: none;
+  opacity: 1;
+}
+.lyric-line:hover {
+  --sung: 0.9;
+  --rest: 0.9;
+}
+
+/* ── Two singers stand on two sides ───────────────────────────── */
+.lyrics-scroll[data-duet] .lyric-line {
+  max-width: 86%;
+}
+.lyric-line[data-side="right"] {
+  margin-left: auto;
+  text-align: right;
+  transform-origin: right center;
+}
+
+/* ── What is sung behind the line ─────────────────────────────── */
+.lyric-behind {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.7em;
+  margin-top: 0.12em;
+  font-size: 0.5em;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+}
+.lyric-line[data-side="right"] .lyric-behind {
+  justify-content: flex-end;
+}
+
+/* ── The listener shows which line is being sung ──────────────── */
+.lyrics-scroll[data-picking] .lyric-line:not(.lyric-gap) {
+  --sung: 0.75;
+  --rest: 0.75;
+  transform: none;
+  filter: none;
+  opacity: 1;
+}
+.lyrics-scroll[data-picking] .lyric-line:hover {
+  --sung: 1;
+  --rest: 1;
+}
+
+/* ── Words ────────────────────────────────────────────────────── */
+.lyric-w {
+  display: inline-block;
+  white-space: nowrap;
+  transform-origin: 50% 70%;
+}
+.lyric-letter {
+  display: inline-block;
+  transform-origin: 50% 85%;
+}
+.lyric-line:dir(rtl) .lyric-segment {
+  --side: 270deg;
+}
+/* Without the time of the words the whole line fills from top to bottom. */
+.lyric-line .lyric-segment.lyric-whole {
+  --side: 180deg;
+  --edge: 55%;
+  display: inline-block;
+  max-width: calc(100% + 0.12em);
+}
+/* Foreign words inside a line written right to left keep their place only as plain text. */
+.lyric-line[data-flow="backwards"] :is(.lyric-w, .lyric-letter) {
+  display: inline;
+}
+.lyric-segment {
+  --side: 90deg;
+  --edge: 30%;
+  /* The light is painted into the box of the letters: tails ("у", "g") and slanted edges that
+     hang out of it were cut off. */
+  padding: 0.12em 0.06em 0.2em;
+  margin: -0.12em -0.06em -0.2em;
+  text-shadow: 0 0 calc(var(--shine, 0) * 0.42em)
+    color-mix(in srgb, #fff calc(var(--shine, 0) * 62%), transparent);
+}
+@supports ((background-clip: text) or (-webkit-background-clip: text)) {
+  /* Only near the voice: far lines are of one brightness, a plain colour paints faster. */
+  .lyric-line:is([data-state="active"], [data-state$="near"]) .lyric-segment {
+    color: transparent;
+    /* The edge starts before the word and ends after it: at 0 and 1 none of it is seen. */
+    background-image: linear-gradient(
+      var(--side),
+      rgb(255 255 255 / var(--sung)) calc(var(--lit, 0) * (100% + var(--edge)) - var(--edge)),
+      rgb(255 255 255 / var(--rest)) calc(var(--lit, 0) * (100% + var(--edge)))
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+}
+
+/* ── Instrumental break: three dots fill up, seconds count down ── */
+.lyric-line.lyric-gap {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  /* Not clipped: the light of the dots reaches past the row. Folded, it must not take clicks. */
+  pointer-events: none;
+  filter: none;
+  /* The row opens and closes at once, the lines around it glide (SyncedLyrics `wave`): a height that
+     changes frame by frame laid out and painted the whole text each time. */
+  transition: opacity 0.3s ease;
+}
+.lyric-line.lyric-gap[data-state="active"] {
+  height: 68px;
+  padding: 10px 0;
+  opacity: 1;
+  pointer-events: auto;
+}
+.lyric-gap-dots {
+  display: flex;
+  gap: 12px;
+  padding-left: 4px;
+  transform-origin: center;
+}
+.lyric-gap[data-state="active"] .lyric-gap-dots {
+  animation: gap-breathe 2.4s ease-in-out infinite;
+}
+.lyric-gap[data-leaving] .lyric-gap-dots {
+  animation: gap-leave 0.55s ease-in-out forwards;
+}
+.lyrics-paused .lyric-gap .lyric-gap-dots {
+  animation-play-state: paused;
+}
+.lyric-gap-dots > i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  opacity: calc(0.25 + 0.75 * var(--fill, 0));
+  transform: scale(calc(0.75 + 0.35 * var(--fill, 0)));
+  box-shadow: 0 0 calc(var(--fill, 0) * 18px) rgb(255 255 255 / 0.5);
+}
+.lyric-gap-count {
+  font-size: 18px;
+  font-weight: 600;
+  color: rgb(255 255 255 / 0.55);
+  font-variant-numeric: tabular-nums;
+}
+@keyframes gap-breathe {
+  50% {
+    transform: scale(1.1);
+  }
+}
+@keyframes gap-leave {
+  45% {
+    transform: scale(1.3);
+  }
+  to {
+    transform: scale(0);
+  }
+}
+
+@media (forced-colors: active) {
+  .lyric-line .lyric-segment {
+    background: none !important;
+    color: CanvasText !important;
+  }
+  .lyric-segment[data-sung] {
+    text-decoration: underline;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lyric-line,
+  .lyric-line[data-state="active"] {
+    transform: none;
+    filter: none;
+    transition: none;
+  }
+  .lyric-gap .lyric-gap-dots {
+    animation: none !important;
+  }
+}
+
+/* ── The cover as a living light behind the words ─────────────── */
+.cover-flow {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+  /* Until the cover is read, or where the machine cannot paint it. */
+  background:
+    radial-gradient(70% 80% at 18% 8%, var(--cover-light), transparent 72%),
+    radial-gradient(60% 70% at 88% 92%, var(--cover-deep), transparent 74%), var(--cover-ink);
+}
+.cover-flow > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.cover-flow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgb(0 0 0 / 0.22),
+    transparent 24%,
+    transparent 62%,
+    rgb(0 0 0 / 0.4)
+  );
+}
+
+/* The text is on its way: lines of a verse where the lines will be. */
+.lyrics-wait {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 34px;
+  padding: 0 48px;
+}
+.lyrics-wait > div {
+  height: 34px;
+  border-radius: 12px;
+}
+
+/* A text without times is on screen while one with times is being looked for. */
+.lyrics-improving {
+  position: absolute;
+  bottom: 26px;
+  left: 48px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.72);
+}
+.lyrics-improving > i {
+  width: 38px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background:
+    linear-gradient(90deg, transparent, #fff, transparent) 0 0 / 60% 100% no-repeat
+    rgba(255, 255, 255, 0.2);
+  animation: lyrics-improving 1.3s ease-in-out infinite alternate;
+}
+@keyframes lyrics-improving {
+  from {
+    background-position: -120% 0;
+  }
+  to {
+    background-position: 220% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lyrics-improving > i {
+    animation: none;
+  }
+}

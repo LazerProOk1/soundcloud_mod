@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { Globe, Users } from '../../lib/icons';
 import { Avatar } from '../ui/Avatar';
+import { Nothing } from '../ui/Waiting';
 import type { RelatedArtist } from './types';
 
 interface ArtistRelatedTabProps {
@@ -12,14 +13,7 @@ interface ArtistRelatedTabProps {
 function ArtistRelatedTabImpl({ related }: ArtistRelatedTabProps) {
   const { t } = useTranslation();
   if (related.length === 0) {
-    return (
-      <div className="py-24 flex flex-col items-center gap-4">
-        <div className="w-16 h-16 rounded-2xl flex items-center justify-center ui-card">
-          <Users size={24} className="text-white/15" />
-        </div>
-        <p className="text-white/30 text-sm">{t('artist.noRelated')}</p>
-      </div>
-    );
+    return <Nothing icon={<Users size={40} />} title={t('artist.noRelated')} />;
   }
 
   const max = Math.max(...related.map((r) => r.weight), 1);
@@ -49,7 +43,7 @@ const RelatedCard = memo(({ item, maxWeight }: { item: RelatedArtist; maxWeight:
       <div className="text-center min-w-0 w-full">
         <p className="text-[14px] font-semibold text-white truncate">{item.name}</p>
         {item.country && (
-          <p className="inline-flex items-center gap-1 text-[12px] text-white/50 mt-0.5">
+          <p className="inline-flex items-center gap-1 text-[12px] text-white/62 mt-0.5">
             <Globe size={11} /> {item.country}
           </p>
         )}
@@ -57,7 +51,7 @@ const RelatedCard = memo(({ item, maxWeight }: { item: RelatedArtist; maxWeight:
       <div className="w-full h-1 rounded-full overflow-hidden bg-white/[0.06]">
         <div className="h-full rounded-full bg-white/50" style={{ width: `${pct * 100}%` }} />
       </div>
-      <span className="text-[12px] text-white/45">
+      <span className="text-[12px] text-white/55">
         {t('artist.affinity')} {(pct * 100).toFixed(0)}%
       </span>
     </button>

@@ -25,7 +25,7 @@ on the loading screen.
 
 Run `pnpm dev --port 1439` in `desktop/`, then with `SC_TEST_URL=http://127.0.0.1:1439` run the scripts in
 `tests/lyrics-preferences/` (lyrics animation, LRC files, profiles) and `tests/lyrics-video/` (local video background;
-`verify.py` needs FFmpeg).
+`verify.py` makes its clip with FFmpeg, or takes the MP4 in `SC_VIDEO_FILE`).
 
 ## Other
 

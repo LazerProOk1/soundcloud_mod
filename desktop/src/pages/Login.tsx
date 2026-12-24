@@ -3,22 +3,15 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { SocialIcon } from '../components/artist/socials';
 import { QrLinkSheet } from '../components/auth/QrLinkSheet';
-import { PILL_BTN } from '../components/ui/buttonClass';
-import {
-  AlertCircle,
-  Check,
-  ChevronRight,
-  ClipboardCopy,
-  Disc3,
-  Download,
-  RefreshCw,
-  Smartphone,
-} from '../lib/icons';
+import { Button } from '../components/ui/Button';
+import { Check, ClipboardCopy, Loader2, Smartphone } from '../lib/icons';
 import { queryClient } from '../lib/query-client';
 import type { OAuthFlowError } from '../lib/use-oauth-flow';
 import { useOAuthFlow } from '../lib/use-oauth-flow';
 import { useAppStatusStore } from '../stores/app-status';
 import { useAuthStore } from '../stores/auth';
+import { LoginScene } from './LoginScene';
+import './login.css';
 
 export function Login() {
   const { t } = useTranslation();
@@ -66,133 +59,81 @@ export function Login() {
           : t('auth.stepWaiting');
 
   return (
-    <div className="h-screen flex items-center justify-center relative overflow-hidden">
-      {/* One soft accent wash from the top: colour without blur layers or glow. */}
-      <div
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          background:
-            'radial-gradient(120% 70% at 50% -10%, color-mix(in srgb, var(--color-accent) 22%, transparent), transparent 70%)',
-        }}
-      />
-
-      <div className="relative flex flex-col items-center max-w-[400px] w-full mx-6 animate-liquid-reveal">
-        <div className="w-16 h-16 rounded-2xl bg-accent flex items-center justify-center text-black">
-          <Disc3 size={34} strokeWidth={1.75} />
-        </div>
-
-        <h1 className="mt-6 text-[40px] font-black leading-none tracking-tight text-white">
-          SoundCloud Mod
-        </h1>
-        <p className="mt-3 text-[15px] text-white/55">
-          {isPolling ? t('auth.signingIn') : t('auth.tagline')}
+    <div className="login">
+      <LoginScene />
+      <div className="login-words">
+        <img src="/app-icon.webp" alt="" width={72} height={72} />
+        <h1>SoundCloud Mod</h1>
+        <p className="mt-4 max-w-[360px] text-[17px] leading-relaxed text-white/80">
+          {t(isPolling ? 'auth.signingIn' : 'auth.tagline')}
         </p>
 
         {flowError && (
-          <div className="mt-8 w-full rounded-2xl bg-red-500/10 px-4 py-3.5">
-            <div className="flex items-start gap-3">
-              <AlertCircle size={16} className="shrink-0 text-red-400 mt-0.5" />
-              <div className="min-w-0 flex-1">
-                <p className="text-[14px] font-semibold text-red-300">
-                  {flowError.kind === 'expired'
-                    ? t('auth.errorExpiredTitle')
-                    : flowError.kind === 'unreachable'
-                      ? t('auth.errorServerTitle')
-                      : t('auth.errorFailedTitle')}
-                </p>
-                <p className="text-[13px] text-red-300/70 mt-0.5 break-words">
-                  {flowError.kind === 'unreachable' ? t('auth.errorServerDesc') : flowError.message}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={handleLogin}
-                className="press shrink-0 inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-red-500/15 hover:bg-red-500/25 text-[13px] font-semibold text-red-300 cursor-pointer"
-              >
-                <RefreshCw size={13} />
-                {t('auth.retry')}
-              </button>
-            </div>
+          <div role="alert" className="login-error">
+            <p className="text-[15px] font-semibold text-white">
+              {flowError.kind === 'expired'
+                ? t('auth.errorExpiredTitle')
+                : flowError.kind === 'unreachable'
+                  ? t('auth.errorServerTitle')
+                  : t('auth.errorFailedTitle')}
+            </p>
+            <p className="mt-1 break-words text-[14px] text-white/75">
+              {flowError.kind === 'unreachable' ? t('auth.errorServerDesc') : flowError.message}
+            </p>
           </div>
         )}
 
         {isPolling ? (
-          <div className="mt-10 flex flex-col items-center gap-4">
-            <div className="w-10 h-10 rounded-full border-2 border-white/[0.08] border-t-accent animate-spin" />
-            <p className="text-[14px] text-white/55">{stepLabel}</p>
+          <div className="mt-9 flex flex-wrap items-center gap-4">
+            <Loader2 size={22} className="animate-spin text-white" />
+            <p className="text-[15px] text-white">{stepLabel}</p>
             {authUrl && (
-              <button
-                type="button"
+              <Button
+                className="px-4"
+                icon={copied ? <Check size={17} /> : <ClipboardCopy size={17} />}
                 onClick={() => {
                   navigator.clipboard.writeText(authUrl);
                   setCopied(true);
                   setTimeout(() => setCopied(false), 2000);
                 }}
-                className={PILL_BTN}
               >
-                {copied ? <Check size={14} /> : <ClipboardCopy size={14} />}
-                {copied ? t('auth.copied') : t('auth.copyLink')}
-              </button>
+                {t(copied ? 'auth.copied' : 'auth.copyLink')}
+              </Button>
             )}
           </div>
         ) : (
-          <div className="mt-10 flex flex-col items-stretch gap-3 w-full">
-            <button
-              type="button"
-              onClick={handleLogin}
-              className="press w-full h-12 inline-flex items-center justify-center gap-2.5 rounded-full ui-accent text-[15px] font-bold cursor-pointer"
-            >
-              <SocialIcon kind="soundcloud" size={20} />
-              {t('auth.signIn')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setQrOpen(true)}
-              className="press w-full h-12 inline-flex items-center justify-center gap-2 rounded-full bg-white/[0.07] text-[15px] font-semibold text-white/85 hover:bg-white/[0.12] hover:text-white cursor-pointer"
-            >
-              <Smartphone size={17} />
-              {t('qrLink.scanQr')}
-            </button>
-
-            <div className="my-3 flex items-center gap-4 text-[13px] text-white/35">
-              <div className="h-px flex-1 bg-white/[0.08]" />
-              {t('auth.orSeparator')}
-              <div className="h-px flex-1 bg-white/[0.08]" />
+          <>
+            <div className="mt-9 flex flex-wrap gap-2.5">
+              <Button
+                kind="main"
+                className="h-12 px-6 text-[15px]"
+                icon={<SocialIcon kind="soundcloud" size={20} />}
+                onClick={handleLogin}
+              >
+                {t(flowError ? 'auth.retry' : 'auth.signIn')}
+              </Button>
+              <Button
+                className="h-12 px-5 text-[15px]"
+                icon={<Smartphone size={18} />}
+                onClick={() => setQrOpen(true)}
+              >
+                {t('qrLink.scanQr')}
+              </Button>
             </div>
-
-            <OfflineEntryCard onClick={handleEnterOffline} />
-          </div>
+            <button
+              type="button"
+              onClick={handleEnterOffline}
+              className="mt-8 block max-w-[380px] cursor-pointer text-left text-[14px] text-white/75 hover:text-white"
+            >
+              <span className="font-semibold text-white underline decoration-white/35 underline-offset-4">
+                {t('auth.continueOffline')}
+              </span>
+              <span className="mt-1 block leading-relaxed">{t('auth.continueOfflineDesc')}</span>
+            </button>
+          </>
         )}
       </div>
       <QrLinkSheet open={qrOpen} onOpenChange={setQrOpen} mode="pull" onSuccess={onLoginSuccess} />
     </div>
-  );
-}
-
-/** Secondary way in: a flat row card, like the list rows elsewhere in the app. */
-function OfflineEntryCard({ onClick }: { onClick: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="group w-full flex items-center gap-4 p-3 pr-4 rounded-2xl bg-white/[0.04] border border-white/[0.06] text-left transition-colors hover:bg-white/[0.07] cursor-pointer"
-    >
-      <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
-        <Download size={20} strokeWidth={2} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-semibold text-white">
-          {t('auth.continueOffline')}
-        </span>
-        <span className="mt-0.5 block text-[13px] leading-snug text-white/50">
-          {t('auth.continueOfflineDesc')}
-        </span>
-      </span>
-      <ChevronRight
-        size={18}
-        className="shrink-0 text-white/35 transition-transform group-hover:translate-x-0.5 group-hover:text-white/70"
-      />
-    </button>
   );
 }

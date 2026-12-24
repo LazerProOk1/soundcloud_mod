@@ -1,10 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { api } from '../../lib/api';
 import { invalidateAllLikesCache } from '../../lib/hooks';
 import { Heart } from '../../lib/icons';
 import { optimisticToggleLike, setLikedUrn, useLiked } from '../../lib/likes';
 import type { Track } from '../../stores/player';
+import { useBurst } from '../ui/useBurst';
 
 export const LikeButton = React.memo(function LikeButton({
   track,
@@ -20,23 +21,13 @@ export const LikeButton = React.memo(function LikeButton({
   title?: string;
 }) {
   const liked = useLiked(track.urn);
-  const [popping, setPopping] = useState(false);
-  const prevLikedRef = useRef(liked);
+  const ref = useRef<HTMLButtonElement>(null);
+  useBurst(ref, liked);
 
   // Seed from API data when available
   useEffect(() => {
     if (track.user_favorite) setLikedUrn(track.urn, true);
   }, [track.urn, track.user_favorite]);
-
-  useEffect(() => {
-    if (liked && !prevLikedRef.current) {
-      setPopping(true);
-      const timer = setTimeout(() => setPopping(false), 600);
-      prevLikedRef.current = liked;
-      return () => clearTimeout(timer);
-    }
-    prevLikedRef.current = liked;
-  }, [liked]);
 
   const qc = useQueryClient();
 
@@ -58,19 +49,17 @@ export const LikeButton = React.memo(function LikeButton({
   if (variant === 'overlay') {
     return (
       <button
+        ref={ref}
         type="button"
+        data-ice-burst
         onClick={toggle}
         title={title}
         aria-label={title}
         className={`press absolute top-2 left-2 w-8 h-8 rounded-full flex items-center justify-center bg-black/55 hover:bg-black/75 cursor-pointer transition-opacity duration-200 ${
-          liked ? 'text-accent' : 'text-white opacity-0 group-hover:opacity-100'
+          liked ? 'text-white' : 'text-white opacity-0 group-hover:opacity-100'
         } ${className}`}
       >
-        <Heart
-          size={size ?? 14}
-          fill={liked ? 'currentColor' : 'none'}
-          className={popping ? 'heart-pop' : undefined}
-        />
+        <Heart size={size ?? 14} fill={liked ? 'currentColor' : 'none'} />
       </button>
     );
   }
@@ -78,42 +67,38 @@ export const LikeButton = React.memo(function LikeButton({
   if (variant === 'always') {
     return (
       <button
+        ref={ref}
         type="button"
+        data-ice-burst
         onClick={toggle}
         title={title}
         aria-label={title}
         className={`cursor-pointer rounded-full flex items-center justify-center transition-all duration-200 active:scale-90 shrink-0 ${
           liked
             ? 'text-accent hover:bg-white/[0.08]'
-            : 'text-white/50 hover:text-white hover:bg-white/[0.08]'
+            : 'text-white/65 hover:text-white hover:bg-white/[0.08]'
         } ${className || 'w-9 h-9'}`}
       >
-        <Heart
-          size={size ?? 16}
-          fill={liked ? 'currentColor' : 'none'}
-          className={popping ? 'heart-pop' : undefined}
-        />
+        <Heart size={size ?? 18} fill={liked ? 'currentColor' : 'none'} />
       </button>
     );
   }
 
   return (
     <button
+      ref={ref}
       type="button"
+      data-ice-burst
       onClick={toggle}
       title={title}
       aria-label={title}
       className={`cursor-pointer w-8 h-8 rounded-lg flex items-center justify-center transition-all duration-200 shrink-0 ${
         liked
           ? 'opacity-100 text-accent'
-          : 'opacity-0 group-hover:opacity-100 text-white/25 hover:text-white/60'
+          : 'opacity-0 group-hover:opacity-100 text-white/60 hover:text-white'
       } ${className}`}
     >
-      <Heart
-        size={size ?? 14}
-        fill={liked ? 'currentColor' : 'none'}
-        className={popping ? 'heart-pop' : undefined}
-      />
+      <Heart size={size ?? 16} fill={liked ? 'currentColor' : 'none'} />
     </button>
   );
 });

@@ -84,12 +84,10 @@ function MaximizeButton({ win }: { win: ReturnType<typeof getCurrentWindow> }) {
 const Brand = React.memo(() => {
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   return (
-    <div className="pointer-events-none flex items-center gap-2 pl-2" data-tauri-drag-region>
-      <Disc3 size={18} className={`text-accent ${isPlaying ? 'animate-spin-slow' : ''}`} />
+    <div className="pointer-events-none flex items-center gap-1.5 pl-3" data-tauri-drag-region>
+      <Disc3 size={18} className={`text-white/90 ${isPlaying ? 'animate-spin-slow' : ''}`} />
       <span className="text-[14px] font-semibold tracking-tight text-white/90">SoundCloud</span>
-      <span className="rounded-md bar-control px-1.5 py-px text-[10px] font-bold tracking-wide text-white/55">
-        MOD
-      </span>
+      <span className="text-[14px] font-medium tracking-tight text-white/55">Mod</span>
     </div>
   );
 });
@@ -106,7 +104,7 @@ const NavButtons = React.memo(() => {
         type="button"
         disabled={!canGoBack}
         onClick={() => navigate(-1)}
-        aria-label={t('nav.back', 'Back')}
+        aria-label={t('nav.back')}
         className={iconBtn}
       >
         <ChevronLeft size={18} />
@@ -114,7 +112,7 @@ const NavButtons = React.memo(() => {
       <button
         type="button"
         onClick={() => navigate(1)}
-        aria-label={t('nav.forward', 'Forward')}
+        aria-label={t('nav.forward')}
         className={iconBtn}
       >
         <ChevronRight size={18} />
@@ -131,25 +129,25 @@ const CenterNav = React.memo(() => {
   const { pathname } = useLocation();
   const shortcutLabel = isMac() ? '⌘ K' : 'Ctrl K';
   const round = (active: boolean) =>
-    `w-10 h-10 shrink-0 rounded-full flex items-center justify-center transition-colors duration-150 cursor-pointer ${
-      active ? 'bar-control is-active text-white' : 'bar-control text-white/85 hover:text-white'
+    `w-9 h-9 shrink-0 rounded-[10px] flex items-center justify-center cursor-pointer ${
+      active ? 'bar-control is-active text-white' : 'ui-icon text-white/60 hover:text-white'
     }`;
 
   return (
-    <div className="flex items-center gap-2 w-full max-w-[560px]">
+    <div className="flex items-center gap-2 w-full max-w-[480px]">
       <button
         type="button"
         onClick={() => navigate('/search')}
-        className="bar-control flex-1 min-w-0 flex items-center gap-2.5 h-10 px-4 rounded-full text-white/65 hover:text-white transition-colors cursor-pointer"
+        className="bar-control flex-1 min-w-0 flex items-center gap-2.5 h-9 pl-3 pr-2 rounded-[10px] text-white/62 hover:text-white/80 cursor-pointer"
       >
-        <Search size={17} className="shrink-0" />
-        <span className="truncate flex-1 text-left text-[14px]">{t('titlebar.search')}</span>
+        <Search size={16} className="shrink-0" />
+        <span className="truncate flex-1 text-left text-[13.5px]">{t('titlebar.search')}</span>
         <kbd
           onClick={(e) => {
             e.stopPropagation();
             window.dispatchEvent(new CustomEvent('sc:open-command-palette'));
           }}
-          className="hidden md:inline text-[11px] font-semibold px-2 py-0.5 rounded-md bar-control text-white/55 shrink-0"
+          className="hidden md:inline font-[inherit] text-[11px] font-medium px-1.5 py-0.5 rounded-md bar-control text-white/55 shrink-0"
         >
           {shortcutLabel}
         </kbd>
@@ -170,7 +168,7 @@ const ImportDialog = React.lazy(() =>
   import('../music/ImportDialog').then((m) => ({ default: m.ImportDialog })),
 );
 
-/** White "Import" pill: move playlists in by link, from Yandex Music or as text. */
+/** "Import": move playlists in by link, from Yandex Music or as text. */
 const ImportButton = React.memo(() => {
   const { t } = useTranslation();
   const [open, setOpen] = React.useState(false);
@@ -179,7 +177,7 @@ const ImportButton = React.memo(() => {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="hidden md:flex items-center gap-2 h-8 px-3.5 mr-1 rounded-full bar-control text-white/85 hover:text-white text-[13px] font-bold cursor-pointer"
+        className="hidden md:flex items-center gap-2 h-8 px-2.5 mr-0.5 rounded-lg ui-icon text-white/60 hover:text-white text-[13px] font-medium cursor-pointer"
       >
         <Import size={15} />
         {t('import.button')}
@@ -212,7 +210,7 @@ const SettingsButton = React.memo(() => {
 function MacMiniPlayerButton() {
   const { t } = useTranslation();
   const enter = useMiniPlayerStore((state) => state.enter);
-  const entering = useMiniPlayerStore((state) => state.entering);
+  const entering = useMiniPlayerStore((state) => state.busy);
   const label = t('window.openMiniPlayer');
   return (
     <button
@@ -236,6 +234,7 @@ export const Titlebar = React.memo(() => {
 
   return (
     <div
+      data-ui="titlebar"
       className={`h-12 relative z-20 flex items-center justify-between gap-3 select-none shrink-0 ${mac ? 'pl-[84px] pr-2' : 'pl-2'}`}
       data-tauri-drag-region
     >

@@ -1,12 +1,14 @@
 import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { dur, fc } from '../../lib/formatters';
-import { Calendar, ListMusic, Loader2, Music } from '../../lib/icons';
-import { getArtistDisplay } from '../../lib/track-display';
+import { Calendar, ListMusic, Music } from '../../lib/icons';
+import { getArtistDisplay, getDisplayTitle } from '../../lib/track-display';
+import { foldUploads } from '../../lib/track-variants';
 import type { Track } from '../../stores/player';
 import { TrackTableRow } from '../music/TrackTableRow';
 import { Segmented } from '../ui/Segmented';
 import { VirtualList } from '../ui/VirtualList';
+import { Nothing, RowsWait } from '../ui/Waiting';
 import type { TracksSort } from './types';
 import { useArtistTracks } from './useArtistData';
 
@@ -83,7 +85,7 @@ function ArtistTracksTabImpl({
 }: ArtistTracksTabProps) {
   const { t } = useTranslation();
   const query = useArtistTracks(artistId, role, sort);
-  const tracks = query.data ?? [];
+  const tracks = useMemo(() => foldUploads(query.data ?? []), [query.data]);
   const { available, wanted } = useMemo(() => partition(tracks), [tracks]);
   const yearBuckets = useMemo(
     () => (view === 'years' ? groupByYear(available) : []),
@@ -97,29 +99,14 @@ function ArtistTracksTabImpl({
     () => tracks.reduce((acc, x) => acc + (x.duration ?? 0), 0),
     [tracks],
   );
-  const taggedYears = useMemo(
-    () => yearBuckets.filter((b) => b.year != null).length,
-    [yearBuckets],
-  );
 
-  if (query.isLoading) {
-    return (
-      <div className="py-24 flex justify-center">
-        <Loader2 size={28} className="text-white/20 animate-spin" />
-      </div>
-    );
-  }
-
+  if (query.isLoading) return <RowsWait />;
   if (tracks.length === 0) {
     return (
-      <div className="py-24 flex flex-col items-center gap-4">
-        <div className="w-16 h-16 rounded-2xl flex items-center justify-center ui-card">
-          <Music size={24} className="text-white/15" />
-        </div>
-        <p className="text-white/30 text-sm">
-          {role === 'primary' ? t('artist.noTracks') : t('artist.noAppearances')}
-        </p>
-      </div>
+      <Nothing
+        icon={<Music size={40} />}
+        title={t(role === 'primary' ? 'artist.noTracks' : 'artist.noAppearances')}
+      />
     );
   }
 
@@ -147,12 +134,7 @@ function ArtistTracksTabImpl({
               ]}
             />
           </div>
-          <span className="text-[13px] text-white/50 tabular-nums">
-            {fc(tracks.length)} · {dur(totalDuration)}
-            {view === 'years' && taggedYears > 0 && (
-              <span className="ml-2 text-white/35">· {taggedYears} y</span>
-            )}
-          </span>
+          <span className="text-[13px] text-white/70 tabular-nums">{dur(totalDuration)}</span>
         </div>
       )}
 
@@ -178,7 +160,7 @@ function ArtistTracksTabImpl({
         <div className="space-y-3 pt-4">
           <div className="flex items-center gap-3 px-2">
             <span className="text-[15px] font-bold text-white/80">{t('artist.comingSoon')}</span>
-            <span className="text-[13px] text-white/40 tabular-nums">{fc(wanted.length)}</span>
+            <span className="text-[13px] text-white/55 tabular-nums">{fc(wanted.length)}</span>
             <div className="flex-1 h-px bg-white/[0.06]" />
           </div>
           <div className="flex flex-col">
@@ -203,7 +185,7 @@ const YearBlock = memo(({ bucket, queue }: { bucket: YearBucket; queue: Track[] 
           <span className="font-black leading-none tabular-nums tracking-tight whitespace-nowrap text-white text-[clamp(40px,6vw,64px)]">
             {bucket.year ?? '∞'}
           </span>
-          <span className="text-[12px] text-white/45 md:text-right whitespace-nowrap">
+          <span className="text-[12px] text-white/55 md:text-right whitespace-nowrap">
             {bucket.year != null ? t('artist.releaseYear') : t('artist.unknownYear')} ·{' '}
             {bucket.items.length} · {dur(total)}
           </span>
@@ -223,13 +205,13 @@ const YearBlock = memo(({ bucket, queue }: { bucket: YearBucket; queue: Track[] 
 /** A track the catalog knows about but cannot play yet: dimmed, laid out like TrackTableRow. */
 const WantedRow = memo(({ track, index }: { track: Track; index: number }) => (
   <div className="grid grid-cols-[32px_minmax(0,1fr)_56px] items-center gap-4 px-4 h-14 opacity-50 select-none">
-    <span className="text-center text-[14px] tabular-nums text-white/50">{index + 1}</span>
+    <span className="text-center text-[14px] tabular-nums text-white/62">{index + 1}</span>
     <div className="flex items-center gap-3 min-w-0">
-      <div className="w-10 h-10 rounded bg-white/[0.06] shrink-0 flex items-center justify-center text-white/30">
+      <div className="w-10 h-10 rounded bg-white/[0.06] shrink-0 flex items-center justify-center text-white/55">
         <Music size={16} />
       </div>
       <div className="min-w-0">
-        <p className="truncate text-[15px] text-white">{track.title}</p>
+        <p className="truncate text-[15px] text-white">{getDisplayTitle(track)}</p>
         <p className="truncate text-[13px] text-white/55">{getArtistDisplay(track).primary}</p>
       </div>
     </div>

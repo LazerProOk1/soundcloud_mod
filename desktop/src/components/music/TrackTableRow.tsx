@@ -1,11 +1,15 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { cancelPreload, preloadTrack } from '../../lib/audio';
 import { art, dur } from '../../lib/formatters';
-import { Music, Trash2 } from '../../lib/icons';
+import { Trash2 } from '../../lib/icons';
 import { useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
 import { openTrackMenu } from '../../lib/useTrackContextMenu';
 import { useTrackPlay } from '../../lib/useTrackPlay';
 import type { Track } from '../../stores/player';
+import { IceIcon } from '../ui/IceIcon';
+import { NowLight, NowTime, PlayingMark } from '../ui/PlayingMark';
+import { Sleeve } from '../ui/Sleeve';
 import { CacheBadge } from './CacheBadge';
 import { LikeButton } from './LikeButton';
 
@@ -35,6 +39,7 @@ export const TrackTableRow = React.memo(function TrackTableRow({
   /** The list hides its album column (hardly any track has one). */
   noAlbum?: boolean;
 }) {
+  const { t } = useTranslation();
   const { isThis, isThisPlaying, togglePlay } = useTrackPlay(track, queue);
   const title = useDisplayTitle(track);
   const artist = useArtistDisplay(track);
@@ -48,39 +53,27 @@ export const TrackTableRow = React.memo(function TrackTableRow({
       onMouseLeave={cancelPreload}
       onContextMenu={(e) => openTrackMenu(e, track)}
       style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 56px' }}
-      className={`group grid ${noAlbum ? TRACK_GRID_NO_ALBUM : TRACK_GRID} items-center gap-4 px-4 h-14 rounded-md select-none transition-colors duration-150 ${
-        isThis ? 'bg-white/[0.08]' : 'hover:bg-white/[0.06]'
+      className={`group grid ${noAlbum ? TRACK_GRID_NO_ALBUM : TRACK_GRID} items-center gap-4 px-4 h-14 rounded-[10px] select-none transition-colors duration-150 ${
+        isThis ? 'now-row' : 'hover:bg-white/[0.04]'
       }`}
     >
+      {isThis && <NowLight cover={cover} />}
       <button
         type="button"
         onClick={togglePlay}
-        className="w-8 h-8 flex items-center justify-center text-[14px] tabular-nums text-white/50 cursor-pointer"
+        aria-label={t(isThisPlaying ? 'track.pause' : 'track.play')}
+        className={`w-8 h-8 flex items-center justify-center text-[13px] tabular-nums cursor-pointer ${isThis ? 'text-white' : 'text-white/55'}`}
       >
-        {isThisPlaying ? (
-          <span className="flex items-end gap-[2px] h-3.5" aria-hidden>
-            <span className="eq-bar w-[3px] h-full bg-accent rounded-sm" />
-            <span className="eq-bar w-[3px] h-full bg-accent rounded-sm" />
-            <span className="eq-bar w-[3px] h-full bg-accent rounded-sm" />
-          </span>
-        ) : (
-          <>
-            <span className={`group-hover:hidden ${isThis ? 'text-accent' : ''}`}>{index + 1}</span>
-            <svg
-              className="hidden group-hover:block"
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="white"
-            >
-              <path d="M8 5v14l11-7z" />
-            </svg>
-          </>
-        )}
+        <span className="flex group-hover:hidden">
+          {isThis ? <PlayingMark playing={isThisPlaying} /> : index + 1}
+        </span>
+        <span className="hidden text-white group-hover:flex">
+          <IceIcon name={isThisPlaying ? 'pause' : 'play'} size={18} solid />
+        </span>
       </button>
 
       <div className="flex items-center gap-3 min-w-0">
-        <div className="w-10 h-10 rounded overflow-hidden bg-white/[0.06] shrink-0">
+        <div className="w-10 h-10 rounded-md overflow-hidden bg-white/[0.06] shrink-0">
           {cover ? (
             <img
               src={cover}
@@ -90,14 +83,18 @@ export const TrackTableRow = React.memo(function TrackTableRow({
               decoding="async"
             />
           ) : (
-            <div className="w-full h-full flex items-center justify-center text-white/30">
-              <Music size={16} />
-            </div>
+            <Sleeve name={track.title} />
           )}
         </div>
         <div className="min-w-0">
-          <p className={`truncate text-[15px] ${isThis ? 'text-accent' : 'text-white'}`}>{title}</p>
-          <p className="flex items-center gap-1.5 text-[13px] text-white/55">
+          <p
+            className={`truncate text-[14.5px] text-white ${isThis ? 'font-bold' : 'font-medium'}`}
+          >
+            {title}
+          </p>
+          <p
+            className={`flex items-center gap-1.5 text-[13px] ${isThis ? 'text-white/80' : 'text-white/55'}`}
+          >
             <CacheBadge urn={track.urn} />
             <span className="truncate">{artist.primary}</span>
           </p>
@@ -111,20 +108,20 @@ export const TrackTableRow = React.memo(function TrackTableRow({
       {onRemove ? (
         <span className="flex items-center justify-end">
           <span className="text-[13px] tabular-nums text-white/55 group-hover:hidden">
-            {dur(track.duration)}
+            {isThis ? <NowTime /> : dur(track.duration)}
           </span>
           <button
             type="button"
             onClick={() => onRemove(track)}
             title={removeLabel}
-            className="hidden group-hover:flex w-8 h-8 items-center justify-center rounded-full text-white/50 hover:text-red-400 hover:bg-red-500/10 cursor-pointer"
+            className="hidden group-hover:flex w-8 h-8 items-center justify-center rounded-full text-white/62 hover:text-red-400 hover:bg-red-500/10 cursor-pointer"
           >
             <Trash2 size={15} />
           </button>
         </span>
       ) : (
         <span className="text-right text-[13px] tabular-nums text-white/55">
-          {dur(track.duration)}
+          {isThis ? <NowTime /> : dur(track.duration)}
         </span>
       )}
     </div>

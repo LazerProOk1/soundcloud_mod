@@ -4,11 +4,50 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>SoundCloud Mod</title>
+    <style>
+      /* Here and not in the bundle: this is on the screen before the bundle is. App.tsx shows the same. */
+      .launch {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 26px;
+        background: radial-gradient(110% 80% at 50% 118%, #a83a0c, #35101c 48%, #0c090d 82%);
+        color: #fff;
+        font: 700 24px/1 Onest, system-ui, sans-serif;
+        letter-spacing: -0.035em;
+      }
+      .launch span {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        height: 72px;
+      }
+      .launch i {
+        width: 7px;
+        height: 100%;
+        border-radius: 4px;
+        background: #fff;
+        transform: scaleY(0.16);
+        animation: launch 0.62s ease-in-out infinite alternate;
+      }
+      .launch i:nth-child(2) { animation-delay: -0.52s; }
+      .launch i:nth-child(3) { animation-delay: -0.41s; }
+      .launch i:nth-child(4) { animation-delay: -0.31s; }
+      .launch i:nth-child(5) { animation-delay: -0.21s; }
+      .launch i:nth-child(6) { animation-delay: -0.1s; }
+      @keyframes launch { to { transform: scaleY(1); } }
+      @media (prefers-reduced-motion: reduce) {
+        .launch i { animation: none; transform: scaleY(0.6); }
+      }
+    </style>
   </head>
   <body>
     <div id="root">
-      <div id="launch-status" role="status" style="position:fixed;inset:0;display:grid;place-items:center;background:#17171b;color:#eee;font:500 16px system-ui">
-        <span>SoundCloud Mod · …</span>
+      <div id="launch-status" class="launch" role="status" aria-label="SoundCloud Mod">
+        <span><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        SoundCloud Mod
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

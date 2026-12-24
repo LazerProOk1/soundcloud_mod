@@ -1,6 +1,8 @@
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
-import { tauriStorage } from '../lib/tauri-storage';
+import { persist } from 'zustand/middleware';
+import type { StreamFormat } from '../lib/stream-format';
+import { quietStorage } from '../lib/tauri-storage';
+import type { TrackVideo } from '../lib/video-pick';
 
 export interface EnrichmentArtist {
   id: string;
@@ -63,6 +65,7 @@ export interface Track {
   reposts_count?: number;
   user_favorite?: boolean;
   access?: 'playable' | 'preview' | 'blocked';
+  sharing?: 'public' | 'private';
   publisher_metadata?: {
     artist?: string | null;
     album_title?: string | null;
@@ -79,11 +82,10 @@ export interface Track {
     permalink_url: string;
   };
   enrichment?: TrackEnrichment;
+  videos?: TrackVideo[];
 }
 
 type RepeatMode = 'off' | 'one' | 'all';
-export type PlaybackQuality = 'hq' | 'sq';
-export type PlaybackSource = 'storage' | 'api';
 
 export const PLAYBACK_RATE_MIN = 0.5;
 export const PLAYBACK_RATE_MAX = 2.0;
@@ -143,8 +145,8 @@ interface PlayerState {
   downloadProgress: number | null;
   /** True while fetching/decoding audio for the active track */
   isBuffering: boolean;
-  playbackQuality: PlaybackQuality | null;
-  playbackSource: PlaybackSource | null;
+  /** The format of the file that plays; null until it is known. */
+  stream: StreamFormat | null;
 
   play: (track: Track, queue?: Track[]) => void;
   playFromQueue: (index: number) => void;
@@ -173,7 +175,7 @@ interface PlayerState {
   toggleRepeat: () => void;
   setCurrentTrackAccess: (access: Track['access']) => void;
   replaceTrackMetadata: (track: Track) => void;
-  setPlaybackTransport: (quality: PlaybackQuality | null, source: PlaybackSource | null) => void;
+  setStream: (stream: StreamFormat | null) => void;
   setBuffering: (v: boolean) => void;
 }
 
@@ -191,8 +193,7 @@ export const usePlayerStore = create<PlayerState>()(
       repeat: 'off',
       downloadProgress: null,
       isBuffering: false,
-      playbackQuality: null,
-      playbackSource: null,
+      stream: null,
       playbackRate: PLAYBACK_RATE_DEFAULT,
       pitchSemitones: 0,
       pitchControlMode: 'auto',
@@ -356,12 +357,8 @@ export const usePlayerStore = create<PlayerState>()(
         set((s) => {
           const removed = s.queue[index];
           const queue = s.queue.filter((_, i) => i !== index);
-          const queueIndex =
-            index < s.queueIndex
-              ? s.queueIndex - 1
-              : index === s.queueIndex
-                ? Math.min(s.queueIndex, queue.length - 1)
-                : s.queueIndex;
+          // Without the playing track the queue goes on from the one after it, not past that.
+          const queueIndex = index <= s.queueIndex ? s.queueIndex - 1 : s.queueIndex;
           let originalQueue = s.originalQueue;
           if (originalQueue && removed) {
             const oq = [...originalQueue];
@@ -464,19 +461,14 @@ export const usePlayerStore = create<PlayerState>()(
           };
         }),
 
-      setPlaybackTransport: (quality, source) =>
-        set((state) =>
-          state.playbackQuality === quality && state.playbackSource === source
-            ? state
-            : { playbackQuality: quality, playbackSource: source },
-        ),
+      setStream: (stream) => set({ stream }),
 
       setBuffering: (isBuffering) =>
         set((state) => (state.isBuffering === isBuffering ? state : { isBuffering })),
     }),
     {
       name: 'sc-player',
-      storage: createJSONStorage(() => tauriStorage),
+      storage: quietStorage(),
       version: 3,
       partialize: (state) => ({
         volume: state.volume,

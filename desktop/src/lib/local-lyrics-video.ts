@@ -160,32 +160,3 @@ export function detachLyricsVideo(key: string, signal: AbortSignal): Promise<nul
     done(null);
   });
 }
-
-type Prefs = { enabled: boolean; darkness: number };
-export const DEFAULT_VIDEO_PREFS: Prefs = { enabled: false, darkness: 72 };
-export const MIN_VIDEO_DARKNESS = 64;
-export const MAX_VIDEO_DARKNESS = 92;
-
-function prefsKey(profile: string) {
-  return `sc-video-background:${profile}`;
-}
-
-export function readVideoPrefs(profile: string): Prefs {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(prefsKey(profile)) ?? 'null');
-    const darkness = parsed?.darkness;
-    return {
-      enabled: parsed?.enabled === true,
-      darkness:
-        typeof darkness === 'number' && Number.isFinite(darkness)
-          ? Math.max(MIN_VIDEO_DARKNESS, Math.min(MAX_VIDEO_DARKNESS, darkness))
-          : DEFAULT_VIDEO_PREFS.darkness,
-    };
-  } catch {
-    return DEFAULT_VIDEO_PREFS;
-  }
-}
-
-export function persistVideoPrefs(profile: string, prefs: Prefs) {
-  localStorage.setItem(prefsKey(profile), JSON.stringify(prefs));
-}

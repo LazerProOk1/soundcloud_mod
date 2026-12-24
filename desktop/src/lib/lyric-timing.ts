@@ -9,6 +9,8 @@ export interface LyricLine {
   time: number;
   text: string;
   words?: TimedLyricWord[];
+  /** Who sings it, where a text of the song says so. */
+  singer?: string;
 }
 
 function timestampMs(m: string, s: string, fraction = ''): number {

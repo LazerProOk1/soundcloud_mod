@@ -26,12 +26,12 @@ const tracks = titles.map((title,i)=>({
 }));
 for (const [i,t] of tracks.entries()) {
   const lines = i === 4 ? '[00:00.00]<00:00.00>One <00:01.00>two\n[00:04.00]<00:04.00>Three' :
-    '[00:00.00]First line\n[00:04.00]Second line';
+    '[00:00.00]<00:00.00>First <00:01.00>line\n[00:04.00]<00:04.00>Second <00:05.00>line';
   q.setQueryData(lyricsQueryKey(t), i===2 ? null : i===3 ? {source:'lrclib',plain:'Plain lyrics',synced:null}
     : {source:'lrclib',plain:null,synced:parseLRC(lines)});
 }
 q.setQueryData(['lyrics','search','Fixture Artist','Replacement',30000], {
-  source:'lrclib', synced:parseLRC('[00:00.00]Replacement verse'), plain:null,
+  source:'lrclib', synced:parseLRC('[00:00.00]<00:00.00>Replacement <00:01.00>verse'), plain:null,
 });
 usePlayerStore.getState().setQueue(tracks);
 usePlayerStore.getState().playFromQueue(0);

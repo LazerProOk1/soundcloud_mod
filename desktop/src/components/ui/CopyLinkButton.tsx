@@ -1,39 +1,23 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, LinkIcon as Link } from '../../lib/icons';
+import { Check, LinkIcon } from '../../lib/icons';
 import { cleanPermalink } from '../../lib/permalink';
+import { Button } from './Button';
 
-export function CopyLinkButton({
-  url,
-  size = 'md',
-}: {
-  url: string | undefined;
-  size?: 'sm' | 'md';
-}) {
+export function CopyLinkButton({ url }: { url: string }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
-
-  const handleCopy = useCallback(() => {
-    if (!url) return;
-    navigator.clipboard.writeText(cleanPermalink(url));
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }, [url]);
-
-  if (!url) return null;
-
-  const iconSize = size === 'sm' ? 13 : 15;
-
   return (
-    <button
-      type="button"
-      onClick={handleCopy}
-      className={`inline-flex items-center gap-2 font-semibold transition-colors duration-200 cursor-pointer rounded-full ${
-        copied ? 'bg-emerald-500/15 text-emerald-300' : 'bar-control text-white/85 hover:text-white'
-      } ${size === 'sm' ? 'h-8 px-3.5 text-[12px]' : 'h-11 px-5 text-[13px]'}`}
+    <Button
+      className="px-4"
+      icon={copied ? <Check size={17} /> : <LinkIcon size={17} />}
+      onClick={() => {
+        navigator.clipboard.writeText(cleanPermalink(url));
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      }}
     >
-      {copied ? <Check size={iconSize} className="text-emerald-400" /> : <Link size={iconSize} />}
-      {copied ? t('auth.copied') : t('auth.copyLink')}
-    </button>
+      {t(copied ? 'auth.copied' : 'auth.copyLink')}
+    </Button>
   );
 }

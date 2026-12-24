@@ -4,45 +4,48 @@ import { AlbumCast } from '../components/album/AlbumCast';
 import { AlbumHero } from '../components/album/AlbumHero';
 import { AlbumTrackList } from '../components/album/AlbumTrackList';
 import { useAlbumDetail } from '../components/album/useAlbumData';
-import { USER_PAGE_KEYFRAMES } from '../components/user/keyframes';
-import { Loader2 } from '../lib/icons';
+import { AlbumCard } from '../components/artist/ArtistAlbumsTab';
+import { useArtistAlbums } from '../components/artist/useArtistData';
+import { HorizontalScroll } from '../components/ui/HorizontalScroll';
+import { PageLight } from '../components/ui/PageLight';
+import { PageFailed, PageWait } from '../components/ui/Waiting';
+import { art } from '../lib/formatters';
 
 export function AlbumPage() {
   const { id } = useParams<{ id: string }>();
   const { t } = useTranslation();
-
   const album = useAlbumDetail(id);
   const data = album.data;
+  const artist = data?.primary_artist;
+  const { data: albums = [] } = useArtistAlbums(artist?.id);
+  const others = albums.filter((other) => other.id !== data?.id);
 
-  if (album.isLoading || (!data && !album.error)) {
-    return (
-      <div className="relative w-full min-h-screen flex items-center justify-center">
-        <Loader2 size={28} className="text-white/30 animate-spin" />
-      </div>
-    );
-  }
-
-  if (album.error || !data) {
-    return (
-      <div className="relative w-full min-h-screen flex items-center justify-center text-white/40 text-sm">
-        {t('common.error')}
-      </div>
-    );
+  if (!data) {
+    return album.error ? <PageFailed onRetry={() => void album.refetch()} /> : <PageWait />;
   }
 
   return (
-    <>
-      <style>{USER_PAGE_KEYFRAMES}</style>
-      <div className="relative w-full min-h-screen">
-        <div
-          className="relative z-10 w-full max-w-[1480px] mx-auto px-4 md:px-8 pt-10 md:pt-16 pb-32 flex flex-col gap-10"
-          style={{ isolation: 'isolate' }}
-        >
-          <AlbumHero album={data} />
-          <AlbumCast artists={data.artists} />
-          <AlbumTrackList tracks={data.tracks} />
-        </div>
+    <div className="relative min-h-screen w-full">
+      <PageLight cover={art(data.cover_url, 't300x300')} />
+      <div className="person-page flex flex-col gap-12">
+        <AlbumHero album={data} />
+        <AlbumTrackList tracks={data.tracks} />
+        <AlbumCast artists={data.artists.filter((other) => other.id !== artist?.id)} />
+        {others.length > 0 && (
+          <section>
+            <h2 className="mb-5 text-[24px] font-bold tracking-[-0.03em] text-white">
+              {t('album.more')}
+            </h2>
+            <HorizontalScroll>
+              {others.map((other) => (
+                <div key={other.id} className="w-[176px] shrink-0">
+                  <AlbumCard album={other} />
+                </div>
+              ))}
+            </HorizontalScroll>
+          </section>
+        )}
       </div>
-    </>
+    </div>
   );
 }

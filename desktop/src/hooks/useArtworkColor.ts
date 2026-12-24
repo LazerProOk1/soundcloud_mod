@@ -13,6 +13,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import { loadCover } from '../lib/cover-image';
 
 /* ── Types ──────────────────────────────────────────────────── */
 
@@ -34,7 +35,7 @@ const CACHE_MAX = 40;
 
 /* ── Cache ──────────────────────────────────────────────────── */
 
-const cache = new Map<string, ArtworkColors | null>();
+const cache = new Map<string, ArtworkColors>();
 
 function pruneCache(): void {
   if (cache.size <= CACHE_MAX) return;
@@ -44,9 +45,9 @@ function pruneCache(): void {
 }
 
 /** Reading refreshes recency, so a track that stays in rotation is never evicted. */
-function cacheGet(url: string): ArtworkColors | null | undefined {
-  if (!cache.has(url)) return undefined;
-  const value = cache.get(url) ?? null;
+function cacheGet(url: string): ArtworkColors | undefined {
+  const value = cache.get(url);
+  if (!value) return undefined;
   cache.delete(url);
   cache.set(url, value);
   return value;
@@ -150,73 +151,62 @@ function ensureVisible(rgb: RGB): RGB {
 /* ── Extraction ─────────────────────────────────────────────── */
 
 async function extractColors(url: string): Promise<ArtworkColors | null> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
+  const img = await loadCover(url);
+  if (!img) return null;
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = SAMPLE_SIZE;
+    canvas.height = SAMPLE_SIZE;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) {
+      return null;
+    }
 
-    img.onload = () => {
-      try {
-        const canvas = document.createElement('canvas');
-        canvas.width = SAMPLE_SIZE;
-        canvas.height = SAMPLE_SIZE;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (!ctx) {
-          resolve(null);
-          return;
-        }
+    ctx.drawImage(img, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
+    const data = ctx.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE).data;
 
-        ctx.drawImage(img, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
-        const data = ctx.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE).data;
+    // Collect non-transparent, non-greyscale pixels
+    const pixels: RGB[] = [];
+    for (let i = 0; i < data.length; i += 4) {
+      const a = data[i + 3];
+      if (a < 128) continue; // skip transparent
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      // Skip near-greyscale pixels (not interesting for colour extraction)
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      if (max - min < 16) continue;
+      pixels.push([r, g, b]);
+    }
 
-        // Collect non-transparent, non-greyscale pixels
-        const pixels: RGB[] = [];
-        for (let i = 0; i < data.length; i += 4) {
-          const a = data[i + 3];
-          if (a < 128) continue; // skip transparent
-          const r = data[i];
-          const g = data[i + 1];
-          const b = data[i + 2];
-          // Skip near-greyscale pixels (not interesting for colour extraction)
-          const max = Math.max(r, g, b);
-          const min = Math.min(r, g, b);
-          if (max - min < 16) continue;
-          pixels.push([r, g, b]);
-        }
-
-        if (pixels.length < K * 4) {
-          // Fallback: use all pixels including grey ones
-          const allPixels: RGB[] = [];
-          for (let i = 0; i < data.length; i += 4) {
-            if (data[i + 3] < 128) continue;
-            allPixels.push([data[i], data[i + 1], data[i + 2]]);
-          }
-          if (allPixels.length === 0) {
-            resolve(null);
-            return;
-          }
-          const [d, s, t] = kmeans(allPixels, K, MAX_ITERS);
-          resolve({
-            dominant: ensureVisible(d),
-            secondary: ensureVisible(s),
-            tertiary: ensureVisible(t),
-          });
-          return;
-        }
-
-        const [d, s, t] = kmeans(pixels, K, MAX_ITERS);
-        resolve({
-          dominant: ensureVisible(d),
-          secondary: ensureVisible(s),
-          tertiary: ensureVisible(t),
-        });
-      } catch {
-        resolve(null);
+    if (pixels.length < K * 4) {
+      // Fallback: use all pixels including grey ones
+      const allPixels: RGB[] = [];
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] < 128) continue;
+        allPixels.push([data[i], data[i + 1], data[i + 2]]);
       }
-    };
+      if (allPixels.length === 0) {
+        return null;
+      }
+      const [d, s, t] = kmeans(allPixels, K, MAX_ITERS);
+      return {
+        dominant: ensureVisible(d),
+        secondary: ensureVisible(s),
+        tertiary: ensureVisible(t),
+      };
+    }
 
-    img.onerror = () => resolve(null);
-    img.src = url;
-  });
+    const [d, s, t] = kmeans(pixels, K, MAX_ITERS);
+    return {
+      dominant: ensureVisible(d),
+      secondary: ensureVisible(s),
+      tertiary: ensureVisible(t),
+    };
+  } catch {
+    return null;
+  }
 }
 
 /* ── Hook ───────────────────────────────────────────────────── */
@@ -232,7 +222,7 @@ export function useArtworkColor(artworkUrl: string | null | undefined): ArtworkC
 
     // Cache hit
     const cached = cacheGet(artworkUrl);
-    if (cached !== undefined) {
+    if (cached) {
       setColors(cached);
       return;
     }
@@ -241,8 +231,11 @@ export function useArtworkColor(artworkUrl: string | null | undefined): ArtworkC
 
     extractColors(artworkUrl).then((result) => {
       if (cancelled) return;
-      cache.set(artworkUrl, result);
-      pruneCache();
+      // A failure is not remembered: the next visit may have the network back.
+      if (result) {
+        cache.set(artworkUrl, result);
+        pruneCache();
+      }
       setColors(result);
     });
 
@@ -254,5 +247,5 @@ export function useArtworkColor(artworkUrl: string | null | undefined): ArtworkC
   return colors;
 }
 
-/** Re-export: единая реализация в lib/color. */
+/** One implementation for all, in lib/color. */
 export { rgbToCss } from '../lib/color';

@@ -1,4 +1,12 @@
-import { type ReactNode, type PointerEvent as ReactPointerEvent, useEffect, useRef } from 'react';
+import {
+  Children,
+  type ReactNode,
+  type PointerEvent as ReactPointerEvent,
+  startTransition,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight } from '../../lib/icons';
 import { useHorizontalWheel } from './useHorizontalWheel';
@@ -11,6 +19,8 @@ interface HorizontalScrollProps {
 
 const DRAG_THRESHOLD = 6;
 const PAGE_RATIO = 0.8;
+/** As many cards as the widest window shows; the rest follow without holding up the page. */
+const FIRST_CARDS = 10;
 
 interface ScrollArrowProps {
   side: 'prev' | 'next';
@@ -36,7 +46,7 @@ function ScrollArrow({ side, visible, label, onClick }: ScrollArrowProps) {
           : 'pointer-events-none opacity-0'
       }`}
     >
-      <Icon size={18} strokeWidth={2.5} />
+      <Icon size={18} />
     </button>
   );
 }
@@ -50,6 +60,12 @@ export function HorizontalScroll({ children, className = '' }: HorizontalScrollP
     startX: 0,
     startScrollLeft: 0,
   });
+
+  const [whole, setWhole] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => startTransition(() => setWhole(true)), 350);
+    return () => clearTimeout(id);
+  }, []);
 
   const { t } = useTranslation();
   const { canPrev, canNext, update } = useScrollEdges(ref);
@@ -132,11 +148,13 @@ export function HorizontalScroll({ children, className = '' }: HorizontalScrollP
         }}
         className={`flex gap-4 overflow-x-auto scrollbar-hide cursor-grab active:cursor-grabbing ${className}`}
         style={{
-          // Room for hover scale + shadow without clipping; negative margin keeps layout.
-          paddingTop: 12,
-          paddingBottom: 18,
-          marginTop: -12,
-          marginBottom: -18,
+          // Room for the light and the shadow of a raised cover; the negative margin keeps the
+          // layout, and the fade keeps the light from ending in a straight cut.
+          paddingTop: 24,
+          paddingBottom: 30,
+          marginTop: -24,
+          marginBottom: -30,
+          maskImage: 'linear-gradient(transparent, #000 18px, #000 calc(100% - 18px), transparent)',
           paddingLeft: 10,
           paddingRight: 10,
           marginLeft: -4,
@@ -146,7 +164,7 @@ export function HorizontalScroll({ children, className = '' }: HorizontalScrollP
           touchAction: 'pan-y',
         }}
       >
-        {children}
+        {whole ? children : Children.toArray(children).slice(0, FIRST_CARDS)}
       </div>
       <ScrollArrow
         side="prev"

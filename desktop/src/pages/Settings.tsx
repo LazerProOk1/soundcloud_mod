@@ -2,15 +2,19 @@ import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AboutSection } from '../components/settings/AboutSection';
-import { AccountSection, BackupSection } from '../components/settings/AccountSection';
+import { AccountSection } from '../components/settings/AccountSection';
 import { AppearanceSection } from '../components/settings/AppearanceSection';
 import { CacheSection } from '../components/settings/CacheSection';
+import { DiscordSection } from '../components/settings/DiscordSection';
 import { GeneralSection } from '../components/settings/GeneralSection';
 import { InterfaceSection } from '../components/settings/InterfaceSection';
-import { DiscordSection, PlaybackSection } from '../components/settings/PlaybackSection';
+import { LyricsSection } from '../components/settings/LyricsSection';
+import { PlaybackSection } from '../components/settings/PlaybackSection';
 import { ShortcutsSection } from '../components/settings/ShortcutsSection';
 import { matchSettingsGroup } from '../components/settings/settings-search';
 import { TransitionsSection } from '../components/settings/TransitionsSection';
+import { WaveSection } from '../components/settings/WaveSection';
+import { useHighlight } from '../components/ui/useHighlight';
 import {
   AudioLines,
   Command,
@@ -18,9 +22,10 @@ import {
   Globe,
   Info,
   MessageCircle,
+  MicVocal,
   Palette,
-  RotateCcw,
   Search,
+  Shuffle,
   SlidersHorizontal,
   User,
   Volume2,
@@ -30,43 +35,27 @@ import { isMac } from '../lib/platform';
 
 /** Side navigation, in page order. `id` matches the section's `SettingsSection id`. */
 const NAV: Array<{ id: string; labelKey: string; icon: React.ReactNode }> = [
-  { id: 'general', labelKey: 'settings.general', icon: <Globe size={16} /> },
-  { id: 'appearance', labelKey: 'settings.appearance', icon: <Palette size={16} /> },
-  { id: 'interface', labelKey: 'settings.interface', icon: <SlidersHorizontal size={16} /> },
-  { id: 'playback', labelKey: 'settings.playback', icon: <Volume2 size={16} /> },
-  { id: 'shortcuts', labelKey: 'shortcuts.title', icon: <Command size={16} /> },
-  { id: 'transitions', labelKey: 'settings.navTransitions', icon: <AudioLines size={16} /> },
-  { id: 'discord', labelKey: 'settings.navDiscord', icon: <MessageCircle size={16} /> },
-  { id: 'cache', labelKey: 'settings.cache', icon: <Download size={16} /> },
-  { id: 'backup', labelKey: 'settings.backup', icon: <RotateCcw size={16} /> },
-  { id: 'account', labelKey: 'settings.account', icon: <User size={16} /> },
-  { id: 'about', labelKey: 'settings.about', icon: <Info size={16} /> },
+  { id: 'general', labelKey: 'settings.general', icon: <Globe size={19} /> },
+  { id: 'appearance', labelKey: 'settings.appearance', icon: <Palette size={19} /> },
+  { id: 'interface', labelKey: 'settings.interface', icon: <SlidersHorizontal size={19} /> },
+  { id: 'playback', labelKey: 'settings.playback', icon: <Volume2 size={19} /> },
+  { id: 'transitions', labelKey: 'settings.navTransitions', icon: <Shuffle size={19} /> },
+  { id: 'lyrics', labelKey: 'settings.lyrics', icon: <MicVocal size={19} /> },
+  { id: 'wave', labelKey: 'nav.soundwave', icon: <AudioLines size={19} /> },
+  { id: 'discord', labelKey: 'settings.navDiscord', icon: <MessageCircle size={19} /> },
+  { id: 'shortcuts', labelKey: 'shortcuts.title', icon: <Command size={19} /> },
+  { id: 'cache', labelKey: 'settings.cache', icon: <Download size={19} /> },
+  { id: 'account', labelKey: 'settings.account', icon: <User size={19} /> },
+  { id: 'about', labelKey: 'settings.about', icon: <Info size={19} /> },
 ];
-
-function scrollParent(el: HTMLElement | null): HTMLElement | null {
-  for (let p = el?.parentElement ?? null; p; p = p.parentElement) {
-    if (/auto|scroll/.test(getComputedStyle(p).overflowY)) return p;
-  }
-  return null;
-}
-
-// While a nav click scrolls, the spy stays on the clicked item instead of flicking through
-// every section it passes; it takes over again when the scroll ends.
-let lockedUntil = 0;
-
-function goTo(id: string, setActive: (id: string) => void) {
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  setActive(id);
-  lockedUntil = Date.now() + 1200;
-  document
-    .getElementById(`settings-${id}`)
-    ?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
-}
 
 export function Settings() {
   const { t } = useTranslation();
   const rootRef = useRef<HTMLDivElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  useHighlight(navRef);
   const [query, setQuery] = useState('');
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [active, setActive] = useState(NAV[0].id);
@@ -84,23 +73,28 @@ export function Settings() {
       for (const section of groups) {
         const id = section.dataset.settingsId ?? '';
         const item = NAV.find((entry) => entry.id === id);
-        const container = section.querySelector<HTMLElement>(':scope > [data-settings-rows]');
-        // About uses custom markup; its first block is also its heading/action bar.
-        const header = section.firstElementChild;
-        const rows = [...(container ?? section).children].filter(
-          (el): el is HTMLElement => el instanceof HTMLElement && el !== header,
-        );
-        const heading = `${item ? t(item.labelKey) : ''} ${header?.textContent ?? ''}`;
+        const rows = [...section.querySelectorAll<HTMLElement>('[data-settings-rows] > *')];
+        const heading = `${item ? t(item.labelKey) : ''} ${section.firstElementChild?.textContent ?? ''}`;
+        const groupName = (row: HTMLElement) =>
+          row.closest('[data-settings-group]')?.querySelector('h3')?.textContent ?? '';
         const matches = matchSettingsGroup(
           query,
           heading,
-          rows.length ? rows.map((row) => row.textContent ?? '') : [''],
+          rows.length ? rows.map((row) => `${groupName(row)} ${row.textContent}`) : [''],
         );
         rows.forEach((row, i) => {
           row.hidden = !matches[i];
         });
-        section.hidden = !matches.some(Boolean);
-        if (section.hidden) next.add(id);
+        for (const group of section.querySelectorAll<HTMLElement>('[data-settings-group]')) {
+          group.hidden = !group.querySelector('[data-settings-rows] > :not([hidden])');
+        }
+        // The picture explains the whole page, not the one row that was looked for.
+        const stage = section.querySelector<HTMLElement>('[data-settings-stage]');
+        if (stage) stage.hidden = !!query.trim();
+        const found = matches.some(Boolean);
+        if (!found) next.add(id);
+        // The search shows everything it found; otherwise one section fills the page.
+        section.hidden = query.trim() ? !found : id !== active;
       }
       setHidden((prev) =>
         prev.size === next.size && [...next].every((id) => prev.has(id)) ? prev : next,
@@ -113,7 +107,7 @@ export function Settings() {
     for (const section of groups)
       observer.observe(section, { childList: true, characterData: true, subtree: true });
     return () => observer.disconnect();
-  }, [query, sections, t]);
+  }, [query, active, sections, t]);
 
   useEffect(() => {
     const findInSettings = (e: KeyboardEvent) => {
@@ -142,143 +136,119 @@ export function Settings() {
     return () => window.removeEventListener('keydown', findInSettings);
   }, []);
 
-  // Scroll spy: the active item is the last section whose top has passed the upper third.
-  // Re-run when the search hides sections, so the highlight never points at a hidden one.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `hidden` only triggers a recount
-  useEffect(() => {
-    const scroller = scrollParent(rootRef.current);
-    if (!scroller) return;
-    const onScroll = () => {
-      if (Date.now() < lockedUntil) return;
-      const line = scroller.getBoundingClientRect().top + scroller.clientHeight / 3;
-      let current = sections().find((s) => !s.hidden)?.dataset.settingsId ?? NAV[0].id;
-      for (const s of sections()) {
-        if (!s.hidden && s.getBoundingClientRect().top <= line)
-          current = s.dataset.settingsId ?? current;
-      }
-      // At the very bottom the last sections can't reach the line: pick the last visible one.
-      if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4) {
-        const visible = sections().filter((s) => !s.hidden);
-        current = visible[visible.length - 1]?.dataset.settingsId ?? current;
-      }
-      setActive(current);
-    };
-    onScroll();
-    const onScrollEnd = () => {
-      lockedUntil = 0;
-    };
-    scroller.addEventListener('scroll', onScroll, { passive: true });
-    scroller.addEventListener('scrollend', onScrollEnd);
-    return () => {
-      scroller.removeEventListener('scroll', onScroll);
-      scroller.removeEventListener('scrollend', onScrollEnd);
-    };
-  }, [sections, hidden]);
+  const open = (id: string) => {
+    setQuery('');
+    setActive(id);
+    pageRef.current?.scrollTo({ top: 0 });
+  };
 
   const nav = NAV.filter((item) => !hidden.has(item.id));
   const nothingFound = query.trim() !== '' && nav.length === 0;
 
-  const navButton = (item: (typeof NAV)[number], compact: boolean) => (
-    <button
-      key={item.id}
-      type="button"
-      onClick={() => goTo(item.id, setActive)}
-      aria-current={active === item.id ? 'true' : undefined}
-      className={`press flex shrink-0 items-center gap-3 rounded-full text-left text-[13px] font-semibold cursor-pointer ${
-        compact ? 'h-8 px-3.5' : 'h-9 w-full px-3'
-      } ${
-        active === item.id
-          ? 'bar-control is-active text-white'
-          : 'ui-icon text-white/55 hover:text-white'
-      }`}
-    >
-      {!compact && (
-        <span className={active === item.id ? 'text-[var(--color-accent)]' : ''}>{item.icon}</span>
+  const navButton = (item: (typeof NAV)[number]) => {
+    const current = !query.trim() && active === item.id;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => open(item.id)}
+        aria-current={current ? 'page' : undefined}
+        className={`flex h-11 shrink-0 items-center gap-3.5 rounded-[12px] px-3.5 text-left text-[14.5px] font-medium transition-colors cursor-pointer @3xl:w-full ${
+          current ? 'text-white' : 'text-white/75 hover:text-white'
+        }`}
+      >
+        {item.icon}
+        {t(item.labelKey)}
+      </button>
+    );
+  };
+
+  const search = (
+    <div className="relative">
+      <Search
+        size={16}
+        className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-white/60"
+      />
+      <input
+        ref={searchRef}
+        type="search"
+        aria-label={t('settings.searchPlaceholder')}
+        aria-keyshortcuts="Control+F Meta+F"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && query) {
+            e.preventDefault();
+            e.stopPropagation();
+            setQuery('');
+          }
+        }}
+        placeholder={t('settings.searchPlaceholder')}
+        className="bar-control h-10 w-full rounded-full border border-transparent pl-10 pr-14 text-[14px] text-white outline-none placeholder:text-white/55 focus:border-white/25 [&::-webkit-search-cancel-button]:hidden"
+      />
+      {query ? (
+        <button
+          type="button"
+          onClick={() => {
+            setQuery('');
+            searchRef.current?.focus();
+          }}
+          aria-label={t('common.clear')}
+          className="absolute right-2.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center ui-icon rounded-full text-white/60 hover:text-white cursor-pointer"
+        >
+          <X size={15} />
+        </button>
+      ) : (
+        <kbd
+          aria-hidden="true"
+          className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[12px] text-white/55"
+        >
+          {isMac() ? '⌘ F' : 'Ctrl F'}
+        </kbd>
       )}
-      {t(item.labelKey)}
-    </button>
+    </div>
   );
 
   return (
     // Breakpoints follow the width of the content area (a container query), not the window:
     // with the sidebar open, a 1000 px window left the settings themselves under 500 px.
-    <div className="@container">
-      <div className="mx-auto flex max-w-5xl gap-8 p-6 pb-4">
-        <nav aria-label={t('settings.title')} className="hidden w-44 shrink-0 @3xl:block">
-          <div className="sticky top-6 space-y-0.5">
-            {nav.map((item) => navButton(item, false))}
-          </div>
-        </nav>
+    // The list and the page scroll each on its own: the wheel moves what is under the pointer.
+    <div className="@container absolute inset-0">
+      <div className="mx-auto flex h-full max-w-[1160px] flex-col @3xl:flex-row">
+        <aside className="settings-nav shrink-0 space-y-4 px-6 pt-8 @3xl:w-[284px] @3xl:pt-10">
+          <h1 className="px-3.5 text-[24px] font-bold tracking-[-0.035em] text-white">
+            {t('settings.title')}
+          </h1>
+          {search}
+          <nav
+            ref={navRef}
+            aria-label={t('settings.title')}
+            className="settings-list -mx-6 flex gap-1 px-6 @3xl:flex-col @3xl:gap-0.5"
+          >
+            {nav.map(navButton)}
+          </nav>
+        </aside>
 
-        <div ref={rootRef} className="min-w-0 max-w-2xl flex-1 space-y-6">
-          <h1 className="syne text-3xl text-white">{t('settings.title')}</h1>
-
-          <div className="relative">
-            <Search
-              size={15}
-              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/35"
-            />
-            <input
-              ref={searchRef}
-              type="search"
-              aria-label={t('settings.searchPlaceholder')}
-              aria-keyshortcuts="Control+F Meta+F"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape' && query) {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setQuery('');
-                }
-              }}
-              placeholder={t('settings.searchPlaceholder')}
-              className="bar-control h-10 w-full rounded-full border border-transparent pl-10 pr-14 text-[13px] text-white/85 outline-none placeholder:text-white/35 focus:border-white/25 [&::-webkit-search-cancel-button]:hidden"
-            />
-            {!query && (
-              <kbd
-                aria-hidden="true"
-                className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[11px] text-white/45"
-              >
-                {isMac() ? '⌘ F' : 'Ctrl F'}
-              </kbd>
+        <div ref={pageRef} className="settings-page min-h-0 min-w-0 flex-1 px-6 pt-8 @3xl:pt-10">
+          <div ref={rootRef} className="max-w-[780px]">
+            {nothingFound && (
+              <p role="status" className="py-10 text-center text-[14px] text-white/65">
+                {t('settings.searchEmpty')}
+              </p>
             )}
-            {query && (
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery('');
-                  searchRef.current?.focus();
-                }}
-                aria-label={t('common.clear')}
-                className="absolute right-3 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center ui-icon rounded-full text-white/45 hover:text-white cursor-pointer"
-              >
-                <X size={13} />
-              </button>
-            )}
+            <GeneralSection />
+            <AppearanceSection />
+            <InterfaceSection />
+            <PlaybackSection />
+            <TransitionsSection />
+            <LyricsSection />
+            <WaveSection />
+            <DiscordSection />
+            <ShortcutsSection />
+            <CacheSection />
+            <AccountSection />
+            <AboutSection />
           </div>
-
-          {/* Narrow windows: the navigation becomes a row of pills. */}
-          <div className="sticky top-0 z-10 -mx-2 flex gap-1.5 overflow-x-auto rounded-full bg-black/45 p-1.5 backdrop-blur-xl [scrollbar-width:none] @3xl:hidden">
-            {nav.map((item) => navButton(item, true))}
-          </div>
-
-          {nothingFound && (
-            <p role="status" className="py-10 text-center text-[13px] text-white/30">
-              {t('settings.searchEmpty')}
-            </p>
-          )}
-          <GeneralSection />
-          <AppearanceSection />
-          <InterfaceSection />
-          <PlaybackSection />
-          <ShortcutsSection />
-          <TransitionsSection />
-          <DiscordSection />
-          <CacheSection />
-          <BackupSection />
-          <AccountSection />
-          <AboutSection />
         </div>
       </div>
     </div>

@@ -1,8 +1,12 @@
+import { shallow } from 'zustand/shallow';
+import i18n from '../i18n';
 import type { Track } from '../stores/player';
 import { usePlayerStore } from '../stores/player';
 import { useSettingsStore } from '../stores/settings';
 import { getCurrentTime, subscribe as subscribeAudioTime } from './audio';
 import { trackedInvoke as invoke } from './diagnostics';
+import { type DiscordCardChoice, discordCard } from './discord-card';
+import { art } from './formatters';
 import { getArtistDisplay, getDisplayTitle } from './track-display';
 
 let connected = false;
@@ -33,9 +37,25 @@ async function ensureConnected(): Promise<boolean> {
   return connected;
 }
 
-function artworkToLarge(url: string | null): string | undefined {
-  if (!url) return undefined;
-  return url.replace(/-[^-./]+(\.[^.]+)$/, '-t500x500$1');
+type DiscordSettings = Pick<
+  ReturnType<typeof useSettingsStore.getState>,
+  | 'discordRpcMode'
+  | 'discordRpcStatus'
+  | 'discordRpcCover'
+  | 'discordRpcTime'
+  | 'discordRpcShowButton'
+  | 'discordRpcHidePaused'
+>;
+
+export function discordChoice(s: DiscordSettings): DiscordCardChoice {
+  return {
+    mode: s.discordRpcMode,
+    status: s.discordRpcStatus,
+    cover: s.discordRpcCover,
+    time: s.discordRpcTime,
+    button: s.discordRpcShowButton,
+    hidePaused: s.discordRpcHidePaused,
+  };
 }
 
 async function updatePresence(track: Track) {
@@ -43,20 +63,28 @@ async function updatePresence(track: Track) {
 
   try {
     const { isPlaying, playbackRate } = usePlayerStore.getState();
-    const { discordRpcMode, discordRpcShowButton } = useSettingsStore.getState();
-    const display = getArtistDisplay(track);
-    await invoke('discord_set_activity', {
-      track: {
+    const card = discordCard(
+      {
         title: getDisplayTitle(track),
-        artist: display.primary,
-        artwork_url: artworkToLarge(track.artwork_url),
-        track_url: track.permalink_url ? `${track.permalink_url}`.replace(/\?.*$/, '') : undefined,
+        artist: getArtistDisplay(track).primary,
+        cover: art(track.artwork_url),
+        url: track.permalink_url ? track.permalink_url.replace(/\?.*$/, '') : null,
+      },
+      isPlaying,
+      discordChoice(useSettingsStore.getState()),
+      i18n.t('settings.discordPaused'),
+    );
+    if (!card) {
+      await clearPresence();
+      return;
+    }
+    await invoke('discord_set_activity', {
+      card: {
+        ...card,
+        button_label: i18n.t('settings.discordListenOn'),
         duration_secs: Math.round(track.duration / 1000),
         elapsed_secs: Math.round(getCurrentTime()),
         playback_rate: playbackRate,
-        is_playing: isPlaying,
-        mode: discordRpcMode,
-        show_button: discordRpcShowButton,
       },
     });
   } catch (e) {
@@ -125,12 +153,11 @@ usePlayerStore.subscribe((state) => {
 });
 
 useSettingsStore.subscribe((state, prev) => {
-  const rpcSettingsChanged =
-    state.discordRpcEnabled !== prev.discordRpcEnabled ||
-    state.discordRpcMode !== prev.discordRpcMode ||
-    state.discordRpcShowButton !== prev.discordRpcShowButton;
-
-  if (!rpcSettingsChanged) return;
+  if (
+    state.discordRpcEnabled === prev.discordRpcEnabled &&
+    shallow(discordChoice(state), discordChoice(prev))
+  )
+    return;
 
   if (!state.discordRpcEnabled) {
     if (seekSyncTimer) {

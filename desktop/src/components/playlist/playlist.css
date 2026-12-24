@@ -1,0 +1,430 @@
+/* An own playlist being edited: the page keeps its shape, and its parts answer the hand. */
+.pl-edit {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  container-type: inline-size;
+}
+.pl-edit[data-saving] :is(.pl-head, .pl-bench) {
+  pointer-events: none;
+}
+
+/* ── Cover and words ───────────────────────────────────────── */
+.pl-head {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 32px;
+  min-height: 300px;
+  padding: 56px 32px 32px;
+}
+.pl-cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: clamp(148px, 27cqw, 228px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+}
+.pl-cover > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: scale 0.7s var(--spring-soft);
+}
+.pl-cover:is(:hover, [data-state="open"]) > img {
+  scale: 1.05;
+}
+.pl-cover-hint {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 44px 12px 16px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.78));
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+}
+.pl-words {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+.pl-field {
+  position: relative;
+  display: block;
+  width: 100%;
+  cursor: text;
+}
+.pl-field::before {
+  content: attr(data-text);
+  display: block;
+  visibility: hidden;
+}
+.pl-field::before,
+.pl-field > textarea {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pl-field > textarea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  resize: none;
+  outline: none;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+.pl-field > textarea::placeholder {
+  color: rgba(255, 255, 255, 0.45);
+}
+/* The line under a field is the sign that it can be written on. */
+.pl-field::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -6px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, #fff var(--ink, 0%), rgba(255, 255, 255, 0.2) var(--ink, 0%));
+  transition: --ink 0.5s var(--spring-soft);
+}
+.pl-field:focus-within::after {
+  --ink: 100%;
+}
+@property --ink {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+.pl-title {
+  max-height: 3.3em;
+  overflow: clip;
+  overflow-clip-margin: 8px;
+  font-size: clamp(28px, 6.4cqw, 64px);
+  font-weight: 700;
+  line-height: 1.06;
+  letter-spacing: -0.045em;
+  color: #fff;
+}
+.pl-about {
+  max-width: 72ch;
+  max-height: 7.5em;
+  margin-bottom: 8px;
+  overflow: clip;
+  overflow-clip-margin: 8px;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.78);
+}
+.pl-about > textarea {
+  overflow-y: auto;
+}
+
+/* ── The list and where new songs come from ────────────────── */
+.pl-bench {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+  padding: 0 20px 28px 32px;
+}
+.pl-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  margin-bottom: 12px;
+}
+.pl-rows {
+  margin: 0 -12px;
+}
+.pl-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px 42px minmax(0, 1fr) auto 48px 28px 24px;
+  align-items: center;
+  gap: 12px;
+  height: 58px;
+  padding: 0 8px 0 10px;
+  border-radius: 12px;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pl-row:hover {
+  background: rgba(255, 255, 255, 0.045);
+}
+.pl-row[data-picked] {
+  background: rgba(255, 255, 255, 0.1);
+}
+/* Picked neighbours are one block. */
+.pl-row[data-picked]:has(+ .pl-row[data-picked]) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.pl-row[data-picked] + .pl-row[data-picked] {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.pl-row[data-dragging] {
+  z-index: 20;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--cover-ink, #131318) 82%, #fff);
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.7);
+  cursor: grabbing;
+}
+.pl-row[data-together]::after {
+  content: attr(data-together);
+  position: absolute;
+  top: -9px;
+  left: -7px;
+  min-width: 24px;
+  padding: 0 7px;
+  border-radius: 12px;
+  background: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 24px;
+  text-align: center;
+  color: #000;
+}
+.pl-check {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  cursor: pointer;
+}
+.pl-check > span {
+  grid-area: 1 / 1;
+}
+.pl-number {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.55);
+}
+.pl-tick {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.5);
+  color: #000;
+  scale: 0;
+  transition: scale 0.32s var(--spring-soft);
+}
+.pl-row[data-picked] .pl-tick {
+  background: #fff;
+  box-shadow: none;
+}
+:is(.pl-row:hover, .pl-check:focus-visible, [data-picking]) .pl-tick {
+  scale: 1;
+}
+:is(.pl-row:hover, .pl-check:focus-visible, [data-picking]) .pl-number {
+  visibility: hidden;
+}
+.pl-thumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  cursor: pointer;
+}
+.pl-thumb > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pl-thumb-play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.52);
+  visibility: hidden;
+}
+.pl-thumb:is(:hover, :focus-visible) > .pl-thumb-play {
+  visibility: visible;
+}
+.pl-copy {
+  padding: 3px 9px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.8);
+}
+.pl-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 32px;
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.5);
+  cursor: pointer;
+}
+.pl-icon:hover {
+  color: #fff;
+}
+.pl-grip {
+  width: 24px;
+  cursor: grab;
+}
+
+.pl-add {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  /* Over the list where there is no room beside it. */
+  order: -1;
+  padding: 20px;
+  border-radius: 20px;
+}
+.pl-offers {
+  width: calc(100% + 16px);
+  max-height: 260px;
+  margin: 0 -8px -8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pl-offer {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 0 8px;
+  border-radius: 12px;
+}
+.pl-offer:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+.pl-add-one {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+.pl-add-one:hover,
+.pl-add-one[data-inside] {
+  background: #fff;
+  color: #000;
+}
+.pl-add-one[data-inside] {
+  cursor: default;
+}
+@container (min-width: 860px) {
+  .pl-bench {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 36%);
+    padding-right: 32px;
+  }
+  .pl-add {
+    position: sticky;
+    top: 16px;
+    order: 0;
+    align-self: start;
+  }
+  .pl-offers {
+    max-height: calc(100vh - var(--player-room) - 330px);
+    min-height: 240px;
+  }
+}
+
+/* ── Save ──────────────────────────────────────────────────── */
+.pl-bar {
+  position: sticky;
+  /* Over the player, which lies on the page. */
+  bottom: calc(var(--player-room) + 8px);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100% - 40px);
+  margin: auto auto 0;
+  padding: 8px;
+  border-radius: 20px;
+}
+.pl-bar-text {
+  min-width: 0;
+  padding: 0 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 500;
+  color: #fff;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pl-bar {
+    animation: pl-bar-in 0.42s var(--spring-soft);
+  }
+}
+@keyframes pl-bar-in {
+  from {
+    transform: translateY(26px) scale(0.94);
+  }
+}
+
+/* ── Choosing the part of a picture ────────────────────────── */
+.cover-crop {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  touch-action: none;
+  cursor: grab;
+}
+.cover-crop:active {
+  cursor: grabbing;
+}
+.cover-crop > img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+}
+/* Thirds: what stands on them looks composed. */
+.cover-crop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(90deg, transparent calc(100% - 1px), rgba(255, 255, 255, 0.34) 0) 0 0 / 33.33%
+    100%,
+    linear-gradient(transparent calc(100% - 1px), rgba(255, 255, 255, 0.34) 0) 0 0 / 100% 33.33%;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+.cover-crop:active::after {
+  opacity: 1;
+}

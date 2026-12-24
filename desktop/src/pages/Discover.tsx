@@ -13,13 +13,16 @@ import {
   AlbumTile,
   ArtistTile,
   CatalogSection,
+  ChartRow,
+  Mosaic,
   Pills,
-  type SectionId,
   Shelf,
   SpotlightCard,
 } from '../components/discover/CatalogCards';
+import { CoverWall, WALL_MIN } from '../components/discover/CoverWall';
 import { TrackCard } from '../components/music/TrackCard';
-import { TrackTableRow } from '../components/music/TrackTableRow';
+import { Button } from '../components/ui/Button';
+import { PageLight } from '../components/ui/PageLight';
 import { Segmented } from '../components/ui/Segmented';
 import { Skeleton } from '../components/ui/Skeleton';
 import {
@@ -41,7 +44,7 @@ import {
   hasTrendSignal,
   spreadShelf,
 } from '../lib/discover-utils';
-import { fc } from '../lib/formatters';
+import { art, fc } from '../lib/formatters';
 import {
   useBatchTrackHydration,
   useDiscoverData,
@@ -51,24 +54,8 @@ import {
   useRecommendedTracks,
   useRelatedPool,
 } from '../lib/hooks';
-import {
-  Activity,
-  AudioLines,
-  Calendar,
-  Compass,
-  Disc3,
-  Hash,
-  Loader2,
-  Music,
-  Shuffle,
-  Sparkles,
-  Star,
-  Users,
-  Zap,
-} from '../lib/icons';
+import { AudioLines, Dices, Loader2 } from '../lib/icons';
 import type { Track } from '../stores/player';
-
-const ICON = '';
 
 function TrackShelf({ tracks, loading }: { tracks: Track[]; loading: boolean }) {
   return (
@@ -84,31 +71,47 @@ function TrackShelf({ tracks, loading }: { tracks: Track[]; loading: boolean }) 
 
 /* ── Hero ──────────────────────────────────────────────────── */
 
+/** The wall takes at least this long to run up, so the choice is seen and not only waited for. */
+const RUSH_MS = 1500;
+
 function DiscoverHero() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { data: summary } = useDiscoverSummary();
+  // The query of the popular albums shelf: the wall asks the server for nothing more.
+  const { items } = useDiscoverAlbums('popular', 40);
+  const albums = useMemo(() => dedupeReleases(items).filter((a) => a.cover_url), [items]);
   const [surprising, setSurprising] = useState(false);
+  const [pointed, setPointed] = useState<string | null>(null);
+  const wall = albums.length >= WALL_MIN;
 
   const surprise = async () => {
     if (surprising) return;
     setSurprising(true);
     const kind = Math.random() < 0.5 ? 'album' : 'artist';
-    const id = await fetchDiscoverRandom(kind);
+    const [id] = await Promise.all([
+      fetchDiscoverRandom(kind),
+      new Promise((done) => setTimeout(done, wall ? RUSH_MS : 0)),
+    ]);
     setSurprising(false);
-    if (id) navigate(`/${kind}/${encodeURIComponent(id)}`);
+    if (id) return navigate(`/${kind}/${encodeURIComponent(id)}`);
+    // The server had nothing to say: any cover of the wall is a surprise too.
+    const album = albums[Math.floor(Math.random() * albums.length)];
+    if (album) navigate(`/album/${encodeURIComponent(album.id)}`);
   };
 
-  const button =
-    'press inline-flex h-10 items-center gap-2 rounded-full bar-control px-4 text-[13px] font-semibold text-white/85 hover:text-white cursor-pointer';
-
   return (
-    <section className="flex flex-wrap items-end justify-between gap-4 pt-1">
-      <div>
-        <h1 className="text-[32px] font-extrabold leading-tight tracking-tight text-white">
+    <section
+      className={`relative -mx-8 -mt-6 flex flex-col justify-end px-8 pt-16 ${wall ? 'min-h-[400px]' : ''}`}
+    >
+      <PageLight cover={art(pointed ?? albums[0]?.cover_url, 't300x300')} />
+      {wall && <CoverWall albums={albums} rush={surprising} onPoint={setPointed} />}
+      {/* Clicks beside the words go to the covers behind them. */}
+      <div className="pointer-events-none relative max-w-[640px]">
+        <h1 className="text-[clamp(52px,8vw,104px)] font-bold leading-[0.98] tracking-[-0.055em] text-white">
           {t('nav.discover')}
         </h1>
-        <p className="mt-1 text-[14px] text-white/50">
+        <p className="mt-4 text-[15px] leading-relaxed text-white/75">
           {summary
             ? t('discover.stats', {
                 artists: fc(summary.artists_count),
@@ -116,8 +119,7 @@ function DiscoverHero() {
               })
             : t('discover.subtitle')}
           {summary && summary.fresh_count > 0 && (
-            <span className="text-white/35">
-              {' · '}
+            <span className="block text-white/60">
               {t('discover.freshStat', {
                 count: summary.fresh_count,
                 days: summary.fresh_window_days,
@@ -125,22 +127,20 @@ function DiscoverHero() {
             </span>
           )}
         </p>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {summary && (
-          <button type="button" onClick={surprise} className={button} disabled={surprising}>
-            {surprising ? (
-              <Loader2 size={16} className="animate-spin" />
-            ) : (
-              <Shuffle size={16} style={{ color: 'var(--color-accent)' }} />
-            )}
-            {t('discover.surprise')}
-          </button>
-        )}
-        <button type="button" onClick={() => navigate('/home')} className={button}>
-          <AudioLines size={16} style={{ color: 'var(--color-accent)' }} />
-          {t('nav.soundwave')}
-        </button>
+        <div className="mt-7 flex flex-wrap gap-3 *:pointer-events-auto">
+          {summary && (
+            <Button kind="main" onClick={surprise} icon={<Dices size={19} />} className="px-6">
+              {t('discover.surprise')}
+            </Button>
+          )}
+          <Button
+            onClick={() => navigate('/home')}
+            icon={<AudioLines size={18} />}
+            className="px-5"
+          >
+            {t('nav.soundwave')}
+          </Button>
+        </div>
       </div>
     </section>
   );
@@ -170,11 +170,7 @@ const SpotlightShelf = React.memo(function SpotlightShelf() {
   );
   if (isError || (!isLoading && data.length < 3)) return null;
   return (
-    <CatalogSection
-      id="spotlight"
-      title={t('discover.spotlight')}
-      icon={<Star size={20} className={ICON} />}
-    >
+    <CatalogSection title={t('discover.spotlight')}>
       <Shelf loading={isLoading}>
         {data.map((item) => (
           <SpotlightCard
@@ -188,21 +184,17 @@ const SpotlightShelf = React.memo(function SpotlightShelf() {
 });
 
 const AlbumShelf = React.memo(function AlbumShelf({
-  id,
   sort,
   title,
-  icon,
 }: {
-  id: SectionId;
   sort: AlbumSort;
   title: string;
-  icon: React.ReactNode;
 }) {
   const { items, isLoading, isError } = useDiscoverAlbums(sort, 40);
   const albums = useMemo(() => dedupeReleases(items), [items]);
   if (isError || (!isLoading && albums.length === 0)) return null;
   return (
-    <CatalogSection id={id} title={title} icon={icon}>
+    <CatalogSection title={title}>
       <Shelf loading={isLoading}>
         {albums.map((album) => (
           <AlbumTile key={album.id} album={album} />
@@ -232,16 +224,8 @@ const FreshShelf = React.memo(function FreshShelf() {
   const isLoading = recent.isLoading || byYear.isLoading;
   if (!isLoading && albums.length === 0) return null;
   return (
-    <CatalogSection
-      id="freshReleases"
-      title={t('discover.freshReleases')}
-      icon={<Zap size={20} className={ICON} />}
-    >
-      <Shelf loading={isLoading}>
-        {albums.map((album) => (
-          <AlbumTile key={album.id} album={album} />
-        ))}
-      </Shelf>
+    <CatalogSection title={t('discover.freshReleases')}>
+      <Mosaic loading={isLoading} albums={albums} />
     </CatalogSection>
   );
 });
@@ -258,11 +242,7 @@ const TrendingShelf = React.memo(function TrendingShelf() {
   const q = flat ? popular : trending;
   if (q.isError || (!q.isLoading && q.items.length === 0)) return null;
   return (
-    <CatalogSection
-      id={flat ? 'popularArtists' : 'trendingArtists'}
-      title={t(flat ? 'discover.popularArtists' : 'discover.trendingArtists')}
-      icon={<Users size={20} className={ICON} />}
-    >
+    <CatalogSection title={t(flat ? 'discover.popularArtists' : 'discover.trendingArtists')}>
       <Shelf loading={q.isLoading}>
         {q.items.map((artist) => (
           <ArtistTile key={artist.id} artist={artist} />
@@ -284,12 +264,22 @@ const YearShelf = React.memo(function YearShelf() {
   );
   if (isError || (!isLoading && buckets.length === 0)) return null;
   return (
-    <CatalogSection
-      id="byYear"
-      title={t('discover.byYear')}
-      icon={<Calendar size={20} className={ICON} />}
-    >
-      {years.length > 0 && <Pills items={years} value={selected} onChange={setYear} />}
+    <CatalogSection title={t('discover.byYear')}>
+      <div className="mb-5 flex flex-wrap gap-x-6 gap-y-1">
+        {years.map((item) => (
+          <button
+            key={item}
+            type="button"
+            aria-pressed={selected === item}
+            onClick={() => setYear(item)}
+            className={`text-[40px] font-bold leading-tight tracking-[-0.05em] tabular-nums transition-colors cursor-pointer ${
+              selected === item ? 'text-white' : 'text-white/55 hover:text-white/80'
+            }`}
+          >
+            {item}
+          </button>
+        ))}
+      </div>
       <Shelf loading={isLoading}>
         {albums.map((album) => (
           <AlbumTile key={album.id} album={album} />
@@ -309,11 +299,7 @@ const TagArtists = React.memo(function TagArtists() {
   const { items, isLoading } = useDiscoverArtists('popular', selected ?? undefined);
   if (tagsError || ids.length === 0) return null;
   return (
-    <CatalogSection
-      id="byTag"
-      title={t('discover.byTag')}
-      icon={<Hash size={20} className={ICON} />}
-    >
+    <CatalogSection title={t('discover.byTag')}>
       <Pills items={ids} value={selected} onChange={setTag} label={(id) => labels.get(id) ?? id} />
       <Shelf loading={isLoading}>
         {items.map((artist) => (
@@ -331,11 +317,7 @@ const GenreCharts = React.memo(function GenreCharts() {
   const [genre, setGenre] = useState<string>(CHART_GENRES[0]);
   const { data: tracks = [], isLoading, isError } = useGenreChart(genre, 10);
   return (
-    <CatalogSection
-      id="charts"
-      title={t('discover.charts')}
-      icon={<Activity size={20} className={ICON} />}
-    >
+    <CatalogSection title={t('discover.charts')}>
       <Pills items={CHART_GENRES} value={genre} onChange={setGenre} />
       {isLoading ? (
         <div className="space-y-2">
@@ -344,11 +326,11 @@ const GenreCharts = React.memo(function GenreCharts() {
           ))}
         </div>
       ) : isError || tracks.length === 0 ? (
-        <p className="py-6 text-[13px] text-white/40">{t('discover.chartEmpty')}</p>
+        <p className="py-6 text-[13px] text-white/55">{t('discover.chartEmpty')}</p>
       ) : (
-        <div className="min-w-0">
+        <div className="grid grid-flow-row gap-x-6 min-[1100px]:grid-flow-col min-[1100px]:grid-cols-2 min-[1100px]:grid-rows-5">
           {tracks.map((track, i) => (
-            <TrackTableRow key={track.urn} track={track} index={i} queue={tracks} />
+            <ChartRow key={track.urn} track={track} place={i + 1} queue={tracks} />
           ))}
         </div>
       )}
@@ -376,11 +358,7 @@ const RecommendedShelf = React.memo(function RecommendedShelf({
   const tracks = useMemo(() => spreadShelf(picked, played), [picked, played]);
   if (!isLoading && tracks.length === 0) return null;
   return (
-    <CatalogSection
-      id="recommended"
-      title={t('home.recommended')}
-      icon={<Sparkles size={20} className={ICON} />}
-    >
+    <CatalogSection title={t('home.recommended')}>
       <TrackShelf tracks={tracks} loading={isLoading} />
     </CatalogSection>
   );
@@ -399,11 +377,7 @@ const YourGenres = React.memo(function YourGenres({ likedTracks }: { likedTracks
   );
   if (!isLoading && genres.length === 0) return null;
   return (
-    <CatalogSection
-      id="yourGenres"
-      title={t('discover.yourGenres')}
-      icon={<Compass size={20} className={ICON} />}
-    >
+    <CatalogSection title={t('discover.yourGenres')}>
       {genres.length > 0 && <Pills items={genres} value={selected} onChange={setActiveGenre} />}
       <TrackShelf tracks={tracks} loading={isLoading} />
     </CatalogSection>
@@ -417,11 +391,7 @@ const FollowingShelf = React.memo(function FollowingShelf() {
   const tracks = useMemo(() => spreadShelf(data?.collection ?? [], played), [data, played]);
   if (!isLoading && tracks.length === 0) return null;
   return (
-    <CatalogSection
-      id="following"
-      title={t('discover.following')}
-      icon={<Music size={20} className={ICON} />}
-    >
+    <CatalogSection title={t('discover.following')}>
       <TrackShelf tracks={tracks} loading={isLoading} />
     </CatalogSection>
   );
@@ -533,17 +503,15 @@ function FullCatalog() {
 
   return (
     <CatalogSection
-      id="browse"
       title={t('discover.browse')}
-      icon={<Disc3 size={20} className={ICON} />}
       right={
         <div className="flex flex-wrap gap-2">
           <Segmented
             value={tab}
             onChange={setTab}
             options={[
-              { id: 'albums', label: `${t('discover.albums')} · ${fc(summary.albums_count)}` },
-              { id: 'artists', label: `${t('discover.artists')} · ${fc(summary.artists_count)}` },
+              { id: 'albums', label: `${t('discover.albums')} ${fc(summary.albums_count)}` },
+              { id: 'artists', label: `${t('discover.artists')} ${fc(summary.artists_count)}` },
             ]}
           />
           <Segmented value={activeSort} onChange={setSort} options={sorts} />
@@ -568,19 +536,14 @@ export function Discover() {
   useBatchTrackHydration(likedTracks);
 
   return (
-    <div className="p-6 pb-4 space-y-10">
+    <div className="space-y-14 px-8 pt-6 pb-8">
       <DiscoverHero />
       <SpotlightShelf />
       <FreshShelf />
       <GenreCharts />
       <RecommendedShelf likedTracks={likedTracks} />
       <TrendingShelf />
-      <AlbumShelf
-        id="popularAlbums"
-        sort="popular"
-        title={t('discover.popularAlbums')}
-        icon={<Disc3 size={20} className={ICON} />}
-      />
+      <AlbumShelf sort="popular" title={t('discover.popularAlbums')} />
       <YearShelf />
       <TagArtists />
       <YourGenres likedTracks={likedTracks} />

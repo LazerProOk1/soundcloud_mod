@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Sleeve } from './Sleeve';
 
 /** Round avatar; the first letter of the name when there is no picture or it fails to load. */
 export function LetterAvatar({
@@ -12,9 +13,7 @@ export function LetterAvatar({
 }) {
   const [failed, setFailed] = useState(false);
   return (
-    <div
-      className={`${className} [container-type:size] rounded-full overflow-hidden bg-gradient-to-br from-white/[0.12] to-white/[0.03] flex items-center justify-center`}
-    >
+    <div className={`${className} rounded-full overflow-hidden`}>
       {src && !failed ? (
         <img
           src={src}
@@ -25,9 +24,7 @@ export function LetterAvatar({
           onError={() => setFailed(true)}
         />
       ) : (
-        <span className="text-[40cqw] leading-none font-bold text-white/70">
-          {name.trim().charAt(0).toUpperCase()}
-        </span>
+        <Sleeve name={name} round />
       )}
     </div>
   );

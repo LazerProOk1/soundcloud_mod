@@ -1,0 +1,53 @@
+.sheet-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(4, 4, 6, 0.62);
+}
+.sheet {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100vw - 40px);
+  max-height: min(86vh, 860px);
+  /* The scrollbar of the body stays inside the corners. */
+  overflow: hidden;
+  border-radius: 26px;
+  outline: none;
+  translate: -50% -50%;
+}
+.sheet-body {
+  flex: 1;
+  min-height: 0;
+  padding: 2px 28px 28px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.sheet-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 28px 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.sheet-input {
+  height: var(--control);
+  padding: 0 16px;
+  border-radius: 12px;
+  outline: 1.5px solid transparent;
+  outline-offset: -1.5px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 15px;
+  color: #fff;
+  transition: outline-color 0.2s ease;
+}
+.sheet-input::placeholder {
+  color: rgba(255, 255, 255, 0.55);
+}
+.sheet-input:focus {
+  outline-color: rgba(255, 255, 255, 0.55);
+}

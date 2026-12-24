@@ -1,10 +1,11 @@
 import { useAuthStore } from '../stores/auth';
 import { api } from './api';
 import { getSessionId, getSessionRevision } from './live-session';
+import { mergeOrder } from './playlist-list';
 
 const PAGE_SIZE = 200;
 const MAX_PAGES = 50;
-const PLAYLIST_LIMIT = 500;
+export const PLAYLIST_LIMIT = 500;
 
 type Failure = 'unverified' | 'capacity';
 
@@ -105,16 +106,16 @@ async function readAllTracks(path: string, count: number, session: Session): Pro
   throw new PlaylistAppendError('unverified');
 }
 
-export async function appendToOwnedPlaylist(
+/**
+ * Replaces the tracks of an own playlist with what `next` makes of its complete current list
+ * (null leaves it alone). SoundCloud drops every track that the request does not name, so nothing
+ * is written unless the whole list was read and did not change meanwhile.
+ */
+async function rewrite(
   playlistUrn: string,
-  additions: readonly string[],
-): Promise<'added' | 'already-added'> {
-  if (
-    !/^soundcloud:playlists:\d+$/.test(playlistUrn) ||
-    additions.length === 0 ||
-    !additions.every(isTrackUrn) ||
-    writing.has(playlistUrn)
-  ) {
+  next: (existing: string[]) => string[] | null,
+): Promise<boolean> {
+  if (!/^soundcloud:playlists:\d+$/.test(playlistUrn) || writing.has(playlistUrn)) {
     throw new PlaylistAppendError('unverified');
   }
   const session = requireSession();
@@ -123,12 +124,11 @@ export async function appendToOwnedPlaylist(
   try {
     const first = await readStamp(path, playlistUrn, session);
     const existing = await readAllTracks(path, first.track_count, session);
-    // Keep existing order (including any intentional duplicates); only dedupe additions.
-    const present = new Set(existing);
-    const missing = [...new Set(additions)].filter((urn) => !present.has(urn));
-    if (missing.length === 0) return 'already-added';
-    const next = [...existing, ...missing];
-    if (next.length > PLAYLIST_LIMIT) throw new PlaylistAppendError('capacity');
+    const tracks = next(existing);
+    if (!tracks) return false;
+    if (tracks.length > Math.max(PLAYLIST_LIMIT, existing.length)) {
+      throw new PlaylistAppendError('capacity');
+    }
 
     const latest = await readStamp(path, playlistUrn, session);
     if (latest.track_count !== first.track_count || latest.last_modified !== first.last_modified) {
@@ -139,15 +139,41 @@ export async function appendToOwnedPlaylist(
     await api(path, {
       method: 'PUT',
       silent: true,
-      body: JSON.stringify({ playlist: { tracks: next.map((urn) => ({ urn })) } }),
+      body: JSON.stringify({ playlist: { tracks: tracks.map((urn) => ({ urn })) } }),
     });
     try {
       requireSession(session);
     } catch {
       throw new Error('Playlist update could not be confirmed after an account change');
     }
-    return 'added';
+    return true;
   } finally {
     writing.delete(playlistUrn);
   }
+}
+
+export async function appendToOwnedPlaylist(
+  playlistUrn: string,
+  additions: readonly string[],
+): Promise<'added' | 'already-added'> {
+  if (additions.length === 0 || !additions.every(isTrackUrn)) {
+    throw new PlaylistAppendError('unverified');
+  }
+  const added = await rewrite(playlistUrn, (existing) => {
+    // Keep existing order (including any intentional duplicates); only dedupe additions.
+    const present = new Set(existing);
+    const missing = [...new Set(additions)].filter((urn) => !present.has(urn));
+    return missing.length === 0 ? null : [...existing, ...missing];
+  });
+  return added ? 'added' : 'already-added';
+}
+
+/** Saves the order the listener made (`mine`) out of the list they were shown (`base`). */
+export async function saveOwnedOrder(
+  playlistUrn: string,
+  base: readonly string[],
+  mine: readonly string[],
+): Promise<void> {
+  if (!mine.every(isTrackUrn)) throw new PlaylistAppendError('unverified');
+  await rewrite(playlistUrn, (existing) => mergeOrder(base, mine, existing));
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { type Track, usePlayerStore } from '../stores/player';
+import { getCurrentTime, seek, subscribe } from './audio';
 import { rememberTracks } from './offline-index';
 
 /**
@@ -37,4 +38,16 @@ export function useIsPlayingFrom(trackUrns: Set<string>) {
   return usePlayerStore(
     (s) => s.isPlaying && s.currentTrack != null && trackUrns.has(s.currentTrack.urn),
   );
+}
+
+/** Plays a track from a moment of it; the jump waits until the sound is there. */
+export function playFrom(track: Track, queue: Track[] | undefined, seconds: number) {
+  usePlayerStore.getState().play(track, queue);
+  const off = subscribe(() => {
+    if (usePlayerStore.getState().currentTrack?.urn !== track.urn) off();
+    else if (getCurrentTime() > 0.05 && !usePlayerStore.getState().isBuffering) {
+      off();
+      seek(seconds);
+    }
+  });
 }

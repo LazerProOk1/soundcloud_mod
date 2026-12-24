@@ -11,6 +11,8 @@ import { usePlayerStore } from '../../../stores/player';
  * check on player updates. Drop the oldest ones if this ever grows large.
  */
 const liveRefills = new Map<string, () => void>();
+/** A server that did not answer is left alone for this long. */
+const RETRY_MS = 15_000;
 
 /**
  * Endless SmartWave on the client.
@@ -66,6 +68,7 @@ export function useInfiniteWave(opts: {
   const ownedRef = useRef<Set<string>>(new Set());
   const cursorRef = useRef<string>(initialCursor ?? '');
   const fetchingRef = useRef(false);
+  const retryAtRef = useRef(0);
   const negCountRef = useRef(0);
   const posCountRef = useRef(0);
   const languagesRef = useRef(languages);
@@ -100,7 +103,7 @@ export function useInfiniteWave(opts: {
       const remaining = queue.length - queueIndex - 1;
       if (remaining > minTail) return;
       if (!isPlaying && remaining > 0) return;
-      if (fetchingRef.current) return;
+      if (fetchingRef.current || Date.now() < retryAtRef.current) return;
 
       fetchingRef.current = true;
       (async () => {
@@ -110,7 +113,7 @@ export function useInfiniteWave(opts: {
               cursor: cursorRef.current,
               negatives: negCountRef.current,
               positives: posCountRef.current,
-            });
+            }).catch(() => null);
             negCountRef.current = 0;
             posCountRef.current = 0;
             if (updated) cursorRef.current = updated;
@@ -121,6 +124,10 @@ export function useInfiniteWave(opts: {
             cursor: cursorRef.current || undefined,
             limit: batchLimit,
             languages: languagesRef.current,
+          }).catch((e) => {
+            // The songs at hand keep the wave going without the server.
+            console.debug('[soundwave] infinite refill failed:', e);
+            return { tracks: [], cursor: null };
           });
           if (batch.cursor) cursorRef.current = batch.cursor;
           const filterFn = filterRef.current;
@@ -148,8 +155,9 @@ export function useInfiniteWave(opts: {
             usePlayerStore.getState().addToQueue(fresh);
             for (const t of fresh) ownedRef.current.add(t.urn);
             onTracksAddedRef.current?.(fresh);
-          }
+          } else retryAtRef.current = Date.now() + RETRY_MS;
         } catch (e) {
+          retryAtRef.current = Date.now() + RETRY_MS;
           console.debug('[soundwave] infinite refill failed:', e);
         } finally {
           fetchingRef.current = false;

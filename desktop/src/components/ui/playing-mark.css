@@ -1,0 +1,80 @@
+.playing-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  height: 18px;
+}
+.playing-mark > i {
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: currentColor;
+  transform: scaleY(0.17);
+  transition: transform 0.35s var(--spring-soft);
+  will-change: transform;
+}
+.playing-mark[data-heard] > i {
+  transition: transform 0.09s linear;
+}
+/* Until the first sound is taken apart, or where it cannot be. */
+.playing-mark[data-playing="true"]:not([data-heard]) > i {
+  animation: playing-mark 0.9s ease-in-out infinite alternate;
+}
+.playing-mark > i:nth-child(2) {
+  animation-delay: -0.55s !important;
+}
+.playing-mark > i:nth-child(3) {
+  animation-delay: -0.2s !important;
+}
+.playing-mark > i:nth-child(4) {
+  animation-delay: -0.75s !important;
+}
+@keyframes playing-mark {
+  from {
+    transform: scaleY(0.25);
+  }
+  to {
+    transform: scaleY(0.95);
+  }
+}
+
+/* ── The row that plays ───────────────────────────────────── */
+.now-row {
+  position: relative;
+  isolation: isolate;
+}
+/* The light goes out before it reaches an edge of the row: cut off there, it would draw a box. */
+.now-light {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(
+    min(62%, 520px) 50% at 84px 50%,
+    color-mix(in srgb, var(--cover-glow) 30%, transparent),
+    color-mix(in srgb, var(--cover-light) 16%, transparent) 45%,
+    transparent
+  );
+  -webkit-mask: linear-gradient(90deg, transparent, #000 70px);
+  mask: linear-gradient(90deg, transparent, #000 70px);
+  animation: now-light 0.9s var(--ease-out-soft) backwards;
+}
+@keyframes now-light {
+  from {
+    opacity: 0;
+    transform: scaleX(0.4);
+    transform-origin: 84px 50%;
+  }
+}
+.no-glass .now-light {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .playing-mark > i,
+  .now-light {
+    animation: none !important;
+    transition: none;
+  }
+  .playing-mark[data-playing="true"] > i {
+    transform: scaleY(0.6);
+  }
+}

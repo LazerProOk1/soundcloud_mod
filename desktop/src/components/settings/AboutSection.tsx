@@ -3,26 +3,17 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { API_HOSTS, APP_VERSION, GITHUB_OWNER, GITHUB_REPO } from '../../lib/constants';
 import { isHealthy, markHealthy } from '../../lib/host-health';
-import {
-  AlertCircle,
-  ExternalLink,
-  Loader2,
-  MessageCircle,
-  RefreshCw,
-  Wifi,
-} from '../../lib/icons';
+import { AlertCircle, ExternalLink, Loader2, MessageCircle, RefreshCw } from '../../lib/icons';
 import { openExternalUrl } from '../../lib/open-external';
 import { reportProblem, suggestIdea } from '../../lib/report';
 import { checkForAppUpdate, type GithubRelease } from '../../lib/update-check';
-import { useCachedUrnsStore } from '../../stores/cached-urns';
 import { UpdateChecker } from '../UpdateChecker';
-
-// The API hosts tracks and pages come from, in order (the second is the fallback mirror).
+import { Button } from '../ui/Button';
+import { PILL_BTN } from '../ui/buttonClass';
+import { SettingRow, SettingsGroup, SettingsSection } from './SettingsKit';
 
 export const AboutSection = React.memo(function AboutSection() {
   const { t } = useTranslation();
-  const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-  const cachedCount = useCachedUrnsStore((s) => s.urns.size);
   const [checking, setChecking] = useState(false);
   const [foundRelease, setFoundRelease] = useState<GithubRelease | null>(null);
   const [, setRefreshTick] = useState(0);
@@ -58,125 +49,99 @@ export const AboutSection = React.memo(function AboutSection() {
 
   return (
     <>
-      <section
-        id="settings-about"
-        data-settings-id="about"
-        className="settings-section space-y-6 scroll-mt-4"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-[22px] font-bold tracking-tight text-white">SoundCloud Mod</h3>
-              <span className="bar-control rounded-full px-2 py-0.5 text-[12px] font-semibold tabular-nums text-white/70">
-                v{APP_VERSION}
-              </span>
+      <SettingsSection
+        id="about"
+        title={t('settings.about')}
+        stage={
+          <div className="flex flex-wrap items-center gap-6 p-6">
+            <img src="/app-icon.webp" alt="" width={104} height={104} className="shrink-0" />
+            <div className="min-w-[180px] flex-1">
+              <p className="text-[28px] font-bold leading-tight tracking-[-0.035em] text-white">
+                SoundCloud Mod
+              </p>
+              <p className="mt-1.5 text-[14px] tabular-nums text-white/70">
+                {t('settings.version', { version: APP_VERSION })}
+              </p>
             </div>
-            <p className="mt-1 text-[12px] text-white/40">
-              {isTauri
-                ? t('settings.envDesktop', 'Tauri Native Desktop')
-                : t('settings.envBrowser', 'Web Preview Mode')}
-              {cachedCount > 0
-                ? ` · ${t('settings.cachedTracksCount', { count: cachedCount })}`
-                : ''}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
+            <Button
+              kind="main"
               onClick={handleCheckUpdates}
               disabled={checking}
-              className="press flex h-9 shrink-0 items-center whitespace-nowrap gap-2 rounded-full ui-primary px-4 text-[13px] font-semibold text-black disabled:opacity-60 cursor-pointer"
+              icon={
+                checking ? <Loader2 size={17} className="animate-spin" /> : <RefreshCw size={17} />
+              }
+              className="px-5"
             >
-              {checking ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-              {t('settings.checkUpdates', 'Check for updates')}
-            </button>
-            <button
-              type="button"
-              onClick={() => openExternalUrl(releasesUrl)}
-              className="press flex h-9 shrink-0 items-center whitespace-nowrap gap-2 rounded-full bar-control px-4 text-[13px] font-semibold text-white/80 hover:text-white cursor-pointer"
-              title="GitHub Releases"
-            >
-              <ExternalLink size={14} />
-              GitHub
-            </button>
-            <button
-              type="button"
-              onClick={() => reportProblem(t('settings.about'))}
-              className="press flex h-9 shrink-0 items-center whitespace-nowrap gap-2 rounded-full bar-control px-4 text-[13px] font-semibold text-white/80 hover:text-white cursor-pointer"
-            >
-              <AlertCircle size={14} />
-              {t('settings.reportProblem')}
-            </button>
-            <button
-              type="button"
-              onClick={suggestIdea}
-              className="press flex h-9 shrink-0 items-center whitespace-nowrap gap-2 rounded-full bar-control px-4 text-[13px] font-semibold text-white/80 hover:text-white cursor-pointer"
-            >
-              <MessageCircle size={14} />
-              {t('settings.suggestIdea')}
-            </button>
+              {t('settings.checkUpdates')}
+            </Button>
           </div>
-        </div>
+        }
+      >
+        <SettingsGroup>
+          <SettingRow title={t('settings.feedback')} desc={t('settings.feedbackDesc')} stacked>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => reportProblem(t('settings.about'))}
+                className={PILL_BTN}
+              >
+                <AlertCircle size={16} />
+                {t('settings.reportProblem')}
+              </button>
+              <button type="button" onClick={suggestIdea} className={PILL_BTN}>
+                <MessageCircle size={16} />
+                {t('settings.suggestIdea')}
+              </button>
+              <button
+                type="button"
+                onClick={() => openExternalUrl(releasesUrl)}
+                className={PILL_BTN}
+                title="GitHub Releases"
+              >
+                <ExternalLink size={16} />
+                GitHub
+              </button>
+            </div>
+          </SettingRow>
 
-        {/* Streaming host status */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <p className="flex items-center gap-2 text-[13px] font-medium text-white/50">
-              <Wifi size={14} />
-              {t('settings.streamingStatus', 'Streaming endpoints')}
-            </p>
-            <button
-              type="button"
-              onClick={handleResetHosts}
-              className="text-[12px] text-white/40 hover:text-white transition-colors cursor-pointer"
-            >
+          <SettingRow
+            title={t('settings.streamingStatus', 'Streaming endpoints')}
+            desc={
+              <span className="flex flex-wrap gap-x-5 gap-y-1">
+                {API_HOSTS.map((url, i) => {
+                  const healthy = isHealthy(url);
+                  return (
+                    <span key={url} className="flex items-center gap-2">
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${healthy ? 'bg-emerald-400' : 'bg-amber-400'}`}
+                      />
+                      {/* Numbered, not named: the hosts themselves aren't worth showing. */}
+                      {t('settings.streamServer', { n: i + 1 })}
+                      {!healthy && ` (${t('settings.hostCooldown', 'Cooldown')})`}
+                    </span>
+                  );
+                })}
+              </span>
+            }
+          >
+            <button type="button" onClick={handleResetHosts} className={PILL_BTN}>
               {t('settings.reset')}
             </button>
-          </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {API_HOSTS.map((url, i) => {
-              const healthy = isHealthy(url);
-              return (
-                <div
-                  key={url}
-                  className="flex items-center justify-between gap-3 rounded-xl ui-card px-3.5 py-2.5"
-                >
-                  <p className="min-w-0 truncate text-[13px] font-semibold text-white/85">
-                    {/* Numbered, not named: the hosts themselves aren't worth showing. */}
-                    {t('settings.streamServer', { n: i + 1 })}
-                  </p>
-                  <span className="flex shrink-0 items-center gap-1.5 text-[12px] font-medium text-white/60">
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${healthy ? 'bg-emerald-400' : 'bg-amber-400'}`}
-                    />
-                    {healthy
-                      ? t('settings.hostHealthy', 'Ready')
-                      : t('settings.hostCooldown', 'Cooldown')}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* What's new */}
+          </SettingRow>
+        </SettingsGroup>
         {Array.isArray(changelogItems) && changelogItems.length > 0 && (
-          <div className="space-y-2.5">
-            <p className="text-[13px] font-medium text-white/50">
-              {t('settings.whatsNewTitle', { version: APP_VERSION })}
-            </p>
-            <ul className="space-y-2 text-[13px] text-white/70">
-              {changelogItems.map((entry, idx) => (
-                <li key={idx} className="flex items-start gap-2.5">
-                  <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-white/40" />
+          <SettingsGroup title={t('settings.whatsNewTitle', { version: APP_VERSION })}>
+            <ul className="space-y-2 text-[14px] leading-relaxed text-white/75">
+              {changelogItems.map((entry) => (
+                <li key={entry} className="flex items-start gap-3">
+                  <span className="mt-[9px] h-1 w-1 shrink-0 rounded-full bg-white/50" />
                   <span>{entry}</span>
                 </li>
               ))}
             </ul>
-          </div>
+          </SettingsGroup>
         )}
-      </section>
+      </SettingsSection>
 
       {foundRelease && (
         <UpdateChecker release={foundRelease} onDismiss={() => setFoundRelease(null)} />

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import type { DiscordRpcMode, DiscordRpcStatus } from '../lib/discord-card';
 import {
   type CustomEqPreset,
   clampPresetGains,
@@ -11,7 +12,6 @@ import type { WaveVibeId } from '../lib/wave-vibes';
 
 export type ThemePreset = 'soundcloud' | 'dark' | 'neon' | 'forest' | 'crimson' | 'custom';
 export type StartupPage = 'home' | 'search' | 'library' | 'settings';
-export type DiscordRpcMode = 'track' | 'artist' | 'activity';
 export interface ThemePresetDef {
   accent: string;
   bg: string;
@@ -54,6 +54,7 @@ export const THEME_PRESETS: Record<Exclude<ThemePreset, 'custom'>, ThemePresetDe
 };
 
 export type CrossfadeCurve = 'equal' | 'linear' | 'scurve';
+export type LyricsSize = 's' | 'm' | 'l';
 export type PanelStyle = 'flat' | 'gloss' | 'liquid';
 export type MusicSourceId = 'soundcloud' | 'zaycev' | 'youtube';
 export interface MusicSource {
@@ -101,6 +102,12 @@ export interface SettingsState {
   discordRpcEnabled: boolean;
   discordRpcMode: DiscordRpcMode;
   discordRpcShowButton: boolean;
+  /** The line beside the name in the member list. */
+  discordRpcStatus: DiscordRpcStatus;
+  discordRpcCover: boolean;
+  discordRpcTime: boolean;
+  /** Show nothing while the music is paused. */
+  discordRpcHidePaused: boolean;
   soundwaveLanguages: string[];
   soundwaveMode: 'similar' | 'diverse';
   soundwaveVibe: WaveVibeId;
@@ -114,13 +121,32 @@ export interface SettingsState {
   lyricsVisualizer: boolean;
   /** Synced lyrics light up word by word (karaoke) instead of whole lines. */
   lyricsWordMode: boolean;
-  /** Opt-in approximate timing for sources which only timestamp lines. */
-  lyricsApproximateTiming: boolean;
+  /** Ask the Lyrics+ server for the time of every word. */
+  lyricsFindWords: boolean;
+  lyricsSize: LyricsSize;
+  setLyricsSize: (v: LyricsSize) => void;
+  /** Lines that are not sung now are out of focus. */
+  lyricsSoft: boolean;
+  setLyricsSoft: (v: boolean) => void;
+  /** How bright the light of the cover behind the window is, in percent. */
+  lightStrength: number;
+  setLightStrength: (v: number) => void;
+  /** The mini player stays over other windows. */
+  miniOnTop: boolean;
+  setMiniOnTop: (v: boolean) => void;
+  /** The video of a track behind the lyrics and the full-screen player. */
+  videoEnabled: boolean;
+  videoPlace: 'background' | 'cover';
+  /** How much of the background video is covered with black, in percent. */
+  videoDarkness: number;
   cacheListenedTracks: boolean;
   /** Crossfade duration in seconds. 0 = disabled. */
   crossfadeDuration: number;
   /** Crossfade volume shape: equal power (no dip), linear, or S-curve. */
   crossfadeCurve: CrossfadeCurve;
+  /** Listen to how a track ends instead of always overlapping by the same length. */
+  crossfadeSmart: boolean;
+  setCrossfadeSmart: (v: boolean) => void;
   /** Manual skip: the previous track quickly fades out instead of cutting off. */
   crossfadeOnSkip: boolean;
   /** Tracks of the same album play back to back, without a crossfade. */
@@ -158,13 +184,20 @@ export interface SettingsState {
   setDiscordRpcEnabled: (enabled: boolean) => void;
   setDiscordRpcMode: (mode: DiscordRpcMode) => void;
   setDiscordRpcShowButton: (show: boolean) => void;
+  setDiscordRpcStatus: (status: DiscordRpcStatus) => void;
+  setDiscordRpcCover: (show: boolean) => void;
+  setDiscordRpcTime: (show: boolean) => void;
+  setDiscordRpcHidePaused: (hide: boolean) => void;
   setSoundwaveLanguages: (langs: string[]) => void;
   setSoundwaveMode: (mode: 'similar' | 'diverse') => void;
   setSoundwaveVibe: (vibe: WaveVibeId) => void;
   setSoundwaveHideLiked: (v: boolean) => void;
   setLyricsVisualizer: (v: boolean) => void;
   setLyricsWordMode: (v: boolean) => void;
-  setLyricsApproximateTiming: (v: boolean) => void;
+  setLyricsFindWords: (on: boolean) => void;
+  setVideoEnabled: (v: boolean) => void;
+  setVideoPlace: (v: 'background' | 'cover') => void;
+  setVideoDarkness: (v: number) => void;
   setCacheListenedTracks: (v: boolean) => void;
   setCrossfadeDuration: (secs: number) => void;
   setArtistWaveCollapsed: (v: boolean) => void;
@@ -184,12 +217,14 @@ export function nearestCacheLimitMB(mb: number): number {
   return presets.reduce((best, p) => (Math.abs(p - mb) < Math.abs(best - mb) ? p : best));
 }
 
+export const DEFAULT_CROSSFADE_SECS = 5;
+
 const DEFAULTS = {
   accentColor: '#ff5500',
   bgPrimary: '#08080a',
   themePreset: 'soundcloud' as ThemePreset,
   backgroundImage: '',
-  backgroundOpacity: 0.15,
+  backgroundOpacity: 0.4,
   backgroundBlur: 0,
   uiScale: 100,
   musicSources: DEFAULT_MUSIC_SOURCES,
@@ -203,7 +238,7 @@ const DEFAULTS = {
   eqPreset: 'flat',
   eqCustomPresets: [],
   normalizeVolume: true,
-  highQualityStreaming: false,
+  highQualityStreaming: true,
   skipSilence: false,
   stuckSkipSecs: 0,
   sidebarCollapsed: false,
@@ -211,6 +246,10 @@ const DEFAULTS = {
   discordRpcEnabled: true,
   discordRpcMode: 'track' as DiscordRpcMode,
   discordRpcShowButton: true,
+  discordRpcStatus: 'artist' as DiscordRpcStatus,
+  discordRpcCover: true,
+  discordRpcTime: true,
+  discordRpcHidePaused: false,
   soundwaveLanguages: [] as string[],
   soundwaveMode: 'similar' as 'similar' | 'diverse',
   soundwaveVibe: 'all' as WaveVibeId,
@@ -218,17 +257,25 @@ const DEFAULTS = {
   soundwaveHideLiked: true,
   soundwaveHideVariants: true,
   soundwaveYtm: true,
-  lyricsVisualizer: false,
+  lyricsVisualizer: true,
   lyricsWordMode: true,
-  lyricsApproximateTiming: false,
+  lyricsFindWords: true,
+  lyricsSize: 'm' as LyricsSize,
+  lyricsSoft: true,
+  lightStrength: 100,
+  miniOnTop: true,
+  videoEnabled: true,
+  videoPlace: 'background' as 'background' | 'cover',
+  videoDarkness: 50,
   cacheListenedTracks: true,
-  crossfadeDuration: 0,
+  crossfadeDuration: DEFAULT_CROSSFADE_SECS,
+  crossfadeSmart: true,
   crossfadeCurve: 'equal' as CrossfadeCurve,
   crossfadeOnSkip: true,
   crossfadeKeepAlbums: true,
   artistWaveCollapsed: false,
-  // Solid panels by default; the glass styles are opt-in.
-  panelStyle: 'flat' as PanelStyle,
+  // Frosted glass by default; Plain and Liquid Glass are opt-in.
+  panelStyle: 'gloss' as PanelStyle,
   sidebarLikedPlaylists: true,
 };
 
@@ -291,6 +338,10 @@ export const useSettingsStore = create<SettingsState>()(
       setDiscordRpcEnabled: (discordRpcEnabled) => set({ discordRpcEnabled }),
       setDiscordRpcMode: (discordRpcMode) => set({ discordRpcMode }),
       setDiscordRpcShowButton: (discordRpcShowButton) => set({ discordRpcShowButton }),
+      setDiscordRpcStatus: (discordRpcStatus) => set({ discordRpcStatus }),
+      setDiscordRpcCover: (discordRpcCover) => set({ discordRpcCover }),
+      setDiscordRpcTime: (discordRpcTime) => set({ discordRpcTime }),
+      setDiscordRpcHidePaused: (discordRpcHidePaused) => set({ discordRpcHidePaused }),
       setSoundwaveLanguages: (soundwaveLanguages) => set({ soundwaveLanguages }),
       setSoundwaveMode: (soundwaveMode) => set({ soundwaveMode }),
       setSoundwaveVibe: (soundwaveVibe) => set({ soundwaveVibe }),
@@ -299,7 +350,15 @@ export const useSettingsStore = create<SettingsState>()(
       setSoundwaveYtm: (soundwaveYtm) => set({ soundwaveYtm }),
       setLyricsVisualizer: (lyricsVisualizer) => set({ lyricsVisualizer }),
       setLyricsWordMode: (lyricsWordMode) => set({ lyricsWordMode }),
-      setLyricsApproximateTiming: (lyricsApproximateTiming) => set({ lyricsApproximateTiming }),
+      setLyricsFindWords: (lyricsFindWords) => set({ lyricsFindWords }),
+      setLyricsSize: (lyricsSize) => set({ lyricsSize }),
+      setLyricsSoft: (lyricsSoft) => set({ lyricsSoft }),
+      setLightStrength: (lightStrength) => set({ lightStrength }),
+      setMiniOnTop: (miniOnTop) => set({ miniOnTop }),
+      setVideoEnabled: (videoEnabled) => set({ videoEnabled }),
+      setVideoPlace: (videoPlace) => set({ videoPlace }),
+      setVideoDarkness: (videoDarkness) => set({ videoDarkness }),
+      setCrossfadeSmart: (crossfadeSmart) => set({ crossfadeSmart }),
       setCrossfadeCurve: (crossfadeCurve) => set({ crossfadeCurve }),
       setCrossfadeOnSkip: (crossfadeOnSkip) => set({ crossfadeOnSkip }),
       setCrossfadeKeepAlbums: (crossfadeKeepAlbums) => set({ crossfadeKeepAlbums }),
@@ -316,12 +375,13 @@ export const useSettingsStore = create<SettingsState>()(
           backgroundImage: DEFAULTS.backgroundImage,
           backgroundOpacity: DEFAULTS.backgroundOpacity,
           backgroundBlur: DEFAULTS.backgroundBlur,
+          lightStrength: DEFAULTS.lightStrength,
         }),
     }),
     {
       name: 'sc-settings',
       storage: createJSONStorage(() => tauriStorage),
-      version: 23,
+      version: 27,
       migrate: (persistedState, version) => {
         const prev = (persistedState ?? {}) as Partial<SettingsState> & {
           soundwaveDiversity?: number;
@@ -353,8 +413,23 @@ export const useSettingsStore = create<SettingsState>()(
           soundwaveMode: prev.soundwaveMode ?? inferredMode,
           musicSources,
           // v20 → v21: on/off glass toggle → three panel styles.
-          // v22 → v23: the redesign is built on solid panels, so everyone starts there once.
-          panelStyle: version < 23 ? 'flat' : (prev.panelStyle ?? 'flat'),
+          // v23 put everyone on solid panels once; v24 brings them back to the glass of 1.4.2.
+          panelStyle:
+            version === 23 ? 'gloss' : (prev.panelStyle ?? (prev.liquidGlass ? 'gloss' : 'flat')),
+          // v25: transitions are on by default. Off was the default before, so an old zero is
+          // no choice; one made after this stays.
+          crossfadeDuration:
+            version < 25
+              ? prev.crossfadeDuration || DEFAULTS.crossfadeDuration
+              : (prev.crossfadeDuration ?? DEFAULTS.crossfadeDuration),
+          // v26: own pictures used to be drawn at a fifth of their strength under this darkness.
+          backgroundOpacity:
+            version < 26
+              ? Math.min(prev.backgroundOpacity ?? 1, DEFAULTS.backgroundOpacity)
+              : (prev.backgroundOpacity ?? DEFAULTS.backgroundOpacity),
+          // v27: "economy" was the default and changed nothing. Now it really takes the small
+          // copies, so everybody starts from what they have been hearing.
+          highQualityStreaming: version < 27 ? true : (prev.highQualityStreaming ?? true),
           // v21 → v22: limits outside the presets (old 8 GB) → nearest preset.
           audioCacheLimitMB: nearestCacheLimitMB(
             prev.audioCacheLimitMB ?? DEFAULTS.audioCacheLimitMB,
@@ -388,6 +463,10 @@ export const useSettingsStore = create<SettingsState>()(
         discordRpcEnabled: s.discordRpcEnabled,
         discordRpcMode: s.discordRpcMode,
         discordRpcShowButton: s.discordRpcShowButton,
+        discordRpcStatus: s.discordRpcStatus,
+        discordRpcCover: s.discordRpcCover,
+        discordRpcTime: s.discordRpcTime,
+        discordRpcHidePaused: s.discordRpcHidePaused,
         soundwaveLanguages: s.soundwaveLanguages,
         soundwaveMode: s.soundwaveMode,
         soundwaveVibe: s.soundwaveVibe,
@@ -396,9 +475,17 @@ export const useSettingsStore = create<SettingsState>()(
         soundwaveYtm: s.soundwaveYtm,
         lyricsVisualizer: s.lyricsVisualizer,
         lyricsWordMode: s.lyricsWordMode,
-        lyricsApproximateTiming: s.lyricsApproximateTiming,
+        lyricsFindWords: s.lyricsFindWords,
+        lyricsSize: s.lyricsSize,
+        lyricsSoft: s.lyricsSoft,
+        lightStrength: s.lightStrength,
+        miniOnTop: s.miniOnTop,
+        videoEnabled: s.videoEnabled,
+        videoPlace: s.videoPlace,
+        videoDarkness: s.videoDarkness,
         cacheListenedTracks: s.cacheListenedTracks,
         crossfadeDuration: s.crossfadeDuration,
+        crossfadeSmart: s.crossfadeSmart,
         crossfadeCurve: s.crossfadeCurve,
         crossfadeOnSkip: s.crossfadeOnSkip,
         crossfadeKeepAlbums: s.crossfadeKeepAlbums,

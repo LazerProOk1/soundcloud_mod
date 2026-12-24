@@ -1,11 +1,20 @@
-import { BaseDirectory, exists, mkdir, readTextFile, writeTextFile } from '@tauri-apps/plugin-fs';
+import {
+  BaseDirectory,
+  exists,
+  mkdir,
+  readTextFile,
+  rename,
+  writeTextFile,
+} from '@tauri-apps/plugin-fs';
 import { useAuthStore } from '../stores/auth';
 import type { Track } from '../stores/player';
 import { getSessionRevision } from './live-session';
-import type { LyricLine, LyricsResult, LyricsSource } from './lyrics';
+import type { LyricLine, LyricsFit, LyricsResult, LyricsSource } from './lyrics';
 
 const BASE_DIR = BaseDirectory.AppData;
 const INDEX_PATH = 'offline-index.json';
+/** Apart from the index: word times are large, and the index is written anew with every track. */
+const LYRICS_PATH = 'offline-lyrics.json';
 
 const RECENTLY_PLAYED_LIMIT = 60;
 const FOLLOWING_TRACKS_LIMIT = 40;
@@ -19,6 +28,12 @@ export interface CachedLyrics {
   lines: LyricLine[] | null;
   plain: string | null;
   source: LyricsSource;
+  duration?: number;
+  fit?: LyricsFit | null;
+  hearing?: number;
+  chosen?: boolean;
+  askedAt?: number;
+  search?: number;
   cachedAt: number;
 }
 
@@ -57,6 +72,7 @@ let loadPromise: Promise<OfflineIndex> | null = null;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 let persistPromise: Promise<void> = Promise.resolve();
 let dirReady: Promise<void> | null = null;
+let lyricsChanged = false;
 
 function pruneTracksByUrn(index: OfflineIndex) {
   const keys = Object.keys(index.tracksByUrn);
@@ -100,6 +116,21 @@ function cloneTrack(track: Track): Track {
   };
 }
 
+async function readLyricsFile(): Promise<OfflineIndex['lyricsByUrn'] | null> {
+  try {
+    if (!(await exists(LYRICS_PATH, { baseDir: BASE_DIR }))) return null;
+    return JSON.parse(await readTextFile(LYRICS_PATH, { baseDir: BASE_DIR }));
+  } catch {
+    return null;
+  }
+}
+
+/** The index is about to be written without them, so they go to their own file with it. */
+function oldTexts(texts: OfflineIndex['lyricsByUrn'] = {}) {
+  lyricsChanged = true;
+  return texts;
+}
+
 async function readIndexFile(): Promise<OfflineIndex> {
   await ensureDir();
 
@@ -109,14 +140,15 @@ async function readIndexFile(): Promise<OfflineIndex> {
     }
 
     const raw = await readTextFile(INDEX_PATH, { baseDir: BASE_DIR });
-    const parsed = JSON.parse(raw) as OfflineIndex;
+    const parsed = JSON.parse(raw) as Partial<OfflineIndex>;
     return {
       likedOwnerUrn: typeof parsed.likedOwnerUrn === 'string' ? parsed.likedOwnerUrn : null,
       likedUrns: Array.isArray(parsed.likedUrns) ? parsed.likedUrns : [],
       followingUrns: Array.isArray(parsed.followingUrns) ? parsed.followingUrns : [],
       recentlyPlayedUrns: Array.isArray(parsed.recentlyPlayedUrns) ? parsed.recentlyPlayedUrns : [],
       tracksByUrn: parsed.tracksByUrn ?? {},
-      lyricsByUrn: parsed.lyricsByUrn ?? {},
+      // Older versions kept the texts here.
+      lyricsByUrn: (await readLyricsFile()) ?? oldTexts(parsed.lyricsByUrn),
       // Older index files have no playlists yet.
       playlistsByUrn: parsed.playlistsByUrn ?? {},
       updatedAt: parsed.updatedAt ?? null,
@@ -145,6 +177,13 @@ async function loadIndex(): Promise<OfflineIndex> {
   return loadPromise;
 }
 
+/** Quitting in the middle of a write must not leave half a file: every saved text would be lost. */
+async function replaceFile(path: string, text: string) {
+  const draft = `${path}.tmp`;
+  await writeTextFile(draft, text, { baseDir: BASE_DIR });
+  await rename(draft, path, { oldPathBaseDir: BASE_DIR, newPathBaseDir: BASE_DIR });
+}
+
 function schedulePersist() {
   if (persistTimer) {
     clearTimeout(persistTimer);
@@ -155,10 +194,19 @@ function schedulePersist() {
     if (!indexCache) return;
 
     pruneTracksByUrn(indexCache);
-    const payload = JSON.stringify(indexCache);
+    // `undefined` leaves the texts out.
+    const payload = JSON.stringify({ ...indexCache, lyricsByUrn: undefined });
+    if (lyricsChanged) {
+      lyricsChanged = false;
+      const texts = JSON.stringify(indexCache.lyricsByUrn);
+      persistPromise = persistPromise
+        .then(() => ensureDir())
+        .then(() => replaceFile(LYRICS_PATH, texts))
+        .catch((error) => console.warn('[OfflineIndex] Failed to save lyrics:', error));
+    }
     persistPromise = persistPromise
       .then(() => ensureDir())
-      .then(() => writeTextFile(INDEX_PATH, payload, { baseDir: BASE_DIR }))
+      .then(() => replaceFile(INDEX_PATH, payload))
       .catch((error) => console.warn('[OfflineIndex] Failed to save:', error));
   }, PERSIST_DEBOUNCE_MS);
 }
@@ -293,15 +341,36 @@ export async function rememberLyrics(trackUrn: string, result: LyricsResult): Pr
     lines: result.synced ?? null,
     plain: result.plain,
     source: result.source,
+    duration: result.duration,
+    fit: result.fit,
+    hearing: result.hearing,
+    chosen: result.chosen,
+    askedAt: result.askedAt,
+    search: result.search,
     cachedAt: Date.now(),
   };
   // Evict oldest entries if over limit
-  const entries = Object.entries(index.lyricsByUrn);
+  const entries = Object.entries(index.lyricsByUrn).filter(([, text]) => !text.chosen);
   if (entries.length > LYRICS_CACHE_LIMIT) {
     entries.sort((a, b) => a[1].cachedAt - b[1].cachedAt);
     const toDelete = entries.slice(0, entries.length - LYRICS_CACHE_LIMIT);
     for (const [urn] of toDelete) delete index.lyricsByUrn[urn];
   }
+  lyricsChanged = true;
+  schedulePersist();
+}
+
+/** Adds to a stored text what was learned about it later. */
+export async function noteLyrics(
+  trackUrn: string,
+  note: Partial<
+    Pick<CachedLyrics, 'duration' | 'fit' | 'hearing' | 'chosen' | 'askedAt' | 'search'>
+  >,
+): Promise<void> {
+  const text = (await loadIndex()).lyricsByUrn[trackUrn];
+  if (!text) return;
+  Object.assign(text, note);
+  lyricsChanged = true;
   schedulePersist();
 }
 
@@ -311,6 +380,7 @@ export async function forgetLyrics(trackUrn: string): Promise<void> {
   const index = await loadIndex();
   if (index.lyricsByUrn[trackUrn]) {
     delete index.lyricsByUrn[trackUrn];
+    lyricsChanged = true;
     schedulePersist();
   }
 }
@@ -326,5 +396,11 @@ export async function getOfflineLyrics(trackUrn: string): Promise<LyricsResult |
     plain: cached.plain,
     source: cached.source,
     language: null,
+    duration: cached.duration,
+    fit: cached.fit,
+    hearing: cached.hearing,
+    chosen: cached.chosen,
+    askedAt: cached.askedAt,
+    search: cached.search,
   };
 }

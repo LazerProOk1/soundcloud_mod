@@ -56,6 +56,14 @@ test('removing an upcoming song while shuffled stays removed when shuffle is tur
   assert.equal(player.getState().isPlaying, false);
 });
 
+test('removing the playing song from the queue does not skip the one after it', () => {
+  player.getState().play(b, [a, b, c]);
+  player.getState().removeFromQueue(1);
+  assert.equal(player.getState().currentTrack?.urn, b.urn);
+  player.getState().next();
+  assert.equal(player.getState().currentTrack?.urn, c.urn);
+});
+
 test('Clear upcoming preserves the playing song and permits going back through history', () => {
   player.getState().play(b, [a, b, c]);
   player.getState().clearUpcoming();

@@ -1,3 +1,5 @@
+import { createJSONStorage } from 'zustand/middleware';
+
 // Memory only. Returning null on first read mirrors a fresh install.
 const values = new Map<string, string>();
 export const tauriStorage = {
@@ -9,3 +11,4 @@ export const tauriStorage = {
     values.delete(key);
   },
 };
+export const quietStorage = () => createJSONStorage(() => tauriStorage);

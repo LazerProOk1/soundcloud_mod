@@ -11,6 +11,7 @@ import { Titlebar } from '../../src/components/layout/Titlebar';
 import { changeAppLanguage } from '../../src/i18n';
 import '../../src/index.css';
 import { queryClient } from '../../src/lib/query-client';
+import { MINI_HEIGHT, MINI_WIDTH } from '../../src/lib/window';
 import { useMiniPlayerStore } from '../../src/stores/mini-player';
 
 function check(value: unknown, message: string): asserts value {
@@ -61,15 +62,15 @@ async function run() {
   const scale = await win.scaleFactor();
   openMini.click();
   const restore = await waitForButton(root, 'Restore main window');
-  check(!(await win.isDecorated()), 'Traffic lights were not hidden in mini');
+  const { mode } = useMiniPlayerStore.getState();
   const mini = await win.innerSize();
   check(
-    Math.abs(mini.width / scale - 300) <= 2 && Math.abs(mini.height / scale - 58) <= 2,
+    Math.abs(mini.width / scale - MINI_WIDTH) <= 2 &&
+      Math.abs(mini.height / scale - MINI_HEIGHT[mode]) <= 2,
     'Unexpected mini size',
   );
   restore.click();
   await waitForButton(root, 'Open mini player');
-  check(await win.isDecorated(), 'Native controls did not return');
   const restored = await win.innerSize();
   check(
     Math.abs(initial.width - restored.width) <= 2 &&

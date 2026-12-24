@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TrackListPage } from '../components/music/TrackListPage';
+import { Segmented } from '../components/ui/Segmented';
 import { ApiError, api } from '../lib/api';
 import { listCachedUrns } from '../lib/cache';
 import { fetchAllLikedTracks } from '../lib/hooks';
-import { Clock, Download, Heart, RefreshCw, RotateCcw } from '../lib/icons';
+import { Clock, RefreshCw, RotateCcw } from '../lib/icons';
 import { getOfflineLikedTracks, getOfflineTracksByUrns } from '../lib/offline-index';
 import { useAppStatusStore } from '../stores/app-status';
 import type { Track } from '../stores/player';
@@ -46,7 +47,7 @@ const StatusBadge = React.memo(function StatusBadge() {
   const isOffline = mode === 'offline';
 
   return (
-    <span className="inline-flex h-7 items-center gap-2 rounded-full bar-control px-3 text-[12px] font-medium text-white/80">
+    <span className="inline-flex h-7 items-center gap-2 rounded-[10px] bar-control px-3 text-[12px] font-medium text-white/80">
       <span
         className={`h-1.5 w-1.5 rounded-full ${isOffline ? 'bg-white/40' : 'bg-emerald-400'}`}
       />
@@ -242,35 +243,9 @@ export const OfflinePage = React.memo(() => {
   );
   const tracks = activeSection === 'likes' ? likedPlayable : state.cachedTracks;
 
-  const chip = (key: OfflineSectionKey, label: string, count: number) => (
-    <button
-      type="button"
-      onClick={() => setActiveSection(key)}
-      aria-pressed={activeSection === key}
-      className={`h-8 px-3.5 rounded-full text-[13px] font-semibold cursor-pointer transition-colors ${
-        activeSection === key ? 'ui-selected' : 'bar-control text-white/80'
-      }`}
-    >
-      {label} · {count}
-    </button>
-  );
-
   return (
     <TrackListPage
-      kind={t('nav.offline')}
-      title={activeSection === 'likes' ? t('offline.likesTitle') : t('offline.cachedTitle')}
-      tile={
-        <div
-          className="w-full h-full flex items-center justify-center text-white"
-          style={{ background: 'linear-gradient(135deg, #15803d, #86efac)' }}
-        >
-          {activeSection === 'likes' ? (
-            <Heart size={72} fill="currentColor" />
-          ) : (
-            <Download size={72} />
-          )}
-        </div>
-      }
+      title={t('nav.offline')}
       subtitle={
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge />
@@ -300,10 +275,16 @@ export const OfflinePage = React.memo(() => {
       tracks={tracks}
       isLoading={loading}
       actions={
-        <div className="flex items-center gap-2 ml-2">
-          {chip('likes', t('offline.likesTitle'), likedPlayable.length)}
-          {chip('cached', t('offline.cachedTitle'), state.cachedTracks.length)}
-        </div>
+        <span className="ml-2">
+          <Segmented
+            value={activeSection}
+            onChange={setActiveSection}
+            options={[
+              { id: 'likes', label: `${t('offline.likesTitle')} ${likedPlayable.length}` },
+              { id: 'cached', label: `${t('offline.cachedTitle')} ${state.cachedTracks.length}` },
+            ]}
+          />
+        </span>
       }
     />
   );

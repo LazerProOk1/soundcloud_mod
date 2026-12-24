@@ -9,10 +9,10 @@ import { ArtistTracksTab, type TracksView } from '../components/artist/ArtistTra
 import type { ArtistTabId, TracksSort } from '../components/artist/types';
 import { useArtistDetail } from '../components/artist/useArtistData';
 import { ArtistSoundWave } from '../components/artist/wave/ArtistSoundWave';
-import { USER_PAGE_KEYFRAMES } from '../components/user/keyframes';
+import { PageLight } from '../components/ui/PageLight';
+import { PageFailed, PageWait } from '../components/ui/Waiting';
 import { type TabDescriptor, TabDock } from '../components/user/TabDock';
-import { artistAuraForId } from '../lib/aura';
-import { Loader2 } from '../lib/icons';
+import { art } from '../lib/formatters';
 
 export function ArtistPage() {
   const { id } = useParams<{ id: string }>();
@@ -20,8 +20,6 @@ export function ArtistPage() {
 
   const detail = useArtistDetail(id);
   const artist = detail.data;
-
-  const aura = useMemo(() => artistAuraForId(id), [id]);
 
   const [tab, setTab] = useState<ArtistTabId>('tracks');
   const [primarySort, setPrimarySort] = useState<TracksSort>('popular');
@@ -41,77 +39,65 @@ export function ArtistPage() {
         count: artist.track_count_featured,
       });
     }
-    out.push({ id: 'albums', label: t('artist.albums'), count: artist.album_count });
-    out.push({
-      id: 'related',
-      label: t('artist.related'),
-      count: artist.related_artists.length,
-    });
-    out.push({ id: 'about', label: t('artist.about'), count: undefined });
+    // A tab with nothing behind it is not there.
+    if (artist.album_count > 0) {
+      out.push({ id: 'albums', label: t('artist.albums'), count: artist.album_count });
+    }
+    if (artist.related_artists.length > 0) {
+      out.push({
+        id: 'related',
+        label: t('artist.related'),
+        count: artist.related_artists.length,
+      });
+    }
+    out.push({ id: 'about', label: t('artist.about') });
     return out;
   }, [artist, t]);
 
-  if (detail.isLoading || (!artist && !detail.error)) {
-    return (
-      <div className="relative w-full min-h-screen flex items-center justify-center">
-        <Loader2 size={28} className="text-white/30 animate-spin" />
-      </div>
-    );
-  }
-
-  if (detail.error || !artist) {
-    return (
-      <div className="relative w-full min-h-screen flex items-center justify-center text-white/40 text-sm">
-        {t('common.error')}
-      </div>
-    );
+  if (!artist) {
+    return detail.error ? <PageFailed onRetry={() => void detail.refetch()} /> : <PageWait round />;
   }
 
   return (
-    <>
-      <style>{USER_PAGE_KEYFRAMES}</style>
-      <div className="relative w-full min-h-screen">
-        <div
-          className="relative z-10 w-full max-w-[1480px] mx-auto px-4 md:px-8 pt-10 md:pt-16 pb-32"
-          style={{ isolation: 'isolate' }}
-        >
-          <ArtistHero artist={artist} />
+    <div className="relative w-full min-h-screen">
+      <PageLight cover={art(artist.avatar_url, 't300x300')} />
+      <div className="person-page">
+        <ArtistHero artist={artist} />
 
-          <div className="mt-8">
-            <ArtistSoundWave artistId={artist.id} artistName={artist.name} aura={aura} />
-          </div>
+        <div className="mt-10">
+          <ArtistSoundWave key={artist.id} artistId={artist.id} artistName={artist.name} />
+        </div>
 
-          <div className="mt-10 mb-8">
-            <TabDock<ArtistTabId> tabs={tabs} active={tab} onChange={setTab} />
-          </div>
+        <div className="mt-10 mb-8">
+          <TabDock<ArtistTabId> tabs={tabs} active={tab} onChange={setTab} />
+        </div>
 
-          <div>
-            {tab === 'tracks' && (
-              <ArtistTracksTab
-                artistId={artist.id}
-                role="primary"
-                sort={primarySort}
-                onSortChange={setPrimarySort}
-                view={primaryView}
-                onViewChange={setPrimaryView}
-              />
-            )}
-            {tab === 'appears' && (
-              <ArtistTracksTab
-                artistId={artist.id}
-                role="featured"
-                sort={featuredSort}
-                onSortChange={setFeaturedSort}
-                view={featuredView}
-                onViewChange={setFeaturedView}
-              />
-            )}
-            {tab === 'albums' && <ArtistAlbumsTab artistId={artist.id} />}
-            {tab === 'related' && <ArtistRelatedTab related={artist.related_artists} />}
-            {tab === 'about' && <ArtistAboutTab artist={artist} />}
-          </div>
+        <div>
+          {tab === 'tracks' && (
+            <ArtistTracksTab
+              artistId={artist.id}
+              role="primary"
+              sort={primarySort}
+              onSortChange={setPrimarySort}
+              view={primaryView}
+              onViewChange={setPrimaryView}
+            />
+          )}
+          {tab === 'appears' && (
+            <ArtistTracksTab
+              artistId={artist.id}
+              role="featured"
+              sort={featuredSort}
+              onSortChange={setFeaturedSort}
+              view={featuredView}
+              onViewChange={setFeaturedView}
+            />
+          )}
+          {tab === 'albums' && <ArtistAlbumsTab artistId={artist.id} />}
+          {tab === 'related' && <ArtistRelatedTab related={artist.related_artists} />}
+          {tab === 'about' && <ArtistAboutTab artist={artist} />}
         </div>
       </div>
-    </>
+    </div>
   );
 }

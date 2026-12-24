@@ -10,12 +10,13 @@ import {
   saveWallpaperFromBuffer,
 } from '../../lib/cache';
 import { hslToHex, hueOfHex } from '../../lib/color';
-import { Check, Heart, Link, Loader2, Pipette, playBlack14, Upload, X } from '../../lib/icons';
-import { PRESET_WALLPAPERS } from '../../lib/wallpapers';
-import { useSettingsStore } from '../../stores/settings';
+import { Check, Link, Loader2, Pipette, Upload, X } from '../../lib/icons';
+import { isOwnPicture, LIVING_BACKGROUNDS, livingLook } from '../../lib/wallpapers';
+import { type PanelStyle, useSettingsStore } from '../../stores/settings';
 import { PILL_BTN } from '../ui/buttonClass';
-import { RANGE_CLS } from '../ui/rangeClass';
-import { SettingRow, SettingsSection } from './SettingsKit';
+import { ScenePreview } from './ScenePreview';
+import { SettingRow, SettingsGroup, SettingsSection, SliderRow } from './SettingsKit';
+import { FontRow, ScaleRow } from './TextRows';
 
 const PRESET_COLORS = [
   '#ff5500',
@@ -35,6 +36,7 @@ const WallpaperPicker = React.memo(function WallpaperPicker() {
   const { t } = useTranslation();
   const backgroundImage = useSettingsStore((s) => s.backgroundImage);
   const setBackgroundImage = useSettingsStore((s) => s.setBackgroundImage);
+  const chosenLook = livingLook(backgroundImage);
 
   const [wallpapers, setWallpapers] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -105,36 +107,27 @@ const WallpaperPicker = React.memo(function WallpaperPicker() {
   );
 
   return (
-    <SettingRow title={t('settings.backgroundImage')} stacked>
+    <div className="space-y-4">
       {/* Wallpaper grid */}
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-2.5">
-        {/* "None" option */}
-        <button
-          type="button"
-          onClick={() => setBackgroundImage('')}
-          className={`press-soft relative flex aspect-video items-center justify-center rounded-xl ui-card cursor-pointer ${optionRing(!backgroundImage)}`}
-        >
-          <span className="text-[12px] font-semibold text-white/60">{t('settings.none')}</span>
-          {!backgroundImage && <SelectedCheck />}
-        </button>
-
-        {/* Built-in Liquid Glass preset wallpapers */}
-        {PRESET_WALLPAPERS.map((preset) => {
-          const url = getWallpaperUrl(preset.id);
-          const selected = backgroundImage === preset.id;
-          return (
-            <button
-              key={preset.id}
-              type="button"
-              title={t(preset.labelKey, preset.fallbackLabel)}
-              onClick={() => handleSelect(preset.id)}
-              className={`press-soft relative aspect-video overflow-hidden rounded-xl cursor-pointer ${optionRing(selected)}`}
-            >
-              {url && <img src={url} alt="" className="h-full w-full object-cover" />}
-              {selected && <SelectedCheck />}
-            </button>
-          );
-        })}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-4">
+        {[{ id: '', look: null, labelKey: 'settings.sceneCover' }, ...LIVING_BACKGROUNDS].map(
+          ({ id, look, labelKey }) => {
+            const selected = !isOwnPicture(backgroundImage) && chosenLook === look;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setBackgroundImage(id)}
+                className={`press-soft relative aspect-video overflow-hidden rounded-[14px] cursor-pointer ${optionRing(selected)}`}
+              >
+                <ScenePreview look={look} />
+                <span className="wallpaper-name">{t(labelKey)}</span>
+                {selected && <SelectedCheck />}
+              </button>
+            );
+          },
+        )}
 
         {/* Saved wallpapers */}
         {wallpapers.map((name) => {
@@ -143,7 +136,7 @@ const WallpaperPicker = React.memo(function WallpaperPicker() {
           return (
             <div
               key={name}
-              className={`press-soft group relative aspect-video overflow-hidden rounded-xl cursor-pointer ${optionRing(selected)}`}
+              className={`press-soft group relative aspect-video overflow-hidden rounded-[14px] cursor-pointer ${optionRing(selected)}`}
               onClick={() => handleSelect(name)}
             >
               {url && <img src={url} alt="" className="h-full w-full object-cover" />}
@@ -163,8 +156,8 @@ const WallpaperPicker = React.memo(function WallpaperPicker() {
         })}
 
         {loading && (
-          <div className="flex aspect-video items-center justify-center rounded-xl ui-card">
-            <Loader2 size={14} className="animate-spin text-white/30" />
+          <div className="flex aspect-video items-center justify-center rounded-[14px] ui-card">
+            <Loader2 size={14} className="animate-spin text-white/55" />
           </div>
         )}
 
@@ -172,10 +165,10 @@ const WallpaperPicker = React.memo(function WallpaperPicker() {
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          className="press flex aspect-video flex-col items-center justify-center gap-1 rounded-xl bar-control text-white/55 hover:text-white cursor-pointer"
+          className="press flex aspect-video flex-col items-center justify-center gap-1 rounded-[14px] bar-control text-white/75 hover:text-white cursor-pointer"
         >
-          <Upload size={15} />
-          <span className="text-[11px] font-semibold">{t('settings.addFile')}</span>
+          <Upload size={18} />
+          <span className="text-[13px] font-medium">{t('settings.addFile')}</span>
         </button>
         <input
           ref={fileInputRef}
@@ -189,14 +182,14 @@ const WallpaperPicker = React.memo(function WallpaperPicker() {
         <button
           type="button"
           onClick={() => setShowUrlInput(!showUrlInput)}
-          className={`press flex aspect-video flex-col items-center justify-center gap-1 rounded-xl cursor-pointer ${
+          className={`press flex aspect-video flex-col items-center justify-center gap-1 rounded-[14px] cursor-pointer ${
             showUrlInput
               ? 'bar-control is-active text-white'
               : 'bar-control text-white/55 hover:text-white'
           }`}
         >
-          <Link size={15} />
-          <span className="text-[11px] font-semibold">URL</span>
+          <Link size={18} />
+          <span className="text-[13px] font-medium">URL</span>
         </button>
       </div>
 
@@ -209,7 +202,7 @@ const WallpaperPicker = React.memo(function WallpaperPicker() {
             onChange={(e) => setUrlInput(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleDownloadUrl()}
             placeholder={t('settings.bgUrlPlaceholder')}
-            className="flex-1 px-4 py-2.5 rounded-xl bar-control border border-transparent text-[13px] text-white/80 placeholder:text-white/20 focus:border-white/25 outline-none"
+            className="flex-1 px-4 py-2.5 rounded-[14px] bar-control border border-transparent text-[13px] text-white/80 placeholder:text-white/55 focus:border-white/25 outline-none"
             autoFocus
           />
           <button
@@ -221,7 +214,7 @@ const WallpaperPicker = React.memo(function WallpaperPicker() {
           </button>
         </div>
       )}
-    </SettingRow>
+    </div>
   );
 });
 
@@ -335,10 +328,10 @@ function AccentFromWallpaperBtn({
       type="button"
       onClick={extract}
       disabled={loading}
-      className="press flex h-8 items-center gap-2 rounded-full bar-control px-3.5 text-[13px] font-semibold text-white/80 hover:text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+      className="press flex h-8 items-center gap-2 rounded-[10px] bar-control px-3.5 text-[13px] font-semibold text-white/80 hover:text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
     >
       {loading ? <Loader2 size={14} className="animate-spin" /> : <Pipette size={14} />}
-      {t('settings.accentFromWallpaper', 'Цвет акцента из обоев')}
+      {t('settings.accentFromWallpaper')}
     </button>
   );
 }
@@ -347,15 +340,13 @@ function AccentFromWallpaperBtn({
 
 /** Idle options get a hairline ring; the selected one an accent ring plus a check badge. */
 function optionRing(selected: boolean) {
-  return selected
-    ? 'ring-2 ring-[var(--color-accent)]'
-    : 'ring-1 ring-white/[0.08] hover:ring-white/25';
+  return selected ? 'ring-2 ring-white' : 'ring-1 ring-white/[0.08] hover:ring-white/25';
 }
 
 function SelectedCheck() {
   return (
-    <span className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-accent-contrast)] shadow-md">
-      <Check size={12} strokeWidth={3} />
+    <span className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-white text-black shadow-md">
+      <Check size={12} />
     </span>
   );
 }
@@ -371,7 +362,7 @@ function AccentPicker({ value, onChange }: { value: string; onChange: (hex: stri
         <button
           type="button"
           title={t('settings.accentPick')}
-          className="press flex h-7 w-7 items-center justify-center rounded-full bar-control text-white/70 hover:text-white cursor-pointer"
+          className="press flex h-9 w-9 items-center justify-center rounded-full bar-control text-white/70 hover:text-white cursor-pointer"
         >
           <Pipette size={13} />
         </button>
@@ -382,7 +373,7 @@ function AccentPicker({ value, onChange }: { value: string; onChange: (hex: stri
           align="start"
           sideOffset={8}
           onOpenAutoFocus={(e) => e.preventDefault()}
-          className="z-[200] w-[240px] space-y-3 rounded-2xl app-surface p-3 outline-none"
+          className="z-[200] w-[240px] space-y-3 rounded-[22px] app-surface p-4 outline-none"
         >
           <input
             type="range"
@@ -402,7 +393,7 @@ function AccentPicker({ value, onChange }: { value: string; onChange: (hex: stri
                 setDraft(e.target.value);
                 if (/^#[0-9a-f]{6}$/i.test(e.target.value)) onChange(e.target.value.toLowerCase());
               }}
-              className="h-8 min-w-0 flex-1 rounded-full bar-control border border-transparent px-3 text-[13px] tabular-nums text-white outline-none focus:border-white/25"
+              className="h-8 min-w-0 flex-1 rounded-[10px] bar-control border border-transparent px-3 text-[13px] tabular-nums text-white outline-none focus:border-white/25"
             />
           </div>
         </Popover.Content>
@@ -411,53 +402,54 @@ function AccentPicker({ value, onChange }: { value: string; onChange: (hex: stri
   );
 }
 
-/** Mini player on the current background, so accent and wallpaper changes show at once. */
-function AppearancePreview({
-  accent,
-  backgroundImage,
-}: {
-  accent: string;
-  backgroundImage: string;
-}) {
-  const url = backgroundImage ? getWallpaperUrl(backgroundImage) : null;
+/* ── Panel style ────────────────────────────────────────── */
+
+const PANEL_STYLES: PanelStyle[] = ['liquid', 'gloss', 'flat'];
+
+/** The three looks of the panels as small scenes: seen before they are chosen. */
+const PanelStylePicker = React.memo(function PanelStylePicker() {
+  const { t } = useTranslation();
+  const chosen = useSettingsStore((s) => s.panelStyle);
+  const choose = useSettingsStore((s) => s.setPanelStyle);
   return (
-    <div
-      aria-hidden
-      className="relative h-36 overflow-hidden rounded-2xl bg-[#101012] bg-cover bg-center shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]"
-      style={{
-        // Without a wallpaper the app glows with the accent; show that instead of a blank top.
-        backgroundImage: url
-          ? `url("${url}")`
-          : `radial-gradient(120% 90% at 15% 0%, ${accent}40, transparent 60%)`,
-      }}
-    >
-      <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
-      {/* A row of filter chips, the selected one in the accent, like the library header. */}
-      <div className="absolute left-4 top-4 flex gap-2">
-        <span className="h-6 w-16 rounded-full" style={{ background: accent }} />
-        <span className="h-6 w-20 rounded-full bg-white/15 backdrop-blur-md" />
-        <span className="h-6 w-14 rounded-full bg-white/15 backdrop-blur-md" />
-      </div>
-      <div className="absolute inset-x-4 bottom-4 flex items-center gap-3 rounded-xl bg-black/45 p-3 backdrop-blur-md">
-        <div
-          className="h-11 w-11 shrink-0 rounded-lg"
-          style={{ background: `linear-gradient(135deg, ${accent}, #1d1d22)` }}
-        />
-        <div className="min-w-0 flex-1 space-y-2">
-          <div className="h-2 w-28 rounded-full bg-white/80" />
-          <div className="h-1.5 w-20 rounded-full bg-white/35" />
-          <div className="h-1 w-full rounded-full bg-white/15">
-            <div className="h-full w-2/5 rounded-full" style={{ background: accent }} />
-          </div>
-        </div>
-        <Heart size={18} fill={accent} stroke="none" />
-        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white">
-          {playBlack14}
-        </span>
+    <div>
+      <div
+        role="radiogroup"
+        aria-label={t('settings.liquidGlass')}
+        className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-5"
+      >
+        {PANEL_STYLES.map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            aria-checked={chosen === id}
+            data-look={id}
+            onClick={() => choose(id)}
+            className="style-tile"
+          >
+            <span className="style-tile-scene">
+              <ScenePreview look="glass" />
+              <span className="style-tile-panel">
+                <i />
+                <span>
+                  <b />
+                  <b />
+                </span>
+              </span>
+            </span>
+            <span className="mt-3 block text-[14px] font-semibold text-white">
+              {t(`settings.panelStyle_${id}`)}
+            </span>
+            <span className="mt-1 block text-[13px] leading-snug text-white/60">
+              {t(`settings.panelStyleDesc_${id}`)}
+            </span>
+          </button>
+        ))}
       </div>
     </div>
   );
-}
+});
 
 /* ── Appearance Section ─────────────────────────────────── */
 
@@ -465,9 +457,12 @@ export const AppearanceSection = React.memo(function AppearanceSection() {
   const { t } = useTranslation();
   const accentColor = useSettingsStore((s) => s.accentColor);
   const backgroundImage = useSettingsStore((s) => s.backgroundImage);
+  const picture = isOwnPicture(backgroundImage);
   const backgroundOpacity = useSettingsStore((s) => s.backgroundOpacity);
   const backgroundBlur = useSettingsStore((s) => s.backgroundBlur);
   const setAccentColor = useSettingsStore((s) => s.setAccentColor);
+  const lightStrength = useSettingsStore((s) => s.lightStrength);
+  const setLightStrength = useSettingsStore((s) => s.setLightStrength);
   const setBackgroundOpacity = useSettingsStore((s) => s.setBackgroundOpacity);
   const setBackgroundBlur = useSettingsStore((s) => s.setBackgroundBlur);
   const resetTheme = useSettingsStore((s) => s.resetTheme);
@@ -477,75 +472,81 @@ export const AppearanceSection = React.memo(function AppearanceSection() {
       id="appearance"
       title={t('settings.appearance')}
       action={
-        <button
-          type="button"
-          onClick={resetTheme}
-          className="text-[12px] text-white/35 hover:text-white/70 transition-colors cursor-pointer"
-        >
+        <button type="button" onClick={resetTheme} className={PILL_BTN}>
           {t('settings.resetDefaults')}
         </button>
       }
     >
-      {/* Live preview: a mini player on the chosen background, painted with the accent. */}
-      <AppearancePreview accent={accentColor} backgroundImage={backgroundImage} />
+      <SettingsGroup title={t('settings.liquidGlass')}>
+        <PanelStylePicker />
+      </SettingsGroup>
 
-      <SettingRow title={t('settings.accentColor')} stacked>
-        <div className="flex flex-wrap items-center gap-3">
-          {PRESET_COLORS.map((color) => {
-            const isActive = accentColor.toLowerCase() === color;
-            return (
-              <button
-                key={color}
-                type="button"
-                title={color}
-                onClick={() => setAccentColor(color)}
-                className={`press h-8 w-8 rounded-full cursor-pointer shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)] ${
-                  isActive ? 'ring-2 ring-white ring-offset-[3px] ring-offset-[#121214]' : ''
-                }`}
-                style={{ background: color }}
-              />
-            );
-          })}
-          <AccentPicker value={accentColor} onChange={setAccentColor} />
-          {backgroundImage && (
-            <AccentFromWallpaperBtn backgroundImage={backgroundImage} onColor={setAccentColor} />
-          )}
-        </div>
-      </SettingRow>
-
-      <WallpaperPicker />
-
-      {backgroundImage && (
-        <SettingRow
-          title={t('settings.bgOpacity')}
-          value={`${Math.round(backgroundOpacity * 100)}%`}
-          stacked
-        >
-          <input
-            type="range"
-            min={0}
-            max={0.5}
-            step={0.01}
-            value={backgroundOpacity}
-            onChange={(e) => setBackgroundOpacity(Number(e.target.value))}
-            className={RANGE_CLS}
-          />
+      <SettingsGroup title={t('settings.groupLight')}>
+        <SliderRow
+          title={t('settings.lightStrength')}
+          desc={t('settings.lightStrengthDesc')}
+          value={lightStrength}
+          shown={`${lightStrength}%`}
+          min={0}
+          max={100}
+          step={5}
+          onChange={setLightStrength}
+        />
+        <SettingRow title={t('settings.accentColor')} desc={t('settings.accentDesc')} stacked>
+          <div className="flex flex-wrap items-center gap-3">
+            {PRESET_COLORS.map((color) => {
+              const isActive = accentColor.toLowerCase() === color;
+              return (
+                <button
+                  key={color}
+                  type="button"
+                  title={color}
+                  onClick={() => setAccentColor(color)}
+                  className={`press h-9 w-9 rounded-full cursor-pointer shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)] ${
+                    isActive ? 'ring-2 ring-white ring-offset-[3px] ring-offset-black/60' : ''
+                  }`}
+                  style={{ background: color }}
+                />
+              );
+            })}
+            <AccentPicker value={accentColor} onChange={setAccentColor} />
+            {picture && (
+              <AccentFromWallpaperBtn backgroundImage={backgroundImage} onColor={setAccentColor} />
+            )}
+          </div>
         </SettingRow>
-      )}
+      </SettingsGroup>
 
-      {backgroundImage && (
-        <SettingRow title={t('settings.bgBlur')} value={`${backgroundBlur}px`} stacked>
-          <input
-            type="range"
+      <SettingsGroup title={t('settings.backgroundImage')}>
+        <SettingRow title={t('settings.livingBackgrounds')} desc={t('settings.livingDesc')} stacked>
+          <WallpaperPicker />
+        </SettingRow>
+        {picture && (
+          <SliderRow
+            title={t('settings.bgOpacity')}
+            value={Math.round(backgroundOpacity * 100)}
+            shown={`${Math.round(backgroundOpacity * 100)}%`}
+            min={0}
+            max={90}
+            onChange={(v) => setBackgroundOpacity(v / 100)}
+          />
+        )}
+        {(picture || livingLook(backgroundImage)) && (
+          <SliderRow
+            title={t('settings.bgBlur')}
+            value={backgroundBlur}
+            shown={`${backgroundBlur} px`}
             min={0}
             max={40}
-            step={1}
-            value={backgroundBlur}
-            onChange={(e) => setBackgroundBlur(Number(e.target.value))}
-            className={RANGE_CLS}
+            onChange={setBackgroundBlur}
           />
-        </SettingRow>
-      )}
+        )}
+      </SettingsGroup>
+
+      <SettingsGroup title={t('settings.groupText')}>
+        <ScaleRow />
+        <FontRow />
+      </SettingsGroup>
     </SettingsSection>
   );
 });

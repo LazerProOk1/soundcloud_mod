@@ -15,16 +15,15 @@ export interface WaveTrackLike {
 
 export interface WaveVibeMeta {
   id: WaveVibeId;
-  tint: string;
 }
 
 export const WAVE_VIBES: readonly WaveVibeMeta[] = [
-  { id: 'all', tint: 'var(--color-accent)' },
-  { id: 'focus', tint: '#38bdf8' },
-  { id: 'energy', tint: '#f97316' },
-  { id: 'chill', tint: '#34d399' },
-  { id: 'night', tint: '#a855f7' },
-  { id: 'workout', tint: '#f43f5e' },
+  { id: 'all' },
+  { id: 'focus' },
+  { id: 'energy' },
+  { id: 'chill' },
+  { id: 'night' },
+  { id: 'workout' },
 ] as const;
 
 const VIBE_KEYWORDS: Record<Exclude<WaveVibeId, 'all'>, readonly string[]> = {

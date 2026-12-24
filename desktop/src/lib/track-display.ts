@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useCachedUrnsStore } from '../stores/cached-urns';
 import type { EnrichmentArtist, Track, TrackAvailability } from '../stores/player';
 import { type TrackOverride, useTrackOverridesStore } from '../stores/track-overrides';
+import { readSong, type SongName, severalSing } from './song-name';
 
 /**
  * The user's own title / artist for a track, applied only while the track is downloaded
@@ -30,11 +31,48 @@ export interface ArtistDisplay {
   availability: TrackAvailability;
 }
 
-const TITLE_SEPARATORS = [' - ', ' — ', ' – ', ' -- '] as const;
+type Named = Pick<Track, 'user' | 'enrichment' | 'publisher_metadata'> & { title?: string };
 
-export function getArtistDisplay(
-  track: Pick<Track, 'user' | 'enrichment' | 'publisher_metadata'>,
-): ArtistDisplay {
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Whether the label or the server names the artist. */
+function isArtistNoted(track: Named): boolean {
+  const found = track.enrichment?.primary_artist?.name?.trim();
+  // The server often takes the uploader for the artist: that proves nothing.
+  return !!publisherArtist(track) || (!!found && !same(found, track.user?.username ?? ''));
+}
+
+/** Whether the artist is known, not merely whoever uploaded the track. */
+export const isArtistKnown = (track: Named) => isArtistNoted(track) || !!getSong(track).artist;
+
+/** The song and its performers as the title of the upload tells them. */
+function songOf(track: Named): SongName {
+  const names = [
+    track.enrichment?.primary_artist?.name?.trim(),
+    publisherArtist(track),
+    track.user?.username,
+  ].filter((name) => !!name) as string[];
+  return readSong(track.title ?? '', names, isArtistNoted(track));
+}
+
+/** Lists of the same tracks are drawn again and again; a track object does not change. */
+const songs = new WeakMap<object, SongName>();
+export function getSong(track: Named): SongName {
+  const known = songs.get(track);
+  if (known) return known;
+  const song = songOf(track);
+  songs.set(track, song);
+  return song;
+}
+
+/** The title names more performers than the server does, or knows how the name is really spelled. */
+function byTitle(name: string, track: Named): string {
+  const { artist } = track.title ? getSong(track) : { artist: null };
+  if (!artist) return name;
+  return !name || severalSing(artist) || /\p{L}[$!@]|[$!@]\p{L}/u.test(artist) ? artist : name;
+}
+
+export function getArtistDisplay(track: Named): ArtistDisplay {
   const enrichment = track.enrichment;
   const real = enrichment?.primary_artist;
   const uploader = track.user?.username ?? '';
@@ -48,7 +86,7 @@ export function getArtistDisplay(
   if (realName) {
     const sameAsUploader = realName.toLowerCase() === uploader.trim().toLowerCase();
     return {
-      primary: realName,
+      primary: byTitle(realName, track),
       uploader: sameAsUploader || availability !== 'indexed' ? null : uploader || null,
       isEnriched: true,
       verified: real!.verified === true,
@@ -63,7 +101,7 @@ export function getArtistDisplay(
   if (pubArtist) {
     const sameAsUploader = pubArtist.toLowerCase() === uploader.trim().toLowerCase();
     return {
-      primary: pubArtist,
+      primary: byTitle(pubArtist, track),
       uploader: sameAsUploader ? null : uploader || null,
       isEnriched: true,
       verified: false,
@@ -74,9 +112,10 @@ export function getArtistDisplay(
     };
   }
 
+  const { artist } = track.title ? getSong(track) : { artist: null };
   return {
-    primary: uploader,
-    uploader: null,
+    primary: artist ?? uploader,
+    uploader: artist && !same(artist, uploader) ? uploader : null,
     isEnriched: false,
     verified: false,
     confidence: null,
@@ -86,40 +125,13 @@ export function getArtistDisplay(
   };
 }
 
-/** Lowercase, ё→е, single spaces: "Тёмный  Принц" and "темный принц" are the same name. */
-function sameName(a: string, b: string) {
-  const n = (x: string) => x.toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
-  return !!a && n(a) === n(b);
-}
-
-export function getDisplayTitle(
+export const getDisplayTitle = (
   track: Pick<Track, 'title' | 'enrichment' | 'publisher_metadata'> & {
     user?: Pick<NonNullable<Track['user']>, 'username'> | null;
   },
-): string {
-  const real = track.enrichment?.primary_artist;
-  // Use enrichment name (verified preferred) or publisher_metadata as fallback for title stripping
-  const artistName =
-    real?.verified && real.name ? real.name.trim() : (publisherArtist(track) ?? '');
-  // Uploads titled "Artist - Song": strip the artist (also when it's just the uploader name).
-  const names = [artistName, real?.name ?? '', track.user?.username ?? ''].filter(Boolean);
-  if (names.length === 0) return track.title;
+): string => getSong(track as Named).title;
 
-  for (const sep of TITLE_SEPARATORS) {
-    const idx = track.title.indexOf(sep);
-    if (idx > 0) {
-      const left = track.title.slice(0, idx).trim();
-      if (names.some((name) => sameName(left, name))) {
-        return track.title.slice(idx + sep.length).trim() || track.title;
-      }
-    }
-  }
-  return track.title;
-}
-
-export function useArtistDisplay(
-  track: Pick<Track, 'user' | 'enrichment' | 'publisher_metadata'> & { urn?: string },
-): ArtistDisplay {
+export function useArtistDisplay(track: Named & { urn?: string }): ArtistDisplay {
   const localArtist = useLocalOverride(track.urn)?.artist;
   return useMemo(
     () => {
@@ -129,6 +141,7 @@ export function useArtistDisplay(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       localArtist,
+      track.title,
       track.user?.username,
       track.publisher_metadata?.artist,
       track.enrichment?.primary_artist?.name,

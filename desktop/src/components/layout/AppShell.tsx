@@ -1,20 +1,29 @@
-import * as Dialog from '@radix-ui/react-dialog';
-import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import React, {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
-import { Outlet, useNavigate } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { useShallow } from 'zustand/shallow';
 import { getCurrentTime, getDuration, handlePrev, seek } from '../../lib/audio';
 import { getWallpaperUrl } from '../../lib/cache';
-import { art } from '../../lib/formatters';
+import { landCover, watchCovers } from '../../lib/cover-flight';
+import { tiltCovers } from '../../lib/cover-tilt';
+import { enterPage } from '../../lib/page-motion';
 import { isMac } from '../../lib/platform';
 import { useLyricsPrefetch } from '../../lib/useLyricsPrefetch';
 import { toggleWindowFullscreen } from '../../lib/window';
 import { useLyricsStore } from '../../stores/lyrics';
 import { usePlayerStore } from '../../stores/player';
 import { useSettingsStore } from '../../stores/settings';
-import { DynamicBackgroundConnected } from '../DynamicBackground/DynamicBackground';
+import { DynamicBackground } from '../DynamicBackground/DynamicBackground';
 import { TrackContextMenu } from '../music/track-menu/TrackContextMenu';
-import { AmbientMeshBackground } from '../ui/AmbientMeshBackground';
+import { Sheet } from '../ui/Sheet';
 import { CommandPalette } from './CommandPalette';
 import { NowPlayingBar } from './NowPlayingBar';
 import { NowPlayingPanel } from './NowPlayingPanel';
@@ -80,7 +89,7 @@ function getVolumeStep(repeatCount: number): number {
 /* ── Keybindings dialog ───────────────────────────────────── */
 
 const KeyCap = ({ children }: { children: React.ReactNode }) => (
-  <kbd className="inline-flex items-center justify-center min-w-[28px] h-[28px] px-1.5 rounded-lg bar-control text-[12px] font-semibold text-white/70 font-mono">
+  <kbd className="bar-control inline-flex h-7 min-w-7 items-center justify-center rounded-[8px] px-2 font-[inherit] text-[13px] font-medium text-white">
     {children}
   </kbd>
 );
@@ -88,68 +97,34 @@ const KeyCap = ({ children }: { children: React.ReactNode }) => (
 const KeybindingsDialog = React.memo(
   ({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) => {
     const { t } = useTranslation();
-
-    const groups = (['playback', 'navigation', 'panels'] as const).map((g) => ({
-      id: g,
-      label: groupLabels[g],
-      bindings: keybindings.filter((b) => b.group === g),
-    }));
-
     return (
-      <Dialog.Root open={open} onOpenChange={onOpenChange}>
-        <Dialog.Portal>
-          <Dialog.Overlay className="dialog-overlay fixed inset-0 z-[80] bg-black/60 backdrop-blur-sm" />
-          <Dialog.Content className="dialog-content fixed z-[80] top-1/2 left-1/2 w-full max-w-[520px] app-surface rounded-[40px] overflow-hidden">
-            {/* Header */}
-            <div className="px-7 pt-6 pb-4 border-b border-white/[0.06]">
-              <Dialog.Title className="text-[18px] font-bold text-white/90 tracking-tight">
-                {t('kb.title')}
-              </Dialog.Title>
-              <Dialog.Description className="text-[12px] text-white/30 mt-1">
-                {isMac() ? '⌘' : 'Ctrl'} + / {t('kb.toToggle')}
-              </Dialog.Description>
-            </div>
-
-            {/* Body */}
-            <div className="px-7 py-5 space-y-6 max-h-[60vh] overflow-y-auto">
-              {groups.map((group) => (
-                <div key={group.id}>
-                  <h3 className="text-[11px] font-bold text-white/30 uppercase tracking-widest mb-3">
-                    {t(group.label)}
-                  </h3>
-                  <div className="space-y-1">
-                    {group.bindings.map((bind) => (
-                      <div
-                        key={bind.key}
-                        className="flex items-center justify-between py-2 px-3 rounded-xl hover:bg-white/[0.03] transition-colors"
-                      >
-                        <span className="text-[13px] text-white/60">{t(bind.label)}</span>
-                        <div className="flex items-center gap-1">
-                          {bind.display.split(' ').map((part, i) => (
-                            <KeyCap key={i}>{part}</KeyCap>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
+      <Sheet
+        open={open}
+        onOpenChange={onOpenChange}
+        title={t('kb.title')}
+        desc={`${isMac() ? '⌘' : 'Ctrl'} + / ${t('kb.toToggle')}`}
+        width={760}
+      >
+        <div className="grid gap-x-10 gap-y-7 min-[760px]:grid-cols-2">
+          {(['playback', 'navigation', 'panels'] as const).map((group) => (
+            <div key={group} className={group === 'playback' ? 'row-span-2' : undefined}>
+              <h3 className="mb-2 text-[15px] font-semibold text-white">{t(groupLabels[group])}</h3>
+              {keybindings
+                .filter((bind) => bind.group === group)
+                .map((bind) => (
+                  <div key={bind.key} className="flex h-10 items-center justify-between gap-4">
+                    <span className="text-[14px] text-white/75">{t(bind.label)}</span>
+                    <span className="flex items-center gap-1">
+                      {bind.display.split(' ').map((part) => (
+                        <KeyCap key={part}>{part}</KeyCap>
+                      ))}
+                    </span>
                   </div>
-                </div>
-              ))}
+                ))}
             </div>
-
-            {/* Footer */}
-            <div className="px-7 py-4 border-t border-white/[0.06] flex justify-end">
-              <Dialog.Close asChild>
-                <button
-                  type="button"
-                  className="px-5 py-2 rounded-full bar-control text-[13px] font-semibold text-white/70 hover:text-white transition-all cursor-pointer"
-                >
-                  {t('kb.close')}
-                </button>
-              </Dialog.Close>
-            </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+          ))}
+        </div>
+      </Sheet>
     );
   },
 );
@@ -187,7 +162,6 @@ const CustomBackground = React.memo(() => {
           decoding="async"
           className="w-full h-full object-cover select-none"
           style={{
-            opacity: 0.18,
             filter: bgBlur > 0 ? `blur(${bgBlur}px)` : 'none',
             transform: `translateZ(0) scale(${blurScale})`,
             transformOrigin: 'center',
@@ -202,26 +176,6 @@ const CustomBackground = React.memo(() => {
   );
 });
 
-const AmbientGlow = React.memo(() => {
-  const artwork = usePlayerStore((s) => art(s.currentTrack?.artwork_url, 't500x500'));
-  // DynamicBackground paints artwork colour blobs whenever artwork is active;
-  // only render the fallback edge vignette when idle to avoid stacking blurs.
-  if (artwork) {
-    return null;
-  }
-  return (
-    <div
-      aria-hidden="true"
-      className="absolute inset-0 z-[3] pointer-events-none"
-      style={{
-        background:
-          'radial-gradient(ellipse 100% 100% at 50% 50%, transparent 40%, rgba(0,0,0,0.48) 100%)',
-        contain: 'strict',
-      }}
-    />
-  );
-});
-
 const StableOutlet = React.memo(() => <Outlet />);
 
 /* ── Helpers ───────────────────────────────────────────────── */
@@ -233,6 +187,9 @@ const isInputEl = (el: EventTarget | null) =>
 
 /* ── AppShell ──────────────────────────────────────────────── */
 
+/** My Wave shows the playing cover itself, and the settings need the room. */
+const WIDE_PAGES = ['/home', '/settings'];
+
 export const AppShell = React.memo(() => {
   const mainRef = useRef<HTMLElement>(null);
   useLyricsPrefetch();
@@ -241,6 +198,9 @@ export const AppShell = React.memo(() => {
   const [kbOpen, setKbOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const lyricsOpen = useLyricsStore((s) => s.open);
+  const seen = useRef({ queue: false, lyrics: false });
+  seen.current.queue ||= queueOpen;
+  seen.current.lyrics ||= lyricsOpen;
   const volumeHoldRef = useRef<{ key: string | null; repeatCount: number; lastAt: number }>({
     key: null,
     repeatCount: 0,
@@ -251,6 +211,20 @@ export const AppShell = React.memo(() => {
   const onQueueOpen = useCallback(() => setQueueOpen(true), []);
   const nowPlayingPanel = useSettingsStore((s) => s.nowPlayingPanel);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+
+  useEffect(watchCovers, []);
+  useEffect(tiltCovers, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new page is the only reason to run
+  useLayoutEffect(() => landCover(), [pathname]);
+  const navigation = useNavigationType();
+  const opened = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a page comes in once, when it is opened
+  useLayoutEffect(() => {
+    const back = opened.current && navigation === 'POP';
+    opened.current = true;
+    return mainRef.current ? enterPage(mainRef.current, back) : undefined;
+  }, [pathname]);
 
   // Keep mutable refs so the keydown handler is registered exactly once and never re-added.
   const navigateRef = useRef(navigate);
@@ -364,6 +338,8 @@ export const AppShell = React.memo(() => {
           useSettingsStore.getState().toggleSidebar();
           break;
         case 'Escape':
+          // An open menu or dialog has taken it.
+          if (e.defaultPrevented) break;
           if (commandPaletteOpenRef.current) {
             setCommandPaletteOpen(false);
             break;
@@ -399,13 +375,8 @@ export const AppShell = React.memo(() => {
       className="flex flex-col h-screen relative overflow-hidden"
       style={{ isolation: 'isolate' }}
     >
-      {/* Living mesh gradient — bottom of the visual stack (z-index: 0 inside isolated root).
-          Glass panels refract this light; without it they look like dark slabs. */}
-      <AmbientMeshBackground />
+      <DynamicBackground />
       <CustomBackground />
-      {/* DynamicBackground: artwork colour blobs — sits above wallpaper, below content */}
-      <DynamicBackgroundConnected />
-      <AmbientGlow />
       <Titlebar />
       <TrackContextMenu />
       <div className="flex flex-1 min-h-0 relative z-10" style={{ isolation: 'isolate' }}>
@@ -413,22 +384,25 @@ export const AppShell = React.memo(() => {
         <main
           ref={mainRef}
           data-ui="main"
-          className="flex-1 overflow-y-auto overflow-x-hidden min-w-0 m-2 rounded-xl bg-black/20"
+          className="flex-1 overflow-y-auto overflow-x-hidden min-w-0"
         >
           <ScrollReset target={mainRef} />
-          <div key={location.pathname} className="page-enter min-h-full">
+          <div key={pathname} className="page-enter min-h-full">
             <StableOutlet />
           </div>
         </main>
-        {nowPlayingPanel && <NowPlayingPanel onOpenQueue={onQueueOpen} />}
+        {nowPlayingPanel && !WIDE_PAGES.includes(pathname) && (
+          <NowPlayingPanel onOpenQueue={onQueueOpen} />
+        )}
       </div>
       <NowPlayingBar onQueueToggle={onQueueToggle} queueOpen={queueOpen} />
-      {queueOpen && (
+      {/* Loaded when first opened, then kept: a panel plays its own closing. */}
+      {(queueOpen || seen.current.queue) && (
         <Suspense fallback={null}>
           <QueuePanel open={queueOpen} onClose={onQueueClose} />
         </Suspense>
       )}
-      {lyricsOpen && (
+      {(lyricsOpen || seen.current.lyrics) && (
         <Suspense fallback={null}>
           <LyricsPanel />
         </Suspense>

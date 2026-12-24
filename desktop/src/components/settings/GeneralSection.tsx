@@ -5,9 +5,8 @@ import { toast } from 'sonner';
 import { changeAppLanguage } from '../../i18n';
 import { useAppStatusStore } from '../../stores/app-status';
 import { type StartupPage, useSettingsStore } from '../../stores/settings';
-import { LiquidSwitch } from '../ui/LiquidSwitch';
 import { Segmented } from '../ui/Segmented';
-import { SettingRow, SettingsSection } from './SettingsKit';
+import { SettingRow, SettingsGroup, SettingsSection, SwitchRow } from './SettingsKit';
 
 const LANGUAGES = [
   { code: 'en', label: 'English' },
@@ -47,19 +46,22 @@ function AutostartRows() {
     });
   };
   return (
-    <>
-      <SettingRow title={t('settings.autostart')} desc={t('settings.autostartDesc')}>
-        <LiquidSwitch checked={state.enabled} onChange={(on) => apply(on, state.minimized)} />
-      </SettingRow>
-      <SettingRow title={t('settings.startMinimized')} desc={t('settings.startMinimizedDesc')}>
-        {/* Only means something with autostart on: off and inactive until then. */}
-        <LiquidSwitch
-          checked={state.enabled && state.minimized}
-          disabled={!state.enabled}
-          onChange={(on) => apply(true, on)}
-        />
-      </SettingRow>
-    </>
+    <SettingsGroup title={t('settings.groupLogin')}>
+      <SwitchRow
+        title={t('settings.autostart')}
+        desc={t('settings.autostartDesc')}
+        checked={state.enabled}
+        onChange={(on) => apply(on, state.minimized)}
+      />
+      {/* Only means something with autostart on: off and inactive until then. */}
+      <SwitchRow
+        title={t('settings.startMinimized')}
+        desc={t('settings.startMinimizedDesc')}
+        checked={state.enabled && state.minimized}
+        disabled={!state.enabled}
+        onChange={(on) => apply(true, on)}
+      />
+    </SettingsGroup>
   );
 }
 
@@ -77,24 +79,29 @@ export const GeneralSection = React.memo(function GeneralSection() {
 
   return (
     <SettingsSection id="general" title={t('settings.general')}>
-      <SettingRow title={t('settings.language')} stacked>
-        <Segmented
-          value={i18n.language}
-          options={LANGUAGES.map((lang) => ({ id: lang.code, label: lang.label }))}
-          onChange={(code) => void changeAppLanguage(code)}
+      <SettingsGroup>
+        <SettingRow title={t('settings.language')}>
+          <Segmented
+            value={i18n.language}
+            options={LANGUAGES.map((lang) => ({ id: lang.code, label: lang.label }))}
+            onChange={(code) => void changeAppLanguage(code)}
+          />
+        </SettingRow>
+        <SettingRow title={t('settings.startup')} desc={t('settings.startupPageDesc')}>
+          <Segmented
+            value={startupPage}
+            options={STARTUP_PAGES.map((page) => ({ id: page.id, label: t(page.labelKey) }))}
+            onChange={setStartupPage}
+          />
+        </SettingRow>
+        <SwitchRow
+          title={t('settings.offlineMode')}
+          desc={t('settings.offlineModeDesc')}
+          checked={offline}
+          onChange={setOffline}
         />
-      </SettingRow>
-      <SettingRow title={t('settings.startup')} desc={t('settings.startupPageDesc')} stacked>
-        <Segmented
-          value={startupPage}
-          options={STARTUP_PAGES.map((page) => ({ id: page.id, label: t(page.labelKey) }))}
-          onChange={setStartupPage}
-        />
-      </SettingRow>
+      </SettingsGroup>
       <AutostartRows />
-      <SettingRow title={t('settings.offlineMode')} desc={t('settings.offlineModeDesc')}>
-        <LiquidSwitch checked={offline} onChange={setOffline} />
-      </SettingRow>
     </SettingsSection>
   );
 });

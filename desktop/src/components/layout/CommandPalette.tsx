@@ -37,7 +37,7 @@ import {
   User,
 } from '../../lib/icons';
 import { isMac } from '../../lib/platform';
-import { PRESET_WALLPAPERS } from '../../lib/wallpapers';
+import { LIVING_BACKGROUNDS, livingLook } from '../../lib/wallpapers';
 import { WAVE_VIBES } from '../../lib/wave-vibes';
 import { useAuthStore } from '../../stores/auth';
 import { useLyricsStore } from '../../stores/lyrics';
@@ -112,7 +112,6 @@ export const CommandPalette = React.memo(function CommandPalette({
         id: 'nav-home',
         group: 'navigation',
         title: t('nav.home'),
-        subtitle: '/home',
         keywords: ['home', 'main', 'главная', 'домой'],
         icon: <Home size={15} />,
         run: () => navigate('/home'),
@@ -121,7 +120,6 @@ export const CommandPalette = React.memo(function CommandPalette({
         id: 'nav-search',
         group: 'navigation',
         title: t('nav.search'),
-        subtitle: '/search',
         keywords: ['search', 'find', 'поиск', 'найти'],
         shortcut: '/',
         icon: <Search size={15} />,
@@ -131,7 +129,6 @@ export const CommandPalette = React.memo(function CommandPalette({
         id: 'nav-soundwave',
         group: 'navigation',
         title: t('nav.soundwave'),
-        subtitle: '/home',
         keywords: ['soundwave', 'wave', 'radio', 'волна', 'поток'],
         icon: <AudioLines size={15} />,
         run: () => navigate('/home'),
@@ -140,7 +137,6 @@ export const CommandPalette = React.memo(function CommandPalette({
         id: 'nav-discover',
         group: 'navigation',
         title: t('nav.discover'),
-        subtitle: '/discover',
         keywords: ['discover', 'charts', 'обзор', 'новинки', 'рекомендации'],
         icon: <Compass size={15} />,
         run: () => navigate('/discover'),
@@ -149,7 +145,6 @@ export const CommandPalette = React.memo(function CommandPalette({
         id: 'nav-library',
         group: 'navigation',
         title: t('nav.library'),
-        subtitle: '/library',
         keywords: ['library', 'likes', 'playlists', 'библиотека', 'лайки', 'плейлисты'],
         icon: <Library size={15} />,
         run: () => navigate('/library'),
@@ -158,7 +153,6 @@ export const CommandPalette = React.memo(function CommandPalette({
         id: 'nav-history',
         group: 'navigation',
         title: t('library.history'),
-        subtitle: '/history',
         keywords: ['history', 'recent', 'история', 'недавние'],
         icon: <Clock size={15} />,
         run: () => navigate('/history'),
@@ -167,7 +161,6 @@ export const CommandPalette = React.memo(function CommandPalette({
         id: 'nav-offline',
         group: 'navigation',
         title: t('nav.offline'),
-        subtitle: '/offline',
         keywords: ['offline', 'cache', 'downloaded', 'офлайн', 'кэш', 'скачанные'],
         icon: <Download size={15} />,
         run: () => navigate('/offline'),
@@ -176,7 +169,6 @@ export const CommandPalette = React.memo(function CommandPalette({
         id: 'nav-settings',
         group: 'navigation',
         title: t('nav.settings'),
-        subtitle: '/settings',
         keywords: ['settings', 'preferences', 'настройки', 'параметры'],
         icon: <Settings size={15} />,
         run: () => navigate('/settings'),
@@ -200,7 +192,7 @@ export const CommandPalette = React.memo(function CommandPalette({
       {
         id: 'play-toggle',
         group: 'playback',
-        title: isPlaying ? t('player.pause', 'Pause') : t('player.play', 'Play'),
+        title: isPlaying ? t('player.pause') : t('player.play'),
         subtitle: currentTrack
           ? `${currentTrack.title} — ${currentTrack.user.username}`
           : undefined,
@@ -307,7 +299,7 @@ export const CommandPalette = React.memo(function CommandPalette({
         id: 'audio-hq',
         group: 'audio',
         title: t('settings.highQualityStreaming'),
-        badge: highQualityStreaming ? 'HQ' : 'STD',
+        badge: highQualityStreaming ? 'ON' : 'OFF',
         keywords: ['hq', 'high quality', 'streaming', 'качество', 'стриминг'],
         icon: <Sparkles size={15} />,
         run: () => settings.setHighQualityStreaming(!highQualityStreaming),
@@ -381,15 +373,15 @@ export const CommandPalette = React.memo(function CommandPalette({
       });
     }
 
-    for (const preset of PRESET_WALLPAPERS) {
+    for (const { id, look, labelKey } of LIVING_BACKGROUNDS) {
       list.push({
-        id: `wallpaper-${preset.id}`,
+        id: `wallpaper-${id}`,
         group: 'appearance',
-        title: `${t('commandPalette.wallpaperPrefix', 'Wallpaper')}: ${t(preset.labelKey, preset.fallbackLabel)}`,
-        badge: backgroundImage === preset.id ? 'ACTIVE' : undefined,
-        keywords: ['wallpaper', 'background', 'glass', preset.fallbackLabel, 'обои', 'фон'],
+        title: `${t('commandPalette.wallpaperPrefix', 'Wallpaper')}: ${t(labelKey)}`,
+        badge: livingLook(backgroundImage) === look ? 'ACTIVE' : undefined,
+        keywords: ['wallpaper', 'background', look, 'обои', 'фон'],
         icon: <Sparkles size={15} />,
-        run: () => settings.setBackgroundImage(backgroundImage === preset.id ? '' : preset.id),
+        run: () => settings.setBackgroundImage(livingLook(backgroundImage) === look ? '' : id),
       });
     }
 
@@ -480,10 +472,10 @@ export const CommandPalette = React.memo(function CommandPalette({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="dialog-overlay fixed inset-0 z-[90] bg-black/55 backdrop-blur-sm" />
+        <Dialog.Overlay className="sheet-veil z-[90]" />
         <Dialog.Content
           onKeyDown={handleKeyDown}
-          className="palette-content app-surface fixed z-[90] top-[16%] left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-[600px] rounded-2xl overflow-hidden"
+          className="palette-content app-surface fixed z-[90] top-[14%] left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-[640px] rounded-[26px] overflow-hidden"
         >
           <Dialog.Title className="sr-only">
             {t('commandPalette.title', 'Command Palette')}
@@ -496,8 +488,8 @@ export const CommandPalette = React.memo(function CommandPalette({
           </Dialog.Description>
 
           {/* Search Bar */}
-          <div className="flex items-center gap-3 px-5 py-4 border-b border-white/[0.06]">
-            <Search size={18} className="text-white/45 shrink-0" />
+          <div className="flex items-center gap-4 px-6 py-5 border-b border-white/[0.07]">
+            <Search size={22} className="text-white/70 shrink-0" />
             <input
               ref={inputRef}
               type="text"
@@ -510,9 +502,9 @@ export const CommandPalette = React.memo(function CommandPalette({
                 'commandPalette.placeholder',
                 'Search tracks, commands, EQ, themes...',
               )}
-              className="flex-1 bg-transparent text-[16px] text-white placeholder:text-white/35 outline-none"
+              className="flex-1 bg-transparent text-[20px] font-medium tracking-[-0.02em] text-white placeholder:text-white/55 outline-none"
             />
-            <kbd className="text-[11px] px-2 py-0.5 rounded-md bar-control text-white/50 shrink-0">
+            <kbd className="text-[11px] px-2 py-0.5 rounded-md bar-control text-white/62 shrink-0">
               Esc
             </kbd>
           </div>
@@ -530,7 +522,7 @@ export const CommandPalette = React.memo(function CommandPalette({
 
             {groupedSections.map((section) => (
               <div key={section.group}>
-                <div className="px-3 pb-1.5 text-[12px] font-semibold text-white/40">
+                <div className="px-3 pb-1.5 text-[14px] font-semibold text-white">
                   {t(GROUP_LABELS[section.group].key, GROUP_LABELS[section.group].fallback)}
                 </div>
                 <div className="space-y-0.5">
@@ -551,14 +543,14 @@ export const CommandPalette = React.memo(function CommandPalette({
             ))}
 
             {flatItems.length === 0 && (
-              <div className="py-10 text-center text-[13px] text-white/35">
+              <div className="py-10 text-center text-[13px] text-white/55">
                 {t('commandPalette.empty', 'No matching commands')}
               </div>
             )}
           </div>
 
           {/* Footer Hints */}
-          <div className="px-5 py-2.5 border-t border-white/[0.06] flex items-center justify-between text-[12px] text-white/35">
+          <div className="px-5 py-2.5 border-t border-white/[0.06] flex items-center justify-between text-[12px] text-white/55">
             <div className="flex items-center gap-3">
               <span className="flex items-center gap-1">
                 <kbd className="px-1.5 py-0.5 rounded bar-control text-[11px]">↑↓</kbd>
@@ -593,8 +585,8 @@ const CommandRow = React.memo(function CommandRow({
       type="button"
       onMouseEnter={onHover}
       onClick={onSelect}
-      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer ${
-        selected ? 'bg-white/[0.09] text-white' : 'text-white/75 hover:bg-white/[0.05]'
+      className={`w-full flex items-center gap-3.5 px-3 py-2 rounded-[14px] text-left transition-colors cursor-pointer ${
+        selected ? 'bg-white/[0.12] text-white' : 'text-white/80'
       }`}
     >
       <div
@@ -606,7 +598,7 @@ const CommandRow = React.memo(function CommandRow({
       </div>
       <div className="flex-1 min-w-0">
         <p className="text-[14px] font-medium truncate">{item.title}</p>
-        {item.subtitle && <p className="text-[12px] text-white/40 truncate">{item.subtitle}</p>}
+        {item.subtitle && <p className="text-[12px] text-white/55 truncate">{item.subtitle}</p>}
       </div>
       {item.badge && (
         <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bar-control text-white/65 shrink-0">
@@ -614,7 +606,7 @@ const CommandRow = React.memo(function CommandRow({
         </span>
       )}
       {item.shortcut && (
-        <kbd className="text-[11px] px-1.5 py-0.5 rounded-md bar-control text-white/50 shrink-0">
+        <kbd className="text-[11px] px-1.5 py-0.5 rounded-md bar-control text-white/62 shrink-0">
           {item.shortcut}
         </kbd>
       )}

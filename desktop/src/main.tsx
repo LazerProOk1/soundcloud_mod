@@ -15,7 +15,8 @@ import { startupStep, waitForHydration } from './lib/startup-runtime';
 import { initUiScale } from './lib/ui-scale';
 import { useAuthStore } from './stores/auth';
 import './index.css';
-import { installPressRipple } from './lib/press-ripple';
+import { setupIce } from './lib/ice-setup';
+import { keepAppMenus } from './lib/native-menu';
 import { useSettingsStore } from './stores/settings';
 
 function scheduleAfterFirstPaint(task: () => void) {
@@ -77,7 +78,8 @@ async function bootstrap() {
   setServerPorts(...ports);
   await startupStep('language', changeAppLanguage(useSettingsStore.getState().language));
 
-  installPressRipple();
+  setupIce();
+  keepAppMenus();
   appRendered = true;
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>

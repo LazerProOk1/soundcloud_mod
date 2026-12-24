@@ -1,0 +1,225 @@
+.search-page {
+  position: relative;
+  z-index: 10;
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 40px 32px calc(var(--player-room) + 16px);
+  container-type: inline-size;
+}
+
+/* ── What is typed is the headline of the page ─────────────── */
+.search-line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.search-line input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 0 0.08em;
+  background: none;
+  font-size: clamp(38px, 6.4cqw, 84px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.05em;
+  color: #fff;
+  caret-color: var(--color-accent);
+  outline: none;
+  transition: font-size 0.5s var(--spring-soft);
+}
+/* A long query is read, not admired. */
+.search-line input[data-long] {
+  font-size: clamp(26px, 3.6cqw, 46px);
+  letter-spacing: -0.04em;
+}
+.search-line input::placeholder {
+  color: rgba(255, 255, 255, 0.34);
+}
+.search-heading {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  color: #fff;
+}
+
+/* ── Lately looked for ─────────────────────────────────────── */
+.recent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.recent > li {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  transition: background-color 0.2s;
+}
+.recent > li:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.recent button {
+  cursor: pointer;
+}
+.recent button:first-child {
+  min-width: 0;
+  padding: 10px 4px 10px 16px;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #fff;
+}
+.recent button:last-child {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 40px;
+  color: rgba(255, 255, 255, 0.5);
+}
+.recent button:last-child:hover {
+  color: #fff;
+}
+
+/* ── Genres: records of one kind standing in a crate ───────── */
+.genres {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
+}
+.genre {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  height: 138px;
+  padding: 18px 20px;
+  overflow: hidden;
+  border-radius: 18px;
+  background:
+    radial-gradient(90% 130% at 100% 100%, var(--cover-light), transparent 75%), var(--cover-deep);
+  text-align: left;
+  cursor: pointer;
+}
+.genre-name {
+  position: relative;
+  z-index: 4;
+  max-width: 62%;
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+.genre-count {
+  position: relative;
+  z-index: 4;
+  margin-top: 6px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.8);
+}
+.genre-covers > img {
+  position: absolute;
+  right: calc(-14px + var(--back, 0) * 34px);
+  bottom: calc(-38px + var(--back, 0) * 3px);
+  width: 104px;
+  height: 104px;
+  object-fit: cover;
+  border-radius: 10px;
+  box-shadow: -10px 6px 24px -8px rgba(0, 0, 0, 0.75);
+  rotate: 11deg;
+  transition: translate 0.55s var(--spring-soft);
+  transition-delay: calc(var(--back, 0) * 40ms);
+}
+.genre-covers > img:nth-child(1) {
+  z-index: 3;
+}
+.genre-covers > img:nth-child(2) {
+  --back: 1;
+  z-index: 2;
+}
+.genre-covers > img:nth-child(3) {
+  --back: 2;
+  z-index: 1;
+}
+.genre:is(:hover, :focus-visible) .genre-covers > img {
+  translate: -3px -14px;
+}
+
+/* ── The first find ────────────────────────────────────────── */
+.top-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 32px 48px;
+  margin-bottom: 32px;
+}
+.top-track {
+  display: flex;
+  flex: 1 1 460px;
+  align-items: center;
+  gap: 28px;
+  min-width: 0;
+}
+.top-cover {
+  flex: none;
+  width: clamp(132px, 19cqw, 212px);
+}
+.top-title {
+  display: block;
+  font-size: clamp(30px, 4.4cqw, 54px);
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+  color: #fff;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.top-title[data-long] {
+  font-size: clamp(22px, 2.8cqw, 34px);
+  line-height: 1.1;
+}
+.top-artist {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 10px;
+  overflow: hidden;
+  font-size: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.8);
+}
+a.top-artist:hover {
+  color: #fff;
+  text-decoration: underline;
+}
+.top-people {
+  display: grid;
+  flex: 1 1 260px;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 4px;
+  max-width: 560px;
+}
+.top-people a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 10px;
+  border-radius: 14px;
+  transition: background-color 0.2s;
+}
+.top-people a:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-line input,
+  .genre-covers > img {
+    transition: none;
+  }
+}

@@ -16,12 +16,12 @@ export function MenuItem({
   const toneCls =
     tone === 'danger'
       ? 'text-white/75 hover:text-red-300 focus:text-red-300 hover:bg-red-400/10 focus:bg-red-400/10'
-      : 'ui-menu-item text-white/75 hover:text-white focus:text-white';
+      : 'ui-menu-item text-white/85 hover:text-white focus:text-white';
   const iconCls = active
     ? 'text-accent'
     : tone === 'danger'
-      ? 'text-white/40 group-hover/item:text-red-300 group-focus/item:text-red-300'
-      : 'text-white/40 group-hover/item:text-white/85 group-focus/item:text-white/85';
+      ? 'text-white/55 group-hover/item:text-red-300 group-focus/item:text-red-300'
+      : 'text-white/55 group-hover/item:text-white/85 group-focus/item:text-white/85';
 
   return (
     <button
@@ -30,7 +30,7 @@ export function MenuItem({
       tabIndex={-1}
       onClick={onSelect}
       onPointerMove={(e) => e.currentTarget.focus({ preventScroll: true })}
-      className={`group/item flex h-9 w-full items-center gap-3 rounded-[10px] px-2.5 text-left text-[13px] font-medium outline-none transition-colors duration-150 cursor-pointer ${toneCls}`}
+      className={`group/item flex h-9 w-full items-center gap-3 rounded-[12px] px-3 text-left text-[14px] font-medium outline-none transition-colors duration-150 cursor-pointer ${toneCls}`}
     >
       <span className={`flex w-4 shrink-0 justify-center transition-colors ${iconCls}`}>
         {icon}

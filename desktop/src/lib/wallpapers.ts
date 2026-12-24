@@ -1,57 +1,44 @@
-export const PRESET_WALLPAPER_PREFIX = 'preset:';
+import type { SceneLook } from './scene-looks.ts';
 
-export interface PresetWallpaper {
-  /** Saved in settings: keep it stable even when the file changes. */
+const SCENE_PREFIX = 'scene:';
+/** Pictures that shipped with the app before the living backgrounds. */
+const PRESET_PREFIX = 'preset:';
+
+export interface LivingBackground {
+  /** Saved in settings: keep it stable. */
   id: string;
-  file: string;
+  look: SceneLook;
   labelKey: string;
-  fallbackLabel: string;
 }
 
-export const PRESET_WALLPAPERS: readonly PresetWallpaper[] = [
-  {
-    id: 'preset:solar-amber.png',
-    file: 'solar-amber.webp',
-    labelKey: 'settings.wallpaperSolarAmber',
-    fallbackLabel: 'Solar Amber',
-  },
-  {
-    id: 'preset:indigo-prism.png',
-    file: 'indigo-prism.webp',
-    labelKey: 'settings.wallpaperIndigoPrism',
-    fallbackLabel: 'Indigo Prism',
-  },
-  {
-    id: 'preset:crimson-silk.png',
-    file: 'crimson-silk.webp',
-    labelKey: 'settings.wallpaperCrimsonSilk',
-    fallbackLabel: 'Crimson Silk',
-  },
-  {
-    id: 'preset:emerald-aurora.png',
-    file: 'emerald-aurora.webp',
-    labelKey: 'settings.wallpaperEmeraldAurora',
-    fallbackLabel: 'Emerald Aurora',
-  },
-];
+export const LIVING_BACKGROUNDS: readonly LivingBackground[] = (
+  ['silk', 'glass', 'aurora', 'mesh', 'eclipse', 'smoke', 'dunes', 'vinyl'] as const
+).map((look) => ({ id: SCENE_PREFIX + look, look, labelKey: `settings.scene_${look}` }));
 
-export function isPresetWallpaper(name: string): boolean {
-  return name.startsWith(PRESET_WALLPAPER_PREFIX);
+/** Settings and backups of older versions name a picture: its closest living background stands in. */
+const FORMER: Record<string, SceneLook> = {
+  'solar-amber.png': 'mesh',
+  'indigo-prism.png': 'glass',
+  'crimson-silk.png': 'silk',
+  'emerald-aurora.png': 'aurora',
+  vinyl: 'vinyl',
+  orbit: 'eclipse',
+  dunes: 'dunes',
+  rain: 'smoke',
+};
+
+/** The living background behind a saved name; null for the plain light and for own pictures. */
+export function livingLook(name: string): SceneLook | null {
+  if (name.startsWith(PRESET_PREFIX)) return FORMER[name.slice(PRESET_PREFIX.length)] ?? null;
+  return LIVING_BACKGROUNDS.find(({ id }) => id === name)?.look ?? null;
 }
 
+/** True for a picture that the listener added. */
+export const isOwnPicture = (name: string) =>
+  !!name && !name.startsWith(SCENE_PREFIX) && !name.startsWith(PRESET_PREFIX);
+
+/** Where the app's own server gives out a picture of the listener. */
 export function resolveWallpaperUrl(name: string, staticPort: number | null): string | null {
-  if (!name) return null;
-  if (isPresetWallpaper(name)) {
-    // Known presets map to their current file: ids stay ".png" (saved in settings) while the
-    // files are WebP now. Unknown preset names fall back to the name itself.
-    const file =
-      PRESET_WALLPAPERS.find((p) => p.id === name)?.file ??
-      name.slice(PRESET_WALLPAPER_PREFIX.length);
-    if (!file || file.includes('/') || file.includes('\\') || file.includes('..')) {
-      return null;
-    }
-    return `/wallpapers/${encodeURIComponent(file)}`;
-  }
-  if (!staticPort) return null;
+  if (!isOwnPicture(name) || !staticPort) return null;
   return `http://127.0.0.1:${staticPort}/wallpapers/${encodeURIComponent(name)}`;
 }

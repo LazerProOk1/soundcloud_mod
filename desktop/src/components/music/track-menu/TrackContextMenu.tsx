@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { type TrackMenuTarget, useTrackMenuStore } from '../../../stores/trackMenu';
+import { useLeaving } from '../../ui/useLeaving';
 import { AddToPlaylistDialog } from '../AddToPlaylistDialog';
 import { TrackMenuHeader } from './TrackMenuHeader';
 import { TrackMenuItems } from './TrackMenuItems';
@@ -43,28 +44,22 @@ function focusSibling(root: HTMLElement, step: 1 | -1 | 'first' | 'last') {
   items[next].focus({ preventScroll: true });
 }
 
-function MenuPanel({ target }: { target: TrackMenuTarget }) {
+function MenuPanel({ target, open }: { target: TrackMenuTarget; open: boolean }) {
   const { t } = useTranslation();
   const blur = document.documentElement.classList.contains('no-glass') ? 0 : 24;
-  const ref = useRef<HTMLDivElement>(null);
+  const leaving = useLeaving<HTMLDivElement>(open);
+  const { ref } = leaving.props;
   const [placement, setPlacement] = useState<Placement | null>(null);
-  const [shown, setShown] = useState(false);
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (el) setPlacement(place(target.x, target.y, el.offsetWidth, el.offsetHeight));
-  }, [target.x, target.y]);
+  }, [target.x, target.y, ref]);
 
   useEffect(() => {
     if (!placement) return;
     ref.current?.focus({ preventScroll: true });
-    const frame = requestAnimationFrame(() => setShown(true));
-    const fallback = setTimeout(() => setShown(true), 80);
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(fallback);
-    };
-  }, [placement]);
+  }, [placement, ref]);
 
   useEffect(() => {
     const close = useTrackMenuStore.getState().close;
@@ -116,39 +111,33 @@ function MenuPanel({ target }: { target: TrackMenuTarget }) {
     };
   }, []);
 
+  if (!leaving.there) return null;
   return createPortal(
     <div
       ref={ref}
       role="menu"
       aria-label={t('trackMenu.menuLabel')}
       tabIndex={-1}
-      data-state={shown ? 'open' : 'closed'}
+      // It starts to unfold once it is measured and has its place.
+      data-state={placement ? leaving.props['data-state'] : undefined}
+      data-up={placement?.origin.endsWith('bottom') || undefined}
       onContextMenu={(e) => e.preventDefault()}
-      className="track-menu fixed z-[100] w-[264px] overflow-y-auto overflow-x-hidden rounded-2xl p-1.5 outline-none select-none"
-      style={{
-        left: placement?.left ?? 0,
-        top: placement?.top ?? 0,
-        visibility: placement ? 'visible' : 'hidden',
-        transformOrigin: placement?.origin,
-        maxHeight: `calc(100vh - ${EDGE * 2}px)`,
-        border: '0.5px solid rgba(255,255,255,0.12)',
-        background:
-          blur > 0
-            ? 'linear-gradient(168deg, rgba(30,29,36,0.82), rgba(12,11,15,0.9))'
-            : 'linear-gradient(168deg, rgba(28,27,34,0.98), rgba(12,11,15,0.99))',
-        backdropFilter: blur > 0 ? `blur(${blur}px) saturate(1.6)` : undefined,
-        WebkitBackdropFilter: blur > 0 ? `blur(${blur}px) saturate(1.6)` : undefined,
-        boxShadow:
-          '0 24px 64px rgba(0,0,0,0.55), 0 0 48px var(--color-accent-glow), inset 0 1px 0 rgba(255,255,255,0.08)',
-      }}
+      className="pop fixed z-[100] w-[264px] overflow-y-auto overflow-x-hidden rounded-[20px] p-2 outline-none select-none"
+      style={
+        {
+          left: placement?.left ?? 0,
+          top: placement?.top ?? 0,
+          visibility: placement ? 'visible' : 'hidden',
+          '--pop-origin': placement?.origin,
+          maxHeight: `calc(100vh - ${EDGE * 2}px)`,
+          border: '1px solid rgba(255,255,255,0.09)',
+          background: `color-mix(in srgb, color-mix(in srgb, var(--cover-ink) 92%, #fff) ${blur > 0 ? 84 : 100}%, transparent)`,
+          backdropFilter: blur > 0 ? `blur(${blur}px) saturate(1.6)` : undefined,
+          WebkitBackdropFilter: blur > 0 ? `blur(${blur}px) saturate(1.6)` : undefined,
+          boxShadow: '0 24px 64px rgba(0,0,0,0.6)',
+        } as React.CSSProperties
+      }
     >
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-x-6 top-0 h-px"
-        style={{
-          background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.28), transparent)',
-        }}
-      />
       <TrackMenuHeader track={target.track} />
       <div className="mx-2 mb-1 h-px bg-white/[0.06]" />
       <TrackMenuItems target={target} />
@@ -176,9 +165,19 @@ function PlaylistDialogHost() {
 
 export function TrackContextMenu() {
   const target = useTrackMenuStore((s) => s.target);
+  // The menu that closes still shows the track it was opened for.
+  const last = useRef(target);
+  if (target) last.current = target;
+  const shown = last.current;
   return (
     <>
-      {target && <MenuPanel key={`${target.track.urn}:${target.x}:${target.y}`} target={target} />}
+      {shown && (
+        <MenuPanel
+          key={`${shown.track.urn}:${shown.x}:${shown.y}`}
+          target={shown}
+          open={target !== null}
+        />
+      )}
       <PlaylistDialogHost />
     </>
   );

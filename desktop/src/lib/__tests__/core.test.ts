@@ -28,7 +28,12 @@ import { EQ_BAND_COUNT, EQ_MAX_GAIN, EQ_MIN_GAIN, EQ_PRESETS } from '../equalize
 import { isHealthy, markHealthy, markUnhealthy } from '../host-health.ts';
 import { cleanPermalink } from '../permalink.ts';
 import { isNewerVersion } from '../semver.ts';
-import { isPresetWallpaper, PRESET_WALLPAPERS, resolveWallpaperUrl } from '../wallpapers.ts';
+import {
+  isOwnPicture,
+  LIVING_BACKGROUNDS,
+  livingLook,
+  resolveWallpaperUrl,
+} from '../wallpapers.ts';
 import {
   interleaveByArtist,
   scoreTrackForVibe,
@@ -135,23 +140,28 @@ test('semver compares versions accurately', () => {
   assert.equal(isNewerVersion('1.2.9', '1.3.0'), false);
 });
 
-test('resolveWallpaperUrl supports preset wallpapers and blocks path traversal', () => {
-  assert.equal(isPresetWallpaper('preset:solar-amber.png'), true);
-  assert.equal(isPresetWallpaper('wallpaper_123.jpg'), false);
-  // Saved ids keep ".png" while the shipped files are WebP.
-  assert.equal(resolveWallpaperUrl('preset:solar-amber.png', null), '/wallpapers/solar-amber.webp');
-  assert.equal(resolveWallpaperUrl('preset:../secret.png', null), null);
+test('backgrounds: own pictures have an address, built-in ones a look', () => {
   assert.equal(resolveWallpaperUrl('wallpaper_123.jpg', null), null);
   assert.equal(
     resolveWallpaperUrl('wallpaper_123.jpg', 9876),
     'http://127.0.0.1:9876/wallpapers/wallpaper_123.jpg',
   );
-
-  for (const preset of PRESET_WALLPAPERS) {
-    const filePath = path.resolve(import.meta.dirname, '../../../public/wallpapers', preset.file);
-    assert.equal(fs.existsSync(filePath), true, `Missing preset wallpaper file: ${preset.file}`);
-    assert.equal(resolveWallpaperUrl(preset.id, null), `/wallpapers/${preset.file}`);
+  // A name can never leave the folder.
+  assert.equal(
+    resolveWallpaperUrl('../secret.png', 9876),
+    'http://127.0.0.1:9876/wallpapers/..%2Fsecret.png',
+  );
+  assert.equal(resolveWallpaperUrl('preset:../secret.png', 9876), null);
+  assert.equal(livingLook('preset:../secret.png'), null);
+  assert.equal(livingLook('wallpaper_123.jpg'), null);
+  assert.equal(livingLook(''), null);
+  for (const { id, look } of LIVING_BACKGROUNDS) {
+    assert.equal(livingLook(id), look);
+    assert.equal(isOwnPicture(id), false);
   }
+  // Chosen before the living backgrounds came.
+  assert.equal(livingLook('preset:crimson-silk.png'), 'silk');
+  assert.equal(livingLook('preset:vinyl'), 'vinyl');
 });
 
 test('aura helpers resolve presets, custom hex, luminance, and deterministic artist auras', () => {
@@ -190,7 +200,7 @@ test('en and ru locale files stay structurally valid and aligned on updated sect
     assert.ok(en.home[key], `Missing en.home.${key}`);
     assert.ok(ru.home[key], `Missing ru.home.${key}`);
   }
-  for (const key of ['startWave', 'statusLive', 'statusStandby', 'modeLabel']) {
+  for (const key of ['startWave', 'statusLive', 'modeLabel']) {
     assert.ok(en.soundwave[key], `Missing en.soundwave.${key}`);
     assert.ok(ru.soundwave[key], `Missing ru.soundwave.${key}`);
   }

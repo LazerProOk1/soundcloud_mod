@@ -1,4 +1,10 @@
+/* The kit's own rules stand below the app's utilities: a size set on a button here wins. */
+@layer theme, base, ice, components, utilities;
 @import "tailwindcss";
+@import "./ice/fonts.css";
+@import "./ice/highlight.css";
+@import "./ice/button.css" layer(ice);
+@import "./ice/live.css" layer(ice);
 
 /* ── Manrope Variable Font ─────────────────────────────────── */
 @font-face {
@@ -24,10 +30,17 @@
   /* ── UI accent (noble indigo — active nav, focus rings, UI chrome) */
 
   --font-sans:
-    "Manrope", "Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    "Onest", "Manrope", "Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, system-ui,
+    sans-serif;
 
   /* Display titles use the UI font at ExtraBold, so they look the same in every language. */
-  --font-display: "Manrope", system-ui, sans-serif;
+  --font-display: "Onest", "Manrope", system-ui, sans-serif;
+
+  /* One step lighter than the names say: at these sizes the face is dark enough. */
+  --font-weight-semibold: 550;
+  --font-weight-bold: 620;
+  --font-weight-extrabold: 660;
+  --font-weight-black: 700;
 
   /* ── Easing ──────────────────────────────────────────────── */
   --ease-apple: cubic-bezier(0.16, 1, 0.3, 1);
@@ -38,7 +51,6 @@
   /* Blur core calibrated per Apple HIG / GPU perf guardrails (20–30px) */
 
   /* ── Border-radius scale ───────────────────────────────── */
-  --radius-panel: 40px; /* major panels, dialogs                 */
   --radius-artwork: 32px; /* track/album artwork                   */
 
   /* Differential lighting (inset box-shadow layers):
@@ -80,7 +92,6 @@ img {
   }
 
   p,
-  span,
   li {
     font-weight: 400;
   }
@@ -120,7 +131,7 @@ body,
 }
 
 #root {
-  background: rgb(8, 8, 10);
+  background: var(--cover-ink, #090a0f);
   overflow: hidden;
 }
 
@@ -149,30 +160,27 @@ body,
 }
 
 /* ── Shimmer ───────────────────────────────────────────────── */
-@keyframes skeleton-sweep {
-  0% {
-    background-position: -200% center;
+/* A blank breathes instead of sweeping: only its opacity moves, and `--turn` sends the light through
+   a list one row after another. */
+@keyframes skeleton-breathe {
+  from {
+    opacity: 0.4;
   }
-  100% {
-    background-position: 200% center;
+  to {
+    opacity: 1;
   }
 }
 
 .skeleton-shimmer {
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0.04) 0%,
-    rgba(255, 255, 255, 0.09) 50%,
-    rgba(255, 255, 255, 0.04) 100%
-  );
-  background-size: 200% 100%;
-  animation: skeleton-sweep 1.8s ease-in-out infinite;
+  background: linear-gradient(120deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.07));
+  animation: skeleton-breathe 0.95s calc(var(--turn, 0) * 0.11s) ease-in-out infinite alternate
+    backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .skeleton-shimmer {
     animation: none;
-    background: rgba(255, 255, 255, 0.05);
+    opacity: 0.6;
   }
 }
 
@@ -187,8 +195,7 @@ body,
 }
 
 /* ── Button feedback ───────────────────────────────────────── */
-/* `.press`: quick squeeze while held. `.icon-pop`: the icon springs when its state flips
-   (see components/ui/PopIcon.tsx, which re-keys the span so the animation replays). */
+/* `.press`: quick squeeze while held. */
 .press {
   transition:
     transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1.4),
@@ -205,30 +212,11 @@ body,
 .press-soft:active {
   transform: scale(0.98);
 }
-@keyframes icon-pop {
-  0% {
-    transform: scale(0.55);
-  }
-  55% {
-    transform: scale(1.22);
-  }
-  100% {
-    transform: scale(1);
-  }
-}
-.icon-pop {
-  display: inline-flex;
-  animation: icon-pop 340ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .press,
   .press:active {
     transition: none;
     transform: none;
-  }
-  .icon-pop {
-    animation: none;
   }
 }
 
@@ -246,12 +234,13 @@ body,
 :focus-visible {
   outline: 1px solid var(--color-accent);
   outline-offset: 2px;
-  border-radius: 8px;
 }
 
 /* Text fields show focus with their own border; the accent ring on top read as a double frame. */
 input:focus-visible,
-textarea:focus-visible {
+textarea:focus-visible,
+[role="menu"]:focus-visible,
+[role="dialog"]:focus-visible {
   outline: none;
 }
 
@@ -284,145 +273,6 @@ textarea:focus-visible {
 
 .animate-fade-in-scale {
   animation: fadeInScale 0.4s var(--ease-apple) both;
-}
-
-/* ── Dialog animations (Radix data-state) ────────────────── */
-@keyframes dialogOverlayIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-@keyframes dialogOverlayOut {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-@keyframes dialogContentIn {
-  from {
-    opacity: 0;
-    transform: translate(-50%, -48%) scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
-  }
-}
-@keyframes dialogContentOut {
-  from {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: translate(-50%, -48%) scale(0.96);
-  }
-}
-
-.dialog-overlay[data-state="open"] {
-  animation: dialogOverlayIn 0.2s var(--ease-apple) forwards;
-}
-.dialog-overlay[data-state="closed"] {
-  animation: dialogOverlayOut 0.15s var(--ease-apple) forwards;
-}
-.dialog-content[data-state="open"] {
-  animation: dialogContentIn 0.25s var(--ease-apple) forwards;
-}
-.dialog-content[data-state="closed"] {
-  animation: dialogContentOut 0.15s var(--ease-apple) forwards;
-}
-
-/* The command palette sits near the top and centres itself with `translate`; the dialog
-   keyframes above add their own translate(-50%, -50%), which threw it into the top-left
-   corner. Its animation only fades and scales. */
-@keyframes paletteIn {
-  from {
-    opacity: 0;
-    transform: scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@keyframes paletteOut {
-  from {
-    opacity: 1;
-    transform: none;
-  }
-  to {
-    opacity: 0;
-    transform: scale(0.97);
-  }
-}
-.palette-content[data-state="open"] {
-  animation: paletteIn 0.2s var(--ease-apple) forwards;
-}
-.palette-content[data-state="closed"] {
-  animation: paletteOut 0.12s var(--ease-apple) forwards;
-}
-
-/* ── Featured card glass (hero panels, artist headers) ───── */
-.glass-featured {
-  position: relative;
-  isolation: isolate;
-  border-radius: var(--radius-panel, 40px);
-  background: rgba(10, 10, 14, 0.32);
-  backdrop-filter: blur(26px) saturate(185%) brightness(1.04);
-  -webkit-backdrop-filter: blur(26px) saturate(185%) brightness(1.04);
-  box-shadow:
-    0 1px 0 0 rgba(255, 255, 255, 0.22) inset,
-    0 3px 8px -2px rgba(255, 255, 255, 0.05) inset,
-    1px 0 0 0 rgba(255, 255, 255, 0.12) inset,
-    0 -1px 0 0 rgba(0, 0, 0, 0.38) inset,
-    -1px 0 0 0 rgba(0, 0, 0, 0.2) inset,
-    0 0 0 0.5px rgba(255, 255, 255, 0.08),
-    0 24px 70px rgba(0, 0, 0, 0.5),
-    0 6px 24px rgba(0, 0, 0, 0.3);
-  /* 120fps: only background transitions */
-  transition: background 0.38s var(--ease-spring);
-}
-
-/* Note: global glass grain is provided once by #root::after so nested/scrollable
-   panels never stack multiple feTurbulence overlays or clip mid-scroll. */
-
-/* Dynamic cursor spotlight for glass-featured panels — soft radial highlight on hover */
-.glass-featured::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: radial-gradient(
-    circle 220px at var(--light-x, 50%) var(--light-y, 50%),
-    rgba(255, 255, 255, 0.048) 0%,
-    transparent 70%
-  );
-  opacity: 0;
-  transition: opacity 0.35s ease;
-  z-index: 2;
-}
-
-.glass-featured:hover::after {
-  opacity: 1;
-}
-
-.glass-featured:hover {
-  background: rgba(255, 255, 255, 0.046);
-  box-shadow:
-    0 1px 0 0 rgba(255, 255, 255, 0.28) inset,
-    0 3px 8px -2px rgba(255, 255, 255, 0.07) inset,
-    1px 0 0 0 rgba(255, 255, 255, 0.15) inset,
-    0 -1px 0 0 rgba(0, 0, 0, 0.42) inset,
-    -1px 0 0 0 rgba(0, 0, 0, 0.22) inset,
-    0 0 0 0.5px rgba(255, 255, 255, 0.11),
-    0 28px 80px rgba(0, 0, 0, 0.55),
-    0 8px 28px rgba(0, 0, 0, 0.35);
 }
 
 /* ── Generic glass card ───────────────────────────────────── */
@@ -487,8 +337,8 @@ textarea:focus-visible {
   justify-content: center;
   border-radius: 9999px;
   background: rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
   /* White inset glint: top-left light source; then frosted halo + depth drop */
   box-shadow:
     0 1px 0 0 rgba(255, 255, 255, 0.3) inset,
@@ -515,257 +365,267 @@ textarea:focus-visible {
   background: rgba(255, 255, 255, 0.08);
 }
 
-/* ── App chrome panels ───────────────────────────────────────
-
-/**
- * .liquid-panel-heavy — the fixed chrome (sidebar, player bar, now-playing panel).
- * Default ("Frosted glass" style): matte frosted glass — a translucent dark tint over a
- * strong blur, a hairline edge and no glare. Plain and Liquid Glass override it below.
- */
-.liquid-panel-heavy {
-  position: relative;
-  isolation: isolate;
-  background: rgba(20, 20, 26, 0.5);
-  backdrop-filter: blur(32px) saturate(140%);
-  -webkit-backdrop-filter: blur(32px) saturate(140%);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+/* ── The window ──────────────────────────────────────────────
+   Near-black with one living light in the colours of the playing cover, or of the page that is
+   open (components/DynamicBackground): --cover-ink, -deep, -light, -glow, -side. The sidebar, the
+   page and the now-playing column lie on it without frames; the player is the one piece of glass
+   that floats over them. */
+.scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
-
-/* List page hero (TrackListPage): the cover colour (--band) fills the top and fades down. In
-   Liquid Glass a solid band hides the glass, so it becomes a soft light from the top-left corner,
-   like the light on the other glass panels. */
-.list-hero {
-  background: linear-gradient(180deg, var(--band) 0%, transparent 100%);
-}
-.liquid-glass .list-hero {
-  background: radial-gradient(
-    110% 120% at 0% 0%,
-    color-mix(in srgb, var(--band) 38%, transparent),
-    transparent 70%
-  );
-}
-
-/* ── Synced lyrics lines ─────────────────────────────────── */
-.lyric-line {
-  cursor: pointer;
-  padding: 12px 0;
-  line-height: 1.18;
-  font-size: clamp(28px, 1.6vw + 14px, 46px);
-  font-weight: 800;
-  letter-spacing: -0.025em;
-  color: rgba(255, 255, 255, 0.3);
-  transform-origin: left center;
-  transform: scale(0.96);
-  filter: blur(1.2px);
-  /* Scale + colour + focus. The scroll wave is a Web Animation (LyricsPanel waveScroll). */
-  transition:
-    transform 0.32s cubic-bezier(0.22, 1.2, 0.36, 1),
-    color 0.18s ease,
-    filter 0.25s ease,
-    opacity 0.3s ease,
-    text-shadow 0.3s ease;
-  -webkit-font-smoothing: antialiased;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.lyric-line:hover {
-  color: rgba(255, 255, 255, 0.7);
-  filter: none;
-}
-
-.lyric-line[data-state="active"] {
-  color: #fff;
-  transform: scale(1);
-  text-shadow: 0 0 24px rgba(255, 255, 255, 0.28);
-  filter: none;
-  animation: lyric-in 0.3s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.lyric-line[data-state="past-near"],
-.lyric-line[data-state="next-near"] {
-  color: rgba(255, 255, 255, 0.62);
-  transform: scale(0.98);
-  filter: blur(0.8px);
-}
-
-.lyric-line[data-state="past"],
-.lyric-line[data-state="next"] {
-  color: rgba(255, 255, 255, 0.4);
-  /* --d: distance from the sung line (0-6): deeper lines are softer and dimmer. */
-  filter: blur(calc(0.6px + var(--d, 3) * 0.55px));
-  opacity: calc(1.15 - var(--d, 3) * 0.1);
-}
-
-@keyframes lyric-in {
-  from {
-    text-shadow: 0 0 0 transparent;
-    opacity: 0.6;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-.lyrics-paused .lyric-line[data-state="active"] {
-  color: rgba(255, 255, 255, 0.82);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .lyric-line,
-  .lyric-line[data-state="active"] {
-    transition: color 0.2s ease;
-    transform: none;
-    filter: none;
-    animation: none;
-  }
-}
-
-/* Word-by-word mode: the active line stays dim and its words light up as sung. */
-.lyric-w {
-  display: inline-block;
-  transition:
-    color 0.22s ease,
-    transform 0.45s var(--spring-bouncy);
-}
-/* The sung word fills left to right: --wp (0..1) is set per frame on the current word. The soft
-   edge of the gradient keeps the boundary from looking like a hard cut. */
-.lyrics-word-mode .lyric-line[data-state="active"] {
-  text-shadow: none;
-}
-.lyrics-word-mode .lyric-line[data-state="active"] .lyric-w {
-  color: transparent;
-  background-image: linear-gradient(
-    90deg,
-    #fff calc(var(--wp, 0) * 100% - 10%),
-    rgba(255, 255, 255, 0.36) calc(var(--wp, 0) * 100% + 10%)
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
-}
-.lyrics-word-mode .lyric-line[data-state="active"] .lyric-w[data-lit] {
-  transform: translateY(-2px);
-  filter: drop-shadow(0 0 calc(var(--wp, 1) * 10px) rgba(255, 255, 255, 0.45));
-}
-
-/* Lyrics backdrop: two blurred copies of the cover turning in opposite directions. Only
-   transform animates, so the blur is rasterised once and the GPU just moves the layers. */
-.lyrics-ambience {
+/* The same light standing still, where the window cannot paint. */
+.window-light,
+.window-light > div {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: #08080a;
+  contain: strict;
 }
-.lyrics-ambience img {
+.window-light > div {
+  background:
+    radial-gradient(
+      62% 60% at 26% -10%,
+      color-mix(in oklab, var(--cover-light) 58%, transparent),
+      color-mix(in oklab, var(--cover-deep) 46%, transparent) 46%,
+      transparent
+    ),
+    radial-gradient(
+      54% 60% at 100% 0%,
+      color-mix(in oklab, var(--cover-side) 34%, transparent),
+      transparent
+    ),
+    var(--cover-ink);
+}
+/* Fine grain: a long dark gradient shows steps without it. */
+.window-light::after,
+.page-light::after {
+  content: "";
   position: absolute;
-  width: 140%;
-  aspect-ratio: 1;
-  object-fit: cover;
-  filter: blur(72px) saturate(2) brightness(1.05);
-  opacity: 0.85;
-  border-radius: 50%;
-  will-change: transform;
+  inset: 0;
+  background-image: var(--grain);
 }
-.lyrics-ambience img:first-child {
-  left: -40%;
-  top: -55%;
-  animation: lyrics-drift 48s linear infinite;
+.window-light-in {
+  animation: light-in 1.4s var(--ease-out-soft) both;
 }
-.lyrics-ambience img:last-child {
-  right: -45%;
-  bottom: -70%;
-  opacity: 0.7;
-  animation: lyrics-drift 64s linear infinite reverse;
-}
-@keyframes lyrics-drift {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .lyrics-ambience img {
-    animation: none;
+@keyframes light-in {
+  from {
+    opacity: 0;
   }
 }
 
-/* Instrumental break: three dots fill up, seconds count down. Collapsed until it plays. */
-.lyric-line.lyric-gap {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  height: 0;
-  padding: 0;
-  opacity: 0;
-  overflow: hidden;
-  filter: none;
-  transition:
-    height 0.45s var(--ease-out-soft),
-    padding 0.45s var(--ease-out-soft),
-    opacity 0.3s ease,
-    transform 0.45s var(--spring-soft);
-}
-.lyric-line.lyric-gap[data-state="active"] {
-  height: 60px;
-  padding: 10px 0;
-  opacity: 1;
-}
-.lyric-gap-dots {
-  display: flex;
-  gap: 12px;
-  /* Room on the left: the dots grow (scale up to 1.1) and the row breathes, so a dot sitting
-     flush at the column edge got its left side clipped. */
-  padding-left: 8px;
-  transform-origin: left center;
-}
-.lyric-gap[data-state="active"] .lyric-gap-dots {
-  animation: gap-breathe 2.4s ease-in-out infinite;
-}
-.lyrics-paused .lyric-gap .lyric-gap-dots {
-  animation-play-state: paused;
-}
-.lyric-gap-dots > i {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: #fff;
-  opacity: calc(0.22 + 0.78 * var(--fill, 0));
-  transform: scale(calc(0.78 + 0.32 * var(--fill, 0)));
-}
-.lyric-gap-count {
-  font-size: 20px;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.45);
-  font-variant-numeric: tabular-nums;
-}
-@keyframes gap-breathe {
-  50% {
-    transform: scale(1.08);
-  }
-}
-
-/* ── Active-line karaoke fill — driven by --lyric-progress (rAF) ── */
-.lyric-fill {
+/* The page scrolls under the player and goes out before the window's edge. */
+[data-ui="main"] {
+  --player-room: 112px;
   position: relative;
-  display: inline-block;
-  max-width: 100%;
-  white-space: pre-wrap;
-  vertical-align: top;
-  color: inherit;
+  scroll-padding-bottom: var(--player-room);
+  /* What scrolls goes out softly under the title bar and before the lower edge of the window. */
+  -webkit-mask: linear-gradient(
+    transparent,
+    #000 18px calc(100% - 70px),
+    transparent calc(100% - 8px)
+  );
+  mask: linear-gradient(transparent, #000 18px calc(100% - 70px), transparent calc(100% - 8px));
+}
+[data-ui="main"] > .page-enter {
+  padding-bottom: var(--player-room);
+}
+[data-ui="sidebar"],
+[data-ui="now-playing"] {
+  position: relative;
+  margin-bottom: 104px;
+}
+[data-ui="now-playing"],
+.fade-end {
+  -webkit-mask: linear-gradient(#000 calc(100% - 28px), transparent);
+  mask: linear-gradient(#000 calc(100% - 28px), transparent);
 }
 
-/* A "word" wrapper just keeps characters from breaking mid-word. */
+/* A page's own light, where the window has none (components/ui/PageLight). */
+.page-light {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 460px;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      70% 92% at 18% -6%,
+      color-mix(in oklab, var(--cover-light) 62%, transparent),
+      color-mix(in oklab, var(--cover-deep) 58%, transparent) 50%,
+      transparent
+    ),
+    radial-gradient(
+      52% 80% at 92% -10%,
+      color-mix(in oklab, var(--cover-side) 34%, transparent),
+      transparent
+    );
+  /* Fades to the sides as well: cut off there, it would show the edge of the page. */
+  -webkit-mask:
+    linear-gradient(#000 30%, transparent),
+    linear-gradient(90deg, transparent, #000 90px calc(100% - 90px), transparent);
+  -webkit-mask-composite: source-in;
+  mask:
+    linear-gradient(#000 30%, transparent),
+    linear-gradient(90deg, transparent, #000 90px calc(100% - 90px), transparent);
+  mask-composite: intersect;
+}
+.scene-lit .page-light {
+  visibility: hidden;
+}
 
-/* Per-character animated highlight driven by rAF.
-   --char-progress 0..1 sweeps left-to-right across the active line.
-   NO CSS transitions here — the JS smoothing already interpolates the value
-   every frame. Adding transitions on top would create overlapping interrupted
-   animations (stutter) since rAF updates arrive faster than any CSS duration. */
+/* ── Glass that floats: the player ───────────────────────────── */
+[data-ui="player-bar"] {
+  position: absolute;
+  inset: auto 10px 10px;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--cover-ink) 54%, transparent);
+  -webkit-backdrop-filter: blur(36px) saturate(170%);
+  backdrop-filter: blur(36px) saturate(170%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.055),
+    0 24px 60px -16px rgba(0, 0, 0, 0.7);
+}
+.cover-shadow {
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.07),
+    0 24px 60px -18px rgba(0, 0, 0, 0.75);
+}
 
-/* Past line — all chars fully lit */
+/* Icons of the kit: hairlines like the rest, the transport ones solid. */
+[data-ice-icon] > svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* The kit keeps a heart or a star filled but see-through until it is on, so the colour flows in. */
+.ice-solid.ice-solid > svg {
+  fill: currentColor;
+  fill-opacity: 1;
+}
+/* A spinning loader turns as a whole: its own drawing holds still. */
+[data-ice-icon].animate-spin [data-m] {
+  rotate: none;
+}
+.ice-highlight {
+  --ice-highlight: rgba(255, 255, 255, 0.1);
+  --ice-highlight-radius: 10px;
+}
+/* A choice of one. The gap is even all around: the plate's corners share a centre with the
+   track's, and the track is lit from no side, or the plate seems to sag in it. */
+.segmented {
+  background: rgba(255, 255, 255, 0.07);
+}
+.segmented > .ice-highlight {
+  --ice-highlight: rgba(255, 255, 255, 0.15);
+  --ice-highlight-radius: 9px;
+}
+.liquid-glass .segmented > .ice-highlight {
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.22),
+    0 1px 5px rgba(0, 0, 0, 0.16);
+}
+[data-ui="sidebar"] .ice-highlight {
+  --ice-highlight: rgba(255, 255, 255, 0.085);
+  --ice-highlight-radius: 12px;
+}
 
-/* Next line — fully dim */
+/* ── Buttons of the kit ──────────────────────────────────────
+   What button.css and live.css read, said once for the whole app. */
+:root {
+  color-scheme: dark;
+  --ink: #fff;
+  --panel: #151519;
+  --raise: #26262c;
+  --faint: rgba(255, 255, 255, 0.66);
+  --line: rgba(255, 255, 255, 0.12);
+  --hair: rgba(255, 255, 255, 0.1);
+  --focus: color-mix(in srgb, var(--color-accent) 75%, white);
+  --mark: var(--color-accent);
+  --solid: #fff;
+  --on: #0a0a0c;
+  --control: 40px;
+  --radius: 13px;
+  --ice-r: 11px;
+  --ice-text: 14px;
+  --ice-small: 12.5px;
+  --ice-danger-ink: #ff8b8d;
+  --ice-heart: var(--color-accent);
+  --ice-press: 0.96;
+  --ice-press-in: 90ms cubic-bezier(0.2, 0, 0.4, 1);
+  --ice-release: 0.5s var(--spring-bouncy);
+  --ice-btn-fill: rgba(255, 255, 255, 0.075);
+}
+.ice-button:not([data-main]):hover {
+  background: rgba(255, 255, 255, 0.13);
+}
+.ice-button[data-main] {
+  font-weight: 600;
+}
+/* The kit's light along the edge, on the app's own controls too: it follows the pointer
+   (mountGlare writes where it is). */
+.ice-glare:is(button, a):not(.ice-button)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    80px circle at var(--ice-gx, 50%) var(--ice-gy, 0%),
+    rgba(255, 255, 255, 0.62),
+    transparent
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  transition: opacity 0.3s ease-out;
+}
+.ice-glare:is(button, a):not(.ice-button):hover::before {
+  opacity: 1;
+  transition-duration: 0.12s;
+}
+/* `:where`: a button placed by its own class (.play-pip) keeps its place. */
+:where(.ice-glare:not(.absolute, .fixed, .sticky, .relative)) {
+  position: relative;
+}
 
-/* Pause: keep chars visually frozen (no-op now since transitions removed, kept for clarity) */
+/* Comments of a track (components/music/lyrics/CommentsRail): the one of this moment is lit. */
+.comment-row {
+  color: rgba(255, 255, 255, 0.82);
+  transition:
+    background-color 0.35s ease-out,
+    opacity 0.35s ease-out;
+}
+.comment-row[data-when="next"] {
+  opacity: 0.6;
+}
+.comment-row[data-when="now"] {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+.comment-row[data-when="now"] .comment-body {
+  font-weight: 600;
+}
+button.comment-row:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.07);
+}
 
 /* ── Artwork zoom-in modal ─────────────────────────────────── */
 @keyframes zoomIn {
@@ -879,89 +739,6 @@ textarea:focus-visible {
   cursor: col-resize;
 }
 
-/* ── Animated playing bars (3 equaliser bars) ───────────────────
-   Used in TrackCard overlay and QueuePanel when a track is playing.
-   scaleY loop only — GPU compositor, zero layout cost.            */
-
-/* "Now playing" bars: each bar moves to its own irregular rhythm (no lock-step wave), with an
-   accent gradient that brightens at the top and a soft glow. */
-@keyframes eq-bar-a {
-  0%,
-  100% {
-    transform: scaleY(0.3);
-  }
-  20% {
-    transform: scaleY(0.9);
-  }
-  45% {
-    transform: scaleY(0.45);
-  }
-  70% {
-    transform: scaleY(1);
-  }
-}
-@keyframes eq-bar-b {
-  0%,
-  100% {
-    transform: scaleY(0.75);
-  }
-  30% {
-    transform: scaleY(0.25);
-  }
-  55% {
-    transform: scaleY(0.95);
-  }
-  80% {
-    transform: scaleY(0.5);
-  }
-}
-@keyframes eq-bar-c {
-  0%,
-  100% {
-    transform: scaleY(0.5);
-  }
-  25% {
-    transform: scaleY(1);
-  }
-  50% {
-    transform: scaleY(0.35);
-  }
-  75% {
-    transform: scaleY(0.8);
-  }
-}
-
-.eq-bar {
-  transform-origin: bottom;
-  border-radius: 999px;
-  background: var(--color-accent);
-  animation: eq-bar-a 1.05s ease-in-out infinite;
-  will-change: transform;
-}
-/* Solid accent bars; only Liquid Glass lights them with a gradient and a glow. */
-.liquid-glass .eq-bar {
-  background: linear-gradient(
-    to top,
-    var(--color-accent),
-    color-mix(in srgb, var(--color-accent) 55%, #fff)
-  );
-  box-shadow: 0 0 6px color-mix(in srgb, var(--color-accent) 55%, transparent);
-}
-.eq-bar:nth-child(2) {
-  animation-name: eq-bar-b;
-  animation-duration: 0.85s;
-}
-.eq-bar:nth-child(3) {
-  animation-name: eq-bar-c;
-  animation-duration: 1.2s;
-}
-@media (prefers-reduced-motion: reduce) {
-  .eq-bar {
-    animation: none;
-    transform: scaleY(0.6);
-  }
-}
-
 /* ── Titlebar spinning disc + panel slide-in ─────────────────── */
 @keyframes spin-slow {
   from {
@@ -993,110 +770,73 @@ textarea:focus-visible {
   will-change: transform, opacity;
 }
 
-/* ── DynamicBackground blob animations ──────────────────────────
-   Three unique slow-drift trajectories for the artwork colour blobs.
-   ONLY translate (compositor thread). blur() stays static so its
-   GPU texture cache is never invalidated — essentially free.
-   prefers-reduced-motion: collapse to no movement.               */
-@keyframes db-drift-1 {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(4vw, 3vh, 0) scale(1.06);
-  }
-}
-
-@keyframes db-drift-2 {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(-4vw, -3vh, 0) scale(1.08);
-  }
-}
-
-@keyframes db-drift-3 {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  33% {
-    transform: translate3d(-3vw, 2.5vh, 0) scale(1.05);
-  }
-  66% {
-    transform: translate3d(3vw, -2vh, 0) scale(0.96);
-  }
-}
-
-.dynamic-bg-blob {
-  border-radius: 50%;
-  will-change: transform;
-}
-
-.dynamic-bg-blob-1 {
-  animation: db-drift-1 26s ease-in-out infinite;
-}
-
-.dynamic-bg-blob-2 {
-  animation: db-drift-2 32s ease-in-out infinite;
-}
-
-.dynamic-bg-blob-3 {
-  animation: db-drift-3 29s ease-in-out infinite;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .eq-bar {
-    animation: none !important;
-    transform: scaleY(0.6);
-  }
   .animate-spin-slow,
   .animate-panel-slide-in,
   .animate-fade-in-up,
   .animate-fade-in-scale,
   .animate-zoom-in,
   .page-enter,
-  .dynamic-bg-blob-1,
-  .dynamic-bg-blob-2,
-  .dynamic-bg-blob-3 {
+  .window-light-in {
     animation: none !important;
   }
 }
 
 /* ══════════════════════════════════════════════════════════════
-   CLASSIC STYLE — html.no-glass (default; "Liquid Glass" switch off)
-   Flat, calm surfaces: no blur, no specular edges, no glow. Panels stay
-   slightly translucent so the wallpaper / cover colour still shows through.
+   PLAIN STYLE — html.no-glass («Просто»)
+   Solid sheets on the window, nothing else: no light, no glow, no rims, no shadows. The only
+   colour is in the covers; a background chosen by hand shows in the gaps between the sheets.
    ══════════════════════════════════════════════════════════════ */
 .no-glass {
-  /* Every glow in the app is built from this colour — classic mode has none. */
   --color-accent-glow: transparent;
-  --classic-panel: rgba(18, 18, 18, 0.84);
-  --classic-elev: rgba(255, 255, 255, 0.06);
-  --classic-elev-2: rgba(255, 255, 255, 0.1);
+  --plain-sheet: #0f0f11;
+  --plain-fill: #1b1b1e;
+  --classic-elev: var(--plain-fill);
+  --classic-elev-2: #26262a;
   --classic-line: rgba(255, 255, 255, 0.07);
+}
+.no-glass :is([data-ui="sidebar"], [data-ui="main"], [data-ui="now-playing"]) {
+  margin-bottom: 108px;
+  border-radius: 16px;
+  background: var(--plain-sheet);
+  -webkit-mask: none;
+  mask: none;
+}
+.no-glass [data-ui="main"] {
+  --player-room: 32px;
+  margin-inline: 8px;
+}
+.no-glass [data-ui="sidebar"] {
+  margin-left: 8px;
 }
 .no-glass body {
   background: #000;
 }
-.no-glass *,
+.no-glass :not(.style-tile-panel),
 .no-glass *::before,
 .no-glass *::after {
-  backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
-.no-glass .liquid-panel-heavy,
-.no-glass [data-ui="sidebar"],
-.no-glass [data-ui="main"],
-.no-glass [data-ui="now-playing"] {
-  background: var(--classic-panel) !important;
-  box-shadow: none !important;
-  border-color: transparent !important;
+.no-glass [data-ui="player-bar"] {
+  inset: auto 8px 8px;
+  border-radius: 16px;
+  background: var(--plain-sheet);
+  box-shadow: none;
 }
-.no-glass .glass-featured,
+.no-glass :is(.ui-card, .bar-control, .segmented) {
+  background: var(--plain-fill);
+  box-shadow: none;
+}
+.no-glass .bar-control:is(:hover, .is-active) {
+  background: #29292d;
+}
+.no-glass .segmented > .ice-highlight {
+  --ice-highlight: #37373d;
+}
+.no-glass .cover-shadow {
+  box-shadow: none;
+}
 .no-glass .glass,
 .no-glass .glass-flat {
   background: var(--classic-elev) !important;
@@ -1109,14 +849,11 @@ textarea:focus-visible {
 }
 .no-glass .glass-artwork::before,
 .no-glass .glass-artwork::after,
-.no-glass .liquid-panel-heavy::before,
-.no-glass .liquid-panel-heavy::after,
-.no-glass .glass-featured::after {
+.no-glass [data-ui="player-bar"]::before {
   display: none !important;
 }
-/* No colour blobs behind the UI in classic mode — only the subtle cover tint. */
-.no-glass .ambient-mesh {
-  display: none;
+.no-glass #root {
+  background: #000;
 }
 .no-glass [class*="bg-[#101012]"] {
   background: rgba(18, 18, 18, 0.96) !important;
@@ -1129,31 +866,7 @@ textarea:focus-visible {
 /* 10. Toaster (App.tsx inline style) — CSS can't reach inline,
        but the container backdrop-filter is removed by rule 1.    */
 
-/* ── Icon strokes ────────────────────────────────────────────
-   Lucide icons are several overlapping strokes. With a translucent
-   colour (text-white/40 etc.) every crossing is painted twice and
-   looks doubled. Pre-blend the colour against the app background so
-   each icon is drawn with one opaque colour — same tint, no seams. */
-svg.lucide {
-  color: rgb(
-    from currentColor calc(r * alpha + 10 * (1 - alpha)) calc(g * alpha + 10 * (1 - alpha))
-      calc(b * alpha + 13 * (1 - alpha)) /
-    1
-  );
-}
-
 /* ── Track context menu ─────────────────────────────────────── */
-.track-menu {
-  opacity: 0;
-  transform: scale(0.96);
-  transition:
-    opacity 0.16s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.track-menu[data-state="open"] {
-  opacity: 1;
-  transform: scale(1);
-}
 
 /* ── Keyboard accessibility focus ring (never triggers on mouse) ── */
 button:focus-visible,
@@ -1169,6 +882,8 @@ a:focus-visible,
    bouncy ≈ slight overshoot, soft ≈ barely any.
    ══════════════════════════════════════════════════════════════ */
 :root {
+  --glass-rim: inset 0 0 0 1px rgba(255, 255, 255, 0.055);
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .03 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --spring-bouncy: linear(
     0,
     0.026,
@@ -1277,11 +992,15 @@ button:not(:disabled):hover {
 }
 button:not(:disabled):active,
 [role="button"]:active {
-  scale: 0.9;
+  scale: 0.96;
   transition-duration: 0.08s, 0.15s, 0.15s, 0.15s, 0.15s, 0.15s, 0.15s;
 }
+/* A small round button gives way more than a wide one, or the press would not be seen. */
+.ui-icon:not(:disabled):active {
+  scale: 0.86;
+}
 [data-ui="sidebar"] a:active {
-  scale: 0.97;
+  scale: 0.98;
   transition-duration: 0.08s, 0.15s, 0.15s, 0.15s, 0.15s, 0.15s, 0.15s;
 }
 /* Big round play buttons grow a little on hover, like Spotify/Justify. */
@@ -1300,13 +1019,7 @@ button:not(:disabled):active,
       opacity 0.15s !important;
   }
 
-  /* Dialogs, popovers, toasts spring in. */
-  [role="dialog"] {
-    animation: modal-spring-in 0.6s var(--spring-soft);
-  }
-  [data-radix-popper-content-wrapper] > * {
-    animation: menu-spring-in 0.3s var(--ease-out-soft);
-  }
+  /* Dialogs and popovers: components/ui/pop.css. */
   [data-sonner-toast] {
     animation: toast-spring-in 0.7s var(--spring-bouncy);
   }
@@ -1315,19 +1028,6 @@ button:not(:disabled):active,
   from {
     opacity: 0;
     transform: translateY(16px);
-  }
-}
-/* Dialogs and popovers are frosted glass: no opacity in their entrance. While an element or a
-   parent is semi-transparent, Chromium skips its backdrop-filter, so a fade showed the panel
-   see-through until it ended (the equalizer flash). Motion only. */
-@keyframes modal-spring-in {
-  from {
-    transform: translateY(24px) scale(0.94);
-  }
-}
-@keyframes menu-spring-in {
-  from {
-    transform: translateY(-6px) scale(0.96);
   }
 }
 @keyframes toast-spring-in {
@@ -1373,66 +1073,14 @@ button:not(:disabled):active,
 }
 
 /* Player bar like button: one-shot ring (replayed by re-keying the span). */
-.like-ring {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  border: 2px solid var(--color-accent);
-  opacity: 0;
-  pointer-events: none;
-  animation: heart-ring 0.4s var(--ease-out-soft);
-}
+/* Only its place moves: in a busy window an animation can stand still, and the title must be there. */
 @keyframes track-text-in {
   from {
-    opacity: 0;
     transform: translateX(calc(var(--swap-dir, 1) * 18px));
-    filter: blur(4px);
   }
 }
 
 /* Like: the heart pops with a ring. */
-.heart-pop {
-  position: relative;
-  animation: heart-pop 0.6s ease-out;
-}
-.heart-pop::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  border: 2px solid var(--color-accent);
-  opacity: 0;
-  pointer-events: none;
-  animation: heart-ring 0.55s var(--ease-out-soft);
-}
-@keyframes heart-pop {
-  0% {
-    transform: scale(0.4);
-  }
-  40% {
-    transform: scale(1.28);
-  }
-  65% {
-    transform: scale(0.92);
-  }
-  85% {
-    transform: scale(1.04);
-  }
-  100% {
-    transform: scale(1);
-  }
-}
-@keyframes heart-ring {
-  0% {
-    opacity: 0.9;
-    transform: scale(0.3);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.6);
-  }
-}
-
 /* Now-playing cover breathes with playback: shrinks a little on pause. */
 .np-cover {
   transition:
@@ -1440,150 +1088,464 @@ button:not(:disabled):active,
     box-shadow 0.6s var(--ease-out-soft);
 }
 .np-cover.is-paused {
-  transform: scale(0.88);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
-}
-/* The wave cover rests, then now and then leans in 3D and settles back. */
-@property --idle-x {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
-@property --idle-y {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
-/* Which corner a bass hit pushes down; walks round the four corners every 2 s. */
-@property --dip-x {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 12deg;
-}
-@property --dip-y {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: -12deg;
-}
-@keyframes cover-dip-corner {
-  0% {
-    --dip-x: 12deg;
-    --dip-y: -12deg;
-  }
-  25% {
-    --dip-x: -12deg;
-    --dip-y: -12deg;
-  }
-  50% {
-    --dip-x: -12deg;
-    --dip-y: 12deg;
-  }
-  75% {
-    --dip-x: 12deg;
-    --dip-y: 12deg;
-  }
-}
-@keyframes cover-idle-tilt {
-  /* Dip one corner, settle, dip the opposite one, settle — starting right away. */
-  0%,
-  40%,
-  90%,
-  100% {
-    --idle-x: 0deg;
-    --idle-y: 0deg;
-  }
-  18% {
-    --idle-x: -9deg;
-    --idle-y: 9deg;
-  }
-  66% {
-    --idle-x: 8deg;
-    --idle-y: -8deg;
-  }
+  transform: scale(0.92);
 }
 .np-cover-img {
-  animation:
-    np-in 0.7s var(--ease-out-soft) backwards,
-    cover-idle-tilt 8s cubic-bezier(0.45, 0, 0.25, 1) infinite,
-    cover-dip-corner 8s steps(1, end) infinite;
+  animation: np-in 0.7s var(--ease-out-soft) backwards;
 }
 @keyframes np-in {
   from {
     opacity: 0;
-    transform: scale(1.08);
+    transform: scale(1.06);
     filter: blur(12px);
   }
+}
+
+/* ── A cover of a card (components/ui/CoverArt) ───────────── */
+.cover-art {
+  position: relative;
+  aspect-ratio: 1;
+  --round: 12px;
+}
+.cover-art.is-round {
+  --round: 50%;
+}
+.cover-art-face {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--round);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 10px 24px -10px rgba(0, 0, 0, 0.6);
+  transition:
+    translate 0.55s var(--spring-soft),
+    transform 0.6s var(--spring-soft);
+}
+/* Turned towards the pointer (lib/cover-tilt.ts). */
+.cover-art[data-tilt] > .cover-art-face {
+  transform: perspective(760px) rotateY(var(--tilt-x, 0deg)) rotateX(var(--tilt-y, 0deg))
+    scale(1.02);
+  transition:
+    translate 0.55s var(--spring-soft),
+    transform 0.16s ease-out;
+}
+.cover-art-face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at var(--glare-x, 50%) var(--glare-y, 0%),
+    rgba(255, 255, 255, 0.34),
+    transparent 58%
+  );
+  mix-blend-mode: soft-light;
+  opacity: 0;
+  transition: opacity 0.35s ease-out;
+}
+.cover-art[data-tilt] > .cover-art-face::after {
+  opacity: 1;
+}
+.cover-art-face > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* The same picture, blurred: what the cover would throw on the page if it were a lamp. */
+.cover-art-light {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--round);
+  filter: blur(22px) saturate(1.7);
+  opacity: 0;
+  scale: 0.86;
+  transition:
+    opacity 0.4s ease-out,
+    scale 0.55s var(--spring-soft);
+}
+.group:is(:hover, :focus-within) .cover-art-face {
+  translate: 0 -4px;
+}
+.group:is(:hover, :focus-within) .cover-art-light {
+  opacity: 0.75;
+  scale: 1;
+}
+.play-pip {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 10px 26px -4px rgba(0, 0, 0, 0.65);
+  opacity: 0;
+  translate: 0 12px;
+  scale: 0.8;
+  transition:
+    opacity 0.18s ease-out,
+    translate 0.5s var(--spring-bouncy),
+    scale 0.5s var(--spring-bouncy);
+}
+.play-pip:is(.is-playing, :focus-visible),
+.group:hover .play-pip {
+  opacity: 1;
+  translate: 0 0;
+  scale: 1;
+}
+.group .play-pip:hover {
+  scale: 1.08;
+}
+.group .play-pip:active {
+  scale: 0.94;
+}
+.play-pip > * {
+  grid-area: 1 / 1;
+}
+/* It shows that it plays; pointed at, it shows what a click does. */
+.group:hover .play-pip > .playing-mark,
+.play-pip.is-playing > [data-ice-icon] {
+  visibility: hidden;
+}
+.group:hover .play-pip.is-playing > [data-ice-icon] {
+  visibility: visible;
+}
+
+/* ── Own lists of the library (pages/Library) ─────────────── */
+.shortcuts {
+  display: grid;
+  /* Two and two, or four in a row: never three with one left over. */
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+}
+@container (min-width: 820px) {
+  .shortcuts {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+.shortcut {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 148px;
+  padding: 18px 20px;
+  overflow: hidden;
+  border-radius: 20px;
+}
+.shortcut-fan {
+  position: absolute;
+  top: 18px;
+  right: 20px;
+  width: 64px;
+  height: 64px;
+}
+@container (max-width: 460px) {
+  .shortcut-fan {
+    scale: 0.8;
+    transform-origin: top right;
+  }
+}
+.shortcut-fan > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 10px;
+  box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.7);
+  transform-origin: 50% 130%;
+  transition: rotate 0.6s var(--spring-soft);
+}
+.shortcut-fan > img:nth-child(1) {
+  z-index: 3;
+  rotate: 4deg;
+}
+.shortcut-fan > img:nth-child(2) {
+  z-index: 2;
+  rotate: -6deg;
+}
+.shortcut-fan > img:nth-child(3) {
+  z-index: 1;
+  rotate: -16deg;
+}
+.shortcut:is(:hover, :focus-visible) .shortcut-fan > img:nth-child(1) {
+  rotate: 7deg;
+}
+.shortcut:is(:hover, :focus-visible) .shortcut-fan > img:nth-child(2) {
+  rotate: -14deg;
+}
+.shortcut:is(:hover, :focus-visible) .shortcut-fan > img:nth-child(3) {
+  rotate: -35deg;
+}
+
+/* ── The row of covers on My Wave (components/music/soundwave/cover-deck) ──
+   Each cover stands by its distance to the playing one; a new track moves them all by a step. */
+/* In a narrow window the side covers run past the page: they fade out instead of being cut. The
+   padding leaves room for the shadows, which the mask would cut as well. */
+.deck-view {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: center;
+  align-self: stretch;
+  padding-block: 72px;
+  margin-block: -72px;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+}
+.deck-view > * {
+  pointer-events: auto;
+}
+.deck-cover {
+  border-radius: 16px;
+  transition:
+    transform 0.9s var(--spring-soft),
+    filter 0.5s ease-out,
+    opacity 0.4s ease-out !important;
+}
+.deck-cover:not(.is-main):hover {
+  filter: brightness(0.95) !important;
+}
+.deck-cover:active {
+  scale: 1 !important;
+}
+.deck-face {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 16px;
+  /* Seen until the cover arrives. */
+  background: linear-gradient(150deg, var(--cover-deep, #3a3044), #15131a);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 34px 70px -22px rgba(0, 0, 0, 0.85);
+  transition: scale 0.5s var(--spring-soft);
+}
+/* The painter writes --bass and --sway on the box around the covers. */
+:is(.is-main, .fs-player) > .deck-face,
+.fs-player .deck-face {
+  transform: translateY(calc(var(--sway, 0) * 1px)) scale(calc(1 + var(--bass, 0) * 0.028));
+}
+.is-main:active > .deck-face {
+  scale: 0.97;
+}
+.deck-play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.32);
+  opacity: 0;
+  transition: opacity 0.25s ease-out;
+}
+.deck-play > [data-ice-icon] {
+  box-sizing: content-box;
+  padding: 20px;
+  border-radius: 50%;
+  color: #0a0a0c;
+  background: #fff;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.5);
+  scale: 0.8;
+  transition: scale 0.5s var(--spring-bouncy);
+}
+.deck-play.is-shown,
+.deck-cover:is(:hover, :focus-visible) .deck-play {
+  opacity: 1;
+}
+.deck-play.is-shown > [data-ice-icon],
+.deck-cover:is(:hover, :focus-visible) .deck-play > [data-ice-icon] {
+  scale: 1;
+}
+
+/* The line being sung, in the light of the cover. */
+.lyric-now {
+  color: color-mix(in oklab, var(--cover-glow) 72%, #fff);
+  animation: lyric-now-in 0.5s var(--ease-out-soft) both;
+}
+@keyframes lyric-now-in {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+    filter: blur(5px);
+  }
+}
+.wave-live {
+  animation: wave-live 1.8s ease-out infinite;
+}
+@keyframes wave-live {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 60%, transparent);
+  }
+  80%,
+  100% {
+    box-shadow: 0 0 0 9px transparent;
+  }
+}
+
+/* ── The player over the whole window ────────────────────────
+   The app steps aside, the light of the window stays. Glass is moved, never faded: Chromium drops
+   its blur while the opacity of a parent changes. */
+:is(
+    [data-ui="sidebar"],
+    [data-ui="main"],
+    [data-ui="now-playing"],
+    [data-ui="player-bar"],
+    [data-ui="titlebar"]
+  ) {
+  transition:
+    translate 0.6s var(--ease-out-soft),
+    width 0.3s var(--ease-out-soft),
+    opacity 0.35s ease-out;
+}
+.fs-open :is([data-ui="sidebar"], [data-ui="main"], [data-ui="now-playing"], [data-ui="titlebar"]) {
+  opacity: 0;
+  pointer-events: none;
+}
+.fs-open [data-ui="sidebar"] {
+  translate: -60px 0;
+}
+.fs-open [data-ui="main"] {
+  translate: 0 26px;
+}
+.fs-open [data-ui="now-playing"] {
+  /* Its entrance holds the opacity it ended with. */
+  animation: none;
+  translate: 60px 0;
+}
+.fs-open [data-ui="player-bar"] {
+  translate: 0 130%;
+}
+.fs-player {
+  opacity: 0;
+  transition: opacity 0.3s ease-out;
+}
+.fs-player[data-open="true"] {
+  opacity: 1;
+}
+/* The cover flies in from the player bar (lib/cover-flight), the rest rises to it. */
+.fs-rise > * {
+  translate: 0 34px;
+  transition: translate 0.7s var(--spring-soft);
+}
+.fs-rise > :first-child,
+.fs-player[data-open="true"] .fs-rise > * {
+  translate: 0 0;
+}
+.cover-flight {
+  position: fixed;
+  z-index: 9500;
+  object-fit: cover;
+  transform-origin: 0 0;
+  pointer-events: none;
+  will-change: transform;
+  box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.7);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .track-swap-art,
   .track-swap-art-out,
   .track-swap-text > *,
-  .like-ring,
-  .heart-pop,
+  .lyric-now,
+  .wave-live,
   .np-cover-img {
     animation: none;
   }
+  .deck-cover,
+  .cover-art-face,
+  .cover-art-light,
+  .play-pip,
+  .fs-player,
+  .fs-rise > *,
+  [data-ui] {
+    transition: none !important;
+  }
 }
 
-/* Classic: calm wave page — solid chips, plain title, faint cover colour. */
-.no-glass .wave-blob {
-  opacity: 0.35;
-}
 .no-glass .soundwave-title {
   background: none !important;
   -webkit-text-fill-color: #fff !important;
   color: #fff !important;
 }
-.no-glass [data-vibe-active="true"] {
-  background: #fff !important;
-  color: #000 !important;
-  border-color: transparent !important;
-  box-shadow: none !important;
+/* A short message: the ink of the cover, opaque because the toast library fades it. */
+[data-sonner-toaster] .app-toast.app-toast {
+  gap: 12px;
+  width: fit-content;
+  min-width: 220px;
+  max-width: 440px;
+  margin-inline: auto;
+  left: 0;
+  right: 0;
+  padding: 13px 20px 13px 15px;
+  border: 0;
+  border-radius: 20px;
+  color: #fff;
+  background: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--cover-deep) 70%, var(--cover-ink)),
+    color-mix(in srgb, var(--cover-ink) 90%, #fff) 70%
+  );
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 18px 44px -10px rgba(0, 0, 0, 0.65);
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.35;
 }
-.no-glass [data-vibe-active="true"] span {
-  color: inherit !important;
+.no-glass [data-sonner-toaster] .app-toast.app-toast {
+  background: #232327;
 }
-
-/* Toast status icons (white toasts). */
-.app-toast[data-type="success"] [data-icon] {
-  color: #16a34a;
+[data-sonner-toaster] .app-toast.app-toast [data-icon] {
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  color: #fff;
 }
-.app-toast[data-type="error"] [data-icon] {
-  color: #dc2626;
+[data-sonner-toaster] .app-toast.app-toast[data-type="success"] [data-icon] {
+  border-radius: 50%;
+  color: #000;
+  background: #fff;
 }
-.app-toast[data-type="info"] [data-icon] {
-  color: #2563eb;
+[data-sonner-toaster] .app-toast.app-toast[data-type="error"] [data-icon] {
+  color: #ff7d6e;
 }
-.app-toast [data-description] {
-  color: rgba(0, 0, 0, 0.6);
-  font-weight: 500;
-}
-
-/* Wave "Next" chips rise in one after another whenever the queue changes. */
-.wave-next-chip {
-  animation: view-fwd 0.45s var(--ease-out-soft) backwards;
-}
-
-/* Icons follow the text weight: the UI uses semibold/bold type, so a hairline
-   2px lucide stroke looks foreign next to it. Filled icons (stroke 0) are untouched. */
-svg.lucide:not([stroke-width="0"]) {
-  stroke-width: 2.3;
+[data-sonner-toaster] .app-toast.app-toast [data-description] {
+  color: rgba(255, 255, 255, 0.7);
+  font-weight: 450;
 }
 
 .quick-tile {
-  animation: view-fwd 0.45s var(--ease-out-soft) backwards;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.07);
+}
+.quick-tile-light {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(26px) saturate(1.5) brightness(0.62);
+  scale: 1.6;
+  opacity: 0.62;
+  transition: opacity 0.3s ease-out;
+}
+.quick-tile:hover .quick-tile-light {
+  opacity: 0.95;
 }
 
 /* Settings: flat sections with big titles and hairline separators (no cards). */
-.settings-section {
-  padding: 8px 4px 28px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-}
-.settings-section:last-child {
-  border-bottom: none;
-}
-
 /* QR code: plain dark tile, no aurora/specular glow. */
 .qr-aurora,
 .qr-mesh,
@@ -1606,17 +1568,23 @@ svg.lucide:not([stroke-width="0"]) {
    - Liquid Glass (.liquid-glass on <html>): see-through glass with refraction, defined below.
    - Plain (.no-glass): fully opaque. */
 .app-surface {
-  /* Dialogs and the queue: matte frosted glass, dense enough to read over anything. */
-  background: rgba(24, 24, 30, 0.74);
-  backdrop-filter: blur(32px) saturate(140%);
-  -webkit-backdrop-filter: blur(32px) saturate(140%);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  /* Dialogs and the queue: matte frosted glass, dense enough to read over anything, with the light
+     of the cover falling on its top. */
+  --sheet: color-mix(in srgb, color-mix(in srgb, var(--cover-ink) 94%, #fff) 96%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--cover-deep) 34%, var(--sheet)),
+    var(--sheet) 340px
+  );
+  -webkit-backdrop-filter: blur(36px) saturate(160%);
+  backdrop-filter: blur(36px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
 }
 .no-glass .app-surface {
-  background: #1b1b1f;
-  backdrop-filter: none;
+  background: #17171a;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
 }
 
@@ -1637,7 +1605,6 @@ svg.lucide:not([stroke-width="0"]) {
      .ui-track     container of a pill group (tabs, segmented picker, icon rail)
      .ui-icon      icon-only or text-only button: no fill until hover
      .ui-primary   the main white button of a screen (Play, Start wave)
-     .ui-accent    the accent-coloured action (Play list / album, Start wave, Import, Log in)
      .ui-card      tile / info box / panel inside a page (stats, cards, sections)
    Gloss and Plain: flat fills, no rim, no highlight. Liquid Glass: a lit glass rim and
    halo, but no blur of its own (the panel underneath already blurs).
@@ -1646,7 +1613,6 @@ svg.lucide:not([stroke-width="0"]) {
    must keep the press squeeze (transform), scale and fades animated too. */
 .ui-icon,
 .ui-primary,
-.ui-accent,
 .ui-destructive,
 .bar-control,
 .ui-track {
@@ -1664,45 +1630,11 @@ svg.lucide:not([stroke-width="0"]) {
   background: rgba(255, 255, 255, 0.08);
 }
 .ui-primary {
-  background: #fff;
-  color: #000;
+  background: #f3f3f5;
+  color: #0b0b0d;
 }
 .ui-primary:hover {
-  background: rgba(255, 255, 255, 0.88);
-}
-.ui-accent {
-  background: var(--color-accent);
-  color: var(--color-accent-contrast);
-}
-.ui-accent:hover {
-  background: var(--color-accent-hover);
-}
-.ui-accent:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-/* Liquid Glass: accent-tinted glass with the same lit rim as the other buttons. */
-.liquid-glass .ui-accent {
-  /* Mostly opaque: at 62% the accent turned muddy brown over the dark glass. The highlight is
-     short and faint, a long white fade showed visible steps on the big round button. */
-  background-color: color-mix(in srgb, var(--color-accent) 90%, transparent);
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 45%);
-  color: #fff;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.35),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.25),
-    0 0 0 0.5px color-mix(in srgb, var(--color-accent) 70%, white),
-    0 6px 20px -4px color-mix(in srgb, var(--color-accent) 55%, transparent);
-}
-.liquid-glass .ui-accent:hover {
-  background-color: var(--color-accent);
-}
-/* The big round play button: no accent glow under it (it read as a light bottom edge). */
-.liquid-glass .play-fab.ui-accent {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    0 0 0 0.5px color-mix(in srgb, var(--color-accent) 70%, white),
-    0 8px 24px rgba(0, 0, 0, 0.35);
+  background: #fff;
 }
 /* .ui-destructive: the confirm button of a delete (red), glass in Liquid Glass. */
 .ui-destructive {
@@ -1731,30 +1663,31 @@ svg.lucide:not([stroke-width="0"]) {
 /* .ui-selected: the chosen chip / tab / segment. .ui-row-active: the current list row
    (sidebar). Both become lit glass in Liquid Glass. */
 .ui-selected {
-  background: #fff;
-  color: #000;
+  background: rgba(255, 255, 255, 0.92);
+  color: #0b0b0d;
 }
 .ui-row-active {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.075);
 }
 .ui-card,
 .glass,
 .glass-flat {
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.045);
 }
 /* .ui-float: a box that floats over moving art (visualizer, artwork) and must stay readable:
    matte frosted glass in Gloss (colour shows through, details don't), solid in Plain, smoky
    lit glass in Liquid Glass. */
 .ui-float {
-  background: rgba(40, 40, 48, 0.38);
-  backdrop-filter: blur(28px) saturate(140%);
+  background: color-mix(in srgb, var(--cover-ink) 60%, transparent);
   -webkit-backdrop-filter: blur(28px) saturate(140%);
+  backdrop-filter: blur(28px) saturate(140%);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 .no-glass .ui-float {
-  background: #18181c;
-  backdrop-filter: none;
+  background: #1b1b1f;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 /* Anchor for the ::before sheen, but only on boxes that aren't positioned already: the
    carousel arrows are `absolute`, and `relative` here dropped them under the row. */
@@ -1762,37 +1695,13 @@ svg.lucide:not([stroke-width="0"]) {
   position: relative;
 }
 .liquid-glass .ui-float {
-  background-color: rgba(10, 10, 14, 0.42);
-  background-image: var(--lg-grain), var(--lg-light);
-  backdrop-filter: var(--lg-filter);
+  background-color: color-mix(in srgb, var(--cover-ink) 46%, transparent);
+  background-image: var(--grain), var(--lg-light);
   -webkit-backdrop-filter: var(--lg-filter);
+  backdrop-filter: var(--lg-filter);
   box-shadow:
     var(--lg-rim),
     inset 0 0 24px rgba(255, 255, 255, 0.03);
-}
-/* The wave page card: a plain tile in Gloss, solid in Plain, lit glass with the cover's
-   glow (--wave-glow, set by SoundWavePage) only in Liquid Glass. */
-.wave-card {
-  background: rgba(255, 255, 255, 0.04);
-  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.35);
-}
-.no-glass .wave-card {
-  background: #18181c;
-  box-shadow: none;
-}
-.liquid-glass .wave-card {
-  background: linear-gradient(
-    165deg,
-    rgba(255, 255, 255, 0.075) 0%,
-    rgba(255, 255, 255, 0.025) 55%,
-    rgba(8, 8, 12, 0.4) 100%
-  );
-  box-shadow:
-    0 30px 90px rgba(0, 0, 0, 0.45),
-    0 0 120px var(--wave-glow, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.07);
-  transition: box-shadow 1.2s ease-out;
 }
 /* Inside Liquid Glass, tiles and chips sit on glass that is already blurred: they get
    the lighting (rim + halo) but no backdrop filter of their own. */
@@ -1806,8 +1715,8 @@ svg.lucide:not([stroke-width="0"]) {
     rgba(255, 255, 255, 0.015) 30%,
     transparent 60%
   );
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.18),
     inset 1px 0 0 rgba(255, 255, 255, 0.09),
@@ -1818,13 +1727,14 @@ svg.lucide:not([stroke-width="0"]) {
 
 .bar-control,
 .ui-track {
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.055);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
 }
 .bar-control:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.1);
 }
 .bar-control.is-active {
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.12);
 }
 /* Chips and pill bars: smoked glass beads, a faint top light and a lit hairline rim.
    Selected chips, tabs and the main button are brighter glass, never flat white. */
@@ -1832,8 +1742,8 @@ svg.lucide:not([stroke-width="0"]) {
 .liquid-glass .ui-track {
   background-color: rgba(255, 255, 255, 0.05);
   background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.045), transparent 60%);
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.14),
     inset 0 -1px 0 rgba(0, 0, 0, 0.32),
@@ -1850,7 +1760,6 @@ svg.lucide:not([stroke-width="0"]) {
 }
 .liquid-glass .bar-control.is-active,
 .liquid-glass .ui-selected,
-.liquid-glass .ui-primary,
 .liquid-glass .ui-row-active {
   background-color: rgba(255, 255, 255, 0.17);
   background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.09), transparent 65%);
@@ -1861,9 +1770,6 @@ svg.lucide:not([stroke-width="0"]) {
     inset 0 0 14px rgba(255, 255, 255, 0.04),
     0 0 0 0.5px rgba(255, 255, 255, 0.16),
     0 6px 18px -4px rgba(0, 0, 0, 0.45);
-}
-.liquid-glass .ui-primary:hover {
-  background-color: rgba(255, 255, 255, 0.18);
 }
 /* A list row is lit glass but quieter than a button. */
 .liquid-glass .ui-row-active {
@@ -1891,7 +1797,7 @@ svg.lucide:not([stroke-width="0"]) {
 /* Badges and labels (not buttons) use the chip surface but must not light up on hover. */
 :is(span, div, p, kbd).bar-control:hover,
 .bar-control:disabled:hover {
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.055);
 }
 .liquid-glass :is(span, div, p, kbd).bar-control:hover,
 .liquid-glass .bar-control:disabled:hover {
@@ -1953,8 +1859,6 @@ svg.lucide:not([stroke-width="0"]) {
   --lg-rim:
     inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -1px 0 rgba(0, 0, 0, 0.5),
     inset -1px 0 0 rgba(0, 0, 0, 0.24), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
-  /* Static frosted grain, a 160px tile rendered once. */
-  --lg-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .03 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   /* --art-tint / --art-glow come from the current artwork (DynamicBackground). */
   --lg-light: radial-gradient(
     120% 70% at 0% 0%,
@@ -1962,43 +1866,19 @@ svg.lucide:not([stroke-width="0"]) {
     transparent 62%
   );
 }
-.liquid-glass .liquid-panel-heavy,
+.liquid-glass [data-ui="player-bar"],
 .liquid-glass .app-surface {
-  background-color: rgba(10, 10, 14, 0.42) !important;
-  background-image: var(--lg-grain), var(--lg-light) !important;
+  background-color: color-mix(in srgb, var(--cover-ink) 46%, transparent) !important;
+  background-image: var(--grain), var(--lg-light) !important;
   border-color: transparent !important;
-  backdrop-filter: var(--lg-filter);
   -webkit-backdrop-filter: var(--lg-filter);
+  backdrop-filter: var(--lg-filter);
   box-shadow:
     var(--lg-rim),
     inset 0 3px 10px -2px rgba(255, 255, 255, 0.035),
     0 0 60px -18px var(--art-glow, transparent),
     0 12px 28px rgba(0, 0, 0, 0.16),
     0 32px 64px rgba(0, 0, 0, 0.22) !important;
-}
-/* Fixed chrome (sidebar, player bar, now-playing) is the same even glass as dialogs and the
-   page area: one tint, grain and the cover's light in the corner, so panels read as one
-   material. (A cover-coloured wash from the top made the sidebar light at the top and black
-   at the bottom.) A light top hairline and a cover-tinted shadow, no sheen. */
-.liquid-glass .liquid-panel-heavy {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 0 0 0.5px rgba(255, 255, 255, 0.08),
-    0 24px 70px -10px var(--art-glow, rgba(0, 0, 0, 0.5)) !important;
-}
-.liquid-glass .liquid-panel-heavy::after {
-  display: none;
-}
-.liquid-glass [data-ui="sidebar"],
-.liquid-glass [data-ui="main"] {
-  border-radius: 22px;
-}
-.liquid-glass [data-ui="sidebar"] .ui-row-active {
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.1);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 0 0 0.5px rgba(255, 255, 255, 0.1);
 }
 /* Lit rim: a 1px gradient ring, bright where the light hits the upper-left corner and
    fading along the edges, with a faint bounce on the lower right. */
@@ -2025,18 +1905,7 @@ svg.lucide:not([stroke-width="0"]) {
   -webkit-mask-composite: xor;
   mask-composite: exclude;
 }
-/* The page area: the same glass tint, lit corner, grain and rim as the panels, without a blur
-   of its own (a backdrop blur over the whole scrolling page costs frames). */
-.liquid-glass [data-ui="main"] {
-  background-color: rgba(10, 10, 14, 0.38);
-  background-image: var(--lg-grain), var(--lg-light);
-  box-shadow:
-    var(--lg-rim),
-    inset 1px 0 0 rgba(255, 255, 255, 0.08),
-    inset 0 0 40px rgba(255, 255, 255, 0.015);
-}
 /* Top glass sheen. */
-.liquid-glass .liquid-panel-heavy::after,
 .liquid-glass .app-surface::after {
   content: "";
   position: absolute;
@@ -2050,19 +1919,13 @@ svg.lucide:not([stroke-width="0"]) {
     transparent 55%
   );
 }
-/* Under any glass style the artwork blobs hold still: a drifting backdrop forces every
-   blurred panel to be re-filtered on every frame. Plain has no blur, so they still drift. */
-html:not(.no-glass) .dynamic-bg-blob {
-  animation: none;
-  will-change: auto;
-}
 @media (prefers-reduced-transparency: reduce) {
-  .liquid-glass .liquid-panel-heavy,
+  [data-ui="player-bar"],
   .liquid-glass .app-surface,
   .liquid-glass .ui-float {
     background: rgba(20, 20, 24, 0.94) !important;
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 
@@ -2077,152 +1940,45 @@ html:not(.liquid-glass) .glass-artwork::after {
 .app-tooltip {
   position: fixed;
   z-index: 10000;
-  max-width: 280px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  font-size: 12.5px;
-  font-weight: 500;
+  max-width: 260px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 550;
   line-height: 1.35;
-  color: rgba(255, 255, 255, 0.92);
-  background: rgba(22, 22, 28, 0.86);
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
-    0 8px 24px rgba(0, 0, 0, 0.45);
+  letter-spacing: -0.005em;
+  /* White like the main buttons: it names a control and must not look like another panel. */
+  color: #100d14;
+  background: #fff;
+  box-shadow: 0 10px 28px -6px rgba(0, 0, 0, 0.55);
   pointer-events: none;
   white-space: pre-line;
-  animation: app-tooltip-in 140ms ease-out;
+  animation: app-tooltip-in 0.24s var(--spring-soft);
+}
+.app-tooltip::after {
+  position: absolute;
+  left: var(--tip-at, 50%);
+  bottom: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: inherit;
+  content: "";
+  rotate: 45deg;
+  translate: -50% 0;
+}
+.app-tooltip[data-below]::after {
+  top: -3px;
+  bottom: auto;
 }
 @keyframes app-tooltip-in {
   from {
+    scale: 0.9;
     opacity: 0;
-  }
-  to {
-    opacity: 1;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .app-tooltip {
     animation: none;
   }
-}
-
-/* Press ripple (lib/press-ripple.ts): a copy of the pressed button's box, with a light
-   circle spreading from the pointer; removed when the animation ends. */
-.press-ripple-box {
-  position: fixed;
-  z-index: 2147483000;
-  overflow: hidden;
-  pointer-events: none;
-}
-.press-ripple {
-  position: absolute;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    rgba(255, 255, 255, 0.28) 0%,
-    rgba(255, 255, 255, 0.12) 45%,
-    transparent 70%
-  );
-  transform: scale(0);
-  animation: press-ripple 0.55s var(--ease-out-soft) forwards;
-}
-@keyframes press-ripple {
-  60% {
-    opacity: 1;
-  }
-  to {
-    transform: scale(1);
-    opacity: 0;
-  }
-}
-
-/* ══════════════════════════════════════════════════════════════
-   STUDIO — the default solid look (html.no-glass).
-   Black window, #121212 panels with even 8px gutters, one quiet elevation step for controls.
-   Colour comes from the playing cover only: a soft wash at the top of the page that scrolls
-   away with the content, like a playlist header. No blobs, rims or glows elsewhere.
-   ══════════════════════════════════════════════════════════════ */
-.no-glass {
-  --classic-panel: #121212;
-  --classic-elev: #1f1f1f;
-  --classic-elev-2: #2a2a2a;
-  --classic-line: rgba(255, 255, 255, 0.08);
-}
-.no-glass .dynamic-bg-root {
-  display: none;
-}
-.no-glass [data-ui="sidebar"],
-.no-glass [data-ui="main"],
-.no-glass [data-ui="now-playing"] {
-  border-radius: 10px !important;
-}
-.no-glass [data-ui="main"] {
-  background: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--art-glow, #2a2a2a) 60%, #121212) 0,
-      #121212 380px
-    )
-    #121212 !important;
-  background-attachment: local !important;
-}
-.no-glass [data-ui="player-bar"] {
-  background: #000 !important;
-  border-top: 0 !important;
-}
-.no-glass [data-ui="player-bar"] > .absolute.inset-0 {
-  display: none;
-}
-.no-glass .bar-control {
-  background: var(--classic-elev);
-}
-.no-glass .bar-control:hover {
-  background: var(--classic-elev-2);
-}
-.no-glass .ui-card {
-  background: #181818;
-}
-.no-glass .ui-row-active {
-  background: #232323;
-}
-.no-glass .ui-icon:hover {
-  background: rgba(255, 255, 255, 0.07);
-}
-.no-glass [data-ui="now-playing"] {
-  margin: 8px 8px 8px 0;
-  height: auto !important;
-  border-left: 0 !important;
-}
-/* Now Playing: a blurred copy of the cover glows around the artwork. */
-.np-ambience {
-  position: absolute;
-  inset: 6% -6% -10%;
-  width: 112%;
-  height: 104%;
-  object-fit: cover;
-  filter: blur(42px) saturate(1.7);
-  opacity: 0.55;
-  pointer-events: none;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .np-ambience {
-    transition: opacity 0.6s ease;
-  }
-}
-/* The wave hero sits straight on the page wash: no tile around it. */
-.no-glass .wave-card {
-  background: transparent;
-  box-shadow: none;
-}
-/* Tighter geometry than the glass styles: covers 8px, large panels and dialogs 12px. */
-.no-glass .glass-artwork,
-.no-glass [class*="rounded-[32px]"],
-.no-glass [class*="rounded-[28px]"] {
-  border-radius: 8px !important;
-}
-.no-glass .glass-featured,
-.no-glass .rounded-3xl,
-.no-glass [class*="rounded-[40px]"] {
-  border-radius: 12px !important;
 }

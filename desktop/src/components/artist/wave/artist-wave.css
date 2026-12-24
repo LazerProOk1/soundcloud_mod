@@ -1,0 +1,117 @@
+.artist-wave .wave-row {
+  gap: 0;
+  /* Room for the crest and the trough. */
+  padding: 58px 4px 66px !important;
+  margin-top: -14px !important;
+  /* The line runs on past the edge, so it fades there instead of being cut. */
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 90px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 90px), transparent);
+}
+.wave-place {
+  --lift: calc(var(--rise) * 30px);
+  position: relative;
+  flex: none;
+  width: 148px;
+  padding: 0 13px;
+  translate: 0 var(--lift);
+}
+.wave-place > svg {
+  position: absolute;
+  top: 1px;
+  left: 0;
+  width: 100%;
+  height: 120px;
+  overflow: visible;
+  fill: none;
+  stroke: color-mix(in srgb, var(--cover-glow, #fff) 60%, #fff);
+  stroke-width: 2px;
+  opacity: 0.55;
+}
+.wave-cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 122px;
+  height: 122px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: linear-gradient(150deg, var(--cover-deep, #3a3044), #15131a);
+  box-shadow: 0 18px 36px -18px rgba(0, 0, 0, 0.8);
+  color: rgba(255, 255, 255, 0.7);
+  transition:
+    scale 0.5s var(--spring-soft),
+    border-radius 0.5s var(--spring-soft);
+}
+button.wave-cover {
+  cursor: pointer;
+}
+/* A blank lets the line through, a cover hides it. */
+.skeleton-shimmer.wave-cover {
+  background: color-mix(in srgb, var(--cover-light, #8a6bff) 45%, rgba(255, 255, 255, 0.12));
+}
+button.wave-cover:is(:hover, :focus-visible, [data-on]) {
+  border-radius: 24px;
+  scale: 1.06;
+}
+button.wave-cover:active {
+  scale: 0.98;
+}
+.wave-cover > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.wave-play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.4);
+  color: #fff;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.wave-cover:is(:hover, :focus-visible, [data-on]) > .wave-play {
+  opacity: 1;
+}
+.wave-title,
+.wave-by {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wave-title {
+  margin-top: 13px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #fff;
+}
+.wave-by {
+  margin: 1px auto 0;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.7);
+}
+.wave-place > .skeleton-shimmer:not(.wave-cover) {
+  margin-inline: auto;
+}
+/* While it plays the row sways, each cover a moment after the one before it. */
+.artist-wave[data-playing] .wave-place {
+  animation: wave-sway 3.4s calc(var(--turn) * -0.24s) ease-in-out infinite alternate;
+}
+@keyframes wave-sway {
+  from {
+    transform: translateY(-7px);
+  }
+  to {
+    transform: translateY(7px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .artist-wave[data-playing] .wave-place {
+    animation: none;
+  }
+}

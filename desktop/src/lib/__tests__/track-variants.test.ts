@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dedupeSongs, isVariant, sameSong, songKey } from '../track-variants.ts';
+import {
+  dedupeSongs,
+  foldUploads,
+  isRepaced,
+  isVariant,
+  sameSong,
+  songKey,
+  withoutPace,
+} from '../track-variants.ts';
 
 const tr = (title: string, username = 'artist', extra: Record<string, unknown> = {}) =>
   ({ title, user: { username }, ...extra }) as never;
@@ -21,6 +29,14 @@ test('fan versions are detected in title and uploader', () => {
     assert.equal(isVariant(tr(t)), true, t);
   }
   assert.equal(isVariant(tr('Bandana', 'slowed songs')), true);
+});
+
+test('only a changed speed counts as repaced', () => {
+  for (const t of ['Bandana (slowed + reverb)', 'Bandana sped up', 'Бандана (ускоренная)'])
+    assert.equal(isRepaced(tr(t)), true, t);
+  for (const t of ['Bandana (Phonk Remix)', 'Speed', 'Upspeed upper']) {
+    assert.equal(isRepaced(tr(t)), false, t);
+  }
 });
 
 test('originals pass', () => {
@@ -85,4 +101,37 @@ test('the same song retitled by the same artist is one song', () => {
     dedupeSongs([a, b, other] as never[]).map((t: { urn: string }) => t.urn),
     ['b', 'c'],
   );
+});
+
+test('one song uploaded twice is one row, the most played', () => {
+  const upload = (title: string, duration: number, playback_count: number) =>
+    tr(title, 'artist', { duration, playback_count });
+  const rows = foldUploads([
+    upload('Повод', 180_000, 10),
+    upload('Лето', 200_000, 5),
+    upload('ПОВОД', 181_000, 900),
+    upload('Повод', 240_000, 1),
+    upload('Повод (slowed)', 180_000, 3),
+  ]) as { title: string; duration: number }[];
+  assert.deepEqual(
+    rows.map((row) => `${row.title} ${row.duration / 1000}`),
+    ['ПОВОД 181', 'Лето 200', 'Повод 240', 'Повод (slowed) 180'],
+  );
+});
+
+test('the text of a sped up or slowed upload is looked up by the song itself', () => {
+  for (const [upload, song] of [
+    ['i like the way you kiss me slowed + reverb', 'i like the way you kiss me'],
+    ['Судно super slowed', 'Судно'],
+    ['After Dark - sped up', 'After Dark'],
+    ['Nightcore - Angel With A Shotgun', 'Angel With A Shotgun'],
+    ['Повод замедлено', 'Повод'],
+    // Not a word about the pace, or nothing but it.
+    ['Hurry Up', 'Hurry Up'],
+    ['Slowed', 'Slowed'],
+    ['Reverb', 'Reverb'],
+    ['Up and Down', 'Up and Down'],
+  ]) {
+    assert.equal(withoutPace(upload), song);
+  }
 });

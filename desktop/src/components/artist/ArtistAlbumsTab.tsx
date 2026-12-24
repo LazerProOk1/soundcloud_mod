@@ -1,7 +1,9 @@
 import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { Disc3, Loader2 } from '../../lib/icons';
+import { Disc3 } from '../../lib/icons';
+import { Sleeve } from '../ui/Sleeve';
+import { CardsWait, Nothing } from '../ui/Waiting';
 import type { ArtistAlbum } from './types';
 import { useArtistAlbums } from './useArtistData';
 
@@ -36,23 +38,9 @@ function ArtistAlbumsTabImpl({ artistId }: ArtistAlbumsTabProps) {
   const items = query.data ?? [];
   const buckets = useMemo(() => bucketByYear(items), [items]);
 
-  if (query.isLoading) {
-    return (
-      <div className="py-24 flex justify-center">
-        <Loader2 size={28} className="text-white/20 animate-spin" />
-      </div>
-    );
-  }
-
+  if (query.isLoading) return <CardsWait />;
   if (items.length === 0) {
-    return (
-      <div className="py-24 flex flex-col items-center gap-4">
-        <div className="w-16 h-16 rounded-2xl flex items-center justify-center ui-card">
-          <Disc3 size={24} className="text-white/15" />
-        </div>
-        <p className="text-white/30 text-sm">{t('artist.noAlbums')}</p>
-      </div>
-    );
+    return <Nothing icon={<Disc3 size={40} />} title={t('artist.noAlbums')} />;
   }
 
   return (
@@ -74,7 +62,7 @@ const YearGroup = memo(({ year, items }: { year: number | null; items: ArtistAlb
           <span className="font-black leading-none tabular-nums tracking-tight whitespace-nowrap text-white text-[clamp(40px,6vw,64px)]">
             {year ?? '∞'}
           </span>
-          <span className="text-[12px] text-white/45 md:text-right whitespace-nowrap">
+          <span className="text-[12px] text-white/55 md:text-right whitespace-nowrap">
             {year != null ? t('artist.releaseYear') : t('artist.unknownYear')} · {items.length}
           </span>
         </div>
@@ -90,7 +78,7 @@ const YearGroup = memo(({ year, items }: { year: number | null; items: ArtistAlb
   );
 });
 
-const AlbumCard = memo(({ album }: { album: ArtistAlbum }) => {
+export const AlbumCard = memo(({ album }: { album: ArtistAlbum }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const kind = (album.type ?? 'album').toLowerCase();
@@ -112,9 +100,7 @@ const AlbumCard = memo(({ album }: { album: ArtistAlbum }) => {
             loading="lazy"
           />
         ) : (
-          <div className="w-full h-full flex items-center justify-center">
-            <Disc3 size={40} className="text-white/15" />
-          </div>
+          <Sleeve name={album.title} />
         )}
       </div>
       <div className="px-1 min-w-0">

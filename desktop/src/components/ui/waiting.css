@@ -1,0 +1,77 @@
+.skeleton-shimmer.is-cover {
+  border-radius: 16px;
+}
+.skeleton-shimmer.is-round {
+  border-radius: 50%;
+}
+.cards-wait {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 28px 20px;
+}
+.page-wait {
+  width: 100%;
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 72px 32px 40px;
+}
+
+.nothing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 44px 24px 56px;
+  text-align: center;
+}
+.nothing-sleeves {
+  position: relative;
+  width: 220px;
+  height: 148px;
+  margin-bottom: 18px;
+}
+.nothing-sleeves > span {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 116px;
+  height: 116px;
+  margin-left: -58px;
+  border-radius: 18px;
+  background: linear-gradient(
+    150deg,
+    color-mix(in srgb, var(--cover-light, #8a6bff) 58%, #fff 6%),
+    color-mix(in srgb, var(--cover-deep, #2a1a46) 90%, #000)
+  );
+  box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.7);
+  color: #fff;
+  transform-origin: 50% 130%;
+  animation: sleeve-open 0.9s var(--spring-soft) both;
+}
+.nothing-sleeves > span:nth-child(1) {
+  --lean: -17deg;
+  filter: brightness(0.5);
+}
+.nothing-sleeves > span:nth-child(2) {
+  --lean: 17deg;
+  filter: brightness(0.7);
+}
+.nothing-sleeves > span:nth-child(3) {
+  --lean: 0deg;
+}
+.nothing-sleeves > span {
+  rotate: var(--lean);
+}
+@keyframes sleeve-open {
+  from {
+    rotate: 0deg;
+    translate: 0 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nothing-sleeves > span {
+    animation: none;
+  }
+}

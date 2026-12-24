@@ -1,14 +1,19 @@
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import React from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/shallow';
 import { art, dur, durLong } from '../../lib/formatters';
-import { GripVertical, pauseTextWhite12, playIcon32, Trash2, X } from '../../lib/icons';
+import { useInfiniteScroll } from '../../lib/hooks';
+import { GripVertical, ListMusic, Trash2, X } from '../../lib/icons';
 import { getArtistDisplay, useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
 import { openTrackMenu } from '../../lib/useTrackContextMenu';
 import { usePlayerStore } from '../../stores/player';
+import { NowLight, PlayingMark } from '../ui/PlayingMark';
+import { Sleeve } from '../ui/Sleeve';
+import { useLeaving } from '../ui/useLeaving';
+import { Nothing } from '../ui/Waiting';
 import { CacheBadge } from './CacheBadge';
 import { UploadKindDot } from './UploadKindDot';
 
@@ -31,36 +36,29 @@ const NowPlayingItem = React.memo(() => {
 
   return (
     <div
-      className="ui-icon flex items-center gap-3.5 px-2 py-2 rounded-lg cursor-pointer"
+      className="now-row flex items-center gap-3.5 px-2 py-2 rounded-[14px] cursor-pointer"
       onClick={handleClick}
     >
+      <NowLight cover={artwork} />
       <div className="w-14 h-14 rounded-md overflow-hidden shrink-0 relative bg-white/[0.04]">
         {artwork ? (
           <img src={artwork} alt="" className="w-full h-full object-cover" decoding="async" />
         ) : (
-          <div className="w-full h-full" />
+          <Sleeve name={currentTrack.title} />
         )}
         <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
-          {isPlaying ? (
-            <div className="flex items-end gap-[2px] h-3.5">
-              <div className="eq-bar w-[2px] h-full bg-accent rounded-full" />
-              <div className="eq-bar w-[2px] h-full bg-accent rounded-full" />
-              <div className="eq-bar w-[2px] h-full bg-accent rounded-full" />
-            </div>
-          ) : (
-            pauseTextWhite12
-          )}
+          <PlayingMark playing={isPlaying} />
         </div>
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-[15px] text-accent font-semibold truncate leading-snug">
+        <p className="text-[15px] font-bold text-white truncate leading-snug">
           {currentTrack.title}
         </p>
         <p className="text-[13px] text-white/55 truncate mt-0.5">
           {getArtistDisplay(currentTrack).primary}
         </p>
       </div>
-      <span className="text-[12px] text-white/45 tabular-nums shrink-0">
+      <span className="text-[12px] text-white/55 tabular-nums shrink-0">
         {dur(currentTrack.duration)}
       </span>
     </div>
@@ -75,6 +73,7 @@ const QueueRow = React.memo(function QueueRow({
   track: ReturnType<typeof usePlayerStore.getState>['queue'][number];
   absIdx: number;
 }) {
+  const { t } = useTranslation();
   const queueIndex = usePlayerStore((s) => s.queueIndex);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const isCurrent = absIdx === queueIndex;
@@ -119,32 +118,25 @@ const QueueRow = React.memo(function QueueRow({
         {artwork ? (
           <img src={artwork} alt="" className="w-full h-full object-cover" decoding="async" />
         ) : (
-          <div className="w-full h-full" />
+          <Sleeve name={track.title} />
         )}
         {isCurrent && (
           <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
-            {isPlaying ? (
-              <div className="flex items-end gap-[2px] h-3.5">
-                <div className="eq-bar w-[2px] h-full bg-accent rounded-full" />
-                <div className="eq-bar w-[2px] h-full bg-accent rounded-full" />
-                <div className="eq-bar w-[2px] h-full bg-accent rounded-full" />
-              </div>
-            ) : (
-              pauseTextWhite12
-            )}
+            <PlayingMark playing={isPlaying} />
           </div>
         )}
       </div>
 
       <QueueTrackRowBody track={track} isCurrent={isCurrent} onClick={handleClick} />
 
-      <span className="text-[12px] text-white/45 tabular-nums shrink-0 group-hover:hidden">
+      <span className="text-[12px] text-white/55 tabular-nums shrink-0 group-hover:hidden">
         {dur(track.duration)}
       </span>
 
       <button
         type="button"
-        aria-label="Remove from queue"
+        title={t('player.removeFromQueue')}
+        aria-label={t('player.removeFromQueue')}
         onClick={(e) => {
           e.stopPropagation();
           handleRemove();
@@ -170,15 +162,13 @@ const QueueTrackRowBody = React.memo(function QueueTrackRowBody({
   const displayTitle = useDisplayTitle(track);
   return (
     <div className="flex-1 min-w-0 cursor-pointer" onClick={onClick}>
-      <p
-        className={`text-[14px] truncate leading-snug ${isCurrent ? 'text-accent font-semibold' : 'text-white'}`}
-      >
+      <p className={`text-[14px] text-white truncate leading-snug ${isCurrent ? 'font-bold' : ''}`}>
         {displayTitle}
       </p>
       <p className="text-[12.5px] text-white/55 truncate mt-0.5 flex items-center gap-1">
         <UploadKindDot kind={artistDisplay.uploadKind} />
         <span className="truncate">{artistDisplay.primary}</span>
-        <CacheBadge urn={track.urn} size={10} />
+        <CacheBadge urn={track.urn} size={13} />
       </p>
     </div>
   );
@@ -186,7 +176,11 @@ const QueueTrackRowBody = React.memo(function QueueTrackRowBody({
 
 const DraggableQueue = React.memo(({ startIndex }: { startIndex: number }) => {
   const queue = usePlayerStore((s) => s.queue);
-  const items = queue.slice(startIndex);
+  // Every row is a drag target: a queue of all the likes at once would freeze the window.
+  const [rows, setRows] = useState(60);
+  const items = queue.slice(startIndex, startIndex + rows);
+  const more = startIndex + rows < queue.length;
+  const end = useInfiniteScroll(more, false, () => setRows((n) => n + 60));
   const itemIds = items.map((_, localIdx) => String(startIndex + localIdx));
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
@@ -208,6 +202,7 @@ const DraggableQueue = React.memo(({ startIndex }: { startIndex: number }) => {
               absIdx={startIndex + localIdx}
             />
           ))}
+          <div ref={end} className="h-px" />
         </div>
       </SortableContext>
     </DndContext>
@@ -226,6 +221,9 @@ export const QueuePanel = React.memo(
       })),
     );
 
+    const leaving = useLeaving<HTMLDivElement>(open);
+    if (!leaving.there) return null;
+
     const upcoming = queue.slice(queueIndex + 1);
     const upNextCount = upcoming.length;
     const upNextDurationMs = upcoming.reduce((acc, tr) => acc + (tr.duration || 0), 0);
@@ -234,24 +232,23 @@ export const QueuePanel = React.memo(
       <>
         {/* Backdrop */}
         <div
-          className={`fixed inset-0 bg-black/45 z-[55] transition-opacity duration-300 ${
-            open ? 'opacity-100' : 'opacity-0 pointer-events-none'
-          }`}
+          className="sheet-veil z-[55]!"
+          data-state={leaving.props['data-state']}
           onClick={onClose}
         />
 
         {/* Panel */}
         <div
-          className="app-surface fixed top-3 right-3 bottom-3 w-[min(380px,calc(100vw-24px))] z-[60] flex flex-col overflow-hidden rounded-2xl animate-panel-slide-in"
-          style={{
-            transform: open ? 'translateX(0)' : 'translateX(calc(100% + 16px))',
-            visibility: open ? 'visible' : 'hidden',
-            transition: 'transform 340ms cubic-bezier(0.16, 1, 0.3, 1), visibility 340ms',
-          }}
+          {...leaving.props}
+          role="dialog"
+          aria-label={t('player.queue')}
+          className="drawer app-surface fixed top-3 right-3 bottom-3 w-[min(380px,calc(100vw-24px))] z-[60] flex flex-col overflow-hidden rounded-[26px]"
         >
           {/* Header */}
-          <div className="flex items-center justify-between px-5 pt-5 pb-3">
-            <h2 className="text-[22px] font-bold tracking-tight text-white">{t('player.queue')}</h2>
+          <div className="flex items-center justify-between px-6 pt-6 pb-4">
+            <h2 className="text-[26px] font-bold tracking-[-0.03em] text-white">
+              {t('player.queue')}
+            </h2>
             <div className="flex items-center gap-1">
               {queue.length > 0 && (
                 <button
@@ -291,7 +288,7 @@ export const QueuePanel = React.memo(
                 <div className="flex items-center justify-between mb-1.5 mt-4 px-2">
                   <p className="text-[14px] text-white font-bold">
                     {t('player.upNext')}
-                    <span className="ml-2 text-[12.5px] font-normal text-white/50 tabular-nums">
+                    <span className="ml-2 text-[12.5px] font-normal text-white/62 tabular-nums">
                       {upNextCount}
                       {upNextDurationMs > 0 ? ` · ${durLong(upNextDurationMs)}` : ''}
                     </span>
@@ -309,10 +306,11 @@ export const QueuePanel = React.memo(
             )}
 
             {queue.length === 0 && (
-              <div className="flex flex-col items-center justify-center h-full text-white/15">
-                {playIcon32}
-                <p className="text-sm mt-3">{t('player.queueEmpty')}</p>
-              </div>
+              <Nothing
+                icon={<ListMusic size={40} />}
+                title={t('player.queueEmpty')}
+                desc={t('player.queueEmptyDesc')}
+              />
             )}
           </div>
         </div>

@@ -1,0 +1,67 @@
+.vibe-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.vibe-tile {
+  --a: #ff7a2f;
+  --b: #6d1b4e;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  height: 92px;
+  padding: 14px;
+  overflow: hidden;
+  border-radius: 18px;
+  background:
+    radial-gradient(120% 130% at 100% 0%, var(--a), transparent 62%),
+    linear-gradient(160deg, var(--b), #0c0a10);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-align: left;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  cursor: pointer;
+  filter: saturate(0.55) brightness(0.72);
+  transition:
+    filter 0.3s ease,
+    outline-color 0.2s ease,
+    scale 0.4s var(--spring-soft);
+}
+.vibe-tile:hover {
+  filter: saturate(0.9) brightness(0.9);
+}
+.vibe-tile:active {
+  scale: 0.97;
+}
+.vibe-tile[aria-checked="true"] {
+  outline-color: #fff;
+  filter: none;
+}
+.vibe-tile:focus-visible {
+  outline-color: rgba(255, 255, 255, 0.7);
+}
+.vibe-tile[data-vibe="focus"] {
+  --a: #2fb7c9;
+  --b: #123a5c;
+}
+.vibe-tile[data-vibe="energy"] {
+  --a: #ff3d6e;
+  --b: #6a1030;
+}
+.vibe-tile[data-vibe="chill"] {
+  --a: #4fc98b;
+  --b: #0f4a4a;
+}
+.vibe-tile[data-vibe="night"] {
+  --a: #6a63ff;
+  --b: #1b1450;
+}
+.vibe-tile[data-vibe="workout"] {
+  --a: #ffc02f;
+  --b: #7a3208;
+}

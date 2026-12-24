@@ -1,8 +1,8 @@
 import { art } from '../../../lib/formatters';
-import { Music } from '../../../lib/icons';
 import { trackArtist } from '../../../lib/track-actions';
 import { getDisplayTitle } from '../../../lib/track-display';
 import type { Track } from '../../../stores/player';
+import { Sleeve } from '../../ui/Sleeve';
 
 export function TrackMenuHeader({ track }: { track: Track }) {
   const cover = art(track.artwork_url, 't200x200');
@@ -13,16 +13,14 @@ export function TrackMenuHeader({ track }: { track: Track }) {
         {cover ? (
           <img src={cover} alt="" className="h-full w-full object-cover" decoding="async" />
         ) : (
-          <div className="flex h-full w-full items-center justify-center">
-            <Music size={14} className="text-white/25" />
-          </div>
+          <Sleeve name={track.title} />
         )}
       </div>
       <div className="min-w-0 flex-1">
         <p className="truncate text-[13px] font-semibold leading-snug text-white/90">
           {getDisplayTitle(track)}
         </p>
-        <p className="mt-0.5 truncate text-[11px] text-white/40">{trackArtist(track)}</p>
+        <p className="mt-0.5 truncate text-[11px] text-white/55">{trackArtist(track)}</p>
       </div>
     </div>
   );

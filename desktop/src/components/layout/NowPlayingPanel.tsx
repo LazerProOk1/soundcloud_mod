@@ -1,14 +1,15 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { art, fc } from '../../lib/formatters';
 import { useUser } from '../../lib/hooks';
-import { Ellipsis, Music, PanelRight, X } from '../../lib/icons';
+import { Ellipsis, PanelRight, X } from '../../lib/icons';
 import { getArtistTarget, useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
 import { openTrackMenu } from '../../lib/useTrackContextMenu';
 import { type Track, usePlayerStore } from '../../stores/player';
 import { useSettingsStore } from '../../stores/settings';
 import { LikeButton } from '../music/LikeButton';
+import { Sleeve } from '../ui/Sleeve';
 
 /**
  * Spotify-style "Now playing" column on the right: big cover, title, artist card
@@ -24,13 +25,13 @@ const NextUp = React.memo(function NextUp({ onOpenQueue }: { onOpenQueue: () => 
   if (!next) return null;
   const cover = art(next.artwork_url, 't200x200');
   return (
-    <section className="ui-card rounded-2xl p-4 space-y-3">
+    <section className="ui-card rounded-[12px] p-4 space-y-3">
       <div className="flex items-center justify-between">
         <h3 className="text-[14px] font-bold text-white/90">{t('nowPlaying.nextUp')}</h3>
         <button
           type="button"
           onClick={onOpenQueue}
-          className="text-[12px] font-semibold text-white/50 hover:text-white transition-colors cursor-pointer"
+          className="text-[12px] font-semibold text-white/62 hover:text-white transition-colors cursor-pointer"
         >
           {t('nowPlaying.openQueue')}
         </button>
@@ -42,11 +43,15 @@ const NextUp = React.memo(function NextUp({ onOpenQueue }: { onOpenQueue: () => 
         className="ui-icon w-full flex items-center gap-3 p-1.5 -m-1.5 rounded-xl text-left cursor-pointer"
       >
         <div className="w-11 h-11 rounded-lg overflow-hidden shrink-0 bg-white/[0.05]">
-          {cover && <img src={cover} alt="" className="w-full h-full object-cover" />}
+          {cover ? (
+            <img src={cover} alt="" className="w-full h-full object-cover" />
+          ) : (
+            <Sleeve name={next.title} />
+          )}
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-[13px] font-semibold text-white/90 truncate">{next.title}</p>
-          <p className="text-[12px] text-white/45 truncate">{next.user?.username}</p>
+          <p className="text-[12px] text-white/55 truncate">{next.user?.username}</p>
         </div>
       </button>
     </section>
@@ -62,7 +67,7 @@ const AboutArtist = React.memo(function AboutArtist({ track }: { track: Track })
   const target = getArtistTarget(track) ?? `/user/${encodeURIComponent(track.user.urn)}`;
 
   return (
-    <section className="ui-card rounded-2xl overflow-hidden">
+    <section className="ui-card rounded-[12px] overflow-hidden">
       <button
         type="button"
         onClick={() => navigate(target)}
@@ -75,7 +80,7 @@ const AboutArtist = React.memo(function AboutArtist({ track }: { track: Track })
             className="w-full h-full object-cover transition-transform duration-500 group-hover/artist:scale-[1.04]"
           />
         ) : (
-          <div className="w-full h-full bg-white/[0.04]" />
+          <Sleeve name={artist.primary} />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
         <span className="absolute left-4 top-3 text-[13px] font-bold text-white drop-shadow">
@@ -85,7 +90,7 @@ const AboutArtist = React.memo(function AboutArtist({ track }: { track: Track })
       <div className="p-4 space-y-2">
         <p className="text-[16px] font-bold text-white truncate">{artist.primary}</p>
         {user?.followers_count != null && (
-          <p className="text-[12px] text-white/50">
+          <p className="text-[12px] text-white/62">
             {t('nowPlaying.followers', { count: fc(user.followers_count) })}
           </p>
         )}
@@ -119,12 +124,13 @@ export const NowPlayingPanel = React.memo(function NowPlayingPanel({
   return (
     <aside
       data-ui="now-playing"
-      className="liquid-panel-heavy animate-panel-slide-in hidden lg:block shrink-0 w-[290px] xl:w-[340px] h-full overflow-y-auto overflow-x-hidden scrollbar-hide"
-      style={{ borderLeft: '1px solid rgba(255,255,255,0.055)', boxShadow: 'none' }}
+      className="animate-panel-slide-in hidden lg:block shrink-0 w-[290px] xl:w-[340px] mr-2 overflow-y-auto overflow-x-hidden scrollbar-hide"
     >
       <div className="p-4 space-y-4">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-[15px] font-bold text-white truncate">{t('nowPlaying.title')}</h2>
+          <h2 className="text-[14px] font-medium text-white/60 truncate">
+            {t('nowPlaying.title')}
+          </h2>
           <div className="flex items-center">
             <button
               type="button"
@@ -145,27 +151,21 @@ export const NowPlayingPanel = React.memo(function NowPlayingPanel({
           </div>
         </div>
 
-        <div className="relative">
-          {/* The cover's own light spilling onto the panel behind it. */}
-          {cover && <img src={cover} alt="" aria-hidden="true" className="np-ambience" />}
-          <div
-            className={`np-cover group/cover relative aspect-square rounded-2xl overflow-hidden bg-white/[0.04] shadow-[0_20px_50px_rgba(0,0,0,0.45)] ring-1 ring-white/[0.06] cursor-pointer ${isPlaying ? '' : 'is-paused'}`}
-            onClick={() => navigate(`/track/${encodeURIComponent(track.urn)}`)}
-            onContextMenu={(e) => openTrackMenu(e, track)}
-          >
-            {cover ? (
-              <img
-                key={track.urn}
-                src={cover}
-                alt=""
-                className="np-cover-img w-full h-full object-cover"
-              />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center text-white/20">
-                <Music size={48} />
-              </div>
-            )}
-          </div>
+        <div
+          className={`np-cover group/cover aspect-square rounded-[12px] overflow-hidden bg-white/[0.04] cover-shadow cursor-pointer ${isPlaying ? '' : 'is-paused'}`}
+          onClick={() => navigate(`/track/${encodeURIComponent(track.urn)}`)}
+          onContextMenu={(e) => openTrackMenu(e, track)}
+        >
+          {cover ? (
+            <img
+              key={track.urn}
+              src={cover}
+              alt=""
+              className="np-cover-img w-full h-full object-cover"
+            />
+          ) : (
+            <Sleeve name={track.title} />
+          )}
         </div>
 
         <div className="flex items-start gap-3">
@@ -173,7 +173,7 @@ export const NowPlayingPanel = React.memo(function NowPlayingPanel({
             <button
               type="button"
               onClick={() => navigate(`/track/${encodeURIComponent(track.urn)}`)}
-              className="block max-w-full text-left text-[22px] leading-tight font-bold text-white truncate hover:underline cursor-pointer"
+              className="block max-w-full text-left text-[21px] leading-[1.2] font-bold tracking-[-0.025em] text-white line-clamp-2 hover:underline cursor-pointer"
             >
               {title}
             </button>
@@ -206,6 +206,8 @@ export const NowPlayingPanelButton = React.memo(function NowPlayingPanelButton({
   const { t } = useTranslation();
   const set = useSettingsStore((s) => s.setNowPlayingPanel);
   const open = useSettingsStore((s) => s.nowPlayingPanel);
+  // My Wave has no such column.
+  if (useLocation().pathname === '/home') return null;
   return (
     <button
       type="button"
@@ -213,7 +215,7 @@ export const NowPlayingPanelButton = React.memo(function NowPlayingPanelButton({
       onClick={() => set(!open)}
       className={className(open)}
     >
-      <PanelRight size={16} />
+      <PanelRight size={18} />
     </button>
   );
 });

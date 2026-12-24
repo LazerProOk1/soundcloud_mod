@@ -31,6 +31,10 @@ export const SETTINGS_BACKUP_KEYS = [
   'discordRpcEnabled',
   'discordRpcMode',
   'discordRpcShowButton',
+  'discordRpcStatus',
+  'discordRpcCover',
+  'discordRpcTime',
+  'discordRpcHidePaused',
   'soundwaveLanguages',
   'soundwaveMode',
   'soundwaveVibe',
@@ -38,10 +42,18 @@ export const SETTINGS_BACKUP_KEYS = [
   'soundwaveHideVariants',
   'soundwaveYtm',
   'lyricsVisualizer',
-  'lyricsApproximateTiming',
   'lyricsWordMode',
+  'lyricsFindWords',
+  'lyricsSize',
+  'lyricsSoft',
+  'lightStrength',
+  'miniOnTop',
+  'videoEnabled',
+  'videoPlace',
+  'videoDarkness',
   'cacheListenedTracks',
   'crossfadeDuration',
+  'crossfadeSmart',
   'crossfadeCurve',
   'crossfadeOnSkip',
   'crossfadeKeepAlbums',
@@ -52,9 +64,16 @@ export const SETTINGS_BACKUP_KEYS = [
 
 const BOOLEAN_PRESENTATION_KEYS = new Set([
   'lyricsWordMode',
-  'lyricsApproximateTiming',
+  'lyricsFindWords',
+  'lyricsSoft',
+  'miniOnTop',
+  'videoEnabled',
   'lyricsVisualizer',
   'soundwaveHideVariants',
+  'crossfadeSmart',
+  'discordRpcCover',
+  'discordRpcTime',
+  'discordRpcHidePaused',
   'crossfadeOnSkip',
   'crossfadeKeepAlbums',
   'sidebarLikedPlaylists',
@@ -130,6 +149,16 @@ export function parseProfileBackupPayload(raw: unknown): ProfileBackupPayload | 
         value !== 'linear' &&
         value !== 'scurve'
       ) {
+        continue;
+      }
+      if (key === 'discordRpcStatus' && value !== 'app' && value !== 'artist' && value !== 'track')
+        continue;
+      if (key === 'videoPlace' && value !== 'background' && value !== 'cover') continue;
+      if (key === 'lyricsSize' && value !== 's' && value !== 'm' && value !== 'l') continue;
+      if (key === 'lightStrength' && !(typeof value === 'number' && value >= 0 && value <= 100)) {
+        continue;
+      }
+      if (key === 'videoDarkness' && !(typeof value === 'number' && value >= 0 && value <= 100)) {
         continue;
       }
       // A malformed optional field must not replace the usable value in the settings store.

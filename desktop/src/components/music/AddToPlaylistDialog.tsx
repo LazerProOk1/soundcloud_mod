@@ -1,16 +1,20 @@
-import * as Dialog from '@radix-ui/react-dialog';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { art, fc } from '../../lib/formatters';
+import { art } from '../../lib/formatters';
 import {
   type Playlist,
   useAddToPlaylist,
   useCreatePlaylist,
+  useInfiniteScroll,
   useMyPlaylists,
 } from '../../lib/hooks';
-import { Globe, ListMusic, ListPlus, Loader2, Lock, Plus, X } from '../../lib/icons';
+import { Check, Globe, Loader2, Lock, Plus } from '../../lib/icons';
 import { PlaylistAppendError } from '../../lib/playlist-append';
+import { Button } from '../ui/Button';
+import { Sheet } from '../ui/Sheet';
+import { Skeleton } from '../ui/Skeleton';
+import { Sleeve } from '../ui/Sleeve';
 
 interface AddToPlaylistDialogProps {
   trackUrns: string[];
@@ -43,35 +47,39 @@ const PlaylistOption = React.memo(function PlaylistOption({
       onClick={() => onSelect(playlist)}
       disabled={loading}
       aria-busy={checking || undefined}
-      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 text-left disabled:opacity-50 ${
-        containsAll ? 'bg-white/[0.04]' : 'hover:bg-white/[0.06]'
-      }`}
+      className="flex w-full items-center gap-3.5 rounded-[14px] px-3 py-2 text-left transition-colors hover:bg-white/[0.07] disabled:opacity-50 cursor-pointer"
     >
-      <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0 ring-1 ring-white/[0.06] bg-white/[0.03]">
+      <div className="h-12 w-12 shrink-0 overflow-hidden rounded-[9px] bg-white/[0.06]">
         {cover ? (
           <img src={cover} alt="" className="w-full h-full object-cover" />
         ) : (
-          <div className="w-full h-full flex items-center justify-center">
-            <ListMusic size={14} className="text-white/20" />
-          </div>
+          <Sleeve name={playlist.title} />
         )}
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-[13px] font-medium text-white/85 truncate">{playlist.title}</p>
-        <p className="text-[11px] text-white/30">{fc(playlist.track_count)} tracks</p>
+        <p className="flex items-center gap-1.5 text-[15px] font-medium text-white">
+          <span className="truncate">{playlist.title}</span>
+          {playlist.sharing === 'private' && (
+            <Lock size={13} className="shrink-0 text-white/60" aria-label={t('playlist.private')} />
+          )}
+        </p>
+        <p className="mt-0.5 text-[13px] text-white/65">
+          {t('import.tracksCount', { count: playlist.track_count })}
+          {containsSome && `, ${t('playlist.containsSome')}`}
+        </p>
       </div>
       {checking ? (
-        <Loader2 size={15} className="shrink-0 animate-spin text-accent" />
-      ) : containsAll ? (
-        <span className="shrink-0 text-[10px] font-semibold px-2 py-1 rounded-full bar-control text-accent">
-          {t('playlist.alreadyAdded')}
-        </span>
-      ) : containsSome ? (
-        <span className="shrink-0 text-[10px] font-semibold px-2 py-1 rounded-full bar-control text-white/55">
-          {t('playlist.containsSome')}
-        </span>
-      ) : null}
-      {playlist.sharing === 'private' && <Lock size={12} className="text-white/20 shrink-0" />}
+        <Loader2 size={18} className="shrink-0 animate-spin text-white/70" />
+      ) : (
+        containsAll && (
+          <span
+            title={t('playlist.alreadyAdded')}
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-black"
+          >
+            <Check size={14} />
+          </span>
+        )
+      )}
     </button>
   );
 });
@@ -106,37 +114,35 @@ const CreatePlaylistForm = React.memo(function CreatePlaylistForm({
   }, [name, isPrivate, trackUrns, createPlaylist, onCreated, t]);
 
   return (
-    <div className="px-3 pb-3">
-      <div className="rounded-xl ui-card p-3 space-y-2.5">
-        <input
-          ref={inputRef}
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
-          placeholder={t('playlist.playlistName')}
-          className="w-full bar-control text-[13px] text-white/90 placeholder:text-white/25 px-3 py-2 rounded-lg outline-none focus:outline focus:outline-white/25 transition-colors"
-          autoFocus
-          disabled={createPlaylist.isPending}
-        />
-        <div className="flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => setIsPrivate((v) => !v)}
-            className="flex items-center gap-1.5 text-[11px] text-white/40 hover:text-white/60 transition-colors cursor-pointer"
-          >
-            {isPrivate ? <Lock size={12} /> : <Globe size={12} />}
-            {isPrivate ? t('playlist.private') : t('playlist.public')}
-          </button>
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={!name.trim() || createPlaylist.isPending}
-            className="px-3.5 py-1.5 rounded-lg text-[12px] font-semibold bg-accent text-accent-contrast hover:bg-accent-hover disabled:opacity-40 transition-all cursor-pointer disabled:cursor-not-allowed"
-          >
-            {createPlaylist.isPending ? t('playlist.creating') : t('playlist.create')}
-          </button>
-        </div>
+    <div className="ui-card mb-3 space-y-3 rounded-[16px] p-4">
+      <input
+        ref={inputRef}
+        type="text"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
+        placeholder={t('playlist.playlistName')}
+        className="sheet-input w-full"
+        autoFocus
+        disabled={createPlaylist.isPending}
+      />
+      <div className="flex items-center justify-between gap-3">
+        <Button
+          kind="quiet"
+          className="-ml-2 px-2.5"
+          icon={isPrivate ? <Lock size={17} /> : <Globe size={17} />}
+          onClick={() => setIsPrivate((v) => !v)}
+        >
+          {isPrivate ? t('playlist.private') : t('playlist.public')}
+        </Button>
+        <Button
+          kind="main"
+          className="px-5"
+          onClick={handleSubmit}
+          disabled={!name.trim() || createPlaylist.isPending}
+        >
+          {createPlaylist.isPending ? t('playlist.creating') : t('playlist.create')}
+        </Button>
       </div>
     </div>
   );
@@ -144,21 +150,13 @@ const CreatePlaylistForm = React.memo(function CreatePlaylistForm({
 
 /* ── Main Dialog ─────────────────────────────────────────────── */
 
-export const AddToPlaylistDialog = React.memo(function AddToPlaylistDialog({
-  trackUrns,
-  children,
-  open: openProp,
-  onOpenChange,
-}: AddToPlaylistDialogProps) {
+/** What is inside. Mounted only while open: a card carries this dialog, and there are dozens of cards. */
+function PlaylistChoice({ trackUrns, onDone }: { trackUrns: string[]; onDone: () => void }) {
   const { t } = useTranslation();
-  const [internalOpen, setInternalOpen] = useState(false);
-  const open = openProp ?? internalOpen;
-  const setOpen = (v: boolean) => {
-    if (openProp === undefined) setInternalOpen(v);
-    onOpenChange?.(v);
-  };
   const [showCreate, setShowCreate] = useState(false);
-  const { playlists, isLoading } = useMyPlaylists();
+  const { playlists, isPending, isError, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } =
+    useMyPlaylists();
+  const end = useInfiniteScroll(hasNextPage, isFetchingNextPage, fetchNextPage);
   const addToPlaylist = useAddToPlaylist();
   const normalizedTrackUrns = useMemo(() => [...new Set(trackUrns)], [trackUrns]);
 
@@ -186,7 +184,7 @@ export const AddToPlaylistDialog = React.memo(function AddToPlaylistDialog({
         onSuccess: (outcome) => {
           if (outcome === 'already-added') toast.info(t('playlist.alreadyInPlaylist'));
           else toast.success(t('playlist.addedToPlaylist'));
-          setOpen(false);
+          onDone();
         },
         onError: (error) => {
           if (error instanceof PlaylistAppendError) {
@@ -202,90 +200,93 @@ export const AddToPlaylistDialog = React.memo(function AddToPlaylistDialog({
     );
   };
 
-  const handleOpenChange = (v: boolean) => {
-    setOpen(v);
-    if (!v) setShowCreate(false);
+  return (
+    <>
+      {showCreate ? (
+        <CreatePlaylistForm trackUrns={trackUrns} onCreated={onDone} />
+      ) : (
+        <button
+          type="button"
+          onClick={() => setShowCreate(true)}
+          className="flex w-full items-center gap-3.5 rounded-[14px] px-3 py-2 text-left transition-colors hover:bg-white/[0.07] cursor-pointer"
+        >
+          <span className="flex h-12 w-12 items-center justify-center rounded-[9px] bg-white text-black">
+            <Plus size={20} />
+          </span>
+          <span className="text-[15px] font-medium text-white">{t('playlist.newPlaylist')}</span>
+        </button>
+      )}
+
+      <div>
+        {isPending ? (
+          <div className="space-y-2 px-3 py-2">
+            {['a', 'b', 'c', 'd'].map((row) => (
+              <div key={row} className="flex h-12 items-center gap-3.5">
+                <Skeleton className="h-12 w-12 rounded-[9px]" />
+                <Skeleton className="h-4 w-40" />
+              </div>
+            ))}
+          </div>
+        ) : isError && playlists.length === 0 ? (
+          <div className="flex items-center justify-between gap-4 px-3 py-6">
+            <p className="text-[14px] text-white/70">{t('playlist.loadFailed')}</p>
+            <Button onClick={() => void refetch()} className="shrink-0 px-5">
+              {t('common.retry')}
+            </Button>
+          </div>
+        ) : playlists.length === 0 ? (
+          <p className="px-3 py-8 text-[14px] text-white/70">{t('playlist.noPlaylists')}</p>
+        ) : (
+          <div className="space-y-0.5">
+            {playlists.map((p) => (
+              <PlaylistOption
+                key={p.urn}
+                playlist={p}
+                onSelect={handleSelect}
+                loading={addToPlaylist.isPending || normalizedTrackUrns.length === 0}
+                checking={addToPlaylist.isPending && addToPlaylist.variables?.playlistUrn === p.urn}
+                containsAll={playlistMembership.get(p.urn)?.containsAll ?? false}
+                containsSome={playlistMembership.get(p.urn)?.containsSome ?? false}
+              />
+            ))}
+            <div
+              ref={end}
+              className={isFetchingNextPage ? 'flex h-12 items-center justify-center' : 'h-px'}
+            >
+              {isFetchingNextPage && <Loader2 size={18} className="animate-spin text-white/60" />}
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+export const AddToPlaylistDialog = React.memo(function AddToPlaylistDialog({
+  trackUrns,
+  children,
+  open: openProp,
+  onOpenChange,
+}: AddToPlaylistDialogProps) {
+  const { t } = useTranslation();
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = openProp ?? internalOpen;
+  const setOpen = (v: boolean) => {
+    if (openProp === undefined) setInternalOpen(v);
+    onOpenChange?.(v);
   };
 
   return (
-    <Dialog.Root open={open} onOpenChange={handleOpenChange}>
-      {children && <Dialog.Trigger asChild>{children}</Dialog.Trigger>}
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[70] animate-fade-in" />
-        <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[70] w-[380px] max-h-[70vh] rounded-[32px] app-surface flex flex-col">
-          {/* Header */}
-          <div className="flex items-center justify-between px-5 pt-5 pb-3">
-            <Dialog.Title className="text-[15px] font-bold text-white/90 flex items-center gap-2">
-              <ListPlus size={18} />
-              {t('playlist.addToPlaylist')}
-            </Dialog.Title>
-            <Dialog.Description className="sr-only">
-              Choose a playlist for the selected track.
-            </Dialog.Description>
-            <Dialog.Close className="w-7 h-7 rounded-lg flex items-center justify-center text-white/30 hover:text-white/70 ui-icon transition-all">
-              <X size={14} />
-            </Dialog.Close>
-          </div>
-
-          {/* New playlist button / form */}
-          {showCreate ? (
-            <CreatePlaylistForm
-              trackUrns={trackUrns}
-              onCreated={() => {
-                setShowCreate(false);
-                setOpen(false);
-              }}
-            />
-          ) : (
-            <div className="px-3 pb-2">
-              <button
-                type="button"
-                onClick={() => setShowCreate(true)}
-                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/[0.06] transition-all duration-200 text-left"
-              >
-                <div className="w-10 h-10 rounded-lg flex items-center justify-center bg-accent/10 ring-1 ring-accent/20">
-                  <Plus size={18} className="text-accent" />
-                </div>
-                <span className="text-[13px] font-medium text-accent">
-                  {t('playlist.newPlaylist')}
-                </span>
-              </button>
-            </div>
-          )}
-
-          {/* Divider */}
-          <div className="h-px bg-white/[0.04] mx-5" />
-
-          {/* Playlist list */}
-          <div className="px-3 py-2 pb-4 overflow-y-auto flex-1 min-h-0">
-            {isLoading ? (
-              <div className="flex justify-center py-10">
-                <Loader2 size={20} className="animate-spin text-white/20" />
-              </div>
-            ) : playlists.length === 0 ? (
-              <div className="py-10 text-center text-[13px] text-white/25">
-                {t('playlist.noPlaylists')}
-              </div>
-            ) : (
-              <div className="space-y-0.5">
-                {playlists.map((p) => (
-                  <PlaylistOption
-                    key={p.urn}
-                    playlist={p}
-                    onSelect={handleSelect}
-                    loading={addToPlaylist.isPending || normalizedTrackUrns.length === 0}
-                    checking={
-                      addToPlaylist.isPending && addToPlaylist.variables?.playlistUrn === p.urn
-                    }
-                    containsAll={playlistMembership.get(p.urn)?.containsAll ?? false}
-                    containsSome={playlistMembership.get(p.urn)?.containsSome ?? false}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Sheet
+      open={open}
+      onOpenChange={setOpen}
+      title={t('playlist.addToPlaylist')}
+      width={440}
+      trigger={children}
+    >
+      <div className="-mx-3">
+        <PlaylistChoice trackUrns={trackUrns} onDone={() => setOpen(false)} />
+      </div>
+    </Sheet>
   );
 });

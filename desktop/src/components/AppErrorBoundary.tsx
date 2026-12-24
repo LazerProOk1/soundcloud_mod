@@ -22,13 +22,13 @@ export function CrashScreen({ error }: { error: unknown }) {
             'The screen hit an unexpected error. Reload to continue; the details are below if it happens again.',
           )}
         </p>
-        <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-black/30 p-3 text-[12px] text-white/45">
+        <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-black/30 p-3 text-[12px] text-white/55">
           {details}
         </pre>
         <div className="flex gap-2">
           <button
             type="button"
-            className="ui-primary press inline-flex h-9 items-center rounded-full px-4 text-[13px] font-semibold text-black"
+            className="ui-primary press inline-flex h-9 items-center rounded-[10px] px-4 text-[13px] font-semibold text-black"
             onClick={() => window.location.reload()}
           >
             {t('errors.reload', 'Reload')}

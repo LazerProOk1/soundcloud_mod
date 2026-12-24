@@ -19,14 +19,14 @@ function ArtistAboutTabImpl({ artist }: ArtistAboutTabProps) {
       {/* Bio */}
       <div className="lg:col-span-2 p-6 rounded-2xl ui-card">
         <h3 className="text-[15px] font-bold text-white mb-3 flex items-center gap-2">
-          <MicVocal size={15} className="text-white/50" /> {t('artist.aboutTitle')}
+          <MicVocal size={15} className="text-white/62" /> {t('artist.aboutTitle')}
         </h3>
         {artist.bio ? (
           <p className="text-[15px] text-white/75 leading-relaxed whitespace-pre-line">
             {artist.bio}
           </p>
         ) : (
-          <p className="text-[13px] text-white/30 italic">{t('artist.noBio')}</p>
+          <p className="text-[13px] text-white/55 italic">{t('artist.noBio')}</p>
         )}
         <div className="mt-6 flex flex-wrap gap-2">
           {artist.country && (
@@ -69,7 +69,7 @@ function ArtistAboutTabImpl({ artist }: ArtistAboutTabProps) {
                           ? t('artist.demoAccount')
                           : acc.role}
                     </p>
-                    <p className="text-[12px] text-white/45 tabular-nums truncate">
+                    <p className="text-[12px] text-white/55 tabular-nums truncate">
                       ID {acc.sc_user_id}
                     </p>
                   </div>
@@ -92,11 +92,11 @@ function ArtistAboutTabImpl({ artist }: ArtistAboutTabProps) {
                   rel="noreferrer"
                   className="group flex items-center gap-3 px-3 py-2 ui-icon rounded-lg text-[14px] text-white/75 hover:text-white"
                 >
-                  <span className="w-6 h-6 rounded-md flex items-center justify-center text-white/45 group-hover:text-white">
+                  <span className="w-6 h-6 rounded-md flex items-center justify-center text-white/55 group-hover:text-white">
                     <SocialIcon kind={s.kind} size={13} />
                   </span>
                   <span className="flex-1 truncate font-medium">{socialLabel(s.kind)}</span>
-                  <span className="text-[12px] text-white/35">{s.source}</span>
+                  <span className="text-[12px] text-white/55">{s.source}</span>
                 </a>
               ))}
             </div>
@@ -109,9 +109,9 @@ function ArtistAboutTabImpl({ artist }: ArtistAboutTabProps) {
 
 const Stat = memo(
   ({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) => (
-    <span className="inline-flex items-center gap-2 h-7 px-3 rounded-full bar-control text-[12px] font-semibold">
-      <span className="text-white/45">{icon}</span>
-      <span className="text-white/50">{label}</span>
+    <span className="inline-flex items-center gap-2 h-7 px-3 rounded-[10px] bar-control text-[12px] font-semibold">
+      <span className="text-white/55">{icon}</span>
+      <span className="text-white/62">{label}</span>
       <span className="text-white/85">{value}</span>
     </span>
   ),

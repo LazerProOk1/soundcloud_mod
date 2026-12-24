@@ -1,15 +1,43 @@
 import { api } from './api';
 import { type LyricLine, parseLRC } from './lyric-timing';
+import { timedLines } from './lyrics-pick';
 
 export { type LyricLine, parseLRC } from './lyric-timing';
 
-export type LyricsSource = 'lrclib' | 'musixmatch' | 'genius' | 'netease' | 'self_gen' | 'none';
+export type LyricsSource =
+  | 'lyricsplus'
+  | 'lrclib'
+  | 'musixmatch'
+  | 'genius'
+  | 'netease'
+  | 'self_gen'
+  /** A file of the listener's own. */
+  | 'local'
+  | 'none';
+
+/** `time * pace + shift` is when a line of a text sounds in the recording that plays. */
+export interface LyricsFit {
+  shift: number;
+  pace: number;
+}
 
 export interface LyricsResult {
   plain: string | null;
   synced: LyricLine[] | null;
   source: LyricsSource;
   language: string | null;
+  /** Length in seconds of the recording the text was timed to, where the source tells it. */
+  duration?: number;
+  /** What the sound of this recording said about the text; null when it said nothing. */
+  fit?: LyricsFit | null;
+  /** Which way of listening gave `fit`, see `HEARING`. */
+  hearing?: number;
+  /** Chosen or aligned by the listener: never exchanged for another text. */
+  chosen?: boolean;
+  /** When a better text was last searched for. */
+  askedAt?: number;
+  /** Which search found it, see `SEARCH`. */
+  search?: number;
 }
 
 interface BackendLyricsResponse {
@@ -21,25 +49,11 @@ interface BackendLyricsResponse {
   languageConfidence: number | null;
 }
 
-/** Parse "Artist - Title" from a combined string */
-export function splitArtistTitle(raw: string): [string, string] | null {
-  for (const sep of [' - ', ' – ', ' — ', ' // ']) {
-    const idx = raw.indexOf(sep);
-    if (idx > 0) {
-      const artist = raw.slice(0, idx).trim();
-      const title = raw.slice(idx + sep.length).trim();
-      if (artist && title) return [artist, title];
-    }
-  }
-  return null;
-}
-
 function toResult(data: BackendLyricsResponse | null): LyricsResult | null {
   if (!data) return null;
-  const synced = data.syncedLrc ? parseLRC(data.syncedLrc) : null;
   return {
     plain: data.plainText,
-    synced: synced && synced.length > 0 ? synced : null,
+    synced: data.syncedLrc ? timedLines(parseLRC(data.syncedLrc)) : null,
     source: data.source,
     language: data.language,
   };

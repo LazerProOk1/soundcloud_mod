@@ -2,16 +2,20 @@ import { proxiedAssetUrl, resizeArtwork } from './asset-url';
 
 /** SoundCloud artwork URL: replace -large with desired size */
 export function art(url: string | null | undefined, size = 't500x500'): string | null {
-  return url ? proxiedAssetUrl(resizeArtwork(url, size)) : null;
+  // The grey stand-in of SoundCloud is no picture; the app prints its own.
+  return url && !url.includes('default_avatar') ? proxiedAssetUrl(resizeArtwork(url, size)) : null;
 }
 
 /** Format count: 1234 → "1.2K", 1234567 → "1.2M" */
 export function fc(n?: number): string {
   if (!n) return '0';
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace('.0', '')}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace('.0', '')}K`;
   return String(n);
 }
+
+/** The number a word agrees with beside `fc`: "20.6K" always takes the form of thousands. */
+export const formOf = (n: number) => (n < 1000 ? n : 1000);
 
 /** Format duration from milliseconds: 185000 → "3:05" (adds hours past 60 min) */
 export function dur(ms: number): string {
@@ -45,25 +49,26 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-/** Relative time: "2026-01-01T00:00:00Z" → "2mo" */
-export function ago(dateStr: string): string {
+const AGO: Array<[Intl.RelativeTimeFormatUnit, number]> = [
+  ['year', 365 * 86400],
+  ['month', 30 * 86400],
+  ['week', 7 * 86400],
+  ['day', 86400],
+  ['hour', 3600],
+  ['minute', 60],
+];
+
+/** How long ago, in the words of a language: "2 mo. ago", «2 мес. назад». */
+export function ago(dateStr: string, language: string, now = Date.now()): string {
   const d = new Date(dateStr.replace(/\//g, '-').replace(' +0000', 'Z'));
-  const s = Math.floor((Date.now() - d.getTime()) / 1000);
-  if (s < 60) return 'now';
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h`;
-  const dd = Math.floor(h / 24);
-  if (dd < 7) return `${dd}d`;
-  const w = Math.floor(dd / 7);
-  if (w < 5) return `${w}w`;
-  const mo = Math.floor(dd / 30);
-  if (mo < 12) return `${mo}mo`;
-  return `${Math.floor(dd / 365)}y`;
+  const s = Math.max(0, (now - d.getTime()) / 1000);
+  if (!Number.isFinite(s)) return '';
+  const words = new Intl.RelativeTimeFormat(language, { style: 'short', numeric: 'auto' });
+  const [unit, length] = AGO.find(([, seconds]) => s >= seconds) ?? ['second', Infinity];
+  return words.format(-Math.floor(s / length), unit);
 }
 
-/** Год и месяц: "2026-01-01" → «январь 2026 г.»; null для пустых/битых дат */
+/** Month and year: "2026-01-01" → "January 2026"; null for an empty or a broken date. */
 export function monthYear(dateStr: string | null | undefined): string | null {
   if (!dateStr) return null;
   const d = new Date(dateStr.replace(/\//g, '-').replace(' +0000', 'Z'));
@@ -79,4 +84,15 @@ export function dateFormatted(dateStr: string): string {
     month: 'short',
     day: 'numeric',
   });
+}
+
+/** "RU" → "Россия" in the language of the app; words the server already spelled out stay. */
+export function countryName(code: string | null | undefined, language: string): string | null {
+  if (!code) return null;
+  if (!/^[a-z]{2}$/i.test(code)) return code;
+  try {
+    return new Intl.DisplayNames([language], { type: 'region' }).of(code.toUpperCase()) ?? code;
+  } catch {
+    return code;
+  }
 }

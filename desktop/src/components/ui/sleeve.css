@@ -1,0 +1,34 @@
+.sleeve {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  container-type: size;
+  background:
+    repeating-radial-gradient(
+      circle at var(--sleeve-at),
+      transparent 0 2.6cqw,
+      rgba(255, 255, 255, 0.07) 2.9cqw 3.2cqw,
+      transparent 3.5cqw 4.4cqw
+    ),
+    radial-gradient(120% 120% at var(--sleeve-at), var(--sleeve-light), transparent 72%),
+    var(--sleeve-deep);
+}
+.sleeve > span {
+  position: absolute;
+  bottom: -0.2em;
+  left: 0.06em;
+  font-size: 74cqw;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.06em;
+  color: rgba(255, 255, 255, 0.92);
+}
+.sleeve.is-round > span {
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 42cqw;
+  letter-spacing: 0;
+}

@@ -4,15 +4,28 @@ import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PlaylistTile } from '../components/layout/Sidebar';
 import { TrackTableRow } from '../components/music/TrackTableRow';
+import { NewPlaylist } from '../components/playlist/NewPlaylist';
+import { Button } from '../components/ui/Button';
+import { CoverArt } from '../components/ui/CoverArt';
+import { HorizontalScroll } from '../components/ui/HorizontalScroll';
 import { LetterAvatar } from '../components/ui/LetterAvatar';
+import { PageTitle } from '../components/ui/PageTitle';
+import { SearchField } from '../components/ui/SearchField';
+import { Segmented } from '../components/ui/Segmented';
+import { Sleeve } from '../components/ui/Sleeve';
+import { CardsWait, Nothing } from '../components/ui/Waiting';
 import { isUrnDisliked, toggleDislike, useDislikedCount, useDislikedTracks } from '../lib/dislikes';
 import { art } from '../lib/formatters';
 import {
+  ALL_LIKES_PAGE_SIZE,
   type Playlist,
   type SCUser,
+  useHistory,
+  useLikedTracks,
   useMyFollowings,
   useMyLikedPlaylists,
   useMyPlaylists,
+  usePlaylistCover,
 } from '../lib/hooks';
 import {
   ArrowLeft,
@@ -22,12 +35,13 @@ import {
   Heart,
   LayoutGrid,
   List,
-  Loader2,
-  Search as SearchIcon,
+  ListMusic,
+  Plus,
   ThumbsDown,
   X,
 } from '../lib/icons';
 import { useAuthStore } from '../stores/auth';
+import { useCachedUrnsStore } from '../stores/cached-urns';
 import { importCounts, useImportsStore } from '../stores/imports';
 import { useLibraryLocalStore } from '../stores/library-local';
 import type { Track } from '../stores/player';
@@ -187,92 +201,112 @@ function Collection() {
     }
   };
 
+  // The start page shows every kind in its own section; a filter or a search gives one flat list.
+  const sections = filter === 'all' && !q;
+
   return (
-    <div className="px-8 py-8">
-      <header className="mb-6">
-        <h1 className="text-[34px] font-extrabold tracking-tight text-white">
-          {t('sidebar.myLibrary')}
-        </h1>
-        <p className="mt-1 text-[14px] text-white/55">
+    <div className="px-8 pt-12 pb-10">
+      <header className="relative mb-7">
+        <PageTitle>{t('sidebar.myLibrary')}</PageTitle>
+        <div className="absolute right-0 bottom-0">
+          <NewPlaylist>
+            <Button className="px-4" icon={<Plus size={17} />}>
+              {t('playlist.newPlaylist')}
+            </Button>
+          </NewPlaylist>
+        </div>
+        <p className="mt-3 text-[14px] text-white/62">
           {(['playlist', 'artist', 'album'] as const)
             .filter((k) => counts[k] > 0)
             .map((k) => t(`library.count.${k}`, { count: counts[k] }))
-            .join(' · ')}
+            .join(', ')}
         </p>
       </header>
 
-      <div className="flex flex-wrap items-center gap-2 mb-6">
-        {chips.map((c) =>
-          c.id === 'all' || counts[c.id] > 0 ? (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => setFilter(c.id)}
-              className={`h-9 px-4 rounded-full text-[13px] font-semibold cursor-pointer transition-colors ${
-                filter === c.id ? 'ui-selected' : 'bar-control text-white'
-              }`}
-            >
-              {c.label}
-            </button>
-          ) : null,
-        )}
+      <div className="mb-8 flex flex-wrap items-center gap-3">
+        <Segmented
+          value={filter}
+          options={chips.filter((c) => c.id === 'all' || counts[c.id] > 0)}
+          onChange={setFilter}
+        />
         <div className="flex-1" />
-        <div className="relative w-[240px] max-w-full">
-          <SearchIcon
-            size={15}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-white/35 pointer-events-none"
-          />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('library.searchHere')}
-            className="h-9 w-full rounded-full bar-control pl-9 pr-8 text-[13px] text-white outline-none placeholder:text-white/35 focus:outline focus:outline-white/25"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery('')}
-              title={t('common.clear')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-white/40 hover:text-white cursor-pointer"
-            >
-              <X size={14} />
-            </button>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={() => setSort(sort === 'recent' ? 'az' : 'recent')}
-          className="h-9 px-4 rounded-full bar-control text-[13px] font-semibold text-white cursor-pointer"
-        >
-          {sort === 'recent' ? t('library.sortRecent') : t('library.sortAz')}
-        </button>
-        <div className="flex rounded-full ui-track p-0.5">
-          {(['grid', 'list'] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              onClick={() => setViewSaved(v)}
-              title={t(v === 'grid' ? 'library.viewGrid' : 'library.viewList')}
-              className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer ${
-                view === v ? 'ui-selected' : 'text-white/60 hover:text-white'
-              }`}
-            >
-              {v === 'grid' ? <LayoutGrid size={15} /> : <List size={15} />}
-            </button>
-          ))}
-        </div>
+        {!sections && (
+          <>
+            <Segmented
+              value={sort}
+              options={[
+                { id: 'recent', label: t('library.sortRecent') },
+                { id: 'az', label: t('library.sortAz') },
+              ]}
+              onChange={setSort}
+            />
+            <Segmented
+              value={view}
+              options={[
+                {
+                  id: 'grid',
+                  label: '',
+                  title: t('library.viewGrid'),
+                  icon: <LayoutGrid size={15} />,
+                },
+                { id: 'list', label: '', title: t('library.viewList'), icon: <List size={15} /> },
+              ]}
+              onChange={setViewSaved}
+            />
+          </>
+        )}
+        <SearchField value={query} onChange={setQuery} placeholder={t('library.searchHere')} />
       </div>
 
+      {sections && <Shortcuts />}
+
       {loading && items.length === 0 ? (
-        <div className="flex justify-center py-20 text-white/30">
-          <Loader2 size={28} className="animate-spin" />
-        </div>
+        <CardsWait count={12} />
       ) : shown.length === 0 ? (
-        <p className="py-20 text-center text-[14px] text-white/40">
-          {q ? t('library.noMatches') : t('library.empty')}
-        </p>
+        <Nothing
+          icon={<ListMusic size={40} />}
+          title={t(q ? 'library.noMatches' : 'library.empty')}
+          desc={q ? undefined : t('trackList.emptyDesc')}
+        />
+      ) : sections ? (
+        <>
+          <Shelf
+            title={t('library.playlists')}
+            items={items.filter((i) => i.kind === 'playlist')}
+            onAll={() => setFilter('playlist')}
+          />
+          <Shelf
+            title={t('library.albums')}
+            items={items.filter((i) => i.kind === 'album')}
+            onAll={() => setFilter('album')}
+          />
+          {counts.artist > 0 && (
+            <section className="mt-12">
+              <ShelfTitle
+                title={t('library.artists')}
+                count={counts.artist}
+                onAll={() => setFilter('artist')}
+              />
+              <HorizontalScroll className="!gap-5">
+                {items
+                  .filter((i) => i.kind === 'artist')
+                  .slice(0, 24)
+                  .map((item) => (
+                    <div key={item.key} className="w-[132px] shrink-0">
+                      <GridCard item={item} />
+                    </div>
+                  ))}
+              </HorizontalScroll>
+            </section>
+          )}
+          <Shelf
+            title={t('library.imports')}
+            items={items.filter((i) => i.kind === 'import')}
+            onAll={() => setFilter('import')}
+          />
+        </>
       ) : view === 'grid' ? (
-        <div className="grid gap-x-4 gap-y-6 grid-cols-[repeat(auto-fill,minmax(168px,1fr))]">
+        <div className={GRID}>
           {shown.map((item) => (
             <GridCard key={item.key} item={item} />
           ))}
@@ -284,8 +318,140 @@ function Collection() {
           ))}
         </div>
       )}
+    </div>
+  );
+}
 
-      <MoreLinks />
+/* ── Start page ───────────────────────────────────────────── */
+
+const GRID = 'grid gap-x-5 gap-y-7 grid-cols-[repeat(auto-fill,minmax(168px,1fr))]';
+/** More than this and the shelf ends with a link to all of them. */
+const SHELF_MAX = 13;
+
+function ShelfTitle({ title, count, onAll }: { title: string; count: number; onAll: () => void }) {
+  return (
+    <h2 className="mb-4 flex">
+      <button
+        type="button"
+        onClick={onAll}
+        className="group/title flex cursor-pointer items-center gap-2 text-[24px] font-bold tracking-[-0.035em] text-white"
+      >
+        {title}
+        <span className="font-medium text-white/55 tabular-nums">{count}</span>
+        <ChevronRight
+          size={20}
+          className="text-white/55 transition-transform group-hover/title:translate-x-1 group-hover/title:text-white"
+        />
+      </button>
+    </h2>
+  );
+}
+
+/** One kind of the collection, led by its latest item at double size. */
+function Shelf({ title, items, onAll }: { title: string; items: Item[]; onAll: () => void }) {
+  if (items.length === 0) return null;
+  const lead = items.length > 5;
+  return (
+    <section className="mt-12">
+      <ShelfTitle title={title} count={items.length} onAll={onAll} />
+      <div className={GRID}>
+        {items.slice(0, SHELF_MAX).map((item, i) => (
+          <div key={item.key} className={lead && i === 0 ? 'col-span-2 row-span-2' : undefined}>
+            <GridCard item={item} large={lead && i === 0} />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** The lists the app keeps itself. Three covers from inside spread out like cards in a hand. */
+function Shortcut({
+  to,
+  icon,
+  title,
+  count,
+  covers,
+}: {
+  to: string;
+  icon: React.ReactNode;
+  title: string;
+  count: string;
+  covers: (string | null | undefined)[];
+}) {
+  const fan = [...new Set(covers.map((c) => art(c, 't200x200')).filter(Boolean))].slice(0, 3);
+  return (
+    <Link to={to} className="shortcut ui-card">
+      <span className="text-white/80">{icon}</span>
+      <span className="mt-auto min-w-0">
+        <span className="block truncate text-[17px] font-semibold tracking-[-0.02em] text-white">
+          {title}
+        </span>
+        <span className="mt-0.5 block text-[13px] text-white/62 tabular-nums">{count}</span>
+      </span>
+      <span className="shortcut-fan" aria-hidden="true">
+        {fan.map((cover) => (
+          <img key={cover} src={cover ?? ''} alt="" />
+        ))}
+      </span>
+    </Link>
+  );
+}
+
+function Shortcuts() {
+  const { t } = useTranslation();
+  const total = useAuthStore((s) => s.user?.public_favorites_count);
+  // The same query as the sidebar's: nothing more is asked of the server.
+  const likes = useLikedTracks(ALL_LIKES_PAGE_SIZE, true);
+  const history = useHistory();
+  const saved = useCachedUrnsStore((s) => s.urns);
+  const savedCovers = useMemo(
+    () => likes.tracks.filter((tr) => saved.has(tr.urn)).slice(0, 8),
+    [likes.tracks, saved],
+  );
+  // The server's count once its ids are in; the device's own list until then (or offline).
+  const local = useLibraryLocalStore((s) => s.disliked);
+  const dislikes = Math.max(useDislikedCount(), local.length);
+  const covers = (tracks: { artwork_url: string | null }[]) =>
+    tracks.slice(0, 8).map((tr) => tr.artwork_url);
+  const tracksCount = (count: number) =>
+    t('library.tracksCount', { count, value: count.toLocaleString() });
+  return (
+    <div className="@container">
+      <div className="shortcuts">
+        <Shortcut
+          to="/liked"
+          icon={<Heart size={22} />}
+          title={t('library.likedTracks')}
+          count={tracksCount(
+            likes.hasNextPage || likes.isLoading
+              ? Math.max(total ?? 0, likes.tracks.length)
+              : likes.tracks.length,
+          )}
+          covers={covers(likes.tracks)}
+        />
+        <Shortcut
+          to="/history"
+          icon={<Clock size={22} />}
+          title={t('library.history')}
+          count={t('stats.playsCount', { count: history.data?.pages[0]?.total ?? 0 })}
+          covers={history.entries.slice(0, 8).map((entry) => entry.artworkUrl)}
+        />
+        <Shortcut
+          to="/offline"
+          icon={<Download size={22} />}
+          title={t('nav.offline')}
+          count={tracksCount(saved.size)}
+          covers={covers(savedCovers)}
+        />
+        <Shortcut
+          to="/library?show=dislikes"
+          icon={<ThumbsDown size={22} />}
+          title={t('library.dislikes')}
+          count={tracksCount(dislikes)}
+          covers={covers(local)}
+        />
+      </div>
     </div>
   );
 }
@@ -295,10 +461,8 @@ function Collection() {
 function Cover({ item, className }: { item: Item; className: string }) {
   if (item.kind === 'import') {
     return (
-      <div
-        className={`${className} flex items-center justify-center bg-gradient-to-br from-[#ff5500] to-[#7c3aed] text-white`}
-      >
-        <Download size={28} />
+      <div className={`${className} overflow-hidden`}>
+        <Sleeve name={item.title} />
       </div>
     );
   }
@@ -313,25 +477,35 @@ function Cover({ item, className }: { item: Item; className: string }) {
   const p = item.playlist;
   return (
     <div className={`${className} overflow-hidden bg-white/[0.06]`}>
-      {p && <PlaylistTile urn={p.urn} artwork={p.artwork_url ?? p.tracks?.[0]?.artwork_url} />}
+      {p && <PlaylistTile playlist={p} />}
     </div>
   );
 }
 
-function GridCard({ item }: { item: Item }) {
+function GridCard({ item, large }: { item: Item; large?: boolean }) {
+  const p = item.playlist;
+  const own = usePlaylistCover(p?.urn, p?.artwork_url ?? p?.tracks?.[0]?.artwork_url);
+  const cover = art(item.user ? item.user.avatar_url : own, large ? 't500x500' : 't300x300');
   return (
-    <Link
-      to={item.to}
-      className="group block p-2 -m-2 rounded-xl hover:bg-white/[0.05] transition-colors"
-    >
-      <Cover
-        item={item}
-        className={`aspect-square w-full shadow-[0_8px_24px_rgba(0,0,0,0.35)] ${
-          item.kind === 'artist' ? 'rounded-full' : 'rounded-lg'
-        }`}
-      />
-      <p className="mt-3 truncate text-[14px] font-semibold text-white">{item.title}</p>
-      <p className="mt-0.5 truncate text-[13px] text-white/50">{item.subtitle}</p>
+    <Link to={item.to} className="group block">
+      <CoverArt round={item.kind === 'artist'} src={cover} alt={item.title} />
+      <div className={item.kind === 'artist' ? 'text-center' : undefined}>
+        <p
+          className={`truncate text-white ${
+            large
+              ? 'mt-4 text-[24px] font-bold tracking-[-0.035em]'
+              : 'mt-3 text-[14.5px] font-semibold'
+          }`}
+        >
+          {item.title}
+        </p>
+        {/* Among the artists alone every line would say "artist". */}
+        {item.kind !== 'artist' && (
+          <p className={`mt-0.5 truncate text-white/62 ${large ? 'text-[14px]' : 'text-[13px]'}`}>
+            {item.subtitle}
+          </p>
+        )}
+      </div>
     </Link>
   );
 }
@@ -348,47 +522,9 @@ function ListRow({ item }: { item: Item }) {
       />
       <span className="min-w-0">
         <span className="block truncate text-[14px] font-medium text-white">{item.title}</span>
-        <span className="block truncate text-[13px] text-white/50">{item.subtitle}</span>
+        <span className="block truncate text-[13px] text-white/62">{item.subtitle}</span>
       </span>
     </Link>
-  );
-}
-
-/** Single tracks have their own pages; dislikes live only here. */
-function MoreLinks() {
-  const { t } = useTranslation();
-  // The server's count once its ids are in; the device's own list until then (or offline).
-  const local = useLibraryLocalStore((s) => s.disliked.length);
-  const dislikes = Math.max(useDislikedCount(), local);
-  const links = [
-    {
-      to: '/liked',
-      icon: <Heart size={16} fill="currentColor" />,
-      label: t('library.likedTracks'),
-    },
-    { to: '/history', icon: <Clock size={16} />, label: t('library.history') },
-    {
-      to: '/library?show=dislikes',
-      icon: <ThumbsDown size={16} />,
-      label: t('library.dislikes'),
-      count: dislikes,
-    },
-  ];
-  return (
-    <div className="mt-12 pt-6 border-t border-white/[0.06] flex flex-wrap gap-2">
-      {links.map((l) => (
-        <Link
-          key={l.to}
-          to={l.to}
-          className="flex items-center gap-2 h-10 pl-3 pr-3.5 rounded-full bar-control text-[13px] font-semibold text-white"
-        >
-          <span className="text-white/70">{l.icon}</span>
-          {l.label}
-          {l.count ? <span className="text-white/45 tabular-nums">{l.count}</span> : null}
-          <ChevronRight size={14} className="text-white/40" />
-        </Link>
-      ))}
-    </div>
   );
 }
 
@@ -425,7 +561,7 @@ function DislikesView() {
   }, [server.tracks, local]);
   useDislikedCount(); // re-render when a dislike is removed
   return (
-    <div className="px-8 py-8">
+    <div className="px-8 pt-8 pb-10">
       <Link
         to="/library"
         className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-white/60 hover:text-white mb-4"
@@ -433,11 +569,11 @@ function DislikesView() {
         <ArrowLeft size={15} />
         {t('sidebar.myLibrary')}
       </Link>
-      <h1 className="text-[34px] font-extrabold tracking-tight text-white mb-6">
-        {t('library.dislikes')}
-      </h1>
+      <div className="mb-7">
+        <PageTitle>{t('library.dislikes')}</PageTitle>
+      </div>
       {tracks.length === 0 ? (
-        <p className="py-20 text-center text-[14px] text-white/40">{t('library.noDislikes')}</p>
+        <Nothing icon={<ThumbsDown size={40} />} title={t('library.noDislikes')} />
       ) : (
         <div className="flex flex-col gap-1">
           {tracks.map((track, i) => (
@@ -449,7 +585,7 @@ function DislikesView() {
                 type="button"
                 title={t('library.undislike')}
                 onClick={() => void toggleDislike(qc, track, false)}
-                className="shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-white/40 hover:text-white ui-icon cursor-pointer"
+                className="shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-white/55 hover:text-white ui-icon cursor-pointer"
               >
                 <X size={16} />
               </button>

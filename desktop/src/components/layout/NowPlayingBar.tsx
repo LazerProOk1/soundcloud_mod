@@ -5,7 +5,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { useShallow } from 'zustand/shallow';
-import { rgbToCss, useArtworkColor } from '../../hooks/useArtworkColor';
 import { api } from '../../lib/api';
 import {
   getAudioSecond,
@@ -17,30 +16,10 @@ import {
 } from '../../lib/audio';
 import { toggleDislike, useDislikeStatus } from '../../lib/dislikes';
 import { art, formatTime } from '../../lib/formatters';
-import { invalidateAllLikesCache, useCurrentTrackHydration, useLiquidGlass } from '../../lib/hooks';
-import {
-  audioLines16,
-  Heart,
-  listMusic16,
-  MicVocal,
-  Moon,
-  Pencil,
-  pauseBlack20,
-  playBlack20,
-  repeat1Icon16,
-  repeatIcon16,
-  shuffleIcon16,
-  skipBack20,
-  skipForward20,
-  slidersHorizontal16,
-  ThumbsDown,
-  volume1Icon16,
-  volume2Icon16,
-  volumeXIcon16,
-  X,
-} from '../../lib/icons';
+import { invalidateAllLikesCache, useCurrentTrackHydration } from '../../lib/hooks';
+import { Heart, MicVocal, Moon, Pencil, slidersHorizontal16, ThumbsDown, X } from '../../lib/icons';
 import { setTrackDisliked } from '../../lib/like-toggle';
-import { optimisticToggleLike } from '../../lib/likes';
+import { optimisticToggleLike, setLikedUrn, useLiked } from '../../lib/likes';
 import { getSleepTimerRemaining, useSleepTimer } from '../../lib/sleep-timer';
 import { getArtistDisplay, useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
 import { useWheelSeek } from '../../lib/useWheelSeek';
@@ -62,6 +41,11 @@ import { useTrackOverridesStore } from '../../stores/track-overrides';
 import { EqualizerPanel } from '../music/EqualizerPanel';
 import { FullscreenPlayer } from '../music/FullscreenPlayer';
 import { UploadKindDot } from '../music/UploadKindDot';
+import { useStreamName } from '../music/useStreamName';
+import { IceIcon } from '../ui/IceIcon';
+import { Sleeve } from '../ui/Sleeve';
+import { useBurst } from '../ui/useBurst';
+import { useLeaving } from '../ui/useLeaving';
 import { NowPlayingPanelButton } from './NowPlayingPanel';
 
 /* ── Download Progress Panel ────────────────────────────────── */
@@ -256,7 +240,7 @@ export const ProgressSlider = React.memo(() => {
       onValueChange={onValueChange}
       onValueCommit={onValueCommit}
     >
-      <Slider.Track className="relative h-1 grow overflow-hidden rounded-full bg-white/[0.18]">
+      <Slider.Track className="relative h-1 grow overflow-hidden rounded-full bg-white/[0.16] group-hover:h-1.5 transition-[height] duration-200">
         {isBuffering && (
           <div
             aria-hidden="true"
@@ -265,12 +249,12 @@ export const ProgressSlider = React.memo(() => {
         )}
         <Slider.Range
           ref={rangeRef}
-          className="absolute h-full rounded-full bg-white group-hover:bg-accent transition-colors duration-150 will-change-transform"
+          className="absolute h-full rounded-full bg-accent will-change-transform"
         />
       </Slider.Track>
       <Slider.Thumb
         ref={thumbRef}
-        className="block w-3 h-3 rounded-full bg-white shadow-[0_2px_6px_rgba(0,0,0,0.5)] scale-0 opacity-0 group-hover:scale-100 group-hover:opacity-100 transition-all duration-150 outline-none will-change-transform"
+        className="block w-3.5 h-3.5 rounded-full bg-white shadow-[0_1px_6px_rgba(0,0,0,0.5)] scale-0 opacity-0 group-hover:scale-100 group-hover:opacity-100 transition-all duration-150 outline-none will-change-transform"
       />
       <span ref={tipRef} className={tipClass} />
     </Slider.Root>
@@ -308,10 +292,10 @@ export const VolumeSlider = React.memo(({ className = '' }: { className?: string
           setVolume(Math.max(0, Math.min(200, volume + (e.deltaY < 0 ? 1 : -1))));
         }}
       >
-        <Slider.Track className="relative h-[3px] grow rounded-full bg-white/[0.08] group-hover:h-[4px] transition-all duration-150">
-          <Slider.Range className="absolute h-full rounded-full bg-accent" />
+        <Slider.Track className="relative h-1 grow rounded-full bg-white/[0.16]">
+          <Slider.Range className="absolute h-full rounded-full bg-white/85 group-hover:bg-accent transition-colors" />
         </Slider.Track>
-        <Slider.Thumb className="block w-2.5 h-2.5 rounded-full bg-accent transition-all duration-150 outline-none scale-0 opacity-0 group-hover:scale-100 group-hover:opacity-100" />
+        <Slider.Thumb className="block w-3 h-3 rounded-full bg-white transition-all duration-150 outline-none scale-0 opacity-0 group-hover:scale-100 group-hover:opacity-100" />
       </Slider.Root>
       {/* 100% tick mark (visual only, outside Slider tree) */}
       <div
@@ -322,9 +306,13 @@ export const VolumeSlider = React.memo(({ className = '' }: { className?: string
   );
 });
 
+/** An icon alone says little: the tooltip and the screen reader get the same name. */
+const named = (name: string) => ({ title: name, 'aria-label': name });
+
 /* ── Volume button ───────────────────────────────────────────── */
 
 export const ControlVolumeBtn = React.memo(({ size = 'default' }: { size?: 'default' | 'sm' }) => {
+  const { t } = useTranslation();
   const { volume, volumeBeforeMute, setVolume } = usePlayerStore(
     useShallow((s) => ({
       volume: s.volume,
@@ -332,16 +320,17 @@ export const ControlVolumeBtn = React.memo(({ size = 'default' }: { size?: 'defa
       setVolume: s.setVolume,
     })),
   );
-  const s = size === 'sm' ? 'w-9 h-9' : 'w-10 h-10';
+  const s = size === 'sm' ? 'w-8 h-9 lg:w-9' : 'w-10 h-10';
   return (
     <button
       type="button"
       onClick={() => setVolume(volume > 0 ? 0 : volumeBeforeMute)}
-      className={`ui-icon ${s} rounded-full flex items-center justify-center transition-all duration-150 ease-[var(--ease-apple)] cursor-pointer ${
-        volume === 0 ? 'text-accent' : 'text-white/40 hover:text-white/70'
+      {...named(t('kb.mute'))}
+      className={`ui-icon shrink-0 ${s} rounded-full flex items-center justify-center transition-all duration-150 ease-[var(--ease-apple)] cursor-pointer ${
+        volume === 0 ? 'text-accent' : 'text-white/70 hover:text-white'
       }`}
     >
-      {volume === 0 ? volumeXIcon16 : volume < 50 ? volume1Icon16 : volume2Icon16}
+      <IceIcon name={volume === 0 ? 'mute' : 'volume'} size={18} />
     </button>
   );
 });
@@ -352,7 +341,7 @@ export const VolumeLabel = React.memo(() => {
   const volume = usePlayerStore((s) => s.volume);
   return (
     <span
-      className={`hidden xl:inline-block text-[10px] tabular-nums w-[34px] text-right shrink-0 ${volume > 100 ? 'text-amber-400/70' : 'text-white/30'}`}
+      className={`hidden xl:inline-block text-[11.5px] tabular-nums w-[36px] text-right shrink-0 ${volume > 100 ? 'text-amber-400/80' : 'text-white/55'}`}
     >
       {volume}%
     </span>
@@ -361,81 +350,39 @@ export const VolumeLabel = React.memo(() => {
 
 /* ── Progress Time (updates once per second) ─────────────────── */
 
-export const ProgressTime = React.memo(({ part }: { part?: 'elapsed' | 'total' }) => {
-  const [currentSecond, setCurrentSecond] = useState(getAudioSecond);
-  const [duration, setDuration] = useState(getDuration);
-  useEffect(
-    () =>
-      subscribe(() => {
-        // The tick arrives at 20 Hz but the text only changes once a second:
-        // keep the previous value so React bails out instead of re-rendering.
-        const second = getAudioSecond();
-        const nextDuration = getDuration();
-        setCurrentSecond((prev) => (prev === second ? prev : second));
-        setDuration((prev) => (prev === nextDuration ? prev : nextDuration));
-      }),
-    [],
-  );
-
-  // The player bar puts the two times on either side of the progress line.
-  if (part) {
-    return (
-      <span
-        className={`w-10 shrink-0 text-[11px] text-white/55 tabular-nums font-medium ${
-          part === 'elapsed' ? 'text-right' : 'text-left'
-        }`}
-      >
-        {formatTime(part === 'elapsed' ? currentSecond : duration)}
-      </span>
-    );
-  }
+export const ProgressTime = React.memo(({ part }: { part: 'played' | 'total' }) => {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    // The tick arrives at 20 Hz but the text only changes once a second:
+    // keep the previous value so React bails out instead of re-rendering.
+    const read = () => setSeconds(Math.floor(part === 'played' ? getAudioSecond() : getDuration()));
+    read();
+    return subscribe(read);
+  }, [part]);
 
   return (
-    <div className="flex items-center gap-1.5">
-      <span className="text-[11px] text-white/50 tabular-nums font-medium">
-        {formatTime(currentSecond)}
-      </span>
-      <span className="text-[11px] text-white/20">/</span>
-      <span className="text-[11px] text-white/30 tabular-nums font-medium">
-        {formatTime(duration)}
-      </span>
-    </div>
+    <span
+      className={`w-11 shrink-0 text-[12px] font-medium tabular-nums text-white/60 ${
+        part === 'played' ? 'text-right' : ''
+      }`}
+    >
+      {formatTime(seconds)}
+    </span>
   );
 });
 
 const PlaybackQualityBadge = React.memo(() => {
   const { t } = useTranslation();
-  const { playbackQuality, playbackSource } = usePlayerStore(
-    useShallow((s) => ({
-      playbackQuality: s.playbackQuality,
-      playbackSource: s.playbackSource,
-    })),
-  );
-
-  if (!playbackQuality) return null;
-
-  const isHq = playbackQuality === 'hq';
-
+  const name = useStreamName();
+  const source = usePlayerStore((s) => s.stream?.source);
+  if (!name) return null;
   return (
-    <div className="hidden 2xl:flex shrink-0 items-center gap-1.5">
-      <span
-        title={isHq ? t('player.qualityHQHint') : t('player.qualitySQHint')}
-        className={`bar-control inline-flex h-6 shrink-0 items-center rounded-md px-2 text-[9px] font-semibold tracking-[0.14em] cursor-help ${
-          isHq ? 'is-active text-white/92' : 'text-white/68'
-        }`}
-      >
-        {isHq ? t('player.qualityHQ') : t('player.qualitySQ')}
-      </span>
-      {playbackSource === 'storage' && (
-        <span
-          title={t('player.qualityCDNHint')}
-          className="bar-control hidden xl:inline-flex h-6 shrink-0 items-center gap-1.5 rounded-md px-2 text-[8px] font-medium tracking-[0.12em] text-[#dff7e9]/82 cursor-help"
-        >
-          <span className="h-1.5 w-1.5 rounded-full bg-[#b7ffd8]" />
-          {t('player.qualityCDN')}
-        </span>
-      )}
-    </div>
+    <span
+      title={source ? t(`player.streamFrom.${source}`) : undefined}
+      className="bar-control hidden h-6 shrink-0 cursor-help items-center rounded-md px-2 text-[11px] font-semibold tabular-nums text-white/80 2xl:inline-flex"
+    >
+      {name}
+    </span>
   );
 });
 
@@ -457,23 +404,19 @@ function LikeButton({ trackUrn }: { trackUrn: string }) {
   const trackData = useTrackReactions(trackUrn);
   const disliked = useDislikeStatus(trackUrn);
 
-  const [liked, setLiked] = useState<boolean | null>(null);
-  const [ringKey, setRingKey] = useState(0);
-  const prevUrn = useRef(trackUrn);
-
+  // The shared state, so this heart and the one in the list never disagree.
+  const isLiked = useLiked(trackUrn);
   useEffect(() => {
-    if (prevUrn.current === trackUrn) return;
-    prevUrn.current = trackUrn;
-    setLiked(null);
-  }, [trackUrn]);
-
-  const isLiked = liked ?? trackData?.user_favorite ?? false;
+    if (trackData?.user_favorite) setLikedUrn(trackUrn, true);
+  }, [trackUrn, trackData?.user_favorite]);
+  const ref = useRef<HTMLButtonElement>(null);
+  useBurst(ref, isLiked);
 
   const toggle = async () => {
     const next = !isLiked;
-    setLiked(next);
-    if (next) setRingKey((k) => k + 1);
-    if (trackData) optimisticToggleLike(qc, trackData, next);
+    const show = (on: boolean) =>
+      trackData ? optimisticToggleLike(qc, trackData, on) : setLikedUrn(trackUrn, on);
+    show(next);
     invalidateAllLikesCache();
 
     if (next && disliked && trackData) {
@@ -486,22 +429,22 @@ function LikeButton({ trackUrn }: { trackUrn: string }) {
       });
       qc.invalidateQueries({ queryKey: ['track', trackUrn, 'favoriters'] });
     } catch {
-      setLiked(!next);
-      if (trackData) optimisticToggleLike(qc, trackData, !next);
+      show(!next);
     }
   };
 
   return (
     <button
+      ref={ref}
       type="button"
+      data-ice-burst
       onClick={toggle}
-      aria-label={t('tray.like')}
-      className={`ui-icon relative w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-all duration-200 cursor-pointer ${
-        isLiked ? 'text-accent' : 'text-white/30 hover:text-white/60'
+      {...named(t(isLiked ? 'tray.unlike' : 'tray.like'))}
+      className={`ui-icon relative w-10 h-10 rounded-full flex items-center justify-center shrink-0 cursor-pointer ${
+        isLiked ? 'text-accent' : 'text-white/65 hover:text-white'
       }`}
     >
-      {ringKey > 0 && <span key={ringKey} aria-hidden="true" className="like-ring" />}
-      <Heart size={16} fill={isLiked ? 'currentColor' : 'none'} />
+      <Heart size={19} fill={isLiked ? 'currentColor' : 'none'} />
     </button>
   );
 }
@@ -521,11 +464,11 @@ export function NowBarDislikeButton({ trackUrn }: { trackUrn: string }) {
       type="button"
       onClick={toggle}
       title={disliked ? t('track.removeDislike') : t('track.dislike')}
-      className={`ui-icon w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-all duration-200 cursor-pointer ${
-        disliked ? 'text-white' : 'text-white/30 hover:text-white/60'
+      className={`ui-icon w-10 h-10 rounded-full flex items-center justify-center shrink-0 cursor-pointer ${
+        disliked ? 'text-white' : 'text-white/65 hover:text-white'
       }`}
     >
-      <ThumbsDown size={16} fill={disliked ? 'currentColor' : 'none'} />
+      <ThumbsDown size={18} fill={disliked ? 'currentColor' : 'none'} />
     </button>
   );
 }
@@ -533,78 +476,108 @@ export function NowBarDislikeButton({ trackUrn }: { trackUrn: string }) {
 /* ── Isolated control buttons ────────────────────────────────── */
 
 const btnClass = (active: boolean, size: 'default' | 'sm') =>
-  `ui-icon ${size === 'sm' ? 'w-9 h-9' : 'w-10 h-10'} rounded-full flex items-center justify-center transition-all duration-150 ease-[var(--ease-apple)] cursor-pointer active:scale-[0.97] ${
-    active ? 'text-accent' : 'text-white/40 hover:text-white/70'
+  `ui-icon relative shrink-0 ${size === 'sm' ? 'w-8 h-9 lg:w-9' : 'w-10 h-10'} rounded-full flex items-center justify-center cursor-pointer ${
+    active ? 'text-accent' : 'text-white/70 hover:text-white'
   }`;
 
 const PlayPauseBtn = React.memo(() => {
+  const { t } = useTranslation();
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const isBuffering = usePlayerStore((s) => s.isBuffering);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
-  // Both icons stay mounted and cross-fade with a little rotate/scale — a morph instead of a swap.
-  const icon = (show: boolean) =>
-    `absolute inset-0 flex items-center justify-center transition-all duration-200 ease-[var(--ease-spring)] ${
-      show ? 'opacity-100 scale-100 rotate-0' : 'opacity-0 scale-50 -rotate-90'
-    }`;
   return (
     <button
       type="button"
       onClick={togglePlay}
-      aria-label={isPlaying ? 'Pause' : 'Play'}
-      className="ui-primary relative w-9 h-9 rounded-full flex items-center justify-center hover:scale-[1.06] active:scale-[0.92] transition-transform! duration-200 ease-[var(--ease-spring)] cursor-pointer mx-1.5"
+      {...named(t(isPlaying ? 'tray.pause' : 'tray.play'))}
+      className="play-fab ui-primary relative w-11 h-11 rounded-full flex items-center justify-center cursor-pointer mx-2"
     >
-      <span className={icon(isPlaying && !isBuffering)}>{pauseBlack20}</span>
-      <span className={icon(!isPlaying && !isBuffering)}>{playBlack20}</span>
-      {/* Loading: the icon springs away and a spinner takes its place. */}
-      <span className={icon(isBuffering)}>
-        <span className="w-4 h-4 rounded-full border-2 border-black/20 border-t-black animate-spin" />
-      </span>
+      {isBuffering ? (
+        <IceIcon name="loader" size={20} className="animate-spin" />
+      ) : (
+        <IceIcon name={isPlaying ? 'pause' : 'play'} size={22} solid />
+      )}
     </button>
   );
 });
 
-const ShuffleBtn = React.memo(() => {
+export const ShuffleBtn = React.memo(() => {
+  const { t } = useTranslation();
   const shuffle = usePlayerStore((s) => s.shuffle);
   const toggleShuffle = usePlayerStore((s) => s.toggleShuffle);
   return (
-    <button type="button" onClick={toggleShuffle} className={btnClass(shuffle, 'sm')}>
-      {shuffleIcon16}
+    <button
+      type="button"
+      onClick={toggleShuffle}
+      className={btnClass(shuffle, 'sm')}
+      {...named(t('kb.shuffle'))}
+    >
+      <IceIcon name="shuffle" size={18} />
     </button>
   );
 });
 
-const RepeatBtn = React.memo(() => {
+export const RepeatBtn = React.memo(() => {
+  const { t } = useTranslation();
   const repeat = usePlayerStore((s) => s.repeat);
   const toggleRepeat = usePlayerStore((s) => s.toggleRepeat);
   return (
-    <button type="button" onClick={toggleRepeat} className={btnClass(repeat !== 'off', 'sm')}>
-      {repeat === 'one' ? repeat1Icon16 : repeatIcon16}
+    <button
+      type="button"
+      onClick={toggleRepeat}
+      className={btnClass(repeat !== 'off', 'sm')}
+      {...named(t('kb.repeat'))}
+    >
+      <IceIcon name={repeat === 'one' ? 'repeat-one' : 'repeat'} size={18} />
     </button>
   );
 });
 
-const PrevBtn = React.memo(() => (
-  <button type="button" onClick={handlePrev} className={btnClass(false, 'default')}>
-    {skipBack20}
-  </button>
-));
+const PrevBtn = React.memo(() => {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      onClick={handlePrev}
+      className={btnClass(false, 'default')}
+      {...named(t('kb.prevTrack'))}
+    >
+      <IceIcon name="prev" size={22} solid />
+    </button>
+  );
+});
 
 const NextBtn = React.memo(() => {
+  const { t } = useTranslation();
   const next = usePlayerStore((s) => s.next);
   return (
-    <button type="button" onClick={next} className={btnClass(false, 'default')}>
-      {skipForward20}
+    <button
+      type="button"
+      onClick={next}
+      className={btnClass(false, 'default')}
+      {...named(t('kb.nextTrack'))}
+    >
+      <IceIcon name="next" size={22} solid />
     </button>
   );
 });
 
-const QueueBtn = React.memo(({ onClick, active }: { onClick: () => void; active: boolean }) => (
-  <button type="button" onClick={onClick} className={btnClass(active, 'sm')}>
-    {listMusic16}
-  </button>
-));
+const QueueBtn = React.memo(({ onClick, active }: { onClick: () => void; active: boolean }) => {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={btnClass(active, 'sm')}
+      {...named(t('kb.queue'))}
+    >
+      <IceIcon name="queue" size={18} />
+    </button>
+  );
+});
 
-const LyricsBtn = React.memo(() => {
+export const LyricsBtn = React.memo(() => {
+  const { t } = useTranslation();
   const open = useLyricsStore((s) => s.open);
   const closePanel = useLyricsStore((s) => s.close);
   const openPanel = useLyricsStore((s) => s.openPanel);
@@ -616,18 +589,20 @@ const LyricsBtn = React.memo(() => {
         else openPanel({ tab: 'lyrics', rightPanelOpen: true });
       }}
       className={btnClass(open, 'sm')}
+      {...named(t('kb.lyrics'))}
     >
-      <MicVocal size={16} />
+      <MicVocal size={18} />
     </button>
   );
 });
 
 const EqBtn = React.memo(() => {
+  const { t } = useTranslation();
   const eqEnabled = useSettingsStore((s) => s.eqEnabled);
   return (
     <EqualizerPanel>
-      <button type="button" className={btnClass(eqEnabled, 'sm')}>
-        {audioLines16}
+      <button type="button" className={btnClass(eqEnabled, 'sm')} {...named(t('eq.title'))}>
+        <IceIcon name="wave" size={18} />
       </button>
     </EqualizerPanel>
   );
@@ -659,7 +634,7 @@ export const PlaybackRateSlider = React.memo(() => {
             if (!isDefault) resetPlaybackRate();
           }}
           className={`min-w-[42px] text-right text-[13px] font-semibold tabular-nums transition-colors cursor-pointer ${
-            isDefault ? 'text-white/45' : 'text-accent hover:text-accent/80'
+            isDefault ? 'text-white/55' : 'text-accent hover:text-accent/80'
           }`}
         >
           {formatPlaybackRate(playbackRate)}
@@ -762,7 +737,7 @@ export const PitchSlider = React.memo(() => {
             if (canReset) resetPitch();
           }}
           className={`min-w-[42px] text-right text-[13px] font-semibold tabular-nums transition-colors cursor-pointer ${
-            canReset ? 'text-accent hover:text-accent/80' : 'text-white/45'
+            canReset ? 'text-accent hover:text-accent/80' : 'text-white/55'
           }`}
         >
           {formatPitchSemitones(effective)}
@@ -846,7 +821,7 @@ const SleepTimerBtn = React.memo(() => {
           sideOffset={10}
           collisionPadding={12}
           onOpenAutoFocus={(e) => e.preventDefault()}
-          className="z-[200] w-[248px] origin-bottom-right rounded-2xl app-surface p-3 outline-none"
+          className="z-[200] w-[248px] origin-bottom-right rounded-[22px] app-surface p-4 outline-none"
         >
           <div className="flex items-center justify-between px-1 pb-3">
             <p className="flex items-center gap-2 text-[14px] font-semibold text-white">
@@ -909,7 +884,7 @@ const SleepTimerBtn = React.memo(() => {
   );
 });
 
-const TuningBtn = React.memo(() => {
+export const TuningBtn = React.memo(() => {
   const { t } = useTranslation();
   const playbackRate = usePlayerStore((s) => s.playbackRate);
   const pitchSemitones = usePlayerStore((s) => s.pitchSemitones);
@@ -932,7 +907,7 @@ const TuningBtn = React.memo(() => {
           sideOffset={10}
           collisionPadding={12}
           onOpenAutoFocus={(e) => e.preventDefault()}
-          className="z-[200] w-[300px] origin-bottom-right rounded-2xl app-surface p-3 outline-none"
+          className="z-[200] w-[300px] origin-bottom-right rounded-[22px] app-surface p-4 outline-none"
         >
           <p className="flex items-center gap-2 px-1 pb-3 text-[14px] font-semibold text-white">
             <span className="text-white/60">{slidersHorizontal16}</span>
@@ -954,9 +929,11 @@ const TuningBtn = React.memo(() => {
 const EditTrackInfoDialog = React.memo(function EditTrackInfoDialog({
   track,
   onClose,
+  motion,
 }: {
   track: Track;
   onClose: () => void;
+  motion: ReturnType<typeof useLeaving<HTMLDivElement>>['props'];
 }) {
   const { t } = useTranslation();
   const { getOverride, setOverride, clearOverride } = useTrackOverridesStore();
@@ -986,14 +963,18 @@ const EditTrackInfoDialog = React.memo(function EditTrackInfoDialog({
 
   return (
     // Dense fill: inside the player bar its own blur can't reach the page behind.
-    <div className="app-surface absolute bottom-full left-0 mb-2 z-50 w-[300px] rounded-2xl bg-[#17171c]! px-4 py-3.5 animate-fade-in-scale">
+    <div
+      {...motion}
+      data-up
+      className="pop app-surface absolute bottom-full left-0 mb-2 z-50 w-[300px] rounded-[22px] bg-[#17171c]! p-4"
+    >
       <div className="flex items-center justify-between mb-3">
         <span className="text-[12px] font-semibold text-white/70">{t('track.editInfo')}</span>
         <button
           type="button"
           onClick={onClose}
           aria-label={t('common.close')}
-          className="ui-icon flex h-7 w-7 items-center justify-center rounded-full text-white/40 hover:text-white cursor-pointer"
+          className="ui-icon flex h-7 w-7 items-center justify-center rounded-full text-white/55 hover:text-white cursor-pointer"
         >
           <X size={14} />
         </button>
@@ -1001,9 +982,7 @@ const EditTrackInfoDialog = React.memo(function EditTrackInfoDialog({
 
       <div className="space-y-2">
         <div>
-          <label className="text-[10px] text-white/30 uppercase tracking-wide mb-1 block">
-            {t('track.editTitle')}
-          </label>
+          <label className="text-[13px] text-white/70 mb-1.5 block">{t('track.editTitle')}</label>
           <input
             value={titleVal}
             onChange={(e) => setTitleVal(e.target.value)}
@@ -1014,9 +993,7 @@ const EditTrackInfoDialog = React.memo(function EditTrackInfoDialog({
           />
         </div>
         <div>
-          <label className="text-[10px] text-white/30 uppercase tracking-wide mb-1 block">
-            {t('track.editArtist')}
-          </label>
+          <label className="text-[13px] text-white/70 mb-1.5 block">{t('track.editArtist')}</label>
           <input
             value={artistVal}
             onChange={(e) => setArtistVal(e.target.value)}
@@ -1031,7 +1008,7 @@ const EditTrackInfoDialog = React.memo(function EditTrackInfoDialog({
         <button
           type="button"
           onClick={handleSave}
-          className="press flex-1 h-9 rounded-full ui-accent text-[13px] font-semibold cursor-pointer"
+          className="press flex-1 h-9 rounded-full ui-primary text-[13px] font-semibold cursor-pointer"
         >
           {t('common.save')}
         </button>
@@ -1039,14 +1016,14 @@ const EditTrackInfoDialog = React.memo(function EditTrackInfoDialog({
           <button
             type="button"
             onClick={handleClear}
-            className="bar-control press h-9 px-4 rounded-full text-[13px] font-semibold text-white/70 hover:text-white cursor-pointer"
+            className="bar-control press h-9 px-4 rounded-[10px] text-[13px] font-semibold text-white/70 hover:text-white cursor-pointer"
           >
             {t('common.reset')}
           </button>
         )}
       </div>
 
-      <p className="text-[10px] text-white/20 mt-2 leading-relaxed">{t('track.editInfoHint')}</p>
+      <p className="text-[10px] text-white/55 mt-2 leading-relaxed">{t('track.editInfoHint')}</p>
     </div>
   );
 });
@@ -1061,9 +1038,9 @@ const TrackInfo = React.memo(({ onArtworkClick }: { onArtworkClick?: () => void 
 
   if (!currentTrack) {
     return (
-      <div className="flex items-center gap-3.5 flex-1 basis-0 min-w-0">
-        <div className="w-12 h-12 rounded-[10px] bg-white/[0.03] ring-1 ring-white/[0.04] shrink-0" />
-        <p className="text-[12px] text-white/18 font-medium select-none truncate">
+      <div className="flex min-w-0 items-center gap-3.5">
+        <div className="h-14 w-14 shrink-0 rounded-[12px] bg-white/[0.06]" />
+        <p className="truncate text-[14px] font-medium text-white/55 select-none">
           {t('player.nothingPlaying')}
         </p>
       </div>
@@ -1113,7 +1090,6 @@ const TrackInfoBody = React.memo(function TrackInfoBody({
   navigate: ReturnType<typeof useNavigate>;
   onArtworkClick?: () => void;
 }) {
-  const glass = useLiquidGlass();
   const openLyricsPanel = useLyricsStore((s) => s.openPanel);
   const handleArtworkClick = onArtworkClick ?? (() => openLyricsPanel({ rightPanelOpen: false }));
   const artistDisplay = useArtistDisplay(track);
@@ -1122,6 +1098,7 @@ const TrackInfoBody = React.memo(function TrackInfoBody({
   // Renaming is for tracks on disk: the edit stays local and drives the lyrics search.
   const onDisk = useCachedUrnsStore((s) => s.urns.has(track.urn));
   const [editOpen, setEditOpen] = useState(false);
+  const edit = useLeaving<HTMLDivElement>(editOpen);
   const override = useTrackOverridesStore((s) => s.getOverride(track.urn));
   const swap = useTrackSwap(track.urn, artworkSmall);
   const artistTarget =
@@ -1132,31 +1109,15 @@ const TrackInfoBody = React.memo(function TrackInfoBody({
         : null;
   return (
     <div
-      className="flex items-center gap-3 flex-1 basis-0 min-w-0 relative"
+      className="relative flex min-w-0 items-center gap-3"
       style={{ ['--swap-dir' as string]: swap.dir }}
     >
-      {editOpen && <EditTrackInfoDialog track={track} onClose={() => setEditOpen(false)} />}
+      {edit.there && (
+        <EditTrackInfoDialog track={track} motion={edit.props} onClose={() => setEditOpen(false)} />
+      )}
       <div
-        className="glass-artwork relative w-12 h-12 rounded-[10px] shrink-0 cursor-pointer transition-all duration-300 ease-[var(--ease-spring)] group/art"
-        style={{
-          ['--artwork-radius' as string]: '10px',
-          boxShadow: glass
-            ? `
-            0 1px 0 0 rgba(255,255,255,0.24) inset,
-            0 3px 6px -1px rgba(255,255,255,0.07) inset,
-            1px 0 0 0 rgba(255,255,255,0.13) inset,
-            0 -1px 0 0 rgba(0,0,0,0.50) inset,
-            -1px 0 0 0 rgba(0,0,0,0.18) inset,
-            0 0 0 0.5px rgba(255,255,255,0.09),
-            0 3px 10px rgba(0,0,0,0.28),
-            0 10px 28px rgba(0,0,0,0.30),
-            0 0 40px rgba(255,255,255,0.010)
-            `
-            : `
-            0 0 0 1px rgba(255,255,255,0.08),
-            0 3px 10px rgba(0,0,0,0.28)
-            `,
-        }}
+        data-flies
+        className="group/art relative h-14 w-14 shrink-0 cursor-pointer overflow-hidden rounded-[12px] shadow-[0_6px_18px_-4px_rgba(0,0,0,0.6)]"
         onClick={handleArtworkClick}
       >
         {/* The old cover slides out while the new one slides in from the side we're heading. */}
@@ -1177,7 +1138,7 @@ const TrackInfoBody = React.memo(function TrackInfoBody({
             className="w-full h-full object-cover track-swap-art"
           />
         ) : (
-          <div className="w-full h-full bg-white/[0.04]" />
+          <Sleeve name={track.title} />
         )}
         <div
           className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 group-hover/art:bg-black/40 group-hover/art:opacity-100 transition-all duration-200"
@@ -1194,16 +1155,16 @@ const TrackInfoBody = React.memo(function TrackInfoBody({
           </svg>
         </div>
       </div>
-      <div key={track.urn} className="min-w-0 flex-1 track-swap-text">
+      <div key={track.urn} className="min-w-0 track-swap-text">
         <div className="flex items-center gap-1.5 min-w-0 group/title">
           <p
-            className="text-[13px] text-white/90 truncate font-medium cursor-pointer hover:text-white leading-tight transition-colors"
+            className="truncate text-[14.5px] font-semibold leading-tight tracking-[-0.01em] text-white cursor-pointer"
             onClick={() => navigate(`/track/${encodeURIComponent(track.urn)}`)}
           >
             {displayTitle}
           </p>
           {track.publisher_metadata?.explicit && (
-            <span className="bar-control shrink-0 inline-flex items-center text-[8px] font-bold px-1 py-0.5 rounded text-white/35 tracking-widest uppercase leading-none">
+            <span className="bar-control shrink-0 inline-flex items-center text-[8px] font-bold px-1 py-0.5 rounded text-white/55 tracking-widest uppercase leading-none">
               E
             </span>
           )}
@@ -1215,7 +1176,7 @@ const TrackInfoBody = React.memo(function TrackInfoBody({
               title={t('track.editInfo')}
               aria-label={t('track.editInfo')}
               className={`ui-icon shrink-0 w-5 h-5 flex items-center justify-center rounded-md transition-all! duration-200 cursor-pointer opacity-0 group-hover/title:opacity-100 ${
-                editOpen ? 'opacity-100 text-accent' : 'text-white/30 hover:text-white/70'
+                editOpen ? 'opacity-100 text-accent' : 'text-white/55 hover:text-white/70'
               } ${override ? '!opacity-70' : ''}`}
             >
               <Pencil size={11} />
@@ -1223,7 +1184,7 @@ const TrackInfoBody = React.memo(function TrackInfoBody({
           )}
         </div>
         <p
-          className="text-[11px] text-white/35 truncate mt-1 flex items-center gap-1 cursor-pointer hover:text-white/55 transition-colors"
+          className="mt-1 flex items-center gap-1 truncate text-[13px] text-white/60 cursor-pointer hover:text-white transition-colors"
           onClick={artistTarget ? () => navigate(artistTarget) : undefined}
         >
           <UploadKindDot kind={artistDisplay.uploadKind} />
@@ -1231,55 +1192,13 @@ const TrackInfoBody = React.memo(function TrackInfoBody({
         </p>
       </div>
       {/* Dislike on the left, like on the right — the same order everywhere in the app. */}
-      <NowBarDislikeButton trackUrn={track.urn} />
+      {/* In the smallest window the title needs the room; the track's menu has the same action. */}
+      <span className="hidden min-[900px]:inline-flex">
+        <NowBarDislikeButton trackUrn={track.urn} />
+      </span>
       <LikeButton trackUrn={track.urn} />
       <PlaybackQualityBadge />
     </div>
-  );
-});
-
-/* ── Background glow ─────────────────────────────────────────── */
-
-const BackgroundGlow = React.memo(() => {
-  const artworkUrl = usePlayerStore((s) => s.currentTrack?.artwork_url);
-  const artwork = art(artworkUrl, 't200x200');
-  const colors = useArtworkColor(artwork);
-
-  if (!artwork) return null;
-  return (
-    <>
-      {/* Base blurred artwork */}
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          backgroundImage: `url(${artwork})`,
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
-          opacity: 0.07,
-          filter: 'blur(28px)',
-          contain: 'strict',
-          transform: 'translateZ(0)',
-          transition: 'background-image 1.2s ease-out',
-        }}
-      />
-      {/* Dominant colour left-bleed — tints the player area around the artwork */}
-      {colors && (
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 pointer-events-none"
-          style={{
-            background: `linear-gradient(90deg,
-              ${rgbToCss(colors.dominant, 0.22)} 0%,
-              ${rgbToCss(colors.dominant, 0.08)} 30%,
-              transparent 60%)`,
-            contain: 'strict',
-            transform: 'translateZ(0)',
-            transition: 'background 1.2s ease-out',
-          }}
-        />
-      )}
-    </>
   );
 });
 
@@ -1295,25 +1214,14 @@ export const NowPlayingBar = React.memo(
 
     return (
       <>
-        <div
-          data-ui="player-bar"
-          className="liquid-panel-heavy shrink-0 relative z-[50]"
-          style={{ borderTop: '1px solid rgba(255,255,255,0.07)' }}
-        >
-          <div className="absolute inset-0 overflow-hidden pointer-events-none">
-            <BackgroundGlow />
-          </div>
-          {/* Isolated layer — repaints here won't cascade to blur background */}
+        <div data-ui="player-bar" className="z-[50]">
           <div className="relative" style={{ isolation: 'isolate' }}>
             <DownloadProgressPanel />
-
-            <div className="h-[76px] flex items-center justify-between px-4 xl:px-5 gap-2 xl:gap-3 relative">
-              {/* Left: track info */}
+            <div className="relative grid h-[84px] grid-cols-[minmax(0,1fr)_minmax(200px,300px)_auto] items-center gap-3 px-4 min-[1180px]:grid-cols-[minmax(0,1fr)_minmax(280px,440px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_560px_minmax(0,1fr)] xl:gap-6">
               <TrackInfo onArtworkClick={openFs} />
 
-              {/* Center: controls */}
-              <div className="flex flex-col items-center gap-0.5 flex-[1.4] min-w-[300px] max-w-[640px]">
-                <div className="flex items-center gap-0.5">
+              <div className="flex min-w-0 flex-col items-center">
+                <div className="flex h-12 items-center gap-1">
                   <ShuffleBtn />
                   <PrevBtn />
                   <PlayPauseBtn />
@@ -1321,22 +1229,24 @@ export const NowPlayingBar = React.memo(
                   <RepeatBtn />
                 </div>
                 <div className="flex w-full items-center gap-2">
-                  <ProgressTime part="elapsed" />
+                  <ProgressTime part="played" />
                   <ProgressSlider />
                   <ProgressTime part="total" />
                 </div>
               </div>
 
-              {/* Right: volume + queue */}
-              <div className="flex items-center justify-end gap-0.5 flex-1 basis-0 min-w-0">
+              <div className="flex min-w-0 items-center justify-end gap-0.5">
                 <SleepTimerBtn />
                 <TuningBtn />
                 <EqBtn />
                 <LyricsBtn />
                 <QueueBtn onClick={onQueueToggle} active={queueOpen} />
-                <NowPlayingPanelButton className={(active) => btnClass(active, 'sm')} />
+                {/* The column itself needs this much width. */}
+                <span className="hidden lg:inline-flex">
+                  <NowPlayingPanelButton className={(active) => btnClass(active, 'sm')} />
+                </span>
                 <ControlVolumeBtn size="sm" />
-                <VolumeSlider className="w-[60px] md:w-[76px] xl:w-[92px] shrink-0" />
+                <VolumeSlider className="hidden w-[48px] min-[900px]:block lg:w-[76px] xl:w-[92px] shrink-0" />
                 <VolumeLabel />
               </div>
             </div>

@@ -9,7 +9,6 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import * as Dialog from '@radix-ui/react-dialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -17,20 +16,30 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { TrackListPage } from '../components/music/TrackListPage';
 import { TrackTableRow } from '../components/music/TrackTableRow';
+import { PlaylistEditor } from '../components/playlist/PlaylistEditor';
+import { Button } from '../components/ui/Button';
 import { CopyIconAction } from '../components/ui/CopyIconAction';
+import { Sheet } from '../components/ui/Sheet';
+import { Sleeve } from '../components/ui/Sleeve';
+import { useBurst } from '../components/ui/useBurst';
+import { Nothing, PageWait } from '../components/ui/Waiting';
 import { api } from '../lib/api';
 import { art, dateFormatted, fc } from '../lib/formatters';
 import {
+  useCreatePlaylist,
   useDeletePlaylist,
   usePlaylist,
   usePlaylistTracks,
   useUpdatePlaylistTracks,
 } from '../lib/hooks';
-import { Heart, ListMusic, Loader2, Trash2, X } from '../lib/icons';
+import { Heart, ListMusic, ListPlus, Loader2, Pencil } from '../lib/icons';
 import { getOfflinePlaylist, rememberPlaylist } from '../lib/offline-index';
+import { PLAYLIST_LIMIT } from '../lib/playlist-append';
+import { saveFailure } from '../lib/playlist-save';
 import { getAppMode } from '../stores/app-status';
 import { useAuthStore } from '../stores/auth';
 import type { Track } from '../stores/player';
+import { usePlaylistDraftStore } from '../stores/playlist-draft';
 
 /* ── Playlist Like chip (compact icon+count) ─────────────── */
 
@@ -72,9 +81,14 @@ const PlaylistLikeBtn = React.memo(
       }
     };
 
+    const ref = useRef<HTMLButtonElement>(null);
+    useBurst(ref, liked);
+
     return (
       <button
+        ref={ref}
         type="button"
+        data-ice-burst
         onClick={toggle}
         aria-label={t('tray.like')}
         aria-pressed={liked}
@@ -82,18 +96,12 @@ const PlaylistLikeBtn = React.memo(
           liked ? 'text-accent' : 'text-white/60 hover:text-white'
         }`}
       >
-        <Heart
-          size={22}
-          fill={liked ? 'currentColor' : 'none'}
-          className={liked ? 'heart-pop' : ''}
-        />
+        <Heart size={22} fill={liked ? 'currentColor' : 'none'} />
         {localCount > 0 && <span>{fc(localCount)}</span>}
       </button>
     );
   },
 );
-
-/* ── Copy-link icon button (inline for the rail) ────────── */
 
 /* ── Sortable row for own playlists (drag anywhere on the row) ── */
 
@@ -164,6 +172,8 @@ export const PlaylistPage = React.memo(() => {
   } = usePlaylistTracks(urn);
   const updateTracks = useUpdatePlaylistTracks(urn);
   const deletePlaylist = useDeletePlaylist();
+  const createPlaylist = useCreatePlaylist();
+  const editing = usePlaylistDraftStore((s) => !!urn && !!s.open[urn]);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   // The last copy seen online opens the page at once (and without a network); the server
@@ -207,15 +217,17 @@ export const PlaylistPage = React.memo(() => {
       pendingMutationRef.current = true;
       clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = setTimeout(() => {
+        const urns = (list: Track[]) => list.map((x) => x.urn);
         updateTracks.mutate(
-          tracks.map((t) => t.urn),
+          { base: urns(serverTracks), mine: urns(tracks) },
           {
             onSuccess: () => {
               pendingMutationRef.current = false;
               if (successMsg) toast.success(successMsg);
             },
-            onError: () => {
+            onError: (error) => {
               pendingMutationRef.current = false;
+              toast.error(saveFailure(error));
               // Revert to server state on error
               setLocalTracks(serverTracks);
             },
@@ -263,26 +275,18 @@ export const PlaylistPage = React.memo(() => {
 
   if (!playlist && playlistFailed) {
     return (
-      <div className="h-full flex flex-col items-center justify-center gap-3">
-        <p className="text-[14px] text-white/50">
-          {getAppMode() === 'offline' ? t('offline.playlistNotSaved') : t('trackList.loadFailed')}
-        </p>
-        <button
-          type="button"
-          onClick={() => void refetchPlaylist()}
-          className="press h-9 rounded-full bar-control px-4 text-[13px] font-semibold text-white/85 cursor-pointer"
-        >
+      <Nothing
+        icon={<ListMusic size={40} />}
+        title={t(getAppMode() === 'offline' ? 'offline.playlistNotSaved' : 'trackList.loadFailed')}
+      >
+        <Button kind="main" className="px-5" onClick={() => void refetchPlaylist()}>
           {t('common.retry')}
-        </button>
-      </div>
+        </Button>
+      </Nothing>
     );
   }
   if (!playlist) {
-    return (
-      <div className="h-full flex items-center justify-center">
-        <Loader2 size={24} className="text-white/15 animate-spin" />
-      </div>
-    );
+    return <PageWait />;
   }
   const cover = art(playlist.artwork_url, 't500x500') ?? art(tracks[0]?.artwork_url, 't500x500');
 
@@ -290,149 +294,167 @@ export const PlaylistPage = React.memo(() => {
     deletePlaylist.mutate(playlist.urn, {
       onSuccess: () => {
         toast.success(t('playlist.deleted'));
+        usePlaylistDraftStore.getState().close(playlist.urn);
         navigate(-1);
       },
     });
   };
 
-  const iconBtn =
-    'w-10 h-10 rounded-full flex items-center justify-center cursor-pointer transition-colors';
+  const askDelete = () => setShowDeleteConfirm(true);
+  const copyToMine = () =>
+    createPlaylist.mutate(
+      {
+        title: playlist.title,
+        sharing: 'private',
+        trackUrns: tracks.slice(0, PLAYLIST_LIMIT).map((x) => x.urn),
+      },
+      {
+        onSuccess: (made) => {
+          toast.success(t(made?.urn ? 'playlist.copied' : 'playlist.createdSoon'));
+          if (made?.urn) navigate(`/playlist/${encodeURIComponent(made.urn)}`);
+        },
+      },
+    );
 
   return (
     <>
-      <TrackListPage
-        // The API sends ALBUM / EP / SINGLE / COMPILATION / PLAYLIST: show it in the app's language.
-        kind={t(`artist.kind.${(playlist.playlist_type ?? '').toLowerCase()}`, {
-          defaultValue: t('sidebar.playlist'),
-        })}
-        title={playlist.title}
-        colorFrom={cover}
-        tile={
-          cover ? (
-            <img src={cover} alt="" className="w-full h-full object-cover" />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center bg-white/[0.06]">
-              <ListMusic size={56} className="text-white/30" />
-            </div>
-          )
-        }
-        subtitle={
-          <button
-            type="button"
-            onClick={() => navigate(`/user/${encodeURIComponent(playlist.user.urn)}`)}
-            className="inline-flex items-center gap-2 font-semibold hover:underline cursor-pointer"
-          >
-            {playlist.user.avatar_url && (
-              <img
-                src={art(playlist.user.avatar_url, 'small') ?? ''}
-                alt=""
-                className="w-6 h-6 rounded-full"
-              />
-            )}
-            {playlist.user.username}
-            {playlist.created_at && (
-              <span className="font-normal text-white/60">
-                · {dateFormatted(playlist.created_at)}
-              </span>
-            )}
-          </button>
-        }
-        description={playlist.description ?? undefined}
-        tracks={tracks}
-        totalCount={playlist.track_count ?? tracks.length}
-        onRetry={tracksFailed && !isFetchNextPageError ? () => void refetchTracks() : undefined}
-        onRetryMore={
-          isFetchNextPageError && fetchStatus === 'idle'
-            ? () => void fetchNextPage({ cancelRefetch: false })
-            : undefined
-        }
-        downloadable
-        actions={
-          <>
-            <PlaylistLikeBtn playlistUrn={playlist.urn} count={playlist.likes_count} />
-            <CopyIconAction url={playlist.permalink_url} variant="round" />
-            {isOwner && (
-              <button
-                type="button"
-                onClick={() => setShowDeleteConfirm(true)}
-                title={t('playlist.delete')}
-                aria-label={t('playlist.delete')}
-                className={`${iconBtn} text-white/60 hover:text-red-400`}
-              >
-                <Trash2 size={22} />
-              </button>
-            )}
-          </>
-        }
-        renderRows={
-          canEditTracks
-            ? (shown) => (
-                <DndContext
-                  sensors={sensors}
-                  collisionDetection={closestCenter}
-                  onDragEnd={handleDragEnd}
-                >
-                  <SortableContext
-                    items={shown.map((x) => x.urn)}
-                    strategy={verticalListSortingStrategy}
+      {editing && isOwner && livePlaylist ? (
+        <PlaylistEditor playlist={livePlaylist} onDelete={askDelete} />
+      ) : (
+        <TrackListPage
+          // The API sends ALBUM / EP / SINGLE / COMPILATION / PLAYLIST: show it in the app's language.
+          kind={t(`artist.kind.${(playlist.playlist_type ?? '').toLowerCase()}`, {
+            defaultValue: t('sidebar.playlist'),
+          })}
+          title={playlist.title}
+          colorFrom={cover}
+          tile={
+            cover ? (
+              <img src={cover} alt="" className="w-full h-full object-cover" />
+            ) : (
+              <Sleeve name={playlist.title} />
+            )
+          }
+          subtitle={
+            <button
+              type="button"
+              onClick={() => navigate(`/user/${encodeURIComponent(playlist.user.urn)}`)}
+              className="inline-flex items-center gap-2 font-semibold hover:underline cursor-pointer"
+            >
+              {playlist.user.avatar_url && (
+                <img
+                  src={art(playlist.user.avatar_url, 'small') ?? ''}
+                  alt=""
+                  className="w-6 h-6 rounded-full"
+                />
+              )}
+              {playlist.user.username}
+              {playlist.created_at && (
+                <span className="font-normal text-white/60">
+                  · {dateFormatted(playlist.created_at)}
+                </span>
+              )}
+            </button>
+          }
+          description={playlist.description ?? undefined}
+          tracks={tracks}
+          totalCount={playlist.track_count ?? tracks.length}
+          onRetry={tracksFailed && !isFetchNextPageError ? () => void refetchTracks() : undefined}
+          onRetryMore={
+            isFetchNextPageError && fetchStatus === 'idle'
+              ? () => void fetchNextPage({ cancelRefetch: false })
+              : undefined
+          }
+          downloadable
+          actions={
+            <>
+              <PlaylistLikeBtn playlistUrn={playlist.urn} count={playlist.likes_count} />
+              <CopyIconAction url={playlist.permalink_url} variant="round" />
+              {isOwner ? (
+                livePlaylist && (
+                  <Button
+                    className="ml-1 px-4"
+                    icon={<Pencil size={17} />}
+                    onClick={() => usePlaylistDraftStore.getState().edit(playlist.urn)}
                   >
-                    {shown.map((track, i) => (
-                      <SortableRow
-                        key={track.urn}
-                        track={track}
-                        index={i}
-                        queue={shown}
-                        onRemove={handleRemoveTrack}
-                        removeLabel={t('playlist.removeTrack')}
-                      />
-                    ))}
-                  </SortableContext>
-                </DndContext>
-              )
-            : undefined
-        }
-        footer={
-          isFetchingNextPage ? (
-            <div className="flex justify-center py-4">
-              <Loader2 size={20} className="animate-spin text-white/30" />
-            </div>
-          ) : null
-        }
-      />
+                    {t('playlist.edit')}
+                  </Button>
+                )
+              ) : (
+                <Button
+                  kind="quiet"
+                  icon={<ListPlus size={22} />}
+                  title={t('playlist.copyMine')}
+                  aria-label={t('playlist.copyMine')}
+                  disabled={!onlineReady || hasNextPage || createPlaylist.isPending}
+                  onClick={copyToMine}
+                />
+              )}
+            </>
+          }
+          renderRows={
+            canEditTracks
+              ? (shown) => (
+                  <DndContext
+                    sensors={sensors}
+                    collisionDetection={closestCenter}
+                    onDragEnd={handleDragEnd}
+                  >
+                    <SortableContext
+                      items={shown.map((x) => x.urn)}
+                      strategy={verticalListSortingStrategy}
+                    >
+                      {shown.map((track, i) => (
+                        <SortableRow
+                          key={track.urn}
+                          track={track}
+                          index={i}
+                          queue={shown}
+                          onRemove={handleRemoveTrack}
+                          removeLabel={t('playlist.removeTrack')}
+                        />
+                      ))}
+                    </SortableContext>
+                  </DndContext>
+                )
+              : undefined
+          }
+          footer={
+            isFetchingNextPage ? (
+              <div className="flex justify-center py-4">
+                <Loader2 size={20} className="animate-spin text-white/55" />
+              </div>
+            ) : null
+          }
+        />
+      )}
 
       {/* ── Delete confirmation ────────────────────── */}
-      <Dialog.Root open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
-        <Dialog.Portal>
-          {/* Same frame as the other dialogs (Import, Tune wave): big title, round buttons. */}
-          <Dialog.Overlay className="fixed inset-0 z-[80] bg-black/65 animate-fade-in" />
-          <Dialog.Content className="fixed z-[80] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[460px] max-w-[94vw] rounded-2xl app-surface p-7 outline-none">
-            <div className="flex items-start justify-between gap-4 mb-3">
-              <Dialog.Title className="text-[24px] font-bold text-white tracking-tight">
-                {t('playlist.delete')}
-              </Dialog.Title>
-              <Dialog.Close className="w-9 h-9 -mr-2 rounded-full flex items-center justify-center text-white/60 hover:text-white ui-icon cursor-pointer">
-                <X size={20} />
-              </Dialog.Close>
-            </div>
-            <Dialog.Description className="text-[15px] text-white/65 leading-relaxed">
-              {t('playlist.deleteConfirm', { title: playlist.title })}
-            </Dialog.Description>
-            <div className="flex items-center justify-end gap-4 mt-7">
-              <Dialog.Close className="text-[15px] font-bold text-white/70 hover:text-white cursor-pointer">
-                {t('common.cancel')}
-              </Dialog.Close>
-              <button
-                type="button"
-                onClick={handleDelete}
-                disabled={deletePlaylist.isPending}
-                className="press h-12 px-7 rounded-full ui-destructive text-[15px] font-bold cursor-pointer"
-              >
-                {deletePlaylist.isPending ? t('common.loading') : t('playlist.delete')}
-              </button>
-            </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+      <Sheet
+        open={showDeleteConfirm}
+        onOpenChange={setShowDeleteConfirm}
+        title={t('playlist.delete')}
+        width={460}
+        footer={
+          <>
+            <Button kind="quiet" className="-ml-3 px-3" onClick={() => setShowDeleteConfirm(false)}>
+              {t('common.cancel')}
+            </Button>
+            <button
+              type="button"
+              onClick={handleDelete}
+              disabled={deletePlaylist.isPending}
+              className="press ui-destructive h-[var(--control)] rounded-[12px] px-5 text-[14px] font-semibold cursor-pointer"
+            >
+              {deletePlaylist.isPending ? t('common.loading') : t('playlist.delete')}
+            </button>
+          </>
+        }
+      >
+        <p className="text-[15px] leading-relaxed text-white/75">
+          {t('playlist.deleteConfirm', { title: playlist.title })}
+        </p>
+      </Sheet>
     </>
   );
 });

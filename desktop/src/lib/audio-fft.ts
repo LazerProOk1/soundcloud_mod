@@ -1,8 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
-export const FFT_BIN_COUNT = 64;
-
 type FftListener = (bins: readonly number[]) => void;
 
 const listeners = new Set<FftListener>();
@@ -11,29 +9,6 @@ let startPromise: Promise<void> | null = null;
 
 function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
-
-export function readAccentRgb(): [number, number, number] {
-  if (typeof window === 'undefined') return [255, 85, 0];
-  const raw = getComputedStyle(document.documentElement).getPropertyValue('--color-accent').trim();
-  if (raw.startsWith('#')) {
-    const hex = raw.slice(1);
-    const v =
-      hex.length === 3
-        ? hex
-            .split('')
-            .map((c) => c + c)
-            .join('')
-        : hex;
-    return [
-      Number.parseInt(v.slice(0, 2), 16) || 255,
-      Number.parseInt(v.slice(2, 4), 16) || 85,
-      Number.parseInt(v.slice(4, 6), 16) || 0,
-    ];
-  }
-  const m = raw.match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
-  if (m) return [+m[1], +m[2], +m[3]];
-  return [255, 85, 0];
 }
 
 // Bumped on every stop so a start that is still awaiting can tell it was cancelled.
@@ -70,6 +45,14 @@ function stopBridge() {
   if (isTauriRuntime()) {
     invoke('audio_set_analyser', { enabled: false }).catch(() => {});
   }
+}
+
+// A hidden window draws nothing: the sound is not taken apart for it.
+if (typeof document !== 'undefined' && isTauriRuntime()) {
+  document.addEventListener('visibilitychange', () => {
+    if (listeners.size > 0)
+      invoke('audio_set_analyser', { enabled: !document.hidden }).catch(() => {});
+  });
 }
 
 /**

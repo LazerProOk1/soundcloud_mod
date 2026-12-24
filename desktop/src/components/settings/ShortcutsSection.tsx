@@ -9,7 +9,7 @@ import {
 } from '../../lib/global-shortcut-runtime';
 import { useMyPlaylists } from '../../lib/hooks';
 import { useAuthStore } from '../../stores/auth';
-import { SettingRow, SettingsSection } from './SettingsKit';
+import { SettingRow, SettingsGroup, SettingsSection } from './SettingsKit';
 
 const controlStyle = 'bar-control rounded-lg px-3 py-1.5 text-[13px] text-white/85';
 const errorKeys = [
@@ -93,7 +93,7 @@ function ShortcutRow({ action }: { action: ShortcutAction }) {
           {t(`shortcuts.errors.${status}`)}
         </p>
       )}
-      <p className="text-[12px] text-white/50">
+      <p className="text-[12px] text-white/62">
         {t(active ? 'shortcuts.active' : 'shortcuts.inactive', { key: active })}
       </p>
     </SettingRow>
@@ -142,7 +142,7 @@ function PlaylistDestination({ owner }: { owner: string }) {
         )}
       </div>
       {isError && (
-        <p role="status" className="text-[12px] text-white/50">
+        <p role="status" className="text-[12px] text-white/62">
           {t('shortcuts.actionFailed')}
         </p>
       )}
@@ -156,22 +156,24 @@ export function ShortcutsSection() {
   const owner = useAuthStore((s) => s.user?.urn);
   return (
     <SettingsSection id="shortcuts" title={t('shortcuts.title')} desc={t('shortcuts.description')}>
-      {status === 'ready' ? (
-        <>
-          {SHORTCUT_ACTIONS.map((action) => (
-            <ShortcutRow key={action} action={action} />
-          ))}
-          {owner ? (
-            <PlaylistDestination owner={owner} />
-          ) : (
-            <p className="text-[12px] text-white/50">{t('shortcuts.signIn')}</p>
-          )}
-        </>
-      ) : (
-        <p role="status" className="text-[13px] text-white/60">
-          {t(status === 'loading' ? 'shortcuts.loading' : 'shortcuts.errors.unavailable')}
-        </p>
-      )}
+      <SettingsGroup>
+        {status === 'ready' ? (
+          <>
+            {SHORTCUT_ACTIONS.map((action) => (
+              <ShortcutRow key={action} action={action} />
+            ))}
+            {owner ? (
+              <PlaylistDestination owner={owner} />
+            ) : (
+              <p className="text-[12px] text-white/62">{t('shortcuts.signIn')}</p>
+            )}
+          </>
+        ) : (
+          <p role="status" className="text-[13px] text-white/60">
+            {t(status === 'loading' ? 'shortcuts.loading' : 'shortcuts.errors.unavailable')}
+          </p>
+        )}
+      </SettingsGroup>
     </SettingsSection>
   );
 }

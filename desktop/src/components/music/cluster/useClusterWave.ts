@@ -1,7 +1,8 @@
-import { type UseQueryResult, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { api } from '../../../lib/api';
 import { hydrateByIds, type RecommendResult } from '../../../lib/soundwave';
 import { getArtistDisplay } from '../../../lib/track-display';
+import { keepWave, lastWave } from '../../../lib/wave-shelf';
 import type { Track } from '../../../stores/player';
 import type { ClusterData, ClusterHydrated, ClusterId, ClusterResponseDto } from './types';
 
@@ -30,27 +31,48 @@ export interface UseClusterWaveOptions {
   url: string | null;
   enabled?: boolean;
   staleMs?: number;
-  gcMs?: number;
+  /** Under this name the wave stays on disk and is there at once the next time. */
+  keepAs?: string;
 }
 
-export function useClusterWave(opts: UseClusterWaveOptions): UseQueryResult<ClusterData> {
-  return useQuery<ClusterData>({
-    queryKey: opts.queryKey,
-    enabled: opts.enabled !== false && !!opts.url,
-    staleTime: opts.staleMs ?? STALE_MS,
-    gcTime: opts.gcMs ?? GC_MS,
-    queryFn: () => fetchAndHydrate(opts.url!),
+export function useClusterWave({
+  queryKey,
+  url,
+  enabled = true,
+  staleMs,
+  keepAs,
+}: UseClusterWaveOptions) {
+  const fresh = useQuery<ClusterData>({
+    queryKey,
+    enabled: enabled && !!url,
+    staleTime: staleMs ?? STALE_MS,
+    gcTime: GC_MS,
+    queryFn: async () => {
+      const data = await fetchAndHydrate(url!);
+      if (keepAs && data.allTracks.length > 0) void keepWave(keepAs, data);
+      return data;
+    },
   });
+  const kept = useQuery({
+    queryKey: ['wave-shelf', keepAs],
+    enabled: enabled && !!keepAs,
+    staleTime: Number.POSITIVE_INFINITY,
+    queryFn: () => lastWave(keepAs!),
+  });
+  const data = fresh.data?.allTracks.length ? fresh.data : (kept.data ?? fresh.data);
+  return { data, isLoading: !data && fresh.isLoading, isFetching: fresh.isFetching };
 }
 
 export async function fetchAndHydrate(url: string): Promise<ClusterData> {
-  const dto = await api<ClusterResponseDto>(url).catch(
-    () => ({ clusters: [] }) as ClusterResponseDto,
-  );
+  let failed = false;
+  const dto = await api<ClusterResponseDto>(url).catch(() => {
+    failed = true;
+    return { clusters: [] } as ClusterResponseDto;
+  });
 
   const uniqueIds = collectUniqueIds(dto);
   if (uniqueIds.length === 0) {
-    return { clusters: [], allTracks: [] };
+    return { clusters: [], allTracks: [], failed };
   }
 
   const fakeRecs: RecommendResult[] = uniqueIds.map((id) => ({ id }));

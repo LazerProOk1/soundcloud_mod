@@ -3,20 +3,25 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PlaylistCard } from '../components/music/PlaylistCard';
 import { TrackTableRow } from '../components/music/TrackTableRow';
+import { SearchStart } from '../components/search/SearchStart';
+import { TopResult } from '../components/search/TopResult';
+import '../components/search/search.css';
+import { Button } from '../components/ui/Button';
+import { PageLight } from '../components/ui/PageLight';
 import { Segmented } from '../components/ui/Segmented';
 import { VirtualList } from '../components/ui/VirtualList';
+import { CardsWait, Nothing, RowsWait } from '../components/ui/Waiting';
 import { UserCard } from '../components/user/UserCard';
 import { api } from '../lib/api';
+import { art } from '../lib/formatters';
 import {
   useInfiniteScroll,
   useSearchPlaylists,
   useSearchTracks,
   useSearchUsers,
 } from '../lib/hooks';
-import { Clock, ExternalLink, Loader2, Search as SearchIcon, Trash2, X } from '../lib/icons';
+import { LinkIcon, Loader2, Search as SearchIcon, WifiOff, X } from '../lib/icons';
 import { useSearchHistoryStore } from '../stores/searchHistory';
-
-/* ── Components ───────────────────────────────────────────── */
 
 /* ── URL Detection ───────────────────────────────────────── */
 
@@ -29,18 +34,17 @@ function isSoundCloudUrl(input: string): boolean {
 /* ── Resolve Card ────────────────────────────────────────── */
 
 function ResolveCard({ url, onDone }: { url: string; onDone: () => void }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
-  const [state, setState] = useState<'loading' | 'error' | 'success'>('loading');
-  const [errorMsg, setErrorMsg] = useState('');
+  const [failed, setFailed] = useState<'link' | 'server' | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    setState('loading');
+    setFailed(null);
 
     api<{ kind: string; urn: string }>(`/resolve?url=${encodeURIComponent(url.trim())}`)
       .then((res) => {
         if (cancelled) return;
-        setState('success');
         const kind = res.kind;
         const urn = res.urn;
         if (kind === 'track') {
@@ -50,15 +54,14 @@ function ResolveCard({ url, onDone }: { url: string; onDone: () => void }) {
         } else if (kind === 'user') {
           navigate(`/user/${encodeURIComponent(urn)}`);
         } else {
-          setErrorMsg(`Unknown resource: ${kind}`);
-          setState('error');
+          setFailed('link');
+          return;
         }
         onDone();
       })
       .catch((e) => {
         if (cancelled) return;
-        setErrorMsg(e?.body ? 'Link not found' : 'Failed to resolve');
-        setState('error');
+        setFailed(e?.body ? 'link' : 'server');
       });
 
     return () => {
@@ -67,86 +70,37 @@ function ResolveCard({ url, onDone }: { url: string; onDone: () => void }) {
   }, [url, navigate, onDone]);
 
   return (
-    <div className="max-w-lg mx-auto mt-12 animate-fade-in-up">
-      <div className="ui-card rounded-3xl p-6">
-        <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-accent/10 flex items-center justify-center shrink-0">
-            <ExternalLink size={20} className="text-accent" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-[13px] font-semibold text-white/80">
-              {state === 'loading'
-                ? 'Resolving link...'
-                : state === 'error'
-                  ? 'Could not resolve'
-                  : 'Redirecting...'}
-            </p>
-            <p className="text-[11px] text-white/30 truncate mt-0.5">{url.trim()}</p>
-          </div>
-          {state === 'loading' && (
-            <Loader2 size={20} className="text-accent animate-spin shrink-0" />
-          )}
-        </div>
-        {state === 'error' && <p className="text-[12px] text-red-400/70 mt-3 pl-16">{errorMsg}</p>}
-      </div>
+    <div role="status">
+      <Nothing
+        icon={failed ? <LinkIcon size={40} /> : <Loader2 size={40} className="animate-spin" />}
+        title={t(failed ? 'search.linkFailed' : 'search.linkOpening')}
+        desc={failed ? t(failed === 'link' ? 'search.linkNotFound' : 'search.error') : url.trim()}
+      />
     </div>
   );
 }
 
-/* ── Search History ──────────────────────────────────────── */
-
-const SearchHistory = React.memo(function SearchHistory({
-  onSelect,
-}: {
-  onSelect: (query: string) => void;
-}) {
+function Failed({ text, onRetry }: { text: string; onRetry: () => void }) {
   const { t } = useTranslation();
-  const { queries, removeQuery, clearHistory } = useSearchHistoryStore();
-
-  if (queries.length === 0) return null;
-
   return (
-    <div className="max-w-2xl mx-auto animate-fade-in-up">
-      <div className="flex items-center justify-between mb-3 px-1">
-        <span className="text-[12px] font-semibold text-white/30 uppercase tracking-wider">
-          {t('search.history')}
-        </span>
-        <button
-          type="button"
-          onClick={clearHistory}
-          className="flex items-center gap-1.5 text-[11px] text-white/25 hover:text-white/60 transition-colors cursor-pointer"
-        >
-          <Trash2 size={11} />
-          {t('search.clearHistory')}
-        </button>
-      </div>
-      <div className="flex flex-col gap-0.5">
-        {queries.map((query) => (
-          <div
-            key={query}
-            className="group flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/[0.04] transition-all duration-200 cursor-pointer"
-            onClick={() => onSelect(query)}
-          >
-            <Clock size={13} className="text-white/20 shrink-0" />
-            <span className="flex-1 text-[13px] text-white/60 group-hover:text-white/90 transition-colors truncate">
-              {query}
-            </span>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                removeQuery(query);
-              }}
-              className="opacity-0 group-hover:opacity-100 w-5 h-5 flex items-center justify-center text-white/20 hover:text-white/60 transition-all cursor-pointer shrink-0"
-            >
-              <X size={11} />
-            </button>
-          </div>
-        ))}
-      </div>
-    </div>
+    <Nothing icon={<WifiOff size={40} />} title={text}>
+      <Button kind="main" className="px-5" onClick={onRetry}>
+        {t('common.retry')}
+      </Button>
+    </Nothing>
   );
-});
+}
+
+function NotFound({ query }: { query: string }) {
+  const { t } = useTranslation();
+  return (
+    <Nothing
+      icon={<SearchIcon size={40} />}
+      title={t('search.noResults')}
+      desc={t('search.noResultsDesc', { query })}
+    />
+  );
+}
 
 /* ── Isolated Search Results ──────────────────────────────── */
 
@@ -162,30 +116,29 @@ const SearchTracksTab = React.memo(function SearchTracksTab({ query }: { query: 
   return (
     <div className="min-h-[400px]">
       {tracksQuery.isLoading ? (
-        <div className="flex justify-center py-20">
-          <Loader2 size={32} className="animate-spin text-white/20" />
-        </div>
+        <RowsWait count={10} />
       ) : tracksQuery.isError ? (
-        <div className="py-20 text-center text-red-400/60 text-sm">
-          {t('search.error', 'Search failed. Try again.')}
-        </div>
+        <Failed text={t('search.error')} onRetry={() => void tracksQuery.refetch()} />
       ) : tracksQuery.tracks.length === 0 ? (
-        <div className="py-20 text-center text-white/30">{t('search.noResults')}</div>
+        <NotFound query={query} />
       ) : (
-        <VirtualList
-          items={tracksQuery.tracks}
-          rowHeight={56}
-          overscan={8}
-          disabled={tracksQuery.tracks.length < 40}
-          getItemKey={(track) => track.urn}
-          renderItem={(track, index) => (
-            <TrackTableRow track={track} index={index} queue={tracksQuery.tracks} />
-          )}
-        />
+        <>
+          <TopResult track={tracksQuery.tracks[0]} queue={tracksQuery.tracks} query={query} />
+          <VirtualList
+            items={tracksQuery.tracks.slice(1)}
+            rowHeight={56}
+            overscan={8}
+            disabled={tracksQuery.tracks.length < 40}
+            getItemKey={(track) => track.urn}
+            renderItem={(track, index) => (
+              <TrackTableRow track={track} index={index + 1} queue={tracksQuery.tracks} />
+            )}
+          />
+        </>
       )}
       <div ref={sentinelRef} className="h-20 flex items-center justify-center mt-6">
         {tracksQuery.isFetchingNextPage && (
-          <Loader2 size={24} className="text-white/20 animate-spin" />
+          <Loader2 size={24} className="text-white/55 animate-spin" />
         )}
       </div>
     </div>
@@ -204,24 +157,14 @@ const SearchPlaylistsTab = React.memo(function SearchPlaylistsTab({ query }: { q
   return (
     <div className="min-h-[400px]">
       {playlistsQuery.isLoading ? (
-        <div className="flex justify-center py-20">
-          <Loader2 size={32} className="animate-spin text-white/20" />
-        </div>
+        <CardsWait />
       ) : playlistsQuery.isError ? (
-        <div className="py-20 flex flex-col items-center gap-4">
-          <div className="text-white/25 text-sm">
-            {t('search.playlistsUnavailable', 'Поиск по плейлистам временно недоступен')}
-          </div>
-          <button
-            type="button"
-            onClick={() => playlistsQuery.refetch()}
-            className="px-4 py-2 rounded-full text-[12px] font-medium bar-control text-white/50 hover:text-white/80 transition-all duration-200 cursor-pointer"
-          >
-            {t('common.retry', 'Повторить')}
-          </button>
-        </div>
+        <Failed
+          text={t('search.playlistsUnavailable')}
+          onRetry={() => void playlistsQuery.refetch()}
+        />
       ) : playlistsQuery.playlists.length === 0 ? (
-        <div className="py-20 text-center text-white/30">{t('search.noResults')}</div>
+        <NotFound query={query} />
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6">
           {playlistsQuery.playlists.map((p, i) => (
@@ -231,7 +174,7 @@ const SearchPlaylistsTab = React.memo(function SearchPlaylistsTab({ query }: { q
       )}
       <div ref={sentinelRef} className="h-20 flex items-center justify-center mt-6">
         {playlistsQuery.isFetchingNextPage && (
-          <Loader2 size={24} className="text-white/20 animate-spin" />
+          <Loader2 size={24} className="text-white/55 animate-spin" />
         )}
       </div>
     </div>
@@ -250,15 +193,11 @@ const SearchUsersTab = React.memo(function SearchUsersTab({ query }: { query: st
   return (
     <div className="min-h-[400px]">
       {usersQuery.isLoading ? (
-        <div className="flex justify-center py-20">
-          <Loader2 size={32} className="animate-spin text-white/20" />
-        </div>
+        <CardsWait round />
       ) : usersQuery.isError ? (
-        <div className="py-20 text-center text-red-400/60 text-sm">
-          {t('search.error', 'Search failed. Try again.')}
-        </div>
+        <Failed text={t('search.error')} onRetry={() => void usersQuery.refetch()} />
       ) : usersQuery.users.length === 0 ? (
-        <div className="py-20 text-center text-white/30">{t('search.noResults')}</div>
+        <NotFound query={query} />
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
           {usersQuery.users.map((u, i) => (
@@ -268,19 +207,9 @@ const SearchUsersTab = React.memo(function SearchUsersTab({ query }: { query: st
       )}
       <div ref={sentinelRef} className="h-20 flex items-center justify-center mt-6">
         {usersQuery.isFetchingNextPage && (
-          <Loader2 size={24} className="text-white/20 animate-spin" />
+          <Loader2 size={24} className="text-white/55 animate-spin" />
         )}
       </div>
-    </div>
-  );
-});
-
-const SearchEmpty = React.memo(function SearchEmpty() {
-  const { t } = useTranslation();
-  return (
-    <div className="flex flex-col items-center justify-center h-[400px] text-white/20">
-      <SearchIcon size={48} className="mb-4 opacity-50" />
-      <p className="text-sm font-medium">{t('search.hint')}</p>
     </div>
   );
 });
@@ -359,89 +288,71 @@ export const Search = React.memo(() => {
     { id: 'users', label: t('search.users') },
   ] as const;
 
-  const historyQueries = useSearchHistoryStore((s) => s.queries);
-  const showHistory = !inputValue && !resolveUrl && historyQueries.length > 0;
-  const showEmpty = !inputValue && !resolveUrl && historyQueries.length === 0;
+  // The light of the page is the light of the first find.
+  const first = useSearchTracks(activeTab === 'tracks' ? debouncedQuery : '').tracks[0];
 
   return (
-    <div className="p-6 pb-4 space-y-8">
-      {/* Search Input */}
-      <div className="relative max-w-2xl mx-auto">
-        <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none">
-          {isUrl ? (
-            <ExternalLink size={20} className="text-accent" />
-          ) : (
-            <SearchIcon size={20} className="text-white/40" />
+    <div className="relative">
+      <PageLight cover={art(first?.artwork_url, 't300x300')} />
+      <div className="search-page space-y-10">
+        <div className="search-line">
+          <input
+            type="text"
+            value={inputValue}
+            data-long={inputValue.length > 18 || undefined}
+            onChange={(e) => setInputValue(e.target.value)}
+            onKeyDown={handleKeyDown}
+            onPaste={handlePaste}
+            placeholder={t('search.placeholder')}
+            aria-label={t('nav.search')}
+            autoFocus
+          />
+          {inputValue && (
+            <Button
+              kind="quiet"
+              title={t('common.clear')}
+              aria-label={t('common.clear')}
+              icon={<X size={24} />}
+              onClick={() => {
+                setInputValue('');
+                setResolveUrl(null);
+              }}
+            />
+          )}
+          {isUrl && !resolveUrl && (
+            <p className="absolute top-full left-0 mt-1 flex items-center gap-2 text-[14px] text-white/75">
+              <LinkIcon size={15} />
+              {t('search.pressEnterToOpen')}
+            </p>
           )}
         </div>
-        <input
-          type="text"
-          value={inputValue}
-          onChange={(e) => setInputValue(e.target.value)}
-          onKeyDown={handleKeyDown}
-          onPaste={handlePaste}
-          placeholder={t('search.placeholder')}
-          className={`h-12 w-full rounded-full bar-control pl-12 pr-12 text-[16px] text-white transition-colors placeholder:text-white/35 ${
-            isUrl
-              ? 'outline outline-[var(--color-accent)]'
-              : 'outline-none focus:outline focus:outline-white/25'
-          }`}
-          autoFocus
-        />
-        {inputValue && (
-          <button
-            type="button"
-            onClick={() => {
+
+        {debouncedQuery && (
+          <Segmented value={activeTab} options={[...tabs]} onChange={setActiveTab} />
+        )}
+
+        {resolveUrl && (
+          <ResolveCard
+            url={resolveUrl}
+            onDone={() => {
               setInputValue('');
               setResolveUrl(null);
             }}
-            className="absolute inset-y-0 right-4 flex items-center text-white/30 hover:text-white cursor-pointer transition-colors"
-          >
-            <X size={18} />
-          </button>
+          />
         )}
-        {isUrl && !resolveUrl && (
-          <div className="absolute -bottom-7 left-0 text-[11px] text-accent/60 flex items-center gap-1.5">
-            <ExternalLink size={10} />
-            {t('search.pressEnterToOpen')}
-          </div>
+
+        {!inputValue && !resolveUrl && <SearchStart onPick={handleHistorySelect} />}
+
+        {!resolveUrl && debouncedQuery && activeTab === 'tracks' && (
+          <SearchTracksTab query={debouncedQuery} />
+        )}
+        {!resolveUrl && debouncedQuery && activeTab === 'playlists' && (
+          <SearchPlaylistsTab query={debouncedQuery} />
+        )}
+        {!resolveUrl && debouncedQuery && activeTab === 'users' && (
+          <SearchUsersTab query={debouncedQuery} />
         )}
       </div>
-
-      {/* Tabs */}
-      {debouncedQuery && (
-        <div className="flex justify-center">
-          <Segmented value={activeTab} options={[...tabs]} onChange={setActiveTab} />
-        </div>
-      )}
-
-      {/* Resolve */}
-      {resolveUrl && (
-        <ResolveCard
-          url={resolveUrl}
-          onDone={() => {
-            setInputValue('');
-            setResolveUrl(null);
-          }}
-        />
-      )}
-
-      {/* History (when input is empty) */}
-      {showHistory && <SearchHistory onSelect={handleHistorySelect} />}
-
-      {/* Empty state (when input is empty and no history) */}
-      {showEmpty && <SearchEmpty />}
-
-      {/* Results */}
-      {!resolveUrl && debouncedQuery && activeTab === 'tracks' && (
-        <SearchTracksTab query={debouncedQuery} />
-      )}
-      {!resolveUrl && debouncedQuery && activeTab === 'playlists' && (
-        <SearchPlaylistsTab query={debouncedQuery} />
-      )}
-      {!resolveUrl && debouncedQuery && activeTab === 'users' && (
-        <SearchUsersTab query={debouncedQuery} />
-      )}
     </div>
   );
 });

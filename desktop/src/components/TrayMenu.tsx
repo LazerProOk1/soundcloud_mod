@@ -78,7 +78,7 @@ export function TrayMenu() {
               )}
               <div className="min-w-0">
                 <p className="truncate text-[13px] font-semibold text-white">{s.title}</p>
-                {s.artist && <p className="truncate text-[12px] text-white/50">{s.artist}</p>}
+                {s.artist && <p className="truncate text-[12px] text-white/62">{s.artist}</p>}
               </div>
             </button>
             <div className="flex items-center justify-center gap-2 pb-1.5 pt-1">
@@ -128,11 +128,11 @@ export function TrayMenu() {
           </button>
         )}
         <button type="button" onClick={() => act('report')} className={row}>
-          <AlertCircle size={14} className="text-white/45" />
+          <AlertCircle size={14} className="text-white/55" />
           {s.report}
         </button>
         <button type="button" onClick={() => act('quit')} className={row}>
-          <Power size={14} className="text-white/45" />
+          <Power size={14} className="text-white/55" />
           {s.quit}
         </button>
       </div>

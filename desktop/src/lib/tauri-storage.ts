@@ -1,4 +1,5 @@
-import type { StateStorage } from 'zustand/middleware';
+import { createJSONStorage, type PersistStorage, type StateStorage } from 'zustand/middleware';
+import { shallow } from 'zustand/shallow';
 
 /* ── Storage for Zustand persist ────────────────────────────────
  *
@@ -79,6 +80,8 @@ export const tauriStorage: StateStorage = {
     try {
       localStorage.setItem(LS_PREFIX + name, value);
     } catch {
+      // No room (a long queue): the old value must not hide the newer one in the file.
+      if (name !== 'sc-auth') localStorage.removeItem(LS_PREFIX + name);
       // Never create a credential file if the WebView store is unavailable.
       if (name === 'sc-auth') return;
     }
@@ -96,3 +99,43 @@ export const tauriStorage: StateStorage = {
     await removeFileBackup(name);
   },
 };
+
+const QUIET_MS = 500;
+
+/**
+ * For a large store that changes in bursts (the queue): changes in a row are written once, and a
+ * change of something that is not saved is not written at all. One step of the volume used to write
+ * the whole queue, a megabyte, twice.
+ */
+export function quietStorage<S extends object>(): PersistStorage<S> | undefined {
+  const whole = createJSONStorage<S>(() => tauriStorage);
+  if (!whole) return whole;
+  let saved: S | null = null;
+  let waiting: (() => void) | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const flush = () => {
+    clearTimeout(timer);
+    waiting?.();
+    waiting = null;
+  };
+  globalThis.addEventListener?.('pagehide', flush);
+  globalThis.document?.addEventListener('visibilitychange', () => {
+    if (document.hidden) flush();
+  });
+  return {
+    getItem: whole.getItem,
+    setItem: (name, value) => {
+      if (saved && shallow(saved, value.state)) return;
+      saved = value.state;
+      waiting = () => void whole.setItem(name, value);
+      clearTimeout(timer);
+      timer = setTimeout(flush, QUIET_MS);
+    },
+    removeItem: (name) => {
+      clearTimeout(timer);
+      waiting = null;
+      saved = null;
+      return whole.removeItem(name);
+    },
+  };
+}

@@ -1,3 +1,3 @@
-/** Secondary action button used across settings and panels: a `bar-control` pill. */
+/** The everyday button of settings and panels, for places that pass classes on (see `Button`). */
 export const PILL_BTN =
-  'bar-control press inline-flex h-9 items-center gap-2 rounded-full px-4 text-[13px] font-semibold text-white/80 hover:text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
+  'ice-button h-9 rounded-[11px] px-3.5 text-[13.5px] cursor-pointer disabled:cursor-not-allowed';

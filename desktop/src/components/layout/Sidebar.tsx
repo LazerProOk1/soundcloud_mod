@@ -1,44 +1,54 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { art } from '../../lib/formatters';
 import {
   ALL_LIKES_PAGE_SIZE,
+  type Playlist,
   useLikedTracks,
   useMyLikedPlaylists,
   useMyPlaylists,
   usePlaylistCover,
 } from '../../lib/hooks';
-import {
-  AudioLines,
-  Clock,
-  Download,
-  Heart,
-  Library,
-  ListMusic,
-  PanelLeftClose,
-} from '../../lib/icons';
+import { Clock, Download, Heart, Library, PanelLeftClose, Plus } from '../../lib/icons';
 import { useAuthStore } from '../../stores/auth';
 import { useCachedUrnsStore } from '../../stores/cached-urns';
 import { importCounts, useImportsStore } from '../../stores/imports';
+import { usePlayerStore } from '../../stores/player';
 import { useSettingsStore } from '../../stores/settings';
+import { NewPlaylist } from '../playlist/NewPlaylist';
 import { Avatar } from '../ui/Avatar';
+import { IceIcon } from '../ui/IceIcon';
+import { Sleeve } from '../ui/Sleeve';
+import { useHighlight } from '../ui/useHighlight';
 
 /**
  * "My library" sidebar (Spotify / Justify style): top-level navigation lives in the
- * titlebar, the sidebar only lists the user's music — wave, likes, history, offline
- * and playlists — as big rows with artwork.
+ * titlebar, the sidebar only lists the user's music: wave, likes, history and offline with thin
+ * icons, playlists with their covers.
  */
 
 interface RowProps {
   to: string;
   title: string;
   subtitle?: string;
+  /** Quiet number at the end of the row. */
+  count?: number;
   collapsed: boolean;
-  tile: React.ReactNode;
+  /** Thin icon of a list the app keeps itself; playlists have a `tile` with their cover. */
+  icon?: React.ReactNode;
+  tile?: React.ReactNode;
 }
 
-const Row = React.memo(function Row({ to, title, subtitle, collapsed, tile }: RowProps) {
+const Row = React.memo(function Row({
+  to,
+  title,
+  subtitle,
+  count,
+  collapsed,
+  icon,
+  tile,
+}: RowProps) {
   const location = useLocation();
   // Match path *and* query (?tab=likes vs ?tab=history both live on /library).
   const [path, query = ''] = to.split('?');
@@ -48,38 +58,32 @@ const Row = React.memo(function Row({ to, title, subtitle, collapsed, tile }: Ro
     <Link
       to={to}
       title={collapsed ? title : undefined}
-      className={`group flex items-center gap-3 rounded-lg p-1.5 transition-colors duration-150 ${
-        collapsed ? 'justify-center' : ''
-      } ${isActive ? 'ui-row-active' : 'hover:bg-white/[0.05]'}`}
+      aria-current={isActive ? 'page' : undefined}
+      className={`group flex shrink-0 items-center gap-3 rounded-[12px] px-2 transition-colors duration-150 hover:text-white ${
+        icon ? 'h-11' : 'h-14'
+      } ${collapsed ? 'justify-center' : ''} ${isActive ? 'text-white' : 'text-white/75'}`}
     >
-      <div className="w-11 h-11 rounded-md overflow-hidden shrink-0 bg-white/[0.06]">{tile}</div>
+      {icon ? (
+        <span className="flex w-10 shrink-0 justify-center">{icon}</span>
+      ) : (
+        <div className="h-10 w-10 shrink-0 overflow-hidden rounded-[8px] bg-white/[0.06]">
+          {tile}
+        </div>
+      )}
       {!collapsed && (
         <div className="min-w-0 flex-1">
-          <p
-            className={`truncate text-[14px] font-semibold ${isActive ? 'text-accent' : 'text-white/90'}`}
-          >
+          <p className={`truncate text-[14.5px] ${isActive ? 'font-semibold' : 'font-medium'}`}>
             {title}
           </p>
-          {subtitle && <p className="truncate text-[12px] text-white/45">{subtitle}</p>}
+          {subtitle && <p className="truncate text-[12.5px] text-white/62">{subtitle}</p>}
         </div>
+      )}
+      {!collapsed && !!count && (
+        <span className="pr-1.5 text-[12.5px] tabular-nums text-white/62">{count}</span>
       )}
     </Link>
   );
 });
-
-// One tile family: the wave keeps the brand gradient, every other built-in list is a quiet
-// dark tile, so the playlist covers below carry the colour.
-const brandTile = (icon: React.ReactNode) => (
-  <div className="w-full h-full flex items-center justify-center text-white bg-[linear-gradient(135deg,#ff7a1a,#e63b00)]">
-    {icon}
-  </div>
-);
-
-const plainTile = (icon: React.ReactNode, tint = 'text-white/80') => (
-  <div className={`w-full h-full flex items-center justify-center bg-[#282828] ${tint}`}>
-    {icon}
-  </div>
-);
 
 export const Sidebar = React.memo(() => {
   const { t } = useTranslation();
@@ -94,6 +98,7 @@ export const Sidebar = React.memo(() => {
       : likes.tracks.length;
   const collapsed = useSettingsStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useSettingsStore((s) => s.toggleSidebar);
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
   const { playlists: own } = useMyPlaylists(50);
   const showLiked = useSettingsStore((s) => s.sidebarLikedPlaylists);
   const { playlists: liked } = useMyLikedPlaylists(50);
@@ -108,21 +113,23 @@ export const Sidebar = React.memo(() => {
     ];
   }, [own, liked, showLiked]);
 
+  const rowsRef = useRef<HTMLDivElement>(null);
+  useHighlight(rowsRef, 'a');
+
   return (
     <aside
       data-ui="sidebar"
-      className="liquid-panel-heavy shrink-0 flex flex-col m-2 mr-0 rounded-xl overflow-hidden transition-[width] duration-300 ease-[var(--ease-spring)]"
-      // Full height minus the 8px margins: `h-full` + margin pushed the profile row off the bottom.
-      style={{ width: collapsed ? 72 : 280, height: 'calc(100% - 16px)', boxShadow: 'none' }}
+      className="shrink-0 flex flex-col overflow-hidden transition-[width] duration-300 ease-[var(--ease-spring)]"
+      style={{ width: collapsed ? 72 : 264 }}
     >
       {/* "My library": the icon collapses the panel, the title opens the library page. */}
-      {/* The button keeps one spot (centred in the 72px rail) so it does not jump mid-resize. */}
-      <div className="flex items-center gap-1 mx-2 pl-2.5 mt-2 mb-1 h-11">
+      {/* The same columns as the rows below: the icon over the icons, the title over the titles. */}
+      <div className="mx-2 mt-1 mb-1 flex h-12 items-center gap-3 px-2">
         <button
           type="button"
           onClick={toggleSidebar}
           title={t(collapsed ? 'nav.expand' : 'nav.collapse')}
-          className="group relative w-9 h-9 shrink-0 rounded-lg flex items-center justify-center text-white/85 hover:text-white ui-icon cursor-pointer"
+          className="group relative h-10 w-10 shrink-0 rounded-[12px] flex items-center justify-center text-white/85 hover:text-white ui-icon cursor-pointer"
         >
           <Library size={20} className="absolute transition-opacity group-hover:opacity-0" />
           <PanelLeftClose
@@ -136,8 +143,8 @@ export const Sidebar = React.memo(() => {
           <NavLink
             to="/library"
             className={({ isActive }) =>
-              `flex-1 h-9 px-2 rounded-lg flex items-center text-[15px] font-bold transition-colors ${
-                isActive ? 'text-white' : 'text-white/85 hover:text-white hover:bg-white/[0.05]'
+              `flex h-10 min-w-0 flex-1 items-center text-[17px] font-bold tracking-[-0.02em] transition-colors ${
+                isActive ? 'text-white' : 'text-white/90 hover:text-white'
               }`
             }
           >
@@ -146,39 +153,51 @@ export const Sidebar = React.memo(() => {
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto scrollbar-hide px-2 pb-2 flex flex-col gap-0.5">
+      <div
+        ref={rowsRef}
+        className="fade-end flex-1 overflow-y-auto scrollbar-hide px-2 pb-6 flex flex-col gap-px"
+      >
         <Row
           to="/home"
           title={t('nav.soundwave')}
-          subtitle={t('sidebar.waveSubtitle')}
           collapsed={collapsed}
-          tile={brandTile(<AudioLines size={20} />)}
+          icon={<IceIcon name="wave" size={21} live={isPlaying} />}
         />
         <Row
           to="/liked"
           title={t('library.likedTracks')}
-          subtitle={
-            likedCount ? t('sidebar.playlistTracks', { count: likedCount }) : t('sidebar.playlist')
-          }
+          count={likedCount}
           collapsed={collapsed}
-          tile={plainTile(<Heart size={18} fill="currentColor" />, 'text-accent')}
+          icon={<Heart size={21} />}
         />
         <Row
           to="/history"
           title={t('library.history')}
           collapsed={collapsed}
-          tile={plainTile(<Clock size={18} />)}
+          icon={<Clock size={21} />}
         />
         <Row
           to="/offline"
           title={t('nav.offline')}
-          subtitle={cachedCount > 0 ? t('sidebar.cachedCount', { count: cachedCount }) : undefined}
+          count={cachedCount}
           collapsed={collapsed}
-          tile={plainTile(<Download size={18} />)}
+          icon={<Download size={21} />}
         />
 
-        {playlists.length + imports.length > 0 && !collapsed && (
-          <div className="h-px bg-white/[0.06] my-2 mx-2" />
+        {!collapsed && (
+          <div className="flex items-center justify-between pt-4 pr-1 pb-1 pl-4 text-[13px] font-medium text-white/62">
+            {t('library.playlists')}
+            <NewPlaylist>
+              <button
+                type="button"
+                title={t('playlist.newPlaylist')}
+                aria-label={t('playlist.newPlaylist')}
+                className="ui-icon flex size-8 items-center justify-center rounded-full hover:text-white cursor-pointer"
+              >
+                <Plus size={17} />
+              </button>
+            </NewPlaylist>
+          </div>
         )}
         {imports.map((job) => {
           const c = importCounts(job);
@@ -193,7 +212,11 @@ export const Sidebar = React.memo(() => {
                   : t('import.sidebarProgress', { done: c.done, total: c.total })
               }
               collapsed={collapsed}
-              tile={plainTile(<Download size={18} />)}
+              tile={
+                <div className="flex h-full w-full items-center justify-center text-white/60">
+                  <Download size={17} />
+                </div>
+              }
             />
           );
         })}
@@ -208,27 +231,27 @@ export const Sidebar = React.memo(() => {
                 : t('sidebar.playlistBy', { name: p.user?.username ?? '' })
             }
             collapsed={collapsed}
-            tile={
-              <PlaylistTile urn={p.urn} artwork={p.artwork_url ?? p.tracks?.[0]?.artwork_url} />
-            }
+            tile={<PlaylistTile playlist={p} />}
           />
         ))}
       </div>
 
       {user && (
-        <div className="px-2 pb-2 pt-1 border-t border-white/[0.05]">
+        <div className="px-2 pt-1">
           <NavLink
             to={`/user/${encodeURIComponent(user.urn)}`}
             title={collapsed ? user.username : undefined}
             className={({ isActive }) =>
-              `flex items-center gap-2.5 p-1.5 rounded-lg transition-colors ${
+              `flex items-center gap-3 h-12 px-2 rounded-[12px] transition-colors ${
                 collapsed ? 'justify-center' : ''
               } ${isActive ? 'ui-row-active' : 'hover:bg-white/[0.05]'}`
             }
           >
-            <Avatar src={user.avatar_url} alt={user.username} size={28} />
+            <span className="flex w-10 shrink-0 justify-center">
+              <Avatar src={user.avatar_url} alt={user.username} size={30} />
+            </span>
             {!collapsed && (
-              <span className="text-[13px] text-white/80 truncate font-medium">
+              <span className="text-[14px] text-white/85 truncate font-medium">
                 {user.username}
               </span>
             )}
@@ -240,13 +263,12 @@ export const Sidebar = React.memo(() => {
 });
 
 /** Playlist artwork; playlists without their own cover use the first track's art. */
-export function PlaylistTile({ urn, artwork }: { urn: string; artwork?: string | null }) {
-  const cover = art(usePlaylistCover(urn, artwork), 't200x200');
+export function PlaylistTile({ playlist: p }: { playlist: Playlist }) {
+  const own = p.artwork_url ?? p.tracks?.[0]?.artwork_url;
+  const cover = art(usePlaylistCover(p.urn, own), 't200x200');
   return cover ? (
     <img src={cover} alt="" className="w-full h-full object-cover" loading="lazy" />
   ) : (
-    <div className="w-full h-full flex items-center justify-center text-white/40">
-      <ListMusic size={18} />
-    </div>
+    <Sleeve name={p.title} />
   );
 }

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
+import { PageLight } from '../components/ui/PageLight';
+import { PageFailed, PageWait } from '../components/ui/Waiting';
 import { IdentityHub } from '../components/user/IdentityHub';
-import { USER_PAGE_KEYFRAMES } from '../components/user/keyframes';
 import { TabDock, type TabId } from '../components/user/TabDock';
 import {
   UserConnectionsTab,
@@ -11,8 +12,8 @@ import {
   UserPopularTab,
   UserTracksTab,
 } from '../components/user/UserTabs';
+import { art } from '../lib/formatters';
 import { useMyPlaylists, useUser, useUserWebProfiles } from '../lib/hooks';
-import { Loader2 } from '../lib/icons';
 import { useAuthStore } from '../stores/auth';
 
 export function UserPage() {
@@ -25,7 +26,7 @@ export function UserPage() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset when the profile changes
   useEffect(() => setActiveTab(null), [urn]);
 
-  const { data: user, isLoading: userLoading } = useUser(urn);
+  const { data: user, isError, refetch } = useUser(urn);
   const { data: webProfiles } = useUserWebProfiles(urn);
 
   const isOwnProfile = !!user && currentUser?.urn === user.urn;
@@ -55,38 +56,27 @@ export function UserPage() {
     ];
   }, [user, t, hasTracks, playlistCount]);
 
-  if (userLoading || !user) {
-    return (
-      <div className="relative w-full min-h-screen flex items-center justify-center">
-        <Loader2 size={28} className="text-white/30 animate-spin" />
-      </div>
-    );
-  }
+  if (!user) return isError ? <PageFailed onRetry={() => void refetch()} /> : <PageWait round />;
 
   return (
-    <>
-      <style>{USER_PAGE_KEYFRAMES}</style>
-      <div className="relative w-full min-h-screen">
-        <div
-          className="relative z-10 w-full max-w-[1480px] mx-auto px-4 md:px-8 pt-10 md:pt-16 pb-32"
-          style={{ isolation: 'isolate' }}
-        >
-          <IdentityHub user={user} webProfiles={webProfiles} isOwnProfile={isOwnProfile} />
+    <div className="relative w-full min-h-screen">
+      <PageLight cover={art(user.avatar_url, 't300x300')} />
+      <div className="person-page">
+        <IdentityHub user={user} webProfiles={webProfiles} isOwnProfile={isOwnProfile} />
 
-          <div className="mt-10 mb-8">
-            <TabDock tabs={tabs} active={activeTab} onChange={setActiveTab} />
-          </div>
+        <div className="mt-10 mb-8">
+          <TabDock tabs={tabs} active={activeTab} onChange={setActiveTab} />
+        </div>
 
-          <div>
-            {activeTab === 'popular' && <UserPopularTab urn={urn!} />}
-            {activeTab === 'tracks' && <UserTracksTab urn={urn!} />}
-            {activeTab === 'playlists' && <UserPlaylistsTab urn={urn!} />}
-            {activeTab === 'likes' && <UserLikesTab urn={urn!} />}
-            {activeTab === 'followers' && <UserConnectionsTab urn={urn!} mode="followers" />}
-            {activeTab === 'following' && <UserConnectionsTab urn={urn!} mode="followings" />}
-          </div>
+        <div>
+          {activeTab === 'popular' && <UserPopularTab urn={urn!} />}
+          {activeTab === 'tracks' && <UserTracksTab urn={urn!} />}
+          {activeTab === 'playlists' && <UserPlaylistsTab urn={urn!} />}
+          {activeTab === 'likes' && <UserLikesTab urn={urn!} />}
+          {activeTab === 'followers' && <UserConnectionsTab urn={urn!} mode="followers" />}
+          {activeTab === 'following' && <UserConnectionsTab urn={urn!} mode="followings" />}
         </div>
       </div>
-    </>
+    </div>
   );
 }

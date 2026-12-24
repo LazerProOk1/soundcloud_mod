@@ -1,0 +1,435 @@
+/* ── The list of pages and the page, side by side ─────────── */
+.settings-page {
+  padding-bottom: var(--player-room);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+.settings-list {
+  /* Room for the shadow of the chosen row: what scrolls cuts it off. */
+  padding-block: 10px;
+  margin-block: 6px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.settings-list .ice-highlight {
+  --ice-highlight-radius: 12px;
+}
+.liquid-glass .settings-list .ice-highlight {
+  background:
+    linear-gradient(100deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05) 70%),
+    rgba(255, 255, 255, 0.05);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 8px 20px -8px rgba(0, 0, 0, 0.5);
+}
+@container (min-width: 48rem) {
+  .settings-nav {
+    padding-bottom: var(--player-room);
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+  .settings-list {
+    overflow: visible;
+  }
+}
+
+/* Only movement: the opacity of glass must not be animated. */
+.settings-section {
+  animation: settings-in 0.45s var(--ease-out-soft);
+}
+@keyframes settings-in {
+  from {
+    transform: translateY(14px);
+  }
+}
+.settings-section:not([hidden]) ~ .settings-section {
+  margin-top: 48px;
+}
+.settings-card {
+  border-radius: 20px;
+}
+.settings-card > * {
+  padding: 18px 22px;
+}
+/* A line between the rows that are seen: the search hides some of them. */
+.settings-card > :not([hidden]) ~ :not([hidden]) {
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+/* ── Look of the panels, each drawn as itself ─────────────── */
+.style-tile {
+  display: block;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+.style-tile-scene {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  aspect-ratio: 1.5;
+  padding: 8%;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #0a0a0d center / cover;
+  outline: 2px solid transparent;
+  outline-offset: 3px;
+  transition:
+    outline-color 0.2s ease-out,
+    translate 0.5s var(--spring-soft);
+}
+.style-tile:hover .style-tile-scene {
+  translate: 0 -3px;
+}
+.style-tile[aria-checked="true"] .style-tile-scene {
+  outline-color: #fff;
+}
+.style-tile-panel {
+  /* Over the picture, whatever the style that is on: only a filter of its own lifted it before. */
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9%;
+  width: 100%;
+  padding: 8%;
+  border-radius: 14px;
+}
+.style-tile-panel > i {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 50%;
+  background: #fff;
+}
+.style-tile-panel > span {
+  display: grid;
+  flex: 1;
+  gap: 6px;
+}
+.style-tile-panel > span > b {
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.85);
+}
+.style-tile-panel > span > b + b {
+  width: 58%;
+  background: rgba(255, 255, 255, 0.45);
+}
+.style-tile[data-look="liquid"] .style-tile-panel {
+  background: rgba(255, 255, 255, 0.08);
+  -webkit-backdrop-filter: blur(3px) brightness(1.2) saturate(1.3);
+  backdrop-filter: blur(3px) brightness(1.2) saturate(1.3);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    inset 1px 0 0 rgba(255, 255, 255, 0.25),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.18),
+    0 10px 22px -10px rgba(0, 0, 0, 0.7);
+}
+.style-tile[data-look="gloss"] .style-tile-panel {
+  background: rgba(12, 12, 16, 0.42);
+  -webkit-backdrop-filter: blur(12px) saturate(1.5);
+  backdrop-filter: blur(12px) saturate(1.5);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.style-tile[data-look="flat"] .style-tile-scene {
+  background-image: none !important;
+}
+.style-tile[data-look="flat"] .style-tile-panel {
+  background: #1b1b1f;
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-section {
+    animation: none;
+  }
+}
+
+/* ── The stage: a live picture above the rows ─────────────── */
+.settings-stage {
+  margin-bottom: 36px;
+  overflow: hidden;
+  border-radius: 24px;
+  background:
+    radial-gradient(
+      90% 150% at 0% 0%,
+      color-mix(in srgb, var(--cover-light) 62%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      80% 150% at 100% 100%,
+      color-mix(in srgb, var(--cover-light) 30%, transparent),
+      transparent 70%
+    ),
+    color-mix(in srgb, var(--cover-deep) 62%, var(--cover-ink));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+
+/* ── Transitions: the end of one song and the start of the next ── */
+.mix {
+  padding: 26px 24px 22px;
+}
+.mix-scene {
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr) 124px;
+  gap: 4px;
+}
+.mix-song {
+  z-index: 1;
+  min-width: 0;
+}
+.mix-song.is-coming {
+  text-align: right;
+}
+.mix-cover {
+  display: grid;
+  place-items: center;
+  width: 124px;
+  height: 124px;
+  margin-bottom: 14px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: rgb(255 255 255 / 0.07);
+  box-shadow: 0 16px 34px -12px rgb(0 0 0 / 0.65);
+  /* While a transition is tried out the covers change places with the sound. */
+  transform: scale(calc(0.8 + 0.2 * var(--leaving, 1)));
+  transform-origin: 0 50%;
+  filter: brightness(calc(0.5 + 0.5 * var(--leaving, 1)));
+}
+.is-coming > .mix-cover {
+  transform: scale(calc(0.8 + 0.2 * var(--coming, 1)));
+  transform-origin: 100% 50%;
+  filter: brightness(calc(0.5 + 0.5 * var(--coming, 1)));
+}
+.mix-cover > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mix-sound {
+  position: relative;
+  margin-inline: -14px;
+}
+.mix-sound > canvas {
+  display: block;
+  width: 100%;
+  height: 124px;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 7% 93%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 7% 93%, transparent);
+}
+/* As wide as the overlap, whose light stands above it. */
+.mix-both {
+  position: absolute;
+  top: 134px;
+  right: var(--from);
+  left: var(--from);
+  display: grid;
+  justify-items: center;
+  height: 8px;
+  border: 1.5px solid rgb(255 255 255 / 0.42);
+  border-top: 0;
+  border-radius: 0 0 7px 7px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 40px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #fff;
+}
+.mix-both[data-off] {
+  border-color: transparent;
+}
+
+/* The colours are Discord's own: the picture shows its window, not ours. */
+.discord-card {
+  min-width: 0;
+  padding: 16px;
+  border-radius: 16px;
+  background: #232428;
+}
+.discord-box {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #2f3035;
+}
+.discord-cover {
+  flex: none;
+  width: 60px;
+  height: 60px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #f50 url("/soundcloud-mark.svg") center / 60% no-repeat;
+}
+.discord-button {
+  display: block;
+  margin-top: 12px;
+  border-radius: 8px;
+  background: #45464d;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 32px;
+  color: #fff;
+  text-align: center;
+}
+
+/* ── The way of the sound ─────────────────────────────────── */
+.sound-path {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  padding: 28px 24px;
+}
+.sound-path > li {
+  position: relative;
+  min-width: 0;
+}
+.sound-path > li:not(:last-child)::before {
+  position: absolute;
+  top: 26px;
+  left: 64px;
+  right: -4px;
+  height: 2px;
+  border-radius: 1px;
+  background:
+    linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.95), transparent) -60px 0 / 60px 2px
+    no-repeat rgba(255, 255, 255, 0.2);
+  content: "";
+}
+.sound-path[data-playing] > li:not(:last-child)::before {
+  animation: sound-path 2.4s linear infinite;
+}
+.sound-path > li:nth-child(2)::before {
+  animation-delay: 0.6s !important;
+}
+.sound-path > li:nth-child(3)::before {
+  animation-delay: 1.2s !important;
+}
+@keyframes sound-path {
+  60%,
+  to {
+    background-position: calc(100% + 60px) 0;
+  }
+}
+.sound-path-dot {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 14px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+@container (max-width: 560px) {
+  .sound-path {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 26px;
+  }
+  .sound-path > li:nth-child(2)::before {
+    display: none;
+  }
+}
+
+/* ── Lyrics as they will look ─────────────────────────────── */
+.lyric-sample {
+  --cycle: 9s;
+  display: grid;
+  align-content: center;
+  gap: 14px;
+  min-height: 236px;
+  padding: 26px 30px;
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.18;
+  letter-spacing: -0.03em;
+  transition: font-size 0.4s var(--spring-soft);
+}
+.lyric-sample[data-size="s"] {
+  font-size: 24px;
+}
+.lyric-sample[data-size="l"] {
+  font-size: 37px;
+}
+.lyric-sample > p {
+  font-weight: 800;
+  transform-origin: left;
+  animation: sample-line var(--cycle) calc(var(--line) * 3s) infinite both;
+}
+.lyric-sample[data-soft] > p {
+  animation-name: sample-line-soft;
+}
+.lyric-sample > p > span {
+  animation: sample-word var(--cycle) calc(var(--line) * 3s) infinite both;
+}
+.lyric-sample[data-words] > p > span {
+  animation-delay: calc(var(--line) * 3s + var(--word) * 0.42s);
+}
+@keyframes sample-line {
+  0%,
+  33%,
+  to {
+    scale: 0.96;
+  }
+  3%,
+  30% {
+    scale: 1;
+  }
+}
+@keyframes sample-line-soft {
+  0%,
+  33%,
+  to {
+    filter: blur(2px);
+    scale: 0.96;
+  }
+  3%,
+  30% {
+    filter: none;
+    scale: 1;
+  }
+}
+@keyframes sample-word {
+  0%,
+  33%,
+  to {
+    color: rgba(255, 255, 255, 0.42);
+  }
+  4%,
+  24% {
+    color: #fff;
+  }
+}
+
+.wallpaper-name {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 22px 12px 9px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.6));
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+  text-align: left;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sound-path > li::before,
+  .lyric-sample > p,
+  .lyric-sample > p > span {
+    animation: none !important;
+  }
+}
+
+/* A living background in small; the gradient stands in where the machine cannot paint it. */
+.scene-preview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(
+    90% 120% at 30% 0,
+    var(--cover-light),
+    var(--cover-deep) 60%,
+    #0a0a0d
+  );
+}

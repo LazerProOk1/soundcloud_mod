@@ -1,45 +1,21 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { art, fc } from '../../lib/formatters';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
+import { art, fc, formOf } from '../../lib/formatters';
 import type { SCUser } from '../../lib/hooks';
-import { Users } from '../../lib/icons';
+import { CoverArt } from '../ui/CoverArt';
 
-/** User card: avatar, name, follower count. */
+/** A person: the face, the name, how many follow. */
 export const UserCard = React.memo(function UserCard({ user }: { user: SCUser }) {
-  const navigate = useNavigate();
-  const avatar = art(user.avatar_url, 't300x300');
-
+  const { t } = useTranslation();
+  const followers = user.followers_count ?? 0;
   return (
-    <div
-      className="group flex flex-col items-center gap-4 p-5 rounded-3xl ui-card cursor-pointer"
-      onClick={() => navigate(`/user/${encodeURIComponent(user.urn)}`)}
-    >
-      <div className="relative w-24 h-24 rounded-full shadow-xl overflow-hidden ring-2 ring-white/[0.05] group-hover:ring-white/[0.15] group-hover:scale-105 transition-all duration-500">
-        {avatar ? (
-          <img
-            src={avatar}
-            alt={user.username}
-            className="w-full h-full object-cover"
-            decoding="async"
-          />
-        ) : (
-          <div className="w-full h-full bg-white/5 flex items-center justify-center">
-            <Users size={32} className="text-white/20" />
-          </div>
-        )}
-      </div>
-
-      <div className="text-center w-full">
-        <p className="text-[15px] font-bold text-white/90 truncate group-hover:text-white transition-colors">
-          {user.username}
-        </p>
-        <div className="flex items-center justify-center gap-3 mt-2 text-[11px] text-white/30 font-medium">
-          <span className="uppercase tracking-wider flex items-center gap-1">
-            <Users size={10} />
-            {fc(user.followers_count)}
-          </span>
-        </div>
-      </div>
-    </div>
+    <Link to={`/user/${encodeURIComponent(user.urn)}`} className="group block text-center">
+      <CoverArt round src={art(user.avatar_url, 't300x300')} alt={user.username} />
+      <p className="mt-3 truncate text-[14.5px] font-semibold text-white">{user.username}</p>
+      <p className="mt-0.5 truncate text-[13px] text-white/62">
+        {fc(followers)} {t('user.statFollowers', { count: formOf(followers) })}
+      </p>
+    </Link>
   );
 });

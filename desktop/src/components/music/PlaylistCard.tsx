@@ -2,9 +2,10 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { art, fc } from '../../lib/formatters';
 import { type Playlist, usePlaylistCover } from '../../lib/hooks';
-import { Heart, ListMusic, Play, pauseBlack22 } from '../../lib/icons';
+import { Heart, ListMusic } from '../../lib/icons';
 import type { Track } from '../../stores/player';
 import { usePlayerStore } from '../../stores/player';
+import { CoverArt, PlayPip } from '../ui/CoverArt';
 
 interface PlaylistCardProps {
   playlist: Playlist;
@@ -60,84 +61,38 @@ export const PlaylistCard = React.memo(
     return (
       <div
         className="group relative flex flex-col gap-3 cursor-pointer select-none"
-        style={{ contain: 'content' }}
+        data-flies
         onClick={() => navigate(`/playlist/${encodeURIComponent(playlist.urn)}`)}
       >
-        <div className="relative aspect-square rounded-md overflow-hidden bg-white/[0.06] shadow-[0_8px_24px_rgba(0,0,0,0.35)]">
-          {cover ? (
-            <img
-              src={cover}
-              alt={playlist.title}
-              className="w-full h-full object-cover transition-transform duration-700 ease-[var(--ease-apple)] group-hover:scale-[1.05]"
-              loading="lazy"
-              decoding="async"
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center">
-              <ListMusic size={36} className="text-white/30" />
-            </div>
-          )}
-
-          {/* Hover / playing overlay */}
-          {showPlayback ? (
-            <div
-              className={`absolute inset-0 flex items-center justify-center transition-all duration-300 ${
-                isPlayingFromThis
-                  ? 'bg-black/45 opacity-100'
-                  : 'bg-black/0 opacity-0 group-hover:bg-black/45 group-hover:opacity-100'
-              }`}
-            >
-              <div
-                onClick={handlePlay}
-                className={`w-14 h-14 rounded-full flex items-center justify-center transition-all duration-300 ease-[var(--ease-apple)] shadow-2xl hover:scale-110 active:scale-95 ${
-                  isPlayingFromThis
-                    ? 'bg-white scale-100'
-                    : 'bg-white/90 scale-75 group-hover:scale-100'
-                }`}
-              >
-                {isPlayingFromThis ? (
-                  pauseBlack22
-                ) : (
-                  <Play size={22} fill="black" strokeWidth={0} className="ml-1" />
-                )}
-              </div>
-            </div>
-          ) : (
-            <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-          )}
+        <CoverArt src={cover} alt={playlist.title}>
+          {showPlayback && <PlayPip playing={isPlayingFromThis} onClick={handlePlay} />}
 
           {playlist.track_count != null && (
-            <div
-              className={`absolute bottom-2.5 right-2.5 flex items-center gap-1.5 text-[11px] font-medium bg-black/70 text-white/90 px-2.5 py-1 rounded-full shadow-lg border border-white/[0.08] ${
-                showPlayback
-                  ? 'opacity-0 group-hover:opacity-100 transition-opacity duration-300'
-                  : ''
-              }`}
-            >
+            <div className="absolute top-2 left-2 flex items-center gap-1.5 text-[11px] font-medium bg-black/70 text-white/90 px-2.5 py-1 rounded-full shadow-lg border border-white/[0.08]">
               <ListMusic size={11} />
               {playlist.track_count}
             </div>
           )}
-        </div>
+        </CoverArt>
 
-        <div className="min-w-0 px-1">
-          <p className="text-[14px] font-semibold text-white/90 truncate leading-snug group-hover:text-white transition-colors duration-200">
+        <div className="min-w-0">
+          <p className="text-[14.5px] font-semibold text-white truncate leading-snug group-hover:text-white transition-colors duration-200">
             {playlist.title}
           </p>
           {showPlayback ? (
             <div className="flex items-center gap-2 mt-1">
-              <span className="text-[10px] font-bold text-white/30 uppercase tracking-wider bar-control px-1.5 py-0.5 rounded-md">
+              <span className="text-[13px] text-white/60 first-letter:uppercase">
                 {playlist.playlist_type || 'Playlist'}
               </span>
               {playlist.likes_count > 0 && (
-                <span className="text-[11px] text-white/30 tabular-nums flex items-center gap-1">
-                  <Heart size={10} className="text-white/20" />
+                <span className="text-[13px] text-white/60 tabular-nums flex items-center gap-1">
+                  <Heart size={10} className="text-white/55" />
                   {fc(playlist.likes_count)}
                 </span>
               )}
             </div>
           ) : (
-            <p className="text-[12px] text-white/40 truncate mt-1">
+            <p className="text-[13px] text-white/60 truncate mt-0.5">
               {playlist.user?.username || 'Unknown'}
             </p>
           )}

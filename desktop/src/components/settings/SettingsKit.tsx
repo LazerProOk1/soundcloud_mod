@@ -1,41 +1,81 @@
 import type React from 'react';
+import { LiquidSwitch } from '../ui/LiquidSwitch';
+import { RANGE_CLS } from '../ui/rangeClass';
+import './settings.css';
 
 /**
- * One settings section: anchor for the side navigation (`id`), a big title, an optional
- * one-line description and an action on the right (e.g. "Reset").
+ * One page of the settings: a big title, what it does drawn on a stage, and groups of rows.
+ * The search shows and hides rows by `data-settings-rows`, so every row stands inside a group.
  */
 export function SettingsSection({
   id,
   title,
   desc,
   action,
+  stage,
   children,
 }: {
   id: string;
   title: React.ReactNode;
   desc?: React.ReactNode;
   action?: React.ReactNode;
+  /** A live picture of what the settings below change. */
+  stage?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
-    <section id={`settings-${id}`} data-settings-id={id} className="settings-section scroll-mt-4">
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+    <section data-settings-id={id} className="settings-section">
+      <div
+        data-settings-head=""
+        className="mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-3"
+      >
         <div className="min-w-0">
-          <h3 className="text-[22px] font-bold tracking-tight text-white">{title}</h3>
-          {desc && <div className="mt-1 text-[12px] tabular-nums text-white/40">{desc}</div>}
+          <h2 className="text-[44px] font-bold leading-[1.05] tracking-[-0.045em] text-white">
+            {title}
+          </h2>
+          {desc && (
+            <div className="mt-2.5 max-w-[560px] text-[14.5px] leading-relaxed tabular-nums text-white/70">
+              {desc}
+            </div>
+          )}
         </div>
         {action}
       </div>
-      <div data-settings-rows="" className="space-y-5">
-        {children}
-      </div>
+      {stage && (
+        <div data-settings-stage="" className="settings-stage">
+          {stage}
+        </div>
+      )}
+      <div className="space-y-9">{children}</div>
     </section>
   );
 }
 
+/** Rows that belong together, on one card; `title` names them when a page has several. */
+export function SettingsGroup({
+  title,
+  children,
+}: {
+  title?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <div data-settings-group="">
+      {title && (
+        <h3 className="mb-3 px-1 text-[17px] font-semibold tracking-[-0.02em] text-white">
+          {title}
+        </h3>
+      )}
+      <div data-settings-rows="" className="settings-card ui-card">
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /**
- * Title + description on the left, control on the right. `stacked` puts the control under
- * the text instead (wide controls: segmented pickers, sliders, lists).
+ * Title and description on the left, the control on the right; a control that does not fit goes
+ * under the text. `stacked` puts it there always (sliders, lists, tiles).
  */
 export function SettingRow({
   title,
@@ -51,33 +91,83 @@ export function SettingRow({
   stacked?: boolean;
   children?: React.ReactNode;
 }) {
-  const text = (
-    <div className="min-w-0 flex-1">
-      <div className="flex items-baseline justify-between gap-3">
-        <p className="text-[14px] font-medium text-white/85">{title}</p>
-        {value != null && (
-          <span className="shrink-0 text-[12px] tabular-nums text-white/45">{value}</span>
+  return (
+    <div
+      className={
+        stacked ? 'space-y-4' : 'flex flex-wrap items-center justify-between gap-x-8 gap-y-3'
+      }
+    >
+      <div className={stacked ? '' : 'min-w-[200px] flex-[1_1_280px]'}>
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="text-[15px] font-medium text-white">{title}</p>
+          {value != null && (
+            <span className="shrink-0 text-[14px] tabular-nums text-white/75">{value}</span>
+          )}
+        </div>
+        {desc && (
+          <p className="mt-1 max-w-[520px] text-[13px] leading-[1.45] text-white/60">{desc}</p>
         )}
       </div>
-      {desc && <p className="mt-0.5 text-[12px] leading-snug text-white/40">{desc}</p>}
-    </div>
-  );
-  if (stacked) {
-    return (
-      <div className="space-y-3">
-        {text}
-        {children}
-      </div>
-    );
-  }
-  return (
-    <div className="flex items-center justify-between gap-6">
-      {text}
-      <div className="shrink-0">{children}</div>
+      {stacked ? children : <div className="max-w-full shrink-0">{children}</div>}
     </div>
   );
 }
 
-export function SettingsDivider() {
-  return <div className="border-t border-white/[0.06]" />;
+/** A switch with its name: the most common row. */
+export function SwitchRow({
+  title,
+  desc,
+  checked,
+  onChange,
+  disabled,
+}: {
+  title: string;
+  desc?: React.ReactNode;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <SettingRow title={title} desc={desc}>
+      <LiquidSwitch checked={checked} onChange={onChange} disabled={disabled} label={title} />
+    </SettingRow>
+  );
+}
+
+/** A slider under its name, with the value beside the name. */
+export function SliderRow({
+  title,
+  desc,
+  value,
+  shown,
+  min,
+  max,
+  step = 1,
+  onChange,
+}: {
+  title: string;
+  desc?: React.ReactNode;
+  value: number;
+  /** The value in words, e.g. "5 s". */
+  shown: string;
+  min: number;
+  max: number;
+  step?: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <SettingRow title={title} desc={desc} value={shown} stacked>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        aria-label={title}
+        aria-valuetext={shown}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className={RANGE_CLS}
+      />
+    </SettingRow>
+  );
 }

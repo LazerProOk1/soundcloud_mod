@@ -43,6 +43,8 @@ export async function changeAppLanguage(language: string) {
   if (i18n.language !== normalized) {
     await i18n.changeLanguage(normalized);
   }
+  // Numbers, hyphens and screen readers go by the language of the document.
+  document.documentElement.lang = normalized;
   return normalized;
 }
 

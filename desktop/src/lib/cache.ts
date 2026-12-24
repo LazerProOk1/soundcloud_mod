@@ -2,7 +2,7 @@ import { appCacheDir, join } from '@tauri-apps/api/path';
 import { mkdir, readDir, remove, writeFile } from '@tauri-apps/plugin-fs';
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import { useCachedUrnsStore } from '../stores/cached-urns';
-import { type PlaybackQuality, type PlaybackSource, usePlayerStore } from '../stores/player';
+import { usePlayerStore } from '../stores/player';
 import { useSettingsStore } from '../stores/settings';
 import { getStaticPort } from './constants';
 import { trackedInvoke as invoke } from './diagnostics';
@@ -20,8 +20,9 @@ let cacheMaintenanceStarted = false;
 
 export interface TrackCacheInfo {
   path: string;
-  quality: PlaybackQuality | null;
-  source: PlaybackSource | null;
+  bytes: number;
+  codec: string | null;
+  source: string | null;
 }
 
 export function getCacheInfo(urn: string): Promise<TrackCacheInfo | null> {
@@ -35,7 +36,8 @@ export function getCacheInfos(urns: string[]): Promise<Record<string, TrackCache
 
 /**
  * `direct: true` tries only SoundCloud itself (fast); the legacy streaming server is
- * then a last resort, after the Zaycev/YouTube fallbacks.
+ * then a last resort, after the Zaycev/YouTube fallbacks. The storage is named in any case: the
+ * engine takes a track from it when SoundCloud has just a low copy.
  */
 export async function ensureTrackCached(
   urn: string,
@@ -51,13 +53,13 @@ export async function ensureTrackCached(
   const { buildStorageUrls, streamFallbackUrls, getSessionId } = await import('./api');
   const sessionId = getSessionId();
   const urls = direct ? [] : streamFallbackUrls(urn, highQualityStreaming);
-  const storageUrls = direct ? [] : buildStorageUrls(urn);
 
   const info = await invoke<TrackCacheInfo>('track_ensure_cached', {
     urn,
     urls,
-    storageUrls,
+    storageUrls: buildStorageUrls(urn),
     sessionId,
+    best: highQualityStreaming,
   });
   useCachedUrnsStore.getState().markCached(urn);
   return info;
@@ -104,6 +106,7 @@ export interface LikeCacheEntry {
   urls: string[];
   storageUrls: string[];
   sessionId: string | null;
+  best: boolean;
 }
 
 export function cacheLikedTracks(entries: LikeCacheEntry[]): Promise<void> {

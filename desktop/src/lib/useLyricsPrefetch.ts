@@ -1,46 +1,40 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
-import { usePlayerStore } from '../stores/player';
+import { type QueryClient, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { type Track, usePlayerStore } from '../stores/player';
 import { fetchLyricsForTrack, lyricsQueryKey } from './lyrics-fetch';
 
+/** Not at once: a track that is only flicked through is not worth a request. */
+const SETTLED_MS = 1_500;
+/** The word server can take half a minute, so the next track is asked for while this one plays. */
+const NEXT_MS = 12_000;
+
+const prefetch = (qc: QueryClient, track: Track) =>
+  void qc.prefetchQuery({
+    queryKey: lyricsQueryKey(track),
+    queryFn: () => fetchLyricsForTrack(track),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+
 /**
- * Starts a background lyrics fetch whenever the current track changes.
- * By the time the user opens the lyrics panel, the data is already cached
- * by TanStack Query — so the panel opens instantly with no loading spinner.
- *
- * Mount this hook once in AppShell (always rendered while logged in).
+ * Has the lyrics of the current and of the next track ready before the panel is opened.
+ * Mounted once in AppShell.
  */
 export function useLyricsPrefetch() {
   const qc = useQueryClient();
-  const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const current = usePlayerStore((s) => s.currentTrack);
+  const next = usePlayerStore((s) => (s.isPlaying ? s.queue[s.queueIndex + 1] : undefined));
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the same track may come as a new object
   useEffect(() => {
-    if (!currentTrack) return;
+    if (!current) return;
+    const timer = setTimeout(prefetch, SETTLED_MS, qc, current);
+    return () => clearTimeout(timer);
+  }, [current?.urn, qc]);
 
-    const track = currentTrack;
-    const key = lyricsQueryKey(track);
-
-    // If already in cache (staleTime: Infinity means it never expires), skip
-    const existing = qc.getQueryState(key);
-    if (existing?.status === 'success') return;
-
-    // Small delay to avoid firing on rapid skips / queue reshuffles
-    if (timerRef.current !== null) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => {
-      timerRef.current = null;
-      void qc.prefetchQuery({
-        queryKey: key,
-        queryFn: () => fetchLyricsForTrack(track),
-        staleTime: Number.POSITIVE_INFINITY,
-      });
-    }, 1_500);
-
-    return () => {
-      if (timerRef.current !== null) {
-        clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
-    };
-  }, [currentTrack?.urn, qc]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the same track may come as a new object
+  useEffect(() => {
+    if (!next) return;
+    const timer = setTimeout(prefetch, NEXT_MS, qc, next);
+    return () => clearTimeout(timer);
+  }, [next?.urn, current?.urn, qc]);
 }

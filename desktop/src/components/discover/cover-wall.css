@@ -1,0 +1,80 @@
+.cover-wall {
+  position: absolute;
+  inset: -90px 0 -40px 30%;
+  overflow: hidden;
+  perspective: 1200px;
+  -webkit-mask-image:
+    linear-gradient(90deg, transparent, #000 46%),
+    linear-gradient(transparent, #000 26%, #000 66%, transparent);
+  mask-image:
+    linear-gradient(90deg, transparent, #000 46%),
+    linear-gradient(transparent, #000 26%, #000 66%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+.cover-wall-plane {
+  position: absolute;
+  top: 50%;
+  left: 54%;
+  display: flex;
+  gap: 16px;
+  height: 0;
+  align-items: center;
+  transform: translateX(-50%) rotateX(38deg) rotateY(-10deg) rotateZ(24deg);
+}
+.cover-wall-column {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 158px;
+  animation: cover-wall-run 95s linear infinite;
+}
+.cover-wall-column:nth-child(even) {
+  animation-direction: reverse;
+  animation-duration: 120s;
+}
+@keyframes cover-wall-run {
+  from {
+    transform: translateY(25%);
+  }
+  to {
+    transform: translateY(-25%);
+  }
+}
+.cover-wall-column > button {
+  position: relative;
+  flex: none;
+  width: 158px;
+  height: 158px;
+  margin-bottom: 16px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+  filter: brightness(0.72);
+  transition:
+    filter 0.35s ease-out,
+    scale 0.5s var(--spring-soft);
+}
+.cover-wall-column > button:hover {
+  z-index: 1;
+  filter: none;
+  scale: 1.09;
+}
+.cover-wall[data-rush] .cover-wall-column > button {
+  filter: none;
+  pointer-events: none;
+}
+.cover-wall-column img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cover-wall-column {
+    animation: none;
+  }
+  .cover-wall-column:nth-child(even) {
+    transform: translateY(6%);
+  }
+}

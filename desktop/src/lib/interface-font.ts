@@ -6,7 +6,7 @@ import { mkdir, readFile, remove, writeFile } from '@tauri-apps/plugin-fs';
 export const FONT_FILE_ACCEPT = '.ttf,.otf,.woff,.woff2';
 const FONTS_DIR = 'fonts';
 const DEFAULT_STACK =
-  '"Manrope", "Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
+  '"Onest", "Manrope", "Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
 
 export function sanitizeFontName(name: string): string {
   return name

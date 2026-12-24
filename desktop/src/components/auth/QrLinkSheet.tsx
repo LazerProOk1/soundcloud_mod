@@ -1,8 +1,11 @@
-import * as Dialog from '@radix-ui/react-dialog';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, RefreshCw, Smartphone, X } from '../../lib/icons';
+import { formatTime } from '../../lib/formatters';
+import { Check, RefreshCw } from '../../lib/icons';
 import { encodeQrPayload } from '../../lib/qr-link';
+import { Button } from '../ui/Button';
+import { Sheet } from '../ui/Sheet';
+import { Skeleton } from '../ui/Skeleton';
 import { QrCode } from './QrCode';
 import { useQrLink } from './useQrLink';
 
@@ -13,104 +16,97 @@ interface QrLinkSheetProps {
   onSuccess?: (sessionId: string) => void;
 }
 
-export const QrLinkSheet = React.memo(
-  ({ open, onOpenChange, mode, onSuccess }: QrLinkSheetProps) => {
-    const { t } = useTranslation();
-    const { state, start, reset } = useQrLink(mode, onSuccess);
-    const [now, setNow] = useState(Date.now());
+const SIZE = 220;
 
-    // Auto-start when opened, reset when closed.
-    useEffect(() => {
-      if (open) start();
-      else reset();
-    }, [open, start, reset]);
+export const QrLinkSheet = React.memo(function QrLinkSheet({
+  open,
+  onOpenChange,
+  mode,
+  onSuccess,
+}: QrLinkSheetProps) {
+  const { t } = useTranslation();
+  const { state, start, reset } = useQrLink(mode, onSuccess);
+  const [now, setNow] = useState(Date.now());
+  // The server only says when the code ends; the line around it needs the whole time too.
+  const [whole, setWhole] = useState(1);
 
-    // Tick every second to update remaining-time.
-    useEffect(() => {
-      if (state.status !== 'pending') return;
-      const id = setInterval(() => setNow(Date.now()), 1000);
-      return () => clearInterval(id);
-    }, [state.status]);
+  // Auto-start when opened, reset when closed.
+  useEffect(() => {
+    if (open) start();
+    else reset();
+  }, [open, start, reset]);
 
-    const remainingSec = state.expiresAt
-      ? Math.max(0, Math.floor((state.expiresAt.getTime() - now) / 1000))
-      : 0;
+  useEffect(() => {
+    if (state.status !== 'pending') return;
+    setNow(Date.now());
+    if (state.expiresAt) setWhole(Math.max(1, state.expiresAt.getTime() - Date.now()));
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [state.status, state.expiresAt]);
 
-    const titleKey = mode === 'pull' ? 'qrLink.pullTitle' : 'qrLink.pushTitle';
-    const subtitleKey = mode === 'pull' ? 'qrLink.pullSubtitle' : 'qrLink.pushSubtitle';
+  const leftMs = state.expiresAt ? Math.max(0, state.expiresAt.getTime() - now) : 0;
+  const steps = t(`qrLink.${mode}Steps`, { returnObjects: true }) as string[];
+  const failed = state.status === 'failed' || state.status === 'expired';
 
-    return (
-      <Dialog.Root open={open} onOpenChange={onOpenChange}>
-        <Dialog.Portal>
-          <Dialog.Overlay
-            className="fixed inset-0 z-[100] animate-in fade-in duration-200"
-            style={{ background: 'rgba(0,0,0,0.65)' }}
-          />
-          <Dialog.Content className="fixed left-1/2 top-1/2 z-[101] w-[420px] max-w-[92vw] -translate-x-1/2 -translate-y-1/2 rounded-2xl overflow-hidden outline-none app-surface">
-            <div className="relative p-7" style={{ isolation: 'isolate' }}>
-              <Dialog.Close className="absolute top-5 right-5 w-8 h-8 flex items-center justify-center ui-icon rounded-full text-white/60 hover:text-white cursor-pointer">
-                <X size={18} />
-              </Dialog.Close>
-
-              <div className="flex flex-col mb-6 pr-8">
-                <Dialog.Title className="flex items-center gap-2.5 text-[24px] font-bold text-white tracking-tight">
-                  <Smartphone size={22} />
-                  {t(titleKey)}
-                </Dialog.Title>
-                <p className="text-[14px] text-white/60 mt-2 leading-relaxed">{t(subtitleKey)}</p>
-              </div>
-
-              {(state.status === 'creating' || state.status === 'idle') && (
-                <div className="flex flex-col items-center justify-center py-12 gap-3">
-                  <div className="w-8 h-8 rounded-full border-2 border-white/[0.06] border-t-accent animate-spin" />
-                  <p className="text-[11.5px] text-white/30">{t('qrLink.preparing')}</p>
-                </div>
-              )}
-
-              {state.status === 'pending' && state.claimToken && (
-                <div className="flex flex-col items-center gap-4">
-                  <QrCode payload={encodeQrPayload(state.claimToken, mode)} size={260} />
-                  <div className="flex items-center gap-1.5 text-[13px] text-white/50">
-                    <span>
-                      {t('qrLink.expiresIn', {
-                        seconds: remainingSec,
-                      })}
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {state.status === 'claimed' && (
-                <div className="flex flex-col items-center gap-3 py-8">
-                  <div className="w-14 h-14 rounded-full flex items-center justify-center bg-emerald-500">
-                    <Check size={26} className="text-black" />
-                  </div>
-                  <p className="text-[13px] text-white/70">
-                    {mode === 'pull' ? t('qrLink.pullSuccess') : t('qrLink.pushSuccess')}
-                  </p>
-                </div>
-              )}
-
-              {(state.status === 'failed' || state.status === 'expired') && (
-                <div className="flex flex-col items-center gap-3 py-6">
-                  <p className="text-[12.5px] text-red-400/80 text-center max-w-[280px]">
-                    {state.error || t('qrLink.failed')}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => start()}
-                    className="flex items-center gap-1.5 h-10 px-5 rounded-full ui-primary text-black text-[14px] font-semibold cursor-pointer"
-                  >
-                    <RefreshCw size={12} />
-                    {t('qrLink.retry')}
-                  </button>
-                </div>
-              )}
-            </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
-    );
-  },
-);
-QrLinkSheet.displayName = 'QrLinkSheet';
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t(`qrLink.${mode}Title`)}
+      desc={t(`qrLink.${mode}Subtitle`)}
+      width={640}
+    >
+      {state.status === 'claimed' ? (
+        <div role="status" className="flex flex-col items-center gap-5 py-10">
+          <span className="qr-done flex h-20 w-20 items-center justify-center rounded-full bg-white text-black">
+            <Check size={36} />
+          </span>
+          <p className="text-[18px] font-semibold text-white">{t(`qrLink.${mode}Success`)}</p>
+        </div>
+      ) : failed ? (
+        <div className="flex flex-col items-center gap-5 py-10 text-center">
+          <p className="max-w-[340px] text-[15px] leading-relaxed text-white/75">
+            {t(state.status === 'expired' ? 'qrLink.expired' : 'qrLink.failed')}
+          </p>
+          <Button
+            kind="main"
+            className="px-5"
+            icon={<RefreshCw size={17} />}
+            onClick={() => start()}
+          >
+            {t('qrLink.retry')}
+          </Button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-center gap-x-9 gap-y-7">
+          {state.status === 'pending' && state.claimToken ? (
+            <QrCode
+              payload={encodeQrPayload(state.claimToken, mode)}
+              size={SIZE}
+              left={leftMs / whole}
+            />
+          ) : (
+            <Skeleton className="qr-blank m-3 h-[248px] w-[248px]" />
+          )}
+          <div className="min-w-[220px] flex-1">
+            <ol className="space-y-4">
+              {steps.map((step, i) => (
+                <li key={step} className="flex gap-3.5 text-[15px] leading-snug text-white/90">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/12 text-[13px] font-semibold tabular-nums text-white">
+                    {i + 1}
+                  </span>
+                  {step}
+                </li>
+              ))}
+            </ol>
+            <p className="mt-7 text-[13px] tabular-nums text-white/65">
+              {state.status === 'pending'
+                ? t('qrLink.expiresIn', { time: formatTime(leftMs / 1000) })
+                : t('qrLink.preparing')}
+            </p>
+          </div>
+        </div>
+      )}
+    </Sheet>
+  );
+});

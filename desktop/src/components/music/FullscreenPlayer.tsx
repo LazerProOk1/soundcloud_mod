@@ -1,28 +1,35 @@
 /**
- * FullscreenPlayer
- *
- * Full-screen overlay that opens when the user clicks the artwork thumbnail
- * in the NowPlayingBar. Shows large artwork, track info, and playback controls.
- *
- * Opens with a bottom-sheet slide-up animation; closes with slide-down.
- * Dynamic background derives from useArtworkColor (same blobs as DynamicBackground).
+ * The player over the whole window, opened from the cover in the player bar. The app steps aside
+ * (`fs-open` on <html>, index.css) and what stays is the light of the window with the ribbon, now
+ * behind the big cover.
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { rgbToCss, useArtworkColor } from '../../hooks/useArtworkColor';
 import { handlePrev } from '../../lib/audio';
+import { landCover } from '../../lib/cover-flight';
 import { art } from '../../lib/formatters';
-import { pauseBlack22, playBlack22, SkipBack, SkipForward, X } from '../../lib/icons';
+import { SkipBack, SkipForward, X } from '../../lib/icons';
+import { keepTrackLight } from '../../lib/scene';
 import { useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
-import { useLyricsStore } from '../../stores/lyrics';
 import { type Track, usePlayerStore } from '../../stores/player';
-import { ProgressSlider, ProgressTime } from '../layout/NowPlayingBar';
-import { PopIcon } from '../ui/PopIcon';
+import { useSettingsStore } from '../../stores/settings';
+import {
+  LyricsBtn,
+  ProgressSlider,
+  ProgressTime,
+  RepeatBtn,
+  ShuffleBtn,
+} from '../layout/NowPlayingBar';
+import { Button } from '../ui/Button';
+import { IceIcon } from '../ui/IceIcon';
+import { Sleeve } from '../ui/Sleeve';
 import { LikeButton } from './LikeButton';
-import { LiveSpectrumCanvas } from './LiveSpectrumCanvas';
+import { TrackVideo } from './lyrics/TrackVideo';
+import { LyricNow } from './soundwave/lyric-now';
+import { useWaveStage } from './soundwave/wave-stage';
 
 /* ── Inner content (track guaranteed non-null) ──────────────── */
 
@@ -35,13 +42,17 @@ interface FsContentProps {
 const FsContent = React.memo(({ track, visible, onClose }: FsContentProps) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const openLyricsPanel = useLyricsStore((s) => s.openPanel);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const next = usePlayerStore((s) => s.next);
+  const videoPlace = useSettingsStore((s) => s.videoPlace);
+
+  const [stage, setStage] = useState<HTMLElement | null>(null);
+  useWaveStage(visible ? stage : null, isPlaying);
+  useEffect(() => (visible ? keepTrackLight() : undefined), [visible]);
+  useEffect(() => landCover('.fs-player [data-cover-target]'), []);
 
   const artworkLg = art(track.artwork_url, 't500x500');
-  const colors = useArtworkColor(artworkLg);
   const artistDisplay = useArtistDisplay(track);
   const displayTitle = useDisplayTitle(track);
 
@@ -61,183 +72,108 @@ const FsContent = React.memo(({ track, visible, onClose }: FsContentProps) => {
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[9000] flex flex-col items-center justify-center overflow-hidden"
-      style={{
-        transform: visible ? 'translateY(0)' : 'translateY(100%)',
-        transition: 'transform 0.42s cubic-bezier(0.16,1,0.3,1)',
-        background: 'rgb(8,8,10)',
-      }}
+      data-open={visible}
+      className="fs-player fixed inset-0 z-[9000] flex flex-col items-center justify-center overflow-hidden"
     >
-      {/* Dynamic colour backdrop */}
-      {artworkLg && (
-        <>
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              backgroundImage: `url(${artworkLg})`,
-              backgroundSize: 'cover',
-              backgroundPosition: 'center',
-              filter: 'blur(32px) saturate(1.5)',
-              transform: 'scale(1.12) translateZ(0)',
-              opacity: 0.28,
-            }}
-          />
-          {colors && (
-            <>
-              <div
-                aria-hidden="true"
-                className="absolute pointer-events-none"
-                style={{
-                  width: '68vw',
-                  height: '68vh',
-                  top: '-14vh',
-                  left: '-12vw',
-                  borderRadius: '50%',
-                  background: `radial-gradient(ellipse at center, ${rgbToCss(colors.dominant, 0.34)} 0%, ${rgbToCss(colors.dominant, 0.12)} 42%, transparent 72%)`,
-                }}
-              />
-              <div
-                aria-hidden="true"
-                className="absolute pointer-events-none"
-                style={{
-                  width: '58vw',
-                  height: '58vh',
-                  bottom: '-10vh',
-                  right: '-10vw',
-                  borderRadius: '50%',
-                  background: `radial-gradient(ellipse at center, ${rgbToCss(colors.secondary, 0.28)} 0%, ${rgbToCss(colors.secondary, 0.1)} 42%, transparent 72%)`,
-                }}
-              />
-            </>
-          )}
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              background:
-                'radial-gradient(ellipse 120% 120% at 50% 50%, rgba(6,6,9,0.55) 0%, rgba(6,6,9,0.88) 100%)',
-            }}
-          />
-        </>
+      {visible && videoPlace === 'background' && (
+        <TrackVideo key={track.urn} track={track} place="background" />
       )}
-
-      {/* Close button */}
-      <button
-        type="button"
-        onClick={onClose}
-        className="ui-icon absolute top-5 right-5 z-20 w-10 h-10 rounded-full flex items-center justify-center text-white/50 hover:text-white cursor-pointer"
-      >
-        <X size={18} />
-      </button>
+      <div className="absolute top-5 right-5 z-20 flex items-center gap-0.5">
+        <Button
+          kind="quiet"
+          onClick={onClose}
+          title={t('kb.close')}
+          aria-label={t('kb.close')}
+          className="text-white/62"
+          icon={<X size={20} />}
+        />
+      </div>
 
       {/* ── Content ────────────────────────────────────────────── */}
-      <div className="relative z-10 flex flex-col items-center gap-6 w-full max-w-sm px-6">
-        {/* Artwork */}
-        <div
-          className="glass-artwork rounded-[32px] overflow-hidden"
-          style={{
-            width: 280,
-            height: 280,
-            flexShrink: 0,
-            ['--artwork-radius' as string]: '32px',
-            boxShadow: colors
-              ? `0 24px 80px ${rgbToCss(colors.dominant, 0.55)}, 0 8px 32px rgba(0,0,0,0.6)`
-              : '0 24px 80px rgba(0,0,0,0.6)',
-            transition: 'box-shadow 1s ease-out',
-          }}
-        >
-          {artworkLg ? (
-            <img
-              src={artworkLg}
-              alt={track.title}
-              className="w-full h-full object-cover"
-              decoding="async"
-            />
-          ) : (
-            <div className="w-full h-full bg-white/[0.06]" />
-          )}
-        </div>
-
-        {/* Track info */}
-        <div className="text-center min-w-0 w-full px-4">
-          <p
-            className="text-[17px] font-semibold text-white/95 leading-tight truncate cursor-pointer hover:text-white transition-colors"
-            onClick={() => navigateAndClose(`/track/${encodeURIComponent(track.urn)}`)}
-          >
-            {displayTitle}
-          </p>
-          <p
-            className={`text-[13px] text-white/45 mt-1 truncate transition-colors ${
-              artistTarget ? 'cursor-pointer hover:text-white/70' : ''
-            }`}
-            onClick={artistTarget ? () => navigateAndClose(artistTarget) : undefined}
-          >
-            {artistDisplay.primary}
-          </p>
-        </div>
-
-        {/* Like */}
-        <LikeButton
-          track={track}
-          variant="always"
-          size={22}
-          className="w-12 h-12"
-          aria-label={t('tray.like')}
-        />
-
-        {/* Progress slider */}
-        <div className="w-full space-y-2">
-          <LiveSpectrumCanvas
-            active={isPlaying}
-            bars={36}
-            height={20}
-            className="max-w-[260px] mx-auto opacity-80"
-          />
-          <ProgressSlider />
-          <div className="flex justify-center">
-            <ProgressTime />
+      <div className="fs-rise relative z-10 flex flex-col items-center gap-6 w-full max-w-[calc(min(440px,100vh_-_440px)+48px)] min-w-[368px] px-6">
+        <div ref={setStage} className="aspect-square w-full shrink-0">
+          <div data-cover-target className="deck-face">
+            {artworkLg ? (
+              <img
+                key={track.urn}
+                src={artworkLg}
+                alt={track.title}
+                className="h-full w-full object-cover"
+                decoding="async"
+              />
+            ) : (
+              <Sleeve name={track.title} />
+            )}
+            {visible && videoPlace === 'cover' && (
+              <TrackVideo key={track.urn} track={track} place="cover" />
+            )}
           </div>
         </div>
 
-        {/* Playback controls */}
-        <div className="flex items-center gap-4">
+        <div className="flex w-full items-center gap-4">
+          <div className="min-w-0 flex-1">
+            <p
+              className="truncate pb-1 text-[32px] font-bold leading-tight tracking-[-0.04em] text-white cursor-pointer"
+              onClick={() => navigateAndClose(`/track/${encodeURIComponent(track.urn)}`)}
+            >
+              {displayTitle}
+            </p>
+            <p
+              className={`truncate text-[17px] text-white/62 ${
+                artistTarget ? 'cursor-pointer hover:text-white' : ''
+              }`}
+              onClick={artistTarget ? () => navigateAndClose(artistTarget) : undefined}
+            >
+              {artistDisplay.primary}
+            </p>
+          </div>
+          <LikeButton
+            track={track}
+            variant="always"
+            size={26}
+            className="-mr-3 h-12 w-12"
+            title={t('tray.like')}
+          />
+        </div>
+
+        <div className="flex w-full items-center gap-2">
+          <ProgressTime part="played" />
+          <ProgressSlider />
+          <ProgressTime part="total" />
+        </div>
+
+        <div className="flex w-full items-center justify-between">
+          <ShuffleBtn />
           <button
             type="button"
             onClick={handlePrev}
-            className="ui-icon press w-12 h-12 rounded-full flex items-center justify-center text-white/70 hover:text-white cursor-pointer"
+            className="ui-icon flex h-14 w-14 items-center justify-center rounded-full text-white/85 hover:text-white cursor-pointer"
           >
-            <SkipBack size={22} fill="currentColor" />
+            <SkipBack size={30} fill="currentColor" />
           </button>
-
           <button
             type="button"
             onClick={togglePlay}
-            className="ui-primary press w-16 h-16 rounded-full flex items-center justify-center hover:scale-105 cursor-pointer"
+            aria-label={isPlaying ? t('track.pause') : t('track.play')}
+            className="play-fab ui-primary flex h-[72px] w-[72px] items-center justify-center rounded-full cursor-pointer"
           >
-            <PopIcon on={isPlaying}>{isPlaying ? pauseBlack22 : playBlack22}</PopIcon>
+            <IceIcon name={isPlaying ? 'pause' : 'play'} size={34} solid />
           </button>
-
           <button
             type="button"
             onClick={next}
-            className="ui-icon press w-12 h-12 rounded-full flex items-center justify-center text-white/70 hover:text-white cursor-pointer"
+            className="ui-icon flex h-14 w-14 items-center justify-center rounded-full text-white/85 hover:text-white cursor-pointer"
           >
-            <SkipForward size={22} fill="currentColor" />
+            <SkipForward size={30} fill="currentColor" />
           </button>
+          <RepeatBtn />
         </div>
 
-        {/* Open lyrics link */}
-        <button
-          type="button"
-          onClick={() => {
-            openLyricsPanel({ tab: 'lyrics', rightPanelOpen: true });
-            onClose();
-          }}
-          className="bar-control press h-8 rounded-full px-4 text-[12px] font-semibold text-white/70 hover:text-white cursor-pointer"
-        >
-          {t('player.openLyrics')}
-        </button>
+        {/* The line being sung opens the whole text; so does the button when there is none. */}
+        <div className="flex h-10 w-full items-center justify-center gap-2" onClick={onClose}>
+          <LyricNow track={track} />
+          <LyricsBtn />
+        </div>
       </div>
     </div>,
     document.body,
@@ -270,6 +206,11 @@ export const FullscreenPlayer = React.memo(({ open, onClose }: FullscreenPlayerP
       if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
     };
   }, [open]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('fs-open', visible);
+    return () => document.documentElement.classList.remove('fs-open');
+  }, [visible]);
 
   useEffect(() => {
     if (!open) return;

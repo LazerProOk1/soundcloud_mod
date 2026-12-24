@@ -1,15 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { PlaylistTile } from '../components/layout/Sidebar';
 import { TrackCard } from '../components/music/TrackCard';
 import { HorizontalScroll } from '../components/ui/HorizontalScroll';
 import { ShelfSkeleton } from '../components/ui/ShelfSkeleton';
+import { Sleeve } from '../components/ui/Sleeve';
+import { art } from '../lib/formatters';
 import {
+  type Playlist,
   useBatchTrackHydration,
   useFollowingTracks,
+  useHistory,
   useLikedTracks,
   useMyPlaylists,
+  usePlaylistCover,
 } from '../lib/hooks';
 import { Clock, Headphones, Heart, Music } from '../lib/icons';
 import {
@@ -35,12 +39,12 @@ function SectionHeader({
   const { t } = useTranslation();
   return (
     <div className="flex items-end justify-between mb-4">
-      <h2 className="text-[24px] font-bold tracking-tight text-white">{title}</h2>
+      <h2 className="text-[26px] font-bold tracking-[-0.035em] text-white">{title}</h2>
       {onSeeAll && (
         <button
           type="button"
           onClick={onSeeAll}
-          className="text-[13px] font-semibold text-white/55 hover:text-white hover:underline cursor-pointer"
+          className="ice-quiet -mr-3 h-9 px-3 text-[14px] cursor-pointer"
         >
           {t('common.seeAll')}
         </button>
@@ -51,59 +55,89 @@ function SectionHeader({
 
 /* ── Quick access tiles (liked, history, own playlists) ──── */
 
-const QuickTiles = React.memo(function QuickTiles() {
-  const { t } = useTranslation();
+interface QuickTile {
+  key: string;
+  title: string;
+  to: string;
+  cover: string | null;
+  icon?: React.ReactNode;
+}
+
+/** A shortcut lit by its own cover: the cover on the left, its colours over the whole tile. */
+const Tile = React.memo(function Tile({ tile }: { tile: QuickTile }) {
   const navigate = useNavigate();
-  const { playlists } = useMyPlaylists(50);
-  const gradient = (from: string, to: string, icon: React.ReactNode) => (
-    <div
-      className="w-full h-full flex items-center justify-center text-white"
-      style={{ background: `linear-gradient(135deg, ${from}, ${to})` }}
-    >
-      {icon}
-    </div>
-  );
-  const tiles: { key: string; title: string; to: string; tile: React.ReactNode }[] = [
-    {
-      key: 'liked',
-      title: t('library.likedTracks'),
-      to: '/liked',
-      tile: gradient('#4f46e5', '#a5b4fc', <Heart size={22} fill="currentColor" />),
-    },
-    ...playlists.slice(0, 4).map((p) => ({
-      key: p.urn,
-      title: p.title,
-      to: `/playlist/${encodeURIComponent(p.urn)}`,
-      tile: <PlaylistTile urn={p.urn} artwork={p.artwork_url ?? p.tracks?.[0]?.artwork_url} />,
-    })),
-    {
-      key: 'history',
-      title: t('home.recentlyPlayed', 'Recently Played'),
-      to: '/history',
-      tile: gradient('#86198f', '#e879f9', <Clock size={22} />),
-    },
-  ];
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
-      {tiles.map((tile, i) => (
-        <button
-          key={tile.key}
-          type="button"
-          onClick={() => navigate(tile.to)}
-          className="quick-tile group flex items-center gap-3 h-16 rounded-md overflow-hidden bar-control text-left cursor-pointer"
-          style={{ animationDelay: `${i * 40}ms` }}
-        >
-          <div className="w-16 h-16 shrink-0">{tile.tile}</div>
-          <span className="flex-1 min-w-0 truncate text-[14px] font-bold text-white pr-3">
-            {tile.title}
+    <button
+      type="button"
+      onClick={() => navigate(tile.to)}
+      className="quick-tile flex h-[68px] items-center gap-4 rounded-[14px] pr-5 text-left cursor-pointer"
+    >
+      {tile.cover && <img src={tile.cover} alt="" aria-hidden className="quick-tile-light" />}
+      <span className="relative h-full w-[68px] shrink-0 overflow-hidden">
+        {tile.cover ? (
+          <img src={tile.cover} alt="" className="h-full w-full object-cover" />
+        ) : (
+          <Sleeve name={tile.title} />
+        )}
+        {tile.icon && (
+          <span className="absolute inset-0 grid place-items-center bg-black/45 text-white">
+            {tile.icon}
           </span>
-        </button>
-      ))}
-    </div>
+        )}
+      </span>
+      <span className="relative min-w-0 flex-1 truncate text-[15.5px] font-semibold tracking-[-0.01em]">
+        {tile.title}
+      </span>
+    </button>
   );
 });
 
-/* ── Skeletons ────────────────────────────────────────────── */
+/** Playlists without a cover of their own take the first track's. */
+const PlaylistQuickTile = React.memo(function PlaylistQuickTile({ p }: { p: Playlist }) {
+  const own = p.artwork_url ?? p.tracks?.[0]?.artwork_url;
+  const cover = art(usePlaylistCover(p.urn, own), 't200x200');
+  return (
+    <Tile
+      tile={{
+        key: p.urn,
+        title: p.title,
+        to: `/playlist/${encodeURIComponent(p.urn)}`,
+        cover,
+      }}
+    />
+  );
+});
+
+const QuickTiles = React.memo(function QuickTiles({ liked }: { liked: Track[] }) {
+  const { t } = useTranslation();
+  const { playlists } = useMyPlaylists(50);
+  const last = useHistory().entries[0];
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <Tile
+        tile={{
+          key: 'liked',
+          title: t('library.likedTracks'),
+          to: '/liked',
+          cover: art(liked[0]?.artwork_url, 't200x200'),
+          icon: <Heart size={26} fill="currentColor" />,
+        }}
+      />
+      {playlists.slice(0, 4).map((p) => (
+        <PlaylistQuickTile key={p.urn} p={p} />
+      ))}
+      <Tile
+        tile={{
+          key: 'history',
+          title: t('home.recentlyPlayed', 'Recently Played'),
+          to: '/history',
+          cover: art(last?.artworkUrl, 't200x200'),
+          icon: <Clock size={26} />,
+        }}
+      />
+    </div>
+  );
+});
 
 /* ── Recently played ──────────────────────────────────────── */
 
@@ -264,7 +298,7 @@ export function Home() {
       <SoundWavePage />
 
       <div className="px-8 pt-2 pb-6 space-y-9">
-        <QuickTiles />
+        <QuickTiles liked={likedTracks} />
         {/* Personal shelves: Recently Played -> Liked -> Fresh Releases */}
         <RecentlyPlayedShelf />
         <LikedShelf likedTracks={likedShelfTracks} isLoading={likedTracksQuery.isLoading} />

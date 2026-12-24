@@ -7,10 +7,11 @@ import {
   setUrnCluster,
   useClusterFeedback,
 } from '../../../lib/recsFeedback';
-import { getArtistDisplay } from '../../../lib/track-display';
+import { getArtistDisplay, getDisplayTitle } from '../../../lib/track-display';
 import { openTrackMenu } from '../../../lib/useTrackContextMenu';
 import { useTrackPlay } from '../../../lib/useTrackPlay';
 import type { Track } from '../../../stores/player';
+import { Sleeve } from '../../ui/Sleeve';
 import type { ClusterNeighborDto } from './types';
 
 interface Props {
@@ -55,7 +56,7 @@ export const NeighborCard = React.memo(function NeighborCard({ neighbor, track, 
             className="absolute inset-0 w-full h-full object-cover"
           />
         ) : (
-          <div className="absolute inset-0 bg-white/[0.04]" />
+          <Sleeve name={track.title} />
         )}
 
         <span
@@ -90,7 +91,7 @@ export const NeighborCard = React.memo(function NeighborCard({ neighbor, track, 
       </div>
 
       <div className="pt-2 px-0.5">
-        <p className="text-[14px] font-semibold text-white truncate">{track.title}</p>
+        <p className="text-[14px] font-semibold text-white truncate">{getDisplayTitle(track)}</p>
         <p className="text-[13px] text-white/55 truncate mt-0.5">
           {getArtistDisplay(track).primary}
         </p>
