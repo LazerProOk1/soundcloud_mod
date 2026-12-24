@@ -206,8 +206,11 @@ const Part = ({ part }: { part: LyricPart }) =>
     <span className="lyric-part lyric-segment lyric-whole">{part.text}</span>
   );
 
+/** Where to scroll for the line to stand a little above the middle, or to fill a view as low as itself. */
 const heightOf = (container: HTMLElement, line: HTMLElement) =>
-  line.offsetTop - container.clientHeight * 0.44 + line.clientHeight / 2;
+  line.offsetTop +
+  line.clientHeight / 2 -
+  container.clientHeight * (line.clientHeight < container.clientHeight ? 0.44 : 0.5);
 
 const LYRIC_SCALE: Record<LyricsSize, number> = { s: 0.8, m: 1, l: 1.22 };
 
@@ -248,6 +251,8 @@ export const SyncedLyrics = React.memo(function SyncedLyrics({
     manualScrollRef.current = false;
 
     const markManual = () => {
+      // The one line of the mini player: there is nothing to scroll, and it must not stay behind.
+      if (getComputedStyle(container).overflowY === 'hidden') return;
       manualScrollRef.current = true;
       container.classList.add('is-browsed');
       clearTimeout(manualTimer);

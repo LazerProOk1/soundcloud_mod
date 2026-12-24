@@ -15,6 +15,9 @@
   position: relative;
   flex: 1;
   overflow-y: auto;
+  /* WebKit takes the lines on their way to a new place for a shift of the page and scrolls after
+     them: the sung line left the view a little farther with every line. */
+  overflow-anchor: none;
   padding: 64px 48px;
   -webkit-mask-image: linear-gradient(transparent, #000 14%, #000 82%, transparent);
   mask-image: linear-gradient(transparent, #000 14%, #000 82%, transparent);
