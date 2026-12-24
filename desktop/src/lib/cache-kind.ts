@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useCachedUrnsStore } from '../stores/cached-urns';
-import { getCacheInfo, getCacheInfos, listCachedUrns } from './cache';
+import { getCacheInfos, listCachedUrns } from './cache';
 
 /** Where a downloaded track lives: the protected likes folder or the evictable cache. */
 export type CacheKind = 'liked' | 'temp';
@@ -63,12 +63,25 @@ if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
   );
 }
 
+const kindOf = (path: string | undefined): CacheKind | null =>
+  path ? (/[\\/]audio_liked[\\/]/.test(path) ? 'liked' : 'temp') : null;
+
+/** Tracks asked about in this turn: a page with two hundred covers asks once, not two hundred times. */
+let asked: { urns: string[]; paths: ReturnType<typeof getCacheInfos> } | null = null;
+
 function lookup(urn: string): Promise<CacheKind | null> {
   let kind = kinds.get(urn);
   if (!kind) {
-    kind = getCacheInfo(urn)
-      .then((info) => (info ? (/[\\/]audio_liked[\\/]/.test(info.path) ? 'liked' : 'temp') : null))
-      .catch(() => null);
+    if (!asked) {
+      const urns: string[] = [];
+      const paths = Promise.resolve().then(() => {
+        asked = null;
+        return getCacheInfos(urns);
+      });
+      asked = { urns, paths };
+    }
+    asked.urns.push(urn);
+    kind = asked.paths.then((infos) => kindOf(infos[urn]?.path)).catch(() => null);
     kinds.set(urn, kind);
   }
   return kind;
@@ -83,9 +96,8 @@ export async function countNotProtected(urns: string[]): Promise<number> {
   const infos = await getCacheInfos(cached).catch(() => ({}) as Record<string, { path: string }>);
   let liked = 0;
   for (const urn of cached) {
-    const path = infos[urn]?.path;
-    if (!path) continue;
-    const kind: CacheKind = /[\\/]audio_liked[\\/]/.test(path) ? 'liked' : 'temp';
+    const kind = kindOf(infos[urn]?.path);
+    if (!kind) continue;
     kinds.set(urn, Promise.resolve(kind));
     if (kind === 'liked') liked += 1;
   }
