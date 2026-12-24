@@ -83,6 +83,8 @@ function handleApiError(err: ApiError): void {
 export interface ApiOptions extends RequestInit {
   /** Suppress the automatic error toast. The error is still thrown to the caller. */
   silent?: boolean;
+  /** Ask this host and no other: a sign-in is known only to the one it began on. */
+  host?: string;
 }
 
 export async function apiRequest<T = unknown>(
@@ -90,10 +92,10 @@ export async function apiRequest<T = unknown>(
   options: ApiOptions = {},
   timeoutMs?: number,
 ): Promise<T> {
-  const { silent, ...fetchOptions } = options;
+  const { silent, host, ...fetchOptions } = options;
   const headers = new Headers(fetchOptions.headers);
   const send = (turn?: object) =>
-    _apiRequestInner<T>(path, options, timeoutMs, { silent, fetchOptions, headers, turn });
+    _apiRequestInner<T>(path, options, timeoutMs, { silent, host, fetchOptions, headers, turn });
   if ((fetchOptions.method ?? 'GET').toUpperCase() === 'GET') return send();
 
   const turn = {};
@@ -112,7 +114,8 @@ async function _apiRequestInner<T>(
   timeoutMs: number | undefined,
   ctx: {
     silent: boolean | undefined;
-    fetchOptions: Omit<ApiOptions, 'silent'>;
+    host: string | undefined;
+    fetchOptions: Omit<ApiOptions, 'silent' | 'host'>;
     headers: Headers;
     retried?: boolean;
     busyRepeats?: number;
@@ -136,7 +139,7 @@ async function _apiRequestInner<T>(
 
   const method = fetchOptions.method ?? 'GET';
   const label = `${method.toUpperCase()} ${path}`;
-  const base = pickHealthy(API_HOSTS);
+  const base = ctx.host ?? pickHealthy(API_HOSTS);
   const url = `${base}${path}`;
 
   try {
@@ -212,7 +215,7 @@ async function _apiRequestInner<T>(
     // healthy host (writes are not: the first may have reached the server).
     logHttpFailure(label, url, error);
     markUnhealthy(base);
-    const next = pickHealthy(API_HOSTS);
+    const next = ctx.host ?? pickHealthy(API_HOSTS);
     if (next !== base && method.toUpperCase() === 'GET' && !ctx.retried) {
       return _apiRequestInner<T>(path, _options, timeoutMs, { ...ctx, retried: true });
     }

@@ -17,7 +17,6 @@ export function Login() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const setSession = useAuthStore((s) => s.setSession);
-  const fetchUser = useAuthStore((s) => s.fetchUser);
   const setOfflineBypass = useAppStatusStore((s) => s.setOfflineBypass);
   const [copied, setCopied] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
@@ -28,13 +27,13 @@ export function Login() {
     navigate('/offline', { replace: true });
   };
 
-  const onLoginSuccess = async (sessionId: string) => {
+  // The profile is asked for by App, which waits for a busy server.
+  const onLoginSuccess = (sessionId: string) => {
     setSession(sessionId);
-    await fetchUser();
     queryClient.invalidateQueries();
   };
 
-  const { startLogin, authUrl, isPolling, step, cancel } = useOAuthFlow(
+  const { startLogin, authUrl, isPolling, step, busy, cancel } = useOAuthFlow(
     onLoginSuccess,
     setFlowError,
   );
@@ -56,10 +55,24 @@ export function Login() {
         {isPolling ? (
           <div role="status">
             <p className="login-lead">
-              {t(step === 'waiting' ? 'auth.waitingTitle' : 'auth.almost')}
+              {t(
+                step !== 'waiting'
+                  ? 'auth.almost'
+                  : busy && !authUrl
+                    ? 'auth.busyTitle'
+                    : 'auth.waitingTitle',
+              )}
             </p>
             <p className="login-note">
-              {t(step === 'waiting' ? 'auth.waitingDesc' : 'auth.almostDesc')}
+              {t(
+                step !== 'waiting'
+                  ? 'auth.almostDesc'
+                  : !busy
+                    ? 'auth.waitingDesc'
+                    : authUrl
+                      ? 'auth.busyBrowser'
+                      : 'auth.busyDesc',
+              )}
             </p>
             <div className="login-ways">
               {authUrl && (

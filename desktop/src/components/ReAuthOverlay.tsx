@@ -15,15 +15,14 @@ export const ReAuthOverlay = React.memo(() => {
   const markReAuthed = useSessionExpiryStore((s) => s.markReAuthed);
   const dismiss = useSessionExpiryStore((s) => s.dismiss);
   const setSession = useAuthStore((s) => s.setSession);
-  const fetchUser = useAuthStore((s) => s.fetchUser);
   const logout = useAuthStore((s) => s.logout);
   const [copied, setCopied] = useState(false);
 
-  const { startLogin, authUrl, isPolling, step } = useOAuthFlow((sessionId) => {
+  // The profile is asked for by App, which waits for a busy server.
+  const { startLogin, authUrl, isPolling, step, busy } = useOAuthFlow((sessionId) => {
     markReAuthed();
     setSession(sessionId);
     setSessionExpired(false);
-    fetchUser().catch(() => {});
     queryClient.invalidateQueries();
   });
 
@@ -75,6 +74,11 @@ export const ReAuthOverlay = React.memo(() => {
         </>
       }
     >
+      {isPolling && busy && step === 'waiting' && (
+        <p role="status" className="mb-4 text-[14px] leading-relaxed text-white/70">
+          {t(authUrl ? 'auth.busyBrowser' : 'auth.busyDesc')}
+        </p>
+      )}
       {isPolling && authUrl && (
         <Button
           className="px-4"

@@ -1,8 +1,9 @@
-import { fetch } from '@tauri-apps/plugin-http';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchWithAuthFallback } from './api-client';
-import { API_BASE } from './constants';
+import { API_HOSTS } from './constants';
+import { pickHealthy } from './host-health';
+import { isBusy, untilAnswered } from './server-busy';
 
 interface LoginResponse {
   url: string;
@@ -21,8 +22,13 @@ export type OAuthStep = 'waiting' | 'token' | 'profile' | 'session';
 export type OAuthFlowError = { kind: 'failed' | 'expired' | 'unreachable'; message: string };
 
 const POLL_INTERVAL_MS = 700;
-/** If the backend hasn't responded at all after this time, surface an 'unreachable' error. */
-const UNREACHABLE_AFTER_MS = 15_000;
+const POLL_TIMEOUT_MS = 8_000;
+/** A busy server is asked less often. */
+const BUSY_INTERVAL_MS = 4_000;
+/** No answer of any kind for this long, a busy "retry shortly" included: the server is gone. */
+const UNREACHABLE_AFTER_MS = 45_000;
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function useOAuthFlow(
   onSuccess: (sessionId: string) => void,
@@ -31,109 +37,96 @@ export function useOAuthFlow(
   const [authUrl, setAuthUrl] = useState<string | null>(null);
   const [isPolling, setIsPolling] = useState(false);
   const [step, setStep] = useState<OAuthStep>('waiting');
-  const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** The server has refused at least once: the page in the browser may be refused as well. */
+  const [busy, setBusy] = useState(false);
+  /** The sign-in under way: a cancelled one must not go on after its last answer. */
+  const runRef = useRef<object | null>(null);
   const onSuccessRef = useRef(onSuccess);
   const onFailureRef = useRef(onFailure);
   onSuccessRef.current = onSuccess;
   onFailureRef.current = onFailure;
 
   const cancel = useCallback(() => {
-    if (pollRef.current) {
-      clearTimeout(pollRef.current);
-      pollRef.current = null;
-    }
+    runRef.current = null;
     setIsPolling(false);
     setAuthUrl(null);
     setStep('waiting');
+    setBusy(false);
   }, []);
 
   useEffect(() => cancel, [cancel]);
 
   const startLogin = useCallback(async () => {
     cancel();
-    setIsPolling(true);
-    setStep('waiting');
-
-    const t0 = performance.now();
-
-    let loginRequestId: string;
-    let url: string;
-    try {
-      const resp = await fetchWithAuthFallback<LoginResponse>('/auth/login');
-      loginRequestId = resp.loginRequestId;
-      url = resp.url;
-    } catch (err) {
-      console.error('[Auth] /auth/login FAILED', err);
+    const run = {};
+    runRef.current = run;
+    const wanted = () => runRef.current === run;
+    const fail = (error: OAuthFlowError) => {
+      if (!wanted()) return;
       cancel();
-      onFailureRef.current?.({ kind: 'unreachable', message: String(err) });
-      return;
-    }
-
-    setAuthUrl(url);
-    await openUrl(url);
-
-    let pollCount = 0;
-
-    const tryPoll = async (base: string): Promise<LoginStatusResponse | null> => {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 8_000);
+      onFailureRef.current?.(error);
+    };
+    const ask = async <T>(path: string, host?: string): Promise<T> => {
       try {
-        const res = await fetch(
-          `${base}/auth/login/status?id=${encodeURIComponent(loginRequestId)}`,
-          { signal: controller.signal, cache: 'no-store' as RequestCache },
-        );
-        if (!res.ok) {
-          console.warn(`[Auth] poll #${pollCount} HTTP ${res.status} from ${base}`);
-          return null;
-        }
-        return (await res.json()) as LoginStatusResponse;
-      } catch (e) {
-        console.warn(`[Auth] poll #${pollCount} fetch error from ${base}:`, e);
-        return null;
-      } finally {
-        clearTimeout(timer);
+        const timeoutMs = host ? POLL_TIMEOUT_MS : undefined;
+        return await fetchWithAuthFallback<T>(path, { cache: 'no-store', host }, timeoutMs);
+      } catch (error) {
+        if (wanted() && isBusy(error)) setBusy(true);
+        throw error;
       }
     };
+    setIsPolling(true);
 
-    const pollOnce = async () => {
-      pollCount++;
-      let data: LoginStatusResponse | null = null;
+    let login: LoginResponse;
+    try {
+      login = await untilAnswered(() => ask<LoginResponse>('/auth/login'), wanted);
+    } catch (error) {
+      console.error('[Auth] /auth/login FAILED', error);
+      fail({ kind: 'unreachable', message: String(error) });
+      return;
+    }
+    if (!wanted()) return;
+
+    const host = pickHealthy(API_HOSTS);
+    setAuthUrl(login.url);
+    // Without a browser the link can still be copied.
+    await openUrl(login.url).catch((error) => console.error('[Auth] No browser opened:', error));
+
+    const statusPath = `/auth/login/status?id=${encodeURIComponent(login.loginRequestId)}`;
+    let answeredAt = performance.now();
+    let interval = POLL_INTERVAL_MS;
+    while (wanted()) {
+      await pause(interval);
+      if (!wanted()) return;
+
+      let data: LoginStatusResponse;
       try {
-        data = await tryPoll(API_BASE);
-      } catch {}
-
-      if (!data) {
-        // Backend hasn't responded at all — check if we've been waiting too long
-        if (performance.now() - t0 > UNREACHABLE_AFTER_MS) {
-          console.error('[Auth] Backend unreachable after', UNREACHABLE_AFTER_MS, 'ms');
-          cancel();
-          onFailureRef.current?.({ kind: 'unreachable', message: 'Backend not responding' });
-          return;
+        data = await ask<LoginStatusResponse>(statusPath, host);
+      } catch (error) {
+        // The listener may be done in the browser by now: one refusal must not end the sign-in.
+        if (isBusy(error)) {
+          answeredAt = performance.now();
+          interval = BUSY_INTERVAL_MS;
+        } else if (performance.now() - answeredAt > UNREACHABLE_AFTER_MS) {
+          console.error('[Auth] No answer for', UNREACHABLE_AFTER_MS, 'ms:', error);
+          fail({ kind: 'unreachable', message: 'Backend not responding' });
         }
-        pollRef.current = setTimeout(pollOnce, POLL_INTERVAL_MS);
-        return;
+        continue;
       }
-
-      const elapsed = (performance.now() - t0).toFixed(0);
-
+      if (!wanted()) return;
+      answeredAt = performance.now();
+      interval = POLL_INTERVAL_MS;
       if (data.step) setStep(data.step);
 
       if (data.status === 'completed' && data.sessionId) {
         cancel();
         onSuccessRef.current(data.sessionId);
-        return;
+      } else if (data.status === 'failed' || data.status === 'expired') {
+        console.error(`[Auth] Login ${data.status}:`, data.error);
+        fail({ kind: data.status, message: data.error ?? 'Login failed' });
       }
-      if (data.status === 'failed' || data.status === 'expired') {
-        console.error(`[Auth] ❌ Login ${data.status} after ${elapsed}ms:`, data.error);
-        cancel();
-        onFailureRef.current?.({ kind: data.status, message: data.error ?? 'Login failed' });
-        return;
-      }
-      pollRef.current = setTimeout(pollOnce, POLL_INTERVAL_MS);
-    };
-
-    pollRef.current = setTimeout(pollOnce, POLL_INTERVAL_MS);
+    }
   }, [cancel]);
 
-  return { startLogin, authUrl, isPolling, step, cancel };
+  return { startLogin, authUrl, isPolling, step, busy, cancel };
 }

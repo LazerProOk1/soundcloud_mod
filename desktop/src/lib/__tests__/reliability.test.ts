@@ -268,6 +268,17 @@ test('bulk likes isolate cached promises, delayed responses and offline snapshot
   assert.equal(fetchAllLikedTracks(), fresh);
 });
 
+test('a sign-in is asked for only on the host it began on', async () => {
+  const { apiRequest } = await load('api-client');
+  const asked: string[] = [];
+  state.fetch = async (url) => {
+    asked.push(new URL(url).origin);
+    throw Error('gone');
+  };
+  await assert.rejects(apiRequest('/auth/login/status?id=1', { host: hosts[1] }));
+  assert.deepEqual(asked, [hosts[1]]);
+});
+
 test('a kept list belongs to the account it came for', async () => {
   const { setSessionId } = await load('api-client');
   const { getOfflineList, rememberList } = await load('offline-index');

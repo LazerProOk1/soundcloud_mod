@@ -26,6 +26,7 @@ export async function createLinkRequest(mode: 'pull' | 'push'): Promise<CreateLi
   return fetchWithAuthFallback<CreateLinkResponse>('/auth/link/create', {
     method: 'POST',
     body: JSON.stringify({ mode }),
+    silent: true,
   });
 }
 

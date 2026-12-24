@@ -102,7 +102,7 @@ export const QrLinkSheet = React.memo(function QrLinkSheet({
             <p className="mt-7 text-[13px] tabular-nums text-white/65">
               {state.status === 'pending'
                 ? t('qrLink.expiresIn', { time: formatTime(leftMs / 1000) })
-                : t('qrLink.preparing')}
+                : t(state.busy ? 'qrLink.busy' : 'qrLink.preparing')}
             </p>
           </div>
         </div>
