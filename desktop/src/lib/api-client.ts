@@ -1,4 +1,4 @@
-import { fetch } from '@tauri-apps/plugin-http';
+import { type ClientOptions, fetch } from '@tauri-apps/plugin-http';
 import { toast } from 'sonner';
 import { useAppStatusStore } from '../stores/app-status';
 import { noteAuthGap, noteRateLimit, noteSuccess } from './auth-recovery';
@@ -26,9 +26,13 @@ export class ApiError extends Error {
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 
-function fetchWithTimeout(
+/**
+ * Not `AbortSignal.timeout`: it cannot be called off, and the plugin fails when it is told to abort
+ * a request that has ended long ago.
+ */
+export function fetchWithTimeout(
   url: string,
-  options: RequestInit,
+  options: RequestInit & ClientOptions,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
 ): Promise<Response> {
   const controller = new AbortController();

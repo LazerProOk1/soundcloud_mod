@@ -1,7 +1,6 @@
-import { fetch } from '@tauri-apps/plugin-http';
 import type { Track } from '../stores/player';
 import { useSettingsStore } from '../stores/settings';
-import { ApiError } from './api-client';
+import { ApiError, fetchWithTimeout } from './api-client';
 import { API_HOSTS, STORAGE_HOSTS, STREAMING_BASE } from './constants';
 import { logHttpError, logHttpFailure, trackAsync } from './diagnostics';
 import { markHealthy, markUnhealthy, pickHealthy } from './host-health';
@@ -29,10 +28,7 @@ async function streamingJson<T = unknown>(path: string): Promise<T> {
   for (const base of resolveStreamingBases()) {
     const url = `${base}${path}`;
     try {
-      const res = await trackAsync(
-        `streaming:${label}`,
-        fetch(url, { signal: AbortSignal.timeout(10_000) }),
-      );
+      const res = await trackAsync(`streaming:${label}`, fetchWithTimeout(url, {}, 10_000));
 
       if (!res.ok) {
         const body = await res.text();

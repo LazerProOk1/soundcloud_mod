@@ -1,4 +1,5 @@
 import { fetch } from '@tauri-apps/plugin-http';
+import { fetchWithTimeout } from './api-client';
 import { type LyricLine, type LyricsResult, parseLRC } from './lyrics';
 import { usualLength, type Version } from './lyrics-agree';
 import { pickByDuration, sameTimes, timedLines } from './lyrics-pick';
@@ -63,12 +64,11 @@ export async function lrclibGet(
 /** Rejects when the server gives no answer: that says nothing about the song. */
 async function ask(artist: string, title: string): Promise<LrclibTrack[]> {
   const q = `${leadArtist(artist)} ${plainTitle(title)}`.trim();
-  const res = await fetch(`${BASE}/search?q=${encodeURIComponent(q)}`, {
-    method: 'GET',
-    headers: { 'Lrclib-Client': 'SoundCloud-Mod/1.3' },
-    connectTimeout: 5000,
-    signal: AbortSignal.timeout(12_000),
-  });
+  const res = await fetchWithTimeout(
+    `${BASE}/search?q=${encodeURIComponent(q)}`,
+    { headers: { 'Lrclib-Client': 'SoundCloud-Mod/1.3' }, connectTimeout: 5000 },
+    12_000,
+  );
   if (!res.ok) throw new Error(`lrclib answered ${res.status}`);
   // Anyone can add a text there: one entry without names must not end the whole search.
   return ((await res.json()) as LrclibTrack[]).filter((hit) => hit.trackName && hit.artistName);
