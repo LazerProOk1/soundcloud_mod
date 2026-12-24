@@ -119,6 +119,11 @@ fn open_popup(app: &AppHandle, at: PhysicalPosition<f64>) {
 
 pub fn setup_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(Mutex::new(Popup::default()));
+    // The menu bar of macOS is for programs without a window. Here the Dock brings the window back
+    // and the system's own player has the buttons.
+    if cfg!(target_os = "macos") {
+        return Ok(());
+    }
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(app.default_window_icon().cloned().expect("no app icon"))
         .tooltip(APP_NAME)

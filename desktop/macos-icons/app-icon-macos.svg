@@ -1,26 +1,35 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- The app icon for macOS: the same mark as ../app-icon.svg on Apple's grid, a body of 824 in a canvas of
+       1024 with the system's corner. Drawn to the edges it stands larger than its neighbours in the Dock.
+       icons/icon.icns is made from this file (iconutil); below 64 px it uses three bars instead of five. -->
   <defs>
-    <linearGradient id="mark" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
-      <stop offset="0" stop-color="#FF9A2E"/>
-      <stop offset="1" stop-color="#FF3D00"/>
+    <linearGradient id="body" x1="0.2" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#FF8A1E"/>
+      <stop offset="0.52" stop-color="#FF5500"/>
+      <stop offset="1" stop-color="#E53200"/>
     </linearGradient>
-    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%">
-      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000000" flood-opacity="0.3"/>
+    <radialGradient id="lamp" cx="0.3" cy="0.06" r="0.82">
+      <stop offset="0" stop-color="#FFE0B0" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#FFE0B0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.55"/>
+      <stop offset="0.35" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#7A1400" stop-opacity="0.35"/>
+    </linearGradient>
+    <linearGradient id="mark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0.1" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#FFE9DC"/>
+    </linearGradient>
+    <filter id="shadow" x="-12%" y="-12%" width="124%" height="130%">
+      <feDropShadow dx="0" dy="12" stdDeviation="13" flood-color="#000000" flood-opacity="0.3"/>
+    </filter>
+    <filter id="lift" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="9" stdDeviation="10" flood-color="#8A1B00" flood-opacity="0.42"/>
     </filter>
   </defs>
-  <g filter="url(#shadow)">
-    <rect x="100" y="100" width="824" height="824" rx="185" fill="#161616"/>
-  </g>
-  <rect x="102.5" y="102.5" width="819" height="819" rx="182.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="5"/>
-  <g transform="translate(212 355) scale(0.8)">
-  <g fill="url(#mark)">
-    <ellipse cx="21" cy="200" rx="22" ry="80"/>
-    <ellipse cx="95" cy="200" rx="22" ry="120"/>
-    <ellipse cx="169" cy="200" rx="22" ry="155"/>
-    <ellipse cx="243" cy="200" rx="22" ry="185"/>
-    <ellipse cx="317" cy="200" rx="22" ry="200"/>
-    <path d="M380 390 L380 110 Q383 62 429 52 Q465 44 491 72 Q507 36 547 28 Q611 16 651 62
-             Q691 96 683 152 Q721 160 735 196 Q755 248 725 296 Q695 344 643 352 Z"/>
-  </g>
-  </g>
+  <path filter="url(#shadow)" fill="url(#body)" d="M383.41 100L640.59 100C722.19 100 763.0 100 806.92 113.89C854.88 131.34 892.66 169.12 910.11 217.08C924 261.0 924 301.81 924 383.41L924 640.59C924 722.19 924 763.0 910.11 806.92C892.66 854.88 854.88 892.66 806.92 910.11C763.0 924 722.19 924 640.59 924L383.41 924C301.81 924 261.0 924 217.08 910.11C169.12 892.66 131.34 854.88 113.89 806.92C100 763.0 100 722.19 100 640.59L100 383.41C100 301.81 100 261.0 113.89 217.08C131.34 169.12 169.12 131.34 217.08 113.89C261.0 100 301.81 100 383.41 100Z"/>
+  <path fill="url(#lamp)" d="M383.41 100L640.59 100C722.19 100 763.0 100 806.92 113.89C854.88 131.34 892.66 169.12 910.11 217.08C924 261.0 924 301.81 924 383.41L924 640.59C924 722.19 924 763.0 910.11 806.92C892.66 854.88 854.88 892.66 806.92 910.11C763.0 924 722.19 924 640.59 924L383.41 924C301.81 924 261.0 924 217.08 910.11C169.12 892.66 131.34 854.88 113.89 806.92C100 763.0 100 722.19 100 640.59L100 383.41C100 301.81 100 261.0 113.89 217.08C131.34 169.12 169.12 131.34 217.08 113.89C261.0 100 301.81 100 383.41 100Z"/>
+  <path fill="none" stroke="url(#rim)" stroke-width="5" d="M383.01 102.5L640.99 102.5C721.76 102.5 762.15 102.5 805.62 116.25C853.09 133.52 890.48 170.91 907.75 218.38C921.5 261.85 921.5 302.24 921.5 383.01L921.5 640.99C921.5 721.76 921.5 762.15 907.75 805.62C890.48 853.09 853.09 890.48 805.62 907.75C762.15 921.5 721.76 921.5 640.99 921.5L383.01 921.5C302.24 921.5 261.85 921.5 218.38 907.75C170.91 890.48 133.52 853.09 116.25 805.62C102.5 762.15 102.5 721.76 102.5 640.99L102.5 383.01C102.5 302.24 102.5 261.85 116.25 218.38C133.52 170.91 170.91 133.52 218.38 116.25C261.85 102.5 302.24 102.5 383.01 102.5Z"/>
+  <g fill="url(#mark)" filter="url(#lift)"><g transform="translate(212 352) scale(0.8)"><ellipse cx="21" cy="200" rx="22" ry="80"/><ellipse cx="95" cy="200" rx="22" ry="120"/><ellipse cx="169" cy="200" rx="22" ry="155"/><ellipse cx="243" cy="200" rx="22" ry="185"/><ellipse cx="317" cy="200" rx="22" ry="200"/><path d="M380 390 L380 110 Q383 62 429 52 Q465 44 491 72 Q507 36 547 28 Q611 16 651 62 Q691 96 683 152 Q721 160 735 196 Q755 248 725 296 Q695 344 643 352 Z"/></g></g>
 </svg>

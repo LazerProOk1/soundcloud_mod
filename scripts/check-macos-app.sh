@@ -21,6 +21,9 @@ cmp -s "$expected_icon" "$app/Contents/Resources/$icon" || {
   echo 'The packaged icon differs from the project icon.' >&2
   exit 1
 }
+# From macOS 26 on the icon comes from here: orange by day, black in the dark mode.
+[[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIconName' "$plist")" == AppIcon ]]
+[[ -s "$app/Contents/Resources/Assets.car" ]]
 printf 'Bundle name: %s; icon: %s\n' "$name" "$icon"
 shasum -a 256 "$app/Contents/Resources/$icon"
 codesign --verify --strict "$app"

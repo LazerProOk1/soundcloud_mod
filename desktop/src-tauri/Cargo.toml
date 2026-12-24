@@ -5,6 +5,12 @@ description = "SoundCloud Mod — native desktop SoundCloud client with Liquid G
 authors = ["LazerProOk1"]
 edition = "2021"
 
+# A window started from the sources (`tauri dev`) is called by this name in the Dock. The name of the
+# built program is `mainBinaryName` in tauri.conf.json: installed copies rely on it.
+[[bin]]
+name = "SoundCloud-Mod"
+path = "src/main.rs"
+
 [lib]
 name = "soundcloud_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
@@ -52,3 +58,10 @@ tauri-plugin-global-shortcut = "=2.3.1"
 
 [profile.release]
 lto = true
+
+# Decoding a song without optimisation takes seconds, and `tauri dev` then feels nothing like the app.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
