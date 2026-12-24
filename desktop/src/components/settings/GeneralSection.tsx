@@ -14,7 +14,7 @@ const LANGUAGES = [
 ] as const;
 
 const STARTUP_PAGES: Array<{ id: StartupPage; labelKey: string }> = [
-  { id: 'home', labelKey: 'nav.home' },
+  { id: 'home', labelKey: 'nav.soundwave' },
   { id: 'search', labelKey: 'nav.search' },
   { id: 'library', labelKey: 'nav.library' },
   { id: 'settings', labelKey: 'nav.settings' },

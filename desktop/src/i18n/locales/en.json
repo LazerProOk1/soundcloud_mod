@@ -1,6 +1,5 @@
 {
   "nav": {
-    "home": "Home",
     "search": "Search",
     "discover": "Discover",
     "library": "Library",
@@ -506,7 +505,7 @@
   },
   "shortcuts": {
     "title": "Global shortcuts",
-    "description": "Control playback even when another app is active. Nothing is assigned by default. Use Ctrl, Alt or Super (Cmd on Mac), optionally with Shift, plus A–Z, 0–9, Numpad0–9 or F1–F12.",
+    "description": "Control playback even when another app is active. Nothing is assigned by default. Use Ctrl, Alt or Super (Cmd on Mac), optionally with Shift, plus a letter, a digit or F1–F12.",
     "placeholder": "Ctrl+Shift+Numpad2",
     "actions": {
       "toggle": "Play / pause",

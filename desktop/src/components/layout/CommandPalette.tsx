@@ -18,7 +18,6 @@ import {
   CornerDownLeft,
   Download,
   Globe,
-  Home,
   Library,
   ListMusic,
   MicVocal,
@@ -109,11 +108,21 @@ export const CommandPalette = React.memo(function CommandPalette({
     const list: PaletteItem[] = [
       // Navigation
       {
-        id: 'nav-home',
+        id: 'nav-soundwave',
         group: 'navigation',
-        title: t('nav.home'),
-        keywords: ['home', 'main', 'главная', 'домой'],
-        icon: <Home size={15} />,
+        title: t('nav.soundwave'),
+        keywords: [
+          'soundwave',
+          'wave',
+          'radio',
+          'home',
+          'main',
+          'волна',
+          'поток',
+          'главная',
+          'домой',
+        ],
+        icon: <AudioLines size={15} />,
         run: () => navigate('/home'),
       },
       {
@@ -124,14 +133,6 @@ export const CommandPalette = React.memo(function CommandPalette({
         shortcut: '/',
         icon: <Search size={15} />,
         run: () => navigate('/search'),
-      },
-      {
-        id: 'nav-soundwave',
-        group: 'navigation',
-        title: t('nav.soundwave'),
-        keywords: ['soundwave', 'wave', 'radio', 'волна', 'поток'],
-        icon: <AudioLines size={15} />,
-        run: () => navigate('/home'),
       },
       {
         id: 'nav-discover',
