@@ -83,7 +83,7 @@ const AboutArtist = React.memo(function AboutArtist({ track }: { track: Track })
           <Sleeve name={artist.primary} />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
-        <span className="absolute left-4 top-3 text-[13px] font-bold text-white drop-shadow">
+        <span className="absolute inset-x-0 top-0 bg-gradient-to-b from-black/60 to-transparent px-4 pt-3 pb-8 text-left text-[13px] font-bold text-white">
           {t('nowPlaying.aboutArtist')}
         </span>
       </button>
