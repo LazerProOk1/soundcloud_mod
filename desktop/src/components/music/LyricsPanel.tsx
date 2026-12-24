@@ -248,7 +248,8 @@ const TrackColumn = React.memo(
         // As large as the window lets it be with everything under it still in view.
         style={{ maxWidth: `calc(min(${wide ? 520 : 420}px, 100vh - 400px) + 48px)` }}
       >
-        <div className="relative w-full">
+        {/* In a low window the column keeps its width and only the cover gives way. */}
+        <div className="relative w-full max-w-[max(96px,calc(100vh-400px))]">
           {visualizer && <Visualizer />}
           <div className="relative group/art aspect-square w-full overflow-hidden rounded-[18px] shadow-[0_34px_70px_-22px_rgba(0,0,0,0.85)]">
             {artwork500 ? (

@@ -94,7 +94,8 @@ export const Visualizer = React.memo(function Visualizer() {
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016;
       last = now;
       turn += dt;
-      ctx.clearRect(-size, -size, size * 2, size * 2);
+      const half = size / 2 + RING_ROOM;
+      ctx.clearRect(-half, -half, half * 2, half * 2);
       ctx.globalCompositeOperation = 'lighter';
       ctx.lineWidth = 1.5;
       let loud = 0;
