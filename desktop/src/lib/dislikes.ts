@@ -4,8 +4,11 @@ import { useLibraryLocalStore } from '../stores/library-local';
 import type { Track } from '../stores/player';
 import { api } from './api';
 import { recordEvent } from './events';
+import { getSessionRevision } from './live-session';
+import { untilAnswered } from './server-busy';
 
 const _dislikedUrns = new Map<string, boolean>();
+let _bulkLoaded = false;
 const _listeners = new Set<() => void>();
 
 function notify() {
@@ -25,16 +28,17 @@ export function isUrnDisliked(urn: string): boolean {
   return _dislikedUrns.has(urn);
 }
 
+const subscribe = (cb: () => void) => {
+  _listeners.add(cb);
+  return () => _listeners.delete(cb);
+};
+
 /** How many tracks are disliked (the server's full list once loaded, see loadAllDislikedIds). */
-export function useDislikedCount(): number {
-  return useSyncExternalStore(
-    (cb) => {
-      _listeners.add(cb);
-      return () => _listeners.delete(cb);
-    },
-    () => _dislikedUrns.size,
-  );
-}
+export const useDislikedCount = (): number =>
+  useSyncExternalStore(subscribe, () => _dislikedUrns.size);
+
+/** Whether the server's full list is in: until then a zero may be wrong. */
+export const useDislikesKnown = (): boolean => useSyncExternalStore(subscribe, () => _bulkLoaded);
 
 interface DislikesPage {
   collection: Track[];
@@ -107,15 +111,17 @@ export function useDislikeStatus(urn: string | undefined): boolean {
 }
 
 /**
- * Загружает все ID дизлайкнутых треков юзера в локальный кеш.
- * Вызывается один раз после авторизации, чтобы автоскип в audio.ts
- * мог работать синхронно без запросов к бэку.
+ * Loads the ids of every disliked track into the local cache, once after signing in: the auto-skip in
+ * audio.ts has to know them without asking the server.
  */
-let _bulkLoaded = false;
 export async function loadAllDislikedIds(): Promise<void> {
   if (_bulkLoaded) return;
   try {
-    const r = await api<{ ids: string[] }>('/dislikes/ids');
+    const revision = getSessionRevision();
+    const r = await untilAnswered(
+      () => api<{ ids: string[] }>('/dislikes/ids'),
+      () => revision === getSessionRevision(),
+    );
     for (const id of r.ids) {
       const urn = id.startsWith('soundcloud:tracks:') ? id : `soundcloud:tracks:${id}`;
       _dislikedUrns.set(urn, true);
@@ -123,7 +129,7 @@ export async function loadAllDislikedIds(): Promise<void> {
     _bulkLoaded = true;
     notify();
   } catch {
-    /* ignore — fallback на per-track fetchDislikeStatus */
+    /* fetchDislikeStatus asks for one track at a time instead */
   }
 }
 

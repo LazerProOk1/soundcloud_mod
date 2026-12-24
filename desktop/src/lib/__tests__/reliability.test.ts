@@ -31,7 +31,7 @@ const modules: Record<string, string> = {
   '../stores/auth': 'export const useAuthStore={getState:()=>({ownerUrn:t.owner})}',
   './events': 'export const recordEvent=()=>{}',
   '@tauri-apps/plugin-fs':
-    'export const BaseDirectory={AppData:1},exists=async n=>t.disk.has(n),mkdir=async()=>{},readTextFile=async n=>t.disk.get(n),writeTextFile=async(n,v)=>t.disk.set(n,v),remove=async n=>t.disk.delete(n)',
+    'export const BaseDirectory={AppData:1},exists=async n=>t.disk.has(n),mkdir=async()=>{},readTextFile=async n=>t.disk.get(n),writeTextFile=async(n,v)=>t.disk.set(n,v),remove=async n=>t.disk.delete(n),rename=async(a,b)=>{t.disk.set(b,t.disk.get(a));t.disk.delete(a)}',
 };
 const listeners = new Map<
   string,
@@ -266,6 +266,26 @@ test('bulk likes isolate cached promises, delayed responses and offline snapshot
   await assert.rejects(old, { name: 'AbortError' });
   assert.equal((await offline.getOfflineLikedTracks())[0].urn, 'track:C');
   assert.equal(fetchAllLikedTracks(), fresh);
+});
+
+test('a kept list belongs to the account it came for', async () => {
+  const { setSessionId } = await load('api-client');
+  const { getOfflineList, rememberList } = await load('offline-index');
+  const asUser = (id: string | null) => {
+    state.owner = id;
+    setSessionId(id);
+  };
+  asUser('user:A');
+  await rememberList('playlists', [{ urn: 'playlist:A' }]);
+  assert.deepEqual(await getOfflineList('playlists'), [{ urn: 'playlist:A' }]);
+  assert.deepEqual(await getOfflineList('followings'), []);
+  asUser('user:B');
+  assert.deepEqual(await getOfflineList('playlists'), []);
+  asUser(null);
+  await rememberList('playlists', [{ urn: 'playlist:nobody' }]);
+  assert.deepEqual(await getOfflineList('playlists'), []);
+  asUser('user:A');
+  assert.deepEqual(await getOfflineList('playlists'), [{ urn: 'playlist:A' }]);
 });
 
 test('backup JSON round-trips custom EQ and the ordered, enabled music sources', () => {

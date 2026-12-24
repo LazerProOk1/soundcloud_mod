@@ -26,6 +26,7 @@ import {
   readListening,
   type ServerStats,
 } from '../lib/listening-stats';
+import { untilFree } from '../lib/server-busy';
 import type { Track } from '../stores/player';
 
 /** The tracks under the days they were last played on, each at its time. */
@@ -133,6 +134,7 @@ export function HistoryPage() {
   const wide = useQuery({
     queryKey: ['history', 'wide'],
     queryFn: () => api<{ collection: HistoryEntry[] }>(`/history?limit=${LATEST_PLAYS}&offset=0`),
+    retry: untilFree,
     staleTime: 60_000,
   });
   const entries = wide.data?.collection;
@@ -214,6 +216,8 @@ export function HistoryPage() {
         </div>
       )}
       isLoading={history.isLoading}
+      busy={history.busy}
+      onRetry={history.isError ? () => void history.refetch() : undefined}
       actions={
         tracks.length > 0 && (
           <HoldButton

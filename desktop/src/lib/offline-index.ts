@@ -53,6 +53,8 @@ interface OfflineIndex {
   lyricsByUrn: Record<string, CachedLyrics>;
   /** Playlists opened online, so they open instantly and without a network. */
   playlistsByUrn: Record<string, CachedPlaylist>;
+  /** The listener's own lists (playlists, followed artists) as they last came. */
+  listsByName: Record<string, { ownerUrn: string; items: unknown[] }>;
   updatedAt: number | null;
 }
 
@@ -64,6 +66,7 @@ const EMPTY_INDEX: OfflineIndex = {
   tracksByUrn: {},
   lyricsByUrn: {},
   playlistsByUrn: {},
+  listsByName: {},
   updatedAt: null,
 };
 
@@ -151,6 +154,7 @@ async function readIndexFile(): Promise<OfflineIndex> {
       lyricsByUrn: (await readLyricsFile()) ?? oldTexts(parsed.lyricsByUrn),
       // Older index files have no playlists yet.
       playlistsByUrn: parsed.playlistsByUrn ?? {},
+      listsByName: parsed.listsByName ?? {},
       updatedAt: parsed.updatedAt ?? null,
     };
   } catch {
@@ -260,6 +264,23 @@ export async function getOfflineLikedTracks() {
   return index.likedUrns
     .map((urn) => index.tracksByUrn[urn])
     .filter((track): track is Track => Boolean(track));
+}
+
+/** Keeps one of the listener's own lists; call it once every page of it is in. */
+export async function rememberList(name: string, items: unknown[]) {
+  const { ownerUrn } = useAuthStore.getState();
+  if (!ownerUrn) return;
+  const revision = getSessionRevision();
+  const index = await loadIndex();
+  if (revision !== getSessionRevision()) return;
+  index.listsByName[name] = { ownerUrn, items };
+  schedulePersist();
+}
+
+/** The list as it last came, for the account that is signed in. */
+export async function getOfflineList<T>(name: string): Promise<T[]> {
+  const kept = (await loadIndex()).listsByName[name];
+  return kept && kept.ownerUrn === useAuthStore.getState().ownerUrn ? (kept.items as T[]) : [];
 }
 
 export async function getOfflineTracksByUrns(urns: string[]) {

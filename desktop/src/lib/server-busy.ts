@@ -32,6 +32,30 @@ export function busyPause(
   return told > LONGEST_MS ? null : pause;
 }
 
+/** The server has too many requests and turned this one away: worth asking again. */
+export const isBusy = (error: unknown): boolean =>
+  (error as { status?: number } | null)?.status === 503;
+
+/**
+ * Repeats for what is the listener's own (likes, playlists, history): no page can do without it, so a
+ * busy server is asked until it answers. React Query waits longer every time, half a minute at most.
+ */
+export const untilFree = (failures: number, error: unknown): boolean =>
+  isBusy(error) || failures < 1;
+
+/** The same for a request outside React Query, for as long as somebody needs the answer. */
+export async function untilAnswered<T>(ask: () => Promise<T>, needed: () => boolean): Promise<T> {
+  for (let failures = 0; ; failures++) {
+    try {
+      return await ask();
+    } catch (error) {
+      if (!isBusy(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(1_000 * 2 ** failures, 30_000)));
+      if (!needed()) throw error;
+    }
+  }
+}
+
 /**
  * Whether a later write to the same address makes this one pointless. A like that waits for its
  * repeat must not arrive after the listener has taken it back.

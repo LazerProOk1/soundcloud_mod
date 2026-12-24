@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useArtworkColor } from '../../hooks/useArtworkColor';
 import { coverLight, coverVars } from '../../lib/cover-light';
 import { art } from '../../lib/formatters';
-import { ALL_LIKES_PAGE_SIZE, useLikedTracks } from '../../lib/hooks';
+import { useLikedTracks } from '../../lib/hooks';
 import { X } from '../../lib/icons';
 import { type LikedGenre, likedGenres } from '../../lib/liked-genres';
 import { useSearchHistoryStore } from '../../stores/searchHistory';
@@ -35,7 +35,7 @@ export function SearchStart({ onPick }: { onPick: (query: string) => void }) {
   const { t } = useTranslation();
   const { queries, removeQuery, clearHistory } = useSearchHistoryStore();
   // The same query as the sidebar's: nothing more is asked of the server.
-  const { tracks } = useLikedTracks(ALL_LIKES_PAGE_SIZE, true);
+  const { tracks } = useLikedTracks();
   const genres = useMemo(() => likedGenres(tracks, GENRES), [tracks]);
 
   return (

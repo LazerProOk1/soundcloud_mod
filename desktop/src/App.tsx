@@ -24,6 +24,7 @@ import { ApiError } from './lib/api';
 import { CHECK_UPDATES } from './lib/constants';
 import { AlertCircle, Check, Info, WifiOff } from './lib/icons';
 import { resumeImports } from './lib/link-import';
+import { isBusy, untilAnswered } from './lib/server-busy';
 import { initSleepTimer } from './lib/sleep-timer';
 import { checkForAppUpdate, type GithubRelease } from './lib/update-check';
 import { getAppMode, useAppStatusStore } from './stores/app-status';
@@ -188,7 +189,14 @@ export default function App() {
 
     let cancelled = false;
 
-    fetchUser().catch((error) => {
+    // A busy server holds back the profile, not the app: it opens with the saved session meanwhile.
+    const askProfile = () =>
+      fetchUser().catch((error) => {
+        if (!cancelled && isBusy(error)) useAuthStore.setState({ isAuthenticated: true });
+        throw error;
+      });
+
+    untilAnswered(askProfile, () => !cancelled).catch((error) => {
       if (cancelled) return;
 
       if (error instanceof ApiError && error.status === 401) {

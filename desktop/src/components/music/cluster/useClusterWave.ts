@@ -7,6 +7,7 @@ import type { Track } from '../../../stores/player';
 import type { ClusterData, ClusterHydrated, ClusterId, ClusterResponseDto } from './types';
 
 const STALE_MS = 30_000;
+const ASK_AGAIN_MS = 20_000;
 const GC_MS = 5 * 60_000;
 
 const KNOWN_IDS: ReadonlyArray<ClusterId> = [
@@ -47,6 +48,8 @@ export function useClusterWave({
     enabled: enabled && !!url,
     staleTime: staleMs ?? STALE_MS,
     gcTime: GC_MS,
+    // A busy server gave nothing: the wave comes by itself once it answers.
+    refetchInterval: ({ state }) => (state.data?.failed ? ASK_AGAIN_MS : false),
     queryFn: async () => {
       const data = await fetchAndHydrate(url!);
       if (keepAs && data.allTracks.length > 0) void keepWave(keepAs, data);

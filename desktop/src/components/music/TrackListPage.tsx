@@ -10,7 +10,7 @@ import { PageTitle } from '../ui/PageTitle';
 import { PlayFab } from '../ui/PlayFab';
 import { SearchField } from '../ui/SearchField';
 import { VirtualList } from '../ui/VirtualList';
-import { Nothing, RowsWait } from '../ui/Waiting';
+import { BusyNote, Nothing, RowsWait } from '../ui/Waiting';
 import { OfflineDownloadButton } from './OfflineDownloadButton';
 import { TRACK_GRID, TRACK_GRID_NO_ALBUM, TrackTableRow, trackAlbum } from './TrackTableRow';
 
@@ -27,6 +27,7 @@ export const TrackListPage = React.memo(function TrackListPage({
   tracks,
   totalCount,
   isLoading,
+  busy,
   onRetry,
   onRetryMore,
   footer,
@@ -50,6 +51,8 @@ export const TrackListPage = React.memo(function TrackListPage({
   tracks: Track[];
   totalCount?: number;
   isLoading?: boolean;
+  /** The server is too busy to give the list and is being asked again. */
+  busy?: boolean;
   /** Set when loading failed: the empty state then offers a retry instead of "nothing here". */
   onRetry?: () => void;
   /** Keep the existing rows visible when a later page failed. */
@@ -82,10 +85,11 @@ export const TrackListPage = React.memo(function TrackListPage({
     );
   }, [tracks, query]);
   const totalMs = useMemo(() => tracks.reduce((sum, tr) => sum + (tr.duration || 0), 0), [tracks]);
-  const meta = t('trackList.meta', {
-    count: totalCount ?? tracks.length,
-    duration: durLong(totalMs),
-  });
+  const waiting = !!isLoading && tracks.length === 0;
+  // "0 tracks" would be a lie before the list is here; the blank keeps the line's place.
+  const meta = waiting
+    ? '\u00a0'
+    : t('trackList.meta', { count: totalCount ?? tracks.length, duration: durLong(totalMs) });
   // Most uploads have no album: an almost empty column only wastes width. Lists that draw their
   // own rows (renderRows) keep the full layout.
   const showAlbum = useMemo(
@@ -201,6 +205,11 @@ export const TrackListPage = React.memo(function TrackListPage({
         </p>
       )}
 
+      {busy && (
+        <div className="px-8 pb-4">
+          <BusyNote />
+        </div>
+      )}
       {banner && <div className="px-8 pb-4">{banner}</div>}
       {onRetryMore && (
         <div className="mx-8 mb-4 flex flex-wrap items-center gap-3">
@@ -228,7 +237,7 @@ export const TrackListPage = React.memo(function TrackListPage({
           </div>
         )}
 
-        {isLoading && tracks.length === 0 ? (
+        {waiting ? (
           <RowsWait count={10} />
         ) : shown.length === 0 && !(rowsWhenEmpty && renderRows && !query) ? (
           onRetry && !query ? (

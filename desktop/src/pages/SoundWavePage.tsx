@@ -27,12 +27,7 @@ import { isTrackBlocked } from '../lib/blocked-artists';
 import { toggleDislike } from '../lib/dislikes';
 import { recordEvent } from '../lib/events';
 import { dur } from '../lib/formatters';
-import {
-  ALL_LIKES_PAGE_SIZE,
-  useLikedTracks,
-  useRecommendedTracks,
-  useRelatedPool,
-} from '../lib/hooks';
+import { useLikedTracks, useRecommendedTracks, useRelatedPool } from '../lib/hooks';
 import {
   MessageCircle,
   MicVocal,
@@ -155,7 +150,7 @@ export function SoundWavePage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  const userUrn = useAuthStore((s) => s.user?.urn);
+  const userUrn = useAuthStore((s) => s.ownerUrn);
   const startPending = useRef<StartIntent | null>(null);
   const [startStatus, setStartStatus] = useState<'idle' | 'pending' | 'timeout'>('idle');
   const selectedLanguages = useSettingsStore((s) => s.soundwaveLanguages);
@@ -208,16 +203,16 @@ export function SoundWavePage() {
   const rawClusters = useMemo(() => data?.clusters ?? [], [data]);
 
   /* Fallback: liked → related pool */
-  const likedQuery = useLikedTracks(60);
-  const allLikesQuery = useLikedTracks(ALL_LIKES_PAGE_SIZE, true);
+  const likes = useLikedTracks();
+  const latestLikes = useMemo(() => likes.tracks.slice(0, 60), [likes.tracks]);
   // Start one radio batch from page one, then refine once when the full library arrives.
   // A new seed key for each intermediate page also starts new native requests.
   const radioLikes = !useYtm
     ? NO_TRACKS
-    : allLikesQuery.hasNextPage
-      ? (allLikesQuery.data?.pages[0]?.collection ?? NO_TRACKS)
-      : allLikesQuery.tracks;
-  const { data: relatedPool, isFetching: relatedFetching } = useRelatedPool(likedQuery.tracks);
+    : likes.full
+      ? likes.tracks
+      : (likes.data?.pages[0]?.collection ?? NO_TRACKS);
+  const { data: relatedPool, isFetching: relatedFetching } = useRelatedPool(latestLikes);
   const localRecs = useRecommendedTracks(relatedPool, 40);
 
   const backendWorking = rawClusters.length > 0 || rawAllTracks.length > 0;
@@ -337,7 +332,7 @@ export function SoundWavePage() {
     let pool = [...seedRelated, ...mixIn(ytmTracks, base, 2)].filter(waveFilter);
     // "Familiar" character: liked tracks woven into the stream (one after every two new ones).
     if (!hideLiked && waveMode === 'similar') {
-      const liked = [...likedQuery.tracks]
+      const liked = [...latestLikes]
         // Stable shuffle (changes only with "Update wave"), so the queue doesn't jump around.
         .map((tr) => ({ tr, k: hashKey(`${tr.urn}:${refreshSeed}`) }))
         .sort((a, b) => a.k - b.k)
@@ -351,7 +346,7 @@ export function SoundWavePage() {
     }
     // One upload per song, vibe order, then taste on top.
     return preferQuality(rankWave(tuneWaveTracks(dedupeSongs(pool), waveVibe, waveMode), taste));
-    // likedQuery.tracks only matters for the familiar mix; taste re-ranks on every change.
+    // latestLikes only matters for the familiar mix; taste re-ranks on every change.
   }, [
     backendWorking,
     rawAllTracks,
@@ -362,7 +357,7 @@ export function SoundWavePage() {
     waveVibe,
     waveMode,
     hideLiked,
-    likedQuery.tracks,
+    latestLikes,
     stableLanguages,
     blocked,
     taste,
@@ -446,12 +441,15 @@ export function SoundWavePage() {
   };
 
   const filterKey = `${stableLanguages.join(',')}|${waveVibe}|${waveMode}|${hideLiked}|${hideVariants}|${useYtm}`;
+  // A busy server may hold the likes back for minutes: the page says so instead of waiting on.
+  const awaitingLikes = likes.isFetching && !likes.full && !likes.busy;
   const gatheringWave =
-    isFetching ||
+    // Asking again after a failure goes on in the background.
+    (isFetching && !data?.failed) ||
     seedFetching ||
-    (!backendWorking && (likedQuery.isFetching || relatedFetching)) ||
-    (!hideLiked && waveMode === 'similar' && likedQuery.isFetching) ||
-    (useYtm && (allLikesQuery.isFetching || ytmFetching));
+    (!backendWorking && ((awaitingLikes && latestLikes.length === 0) || relatedFetching)) ||
+    (!hideLiked && waveMode === 'similar' && awaitingLikes && latestLikes.length === 0) ||
+    (useYtm && (awaitingLikes || ytmFetching));
 
   const waveFailed = !!data?.failed && !gatheringWave;
 

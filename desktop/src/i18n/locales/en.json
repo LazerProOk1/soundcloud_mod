@@ -460,7 +460,7 @@
     "coldTitle": "Your wave is still warming up",
     "coldDesc": "Like a few tracks and we'll tune this radio to your taste",
     "failedTitle": "The wave did not load",
-    "failedDesc": "The server did not answer. Try again, and if it does not help, sign out and sign in again.",
+    "failedDesc": "The server didn't answer. We'll ask it again in a few seconds.",
     "retry": "Try again",
     "modeLabel": "Wave character",
     "modes": {
@@ -1176,6 +1176,7 @@
   },
   "errors": {
     "serverBusy": "The server is busy right now. Try again in a minute.",
+    "serverBusyWait": "The server is busy right now. The list updates by itself as soon as it answers.",
     "server": "Server error ({{status}}). Try again later.",
     "request": "That did not work (error {{status}}).",
     "crashTitle": "Something went wrong",

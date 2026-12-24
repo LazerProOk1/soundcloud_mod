@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { art } from '../../lib/formatters';
 import {
-  ALL_LIKES_PAGE_SIZE,
   type Playlist,
   useLikedTracks,
   useMyLikedPlaylists,
@@ -21,6 +20,7 @@ import { Avatar } from '../ui/Avatar';
 import { IceIcon } from '../ui/IceIcon';
 import { Sleeve } from '../ui/Sleeve';
 import { useHighlight } from '../ui/useHighlight';
+import { RowsWait } from '../ui/Waiting';
 
 /**
  * "My library" sidebar (Spotify / Justify style): top-level navigation lives in the
@@ -91,7 +91,7 @@ export const Sidebar = React.memo(() => {
   const cachedCount = useCachedUrnsStore((s) => s.urns.size);
   // Same list and rule as the likes page: SoundCloud's profile count skips private and removed
   // uploads, so once every page is in, the list length is the count.
-  const likes = useLikedTracks(ALL_LIKES_PAGE_SIZE, true);
+  const likes = useLikedTracks();
   const likedCount =
     likes.hasNextPage || likes.isLoading
       ? Math.max(user?.public_favorites_count ?? 0, likes.tracks.length)
@@ -99,9 +99,9 @@ export const Sidebar = React.memo(() => {
   const collapsed = useSettingsStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useSettingsStore((s) => s.toggleSidebar);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
-  const { playlists: own } = useMyPlaylists(50);
+  const { playlists: own, isLoading } = useMyPlaylists();
   const showLiked = useSettingsStore((s) => s.sidebarLikedPlaylists);
-  const { playlists: liked } = useMyLikedPlaylists(50);
+  const { playlists: liked } = useMyLikedPlaylists();
   const imports = useImportsStore((s) => s.jobs);
   // Own playlists first, then liked ones (a liked own playlist is listed once).
   const playlists = useMemo(() => {
@@ -220,6 +220,11 @@ export const Sidebar = React.memo(() => {
             />
           );
         })}
+        {isLoading && !collapsed && (
+          <div className="-mx-2">
+            <RowsWait count={3} />
+          </div>
+        )}
         {playlists.map(({ p, mine }) => (
           <Row
             key={p.urn}

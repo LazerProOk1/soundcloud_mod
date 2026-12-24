@@ -16,11 +16,7 @@ import {
   usePlaylistCover,
 } from '../lib/hooks';
 import { Clock, Headphones, Heart, Music } from '../lib/icons';
-import {
-  getOfflineFollowingTracks,
-  getOfflineLikedTracks,
-  getRecentlyPlayed,
-} from '../lib/offline-index';
+import { getOfflineFollowingTracks, getRecentlyPlayed } from '../lib/offline-index';
 import type { Track } from '../stores/player';
 import { SoundWavePage } from './SoundWavePage';
 
@@ -110,7 +106,7 @@ const PlaylistQuickTile = React.memo(function PlaylistQuickTile({ p }: { p: Play
 
 const QuickTiles = React.memo(function QuickTiles({ liked }: { liked: Track[] }) {
   const { t } = useTranslation();
-  const { playlists } = useMyPlaylists(50);
+  const { playlists } = useMyPlaylists();
   const last = useHistory().entries[0];
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -183,18 +179,8 @@ const LikedShelf = React.memo(function LikedShelf({
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [offlineLiked, setOfflineLiked] = useState<Track[]>([]);
 
-  useEffect(() => {
-    getOfflineLikedTracks()
-      .then(setOfflineLiked)
-      .catch(() => {});
-  }, []);
-
-  const displayTracks = likedTracks.length > 0 ? likedTracks : offlineLiked;
-  const showSkeleton = isLoading && displayTracks.length === 0;
-
-  if (!showSkeleton && displayTracks.length === 0) return null;
+  if (!isLoading && likedTracks.length === 0) return null;
 
   return (
     <section>
@@ -204,12 +190,12 @@ const LikedShelf = React.memo(function LikedShelf({
         onSeeAll={() => navigate('/liked')}
       />
       <HorizontalScroll>
-        {showSkeleton ? (
+        {isLoading ? (
           <ShelfSkeleton />
         ) : (
-          displayTracks.map((track) => (
+          likedTracks.map((track) => (
             <div key={track.urn} className="w-[180px] shrink-0">
-              <TrackCard track={track} queue={displayTracks} />
+              <TrackCard track={track} queue={likedTracks} />
             </div>
           ))
         )}
@@ -275,12 +261,15 @@ const FollowingShelf = React.memo(function FollowingShelf({
 /* ── Home Page ────────────────────────────────────────────── */
 
 export function Home() {
-  const likedTracksQuery = useLikedTracks(100);
+  const likedTracksQuery = useLikedTracks();
   const followingQuery = useFollowingTracks(20);
 
   // Stable array identities: the hydration hook compares URN lists, but a brand-new
   // array on every render still rebuilds that comparison key.
-  const likedTracks = useMemo(() => likedTracksQuery.tracks ?? [], [likedTracksQuery.tracks]);
+  const likedTracks = useMemo(
+    () => likedTracksQuery.tracks.slice(0, 100),
+    [likedTracksQuery.tracks],
+  );
   const followingTracks = useMemo(
     () => followingQuery.data?.collection ?? [],
     [followingQuery.data],

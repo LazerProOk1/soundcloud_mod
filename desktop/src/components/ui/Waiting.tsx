@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
-import { RefreshCw, WifiOff } from '../../lib/icons';
+import { Loader2, RefreshCw, WifiOff } from '../../lib/icons';
 import { Button } from './Button';
 import { Skeleton } from './Skeleton';
 import './waiting.css';
@@ -60,6 +60,17 @@ export function PageWait({ round = false }: { round?: boolean }) {
         <RowsWait count={7} />
       </div>
     </div>
+  );
+}
+
+/** The server is busy and is being asked again: what is shown is the copy on the device, or blanks. */
+export function BusyNote() {
+  const { t } = useTranslation();
+  return (
+    <p role="status" className="flex items-center gap-2.5 text-[14px] text-white/70">
+      <Loader2 size={16} className="shrink-0 animate-spin" />
+      {t('errors.serverBusyWait')}
+    </p>
   );
 }
 

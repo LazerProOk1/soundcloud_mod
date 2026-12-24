@@ -13,11 +13,16 @@ import { PageTitle } from '../components/ui/PageTitle';
 import { SearchField } from '../components/ui/SearchField';
 import { Segmented } from '../components/ui/Segmented';
 import { Sleeve } from '../components/ui/Sleeve';
-import { CardsWait, Nothing } from '../components/ui/Waiting';
-import { isUrnDisliked, toggleDislike, useDislikedCount, useDislikedTracks } from '../lib/dislikes';
+import { BusyNote, CardsWait, Nothing, PageFailed } from '../components/ui/Waiting';
+import {
+  isUrnDisliked,
+  toggleDislike,
+  useDislikedCount,
+  useDislikedTracks,
+  useDislikesKnown,
+} from '../lib/dislikes';
 import { art } from '../lib/formatters';
 import {
-  ALL_LIKES_PAGE_SIZE,
   type Playlist,
   type SCUser,
   useHistory,
@@ -80,9 +85,7 @@ function useAllPages(q: {
 /* ── Page ─────────────────────────────────────────────────── */
 
 export const Library = React.memo(() => {
-  const user = useAuthStore((s) => s.user);
   const [params] = useSearchParams();
-  if (!user) return null;
   return params.get('show') === 'dislikes' ? <DislikesView /> : <Collection />;
 });
 
@@ -101,14 +104,16 @@ function Collection() {
   const [query, setQuery] = useState('');
   const q = useDeferredValue(query).trim().toLowerCase();
 
-  const own = useMyPlaylists(50);
-  const liked = useMyLikedPlaylists(50);
-  const follows = useMyFollowings(50);
+  const own = useMyPlaylists();
+  const liked = useMyLikedPlaylists();
+  const follows = useMyFollowings();
   useAllPages(own);
   useAllPages(liked);
   useAllPages(follows);
   const imports = useImportsStore((s) => s.jobs);
-  const loading = own.isLoading || liked.isLoading || follows.isLoading;
+  const lists = [own, liked, follows];
+  const loading = lists.some((list) => list.isLoading);
+  const failed = lists.filter((list) => list.isError);
 
   const items = useMemo(() => {
     const out: Item[] = [];
@@ -260,8 +265,20 @@ function Collection() {
 
       {sections && <Shortcuts />}
 
+      {lists.some((list) => list.busy) && (
+        <div className="mt-8 mb-6">
+          <BusyNote />
+        </div>
+      )}
+
       {loading && items.length === 0 ? (
         <CardsWait count={12} />
+      ) : items.length === 0 && failed.length > 0 ? (
+        <PageFailed
+          onRetry={() => {
+            for (const list of failed) void list.refetch();
+          }}
+        />
       ) : shown.length === 0 ? (
         <Nothing
           icon={<ListMusic size={40} />}
@@ -398,11 +415,14 @@ function Shortcut({
   );
 }
 
+/** Keeps the line's place until the number is here: a zero would be a lie. */
+const UNKNOWN = '\u00a0';
+
 function Shortcuts() {
   const { t } = useTranslation();
   const total = useAuthStore((s) => s.user?.public_favorites_count);
   // The same query as the sidebar's: nothing more is asked of the server.
-  const likes = useLikedTracks(ALL_LIKES_PAGE_SIZE, true);
+  const likes = useLikedTracks();
   const history = useHistory();
   const saved = useCachedUrnsStore((s) => s.urns);
   const savedCovers = useMemo(
@@ -412,6 +432,7 @@ function Shortcuts() {
   // The server's count once its ids are in; the device's own list until then (or offline).
   const local = useLibraryLocalStore((s) => s.disliked);
   const dislikes = Math.max(useDislikedCount(), local.length);
+  const dislikesKnown = useDislikesKnown() || dislikes > 0;
   const covers = (tracks: { artwork_url: string | null }[]) =>
     tracks.slice(0, 8).map((tr) => tr.artwork_url);
   const tracksCount = (count: number) =>
@@ -423,18 +444,26 @@ function Shortcuts() {
           to="/liked"
           icon={<Heart size={22} />}
           title={t('library.likedTracks')}
-          count={tracksCount(
-            likes.hasNextPage || likes.isLoading
-              ? Math.max(total ?? 0, likes.tracks.length)
-              : likes.tracks.length,
-          )}
+          count={
+            likes.isLoading && !total
+              ? UNKNOWN
+              : tracksCount(
+                  likes.hasNextPage || likes.isLoading
+                    ? Math.max(total ?? 0, likes.tracks.length)
+                    : likes.tracks.length,
+                )
+          }
           covers={covers(likes.tracks)}
         />
         <Shortcut
           to="/history"
           icon={<Clock size={22} />}
           title={t('library.history')}
-          count={t('stats.playsCount', { count: history.data?.pages[0]?.total ?? 0 })}
+          count={
+            history.data
+              ? t('stats.playsCount', { count: history.data.pages[0]?.total ?? 0 })
+              : UNKNOWN
+          }
           covers={history.entries.slice(0, 8).map((entry) => entry.artworkUrl)}
         />
         <Shortcut
@@ -448,7 +477,7 @@ function Shortcuts() {
           to="/library?show=dislikes"
           icon={<ThumbsDown size={22} />}
           title={t('library.dislikes')}
-          count={tracksCount(dislikes)}
+          count={dislikesKnown ? tracksCount(dislikes) : UNKNOWN}
           covers={covers(local)}
         />
       </div>

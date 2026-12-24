@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { busyPause, yieldsToLater } from '../server-busy.ts';
+import { busyPause, untilAnswered, untilFree, yieldsToLater } from '../server-busy.ts';
 
 const busy = { status: 503, body: '{"code":"api_overloaded"}', retryAfter: null };
 
@@ -39,4 +39,62 @@ test('a like gives way to a later change of it, a played song does not', () => {
   assert.equal(yieldsToLater('POST', '/likes/tracks/1'), true);
   assert.equal(yieldsToLater('DELETE', '/likes/tracks/1'), true);
   assert.equal(yieldsToLater('POST', '/history'), false);
+});
+
+test('the lists of the listener are asked for until a busy server answers', () => {
+  assert.equal(untilFree(40, { status: 503 }), true);
+  assert.equal(untilFree(0, { status: 500 }), true);
+  assert.equal(untilFree(1, { status: 500 }), false);
+  assert.equal(untilFree(1, new Error('No network')), false);
+});
+
+test('the profile is asked for with longer pauses, and only while somebody needs it', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const pass = async (ms: number) => {
+    t.mock.timers.tick(ms);
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  let asked = 0;
+  const answer = untilAnswered(
+    async () => {
+      if (++asked < 3) throw { status: 503 };
+      return 'profile';
+    },
+    () => true,
+  );
+  await pass(0);
+  await pass(999);
+  assert.equal(asked, 1);
+  await pass(1);
+  assert.equal(asked, 2);
+  await pass(1_999);
+  assert.equal(asked, 2);
+  await pass(1);
+  assert.equal(await answer, 'profile');
+
+  let needed = true;
+  let stray = 0;
+  const left = untilAnswered(
+    async () => {
+      stray++;
+      throw { status: 503 };
+    },
+    () => needed,
+  );
+  const refused = assert.rejects(left, { status: 503 });
+  await pass(0);
+  needed = false;
+  await pass(1_000);
+  await refused;
+  assert.equal(stray, 1);
+
+  await assert.rejects(
+    untilAnswered(
+      async () => {
+        throw { status: 401 };
+      },
+      () => true,
+    ),
+    { status: 401 },
+  );
 });

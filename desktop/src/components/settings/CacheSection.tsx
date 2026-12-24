@@ -13,7 +13,7 @@ import {
   isCacheLikesRunning,
 } from '../../lib/cache';
 import { formatBytes } from '../../lib/formatters';
-import { ALL_LIKES_PAGE_SIZE, useLikedTracks } from '../../lib/hooks';
+import { useLikedTracks } from '../../lib/hooks';
 import { Download, Loader2, Trash2, X } from '../../lib/icons';
 import { downloadTracksForOffline } from '../../lib/offline-download';
 import { hasCachedTrack, useCachedUrnsStore } from '../../stores/cached-urns';
@@ -108,7 +108,7 @@ function CacheLikesRow({ onDone }: { onDone: () => void }) {
   const cachedUrns = useCachedUrnsStore((s) => s.urns);
   // Same list as the likes page (shared query). Previews count too: playback gets them in full
   // from the mirror or the fallback sources, and so does saving.
-  const likedUrns = useLikedTracks(ALL_LIKES_PAGE_SIZE, true).tracks.map((tr) => tr.urn);
+  const likedUrns = useLikedTracks().tracks.map((tr) => tr.urn);
   const onDisk = likedUrns.filter((u) => hasCachedTrack(cachedUrns, u)).length;
 
   useEffect(() => {

@@ -1,12 +1,7 @@
 import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { art, dur } from '../../lib/formatters';
-import {
-  ALL_LIKES_PAGE_SIZE,
-  useLikedTracks,
-  useRelatedTracks,
-  useSearchTracks,
-} from '../../lib/hooks';
+import { useLikedTracks, useRelatedTracks, useSearchTracks } from '../../lib/hooks';
 import { Check, Plus } from '../../lib/icons';
 import type { Place } from '../../lib/playlist-list';
 import { useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
@@ -94,7 +89,7 @@ export function AddTracks({ places, onAdd }: { places: Place[]; onAdd: (track: T
   useEffect(() => setCount(STEP), [asked, source]);
 
   const found = useSearchTracks(asked);
-  const likes = useLikedTracks(ALL_LIKES_PAGE_SIZE, true);
+  const likes = useLikedTracks();
   const related = useRelatedTracks(seed, 30);
   // What was in the list from the start is no news here; a song added now stays, with its tick.
   const [had] = useState(inside);

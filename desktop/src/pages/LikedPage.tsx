@@ -7,7 +7,7 @@ import { LetterAvatar } from '../components/ui/LetterAvatar';
 import { PageLight } from '../components/ui/PageLight';
 import { PageTitle } from '../components/ui/PageTitle';
 import { art } from '../lib/formatters';
-import { ALL_LIKES_PAGE_SIZE, useLikedTracks } from '../lib/hooks';
+import { useLikedTracks } from '../lib/hooks';
 import { Loader2 } from '../lib/icons';
 import { type ListArtist, listArtists } from '../lib/list-artists';
 import { getArtistDisplay } from '../lib/track-display';
@@ -57,7 +57,7 @@ export function LikedPage() {
   const total = useAuthStore((s) => s.user?.public_favorites_count);
   const [chosen, setChosen] = useState<string | null>(null);
   // Every page loads in the background: shuffle covers all likes and scrolling never waits.
-  const likes = useLikedTracks(ALL_LIKES_PAGE_SIZE, true);
+  const likes = useLikedTracks();
   const likesTop = useLibraryLocalStore((s) => s.likesTop);
   const likesBottom = useLibraryLocalStore((s) => s.likesBottom);
   const all = useMemo(
@@ -101,6 +101,8 @@ export function LikedPage() {
           : tracks.length
       }
       isLoading={likes.isLoading}
+      busy={likes.busy}
+      onRetry={likes.isError ? () => void likes.refetch() : undefined}
       onRetryMore={
         likes.isFetchNextPageError && likes.fetchStatus === 'idle'
           ? () => void likes.fetchNextPage({ cancelRefetch: false })

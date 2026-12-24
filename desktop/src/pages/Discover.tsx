@@ -531,8 +531,8 @@ function FullCatalog() {
 
 export function Discover() {
   const { t } = useTranslation();
-  const likedQuery = useLikedTracks(100);
-  const likedTracks = useMemo(() => likedQuery.tracks, [likedQuery.tracks]);
+  const { tracks } = useLikedTracks();
+  const likedTracks = useMemo(() => tracks.slice(0, 100), [tracks]);
   useBatchTrackHydration(likedTracks);
 
   return (

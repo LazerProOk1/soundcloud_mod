@@ -32,7 +32,7 @@ export function UserPage() {
   const isOwnProfile = !!user && currentUser?.urn === user.urn;
   const hasTracks = !!user?.track_count;
   // SoundCloud's playlist_count is public playlists only; your own private ones are listed too.
-  const { playlists: myPlaylists } = useMyPlaylists(50);
+  const { playlists: myPlaylists } = useMyPlaylists();
   const playlistCount = isOwnProfile ? myPlaylists.length : user?.playlist_count;
   // No uploads (most listeners, your own profile too): open on the likes instead of an empty tab.
   const activeTab: TabId = pickedTab ?? (hasTracks ? 'popular' : 'likes');

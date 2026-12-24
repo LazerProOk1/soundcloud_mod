@@ -6,7 +6,7 @@ import { TrackTableRow } from '../components/music/TrackTableRow';
 import { Button } from '../components/ui/Button';
 import { VirtualList } from '../components/ui/VirtualList';
 import { Nothing } from '../components/ui/Waiting';
-import { ALL_LIKES_PAGE_SIZE, useLikedTracks } from '../lib/hooks';
+import { useLikedTracks } from '../lib/hooks';
 import { ExternalLink, Loader2, Trash2, X } from '../lib/icons';
 import { runImport } from '../lib/link-import';
 import { type ImportRow, importCounts, useImportsStore } from '../stores/imports';
@@ -20,7 +20,7 @@ export function ImportPage() {
   const job = useImportsStore((s) => s.jobs.find((j) => j.id === id));
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Saved rows carry no "liked" flag: load the likes so hearts show for songs liked before.
-  useLikedTracks(ALL_LIKES_PAGE_SIZE, true);
+  useLikedTracks();
 
   // Found tracks, once each: they are what plays, shuffles and goes offline.
   const tracks = useMemo(() => {
