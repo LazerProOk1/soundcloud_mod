@@ -691,7 +691,7 @@ export function SoundWavePage() {
         </div>
       </header>
 
-      <section className="relative z-10 my-auto flex w-full flex-col items-center py-4">
+      <section className="relative z-10 my-auto flex w-full flex-col items-center py-4 [@media(max-height:700px)]:py-1">
         <div className="deck-view">
           <CoverDeck
             tracks={deck}
@@ -706,7 +706,7 @@ export function SoundWavePage() {
           />
         </div>
 
-        <div className="mt-9 w-full max-w-[760px] text-center">
+        <div className="mt-9 w-full max-w-[760px] text-center [@media(max-height:700px)]:mt-4">
           {displayTrack ? (
             <div key={displayTrack.urn} className="track-swap-text">
               <button
@@ -770,7 +770,7 @@ export function SoundWavePage() {
               : ''}
         </p>
 
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5 [@media(max-height:700px)]:mt-3">
           {currentTrack && (
             <Button
               kind="quiet"

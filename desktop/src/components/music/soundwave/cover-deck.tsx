@@ -67,7 +67,7 @@ export function CoverDeck({
   return (
     <div
       ref={stageRef}
-      className="relative size-[clamp(168px,calc(100vh-556px),420px)] shrink-0"
+      className="relative size-[clamp(132px,calc(100vh-556px),420px)] shrink-0"
       style={{ perspective: '1300px', transformStyle: 'preserve-3d' }}
     >
       {row.length === 0 && (
