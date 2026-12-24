@@ -247,6 +247,8 @@ export const DynamicBackground = React.memo(function DynamicBackground() {
 
   // Solid panels are plain by themselves; a background chosen by hand stands behind them all the same.
   const lit = !picture && (!!look || !flat);
+  // Without one the ribbon of My Wave would show only in the gap at the edge of the window.
+  const bare = flat && !look;
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -265,8 +267,9 @@ export const DynamicBackground = React.memo(function DynamicBackground() {
       stop();
       document.documentElement.classList.remove('scene-lit');
     };
-  }, [lit, look]);
+  }, [lit, look, bare]);
 
+  if (bare) return null;
   if (painted)
     return (
       <canvas ref={canvasRef} aria-hidden="true" className="scene" style={{ opacity: strength }} />
