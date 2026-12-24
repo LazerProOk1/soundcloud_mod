@@ -3,6 +3,8 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import { allowArtist, blockArtist } from '../../../lib/block-artist';
+import { idsOfTrack, isArtistBlocked } from '../../../lib/blocked-artists';
 import {
   ArrowDownToLine,
   ArrowUpToLine,
@@ -16,6 +18,7 @@ import {
   ListStart,
   ListX,
   User,
+  UserX,
 } from '../../../lib/icons';
 import { setTrackLiked } from '../../../lib/like-toggle';
 import { useLiked } from '../../../lib/likes';
@@ -44,6 +47,9 @@ export function TrackMenuItems({ target }: { target: TrackMenuTarget }) {
   );
   const playable = getArtistDisplay(track).availability === 'indexed';
   const artistPath = getArtistTarget(track);
+  const artistIds = idsOfTrack(track);
+  const artistName = getArtistDisplay(track).primary;
+  const blocked = useLibraryLocalStore((s) => isArtistBlocked(s.blockedArtists, artistIds));
 
   const run = (action: () => void) => () => {
     useTrackMenuStore.getState().close();
@@ -161,6 +167,22 @@ export function TrackMenuItems({ target }: { target: TrackMenuTarget }) {
             icon={<User size={15} />}
             label={t('trackMenu.goToArtist')}
             onSelect={run(() => navigate(artistPath))}
+          />
+        ),
+        artistIds.length > 0 && artistName && (
+          <MenuItem
+            key="block"
+            icon={<UserX size={15} />}
+            label={t(blocked ? 'blocked.allow' : 'blocked.block')}
+            onSelect={run(() =>
+              blocked
+                ? allowArtist(artistIds, artistName)
+                : blockArtist({
+                    ids: artistIds,
+                    name: artistName,
+                    avatar: track.user?.avatar_url,
+                  }),
+            )}
           />
         ),
       ],

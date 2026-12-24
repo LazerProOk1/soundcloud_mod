@@ -23,6 +23,7 @@ import { Button } from '../components/ui/Button';
 import { IceIcon } from '../components/ui/IceIcon';
 import { Segmented } from '../components/ui/Segmented';
 import { api } from '../lib/api';
+import { isTrackBlocked } from '../lib/blocked-artists';
 import { toggleDislike } from '../lib/dislikes';
 import { recordEvent } from '../lib/events';
 import { dur } from '../lib/formatters';
@@ -54,6 +55,7 @@ import { dedupeSongs, isVariant } from '../lib/track-variants';
 import { mixIn, rankWave } from '../lib/wave-rank';
 import { tuneWaveTracks } from '../lib/wave-vibes';
 import { useAuthStore } from '../stores/auth';
+import { useLibraryLocalStore } from '../stores/library-local';
 import { useLyricsStore } from '../stores/lyrics';
 import { type Track, usePlayerStore } from '../stores/player';
 import { useSettingsStore } from '../stores/settings';
@@ -218,14 +220,16 @@ export function SoundWavePage() {
   const localRecs = useRecommendedTracks(relatedPool, 40);
 
   const backendWorking = rawClusters.length > 0 || rawAllTracks.length > 0;
+  const blocked = useLibraryLocalStore((s) => s.blockedArtists);
   // One filter for the initial pool and for tracks the infinite wave appends later.
   // Language is checked client-side: the backend mostly ignores `languages`.
   const waveFilter = useCallback(
     (tr: Track) =>
       (!hideLiked || (!tr.user_favorite && !isUrnLiked(tr.urn))) &&
       (!hideVariants || !isVariant(tr)) &&
+      !isTrackBlocked(tr, blocked) &&
       matchesLanguages(tr, stableLanguages),
-    [hideLiked, hideVariants, stableLanguages],
+    [hideLiked, hideVariants, blocked, stableLanguages],
   );
 
   /* Taste: skips, finished tracks, "Not this", "More like this" (persisted). */
@@ -340,7 +344,7 @@ export function SoundWavePage() {
         .slice(0, 40);
       pool = mixIn(
         pool,
-        liked.filter((tr) => matchesLanguages(tr, stableLanguages)),
+        liked.filter((tr) => matchesLanguages(tr, stableLanguages) && !isTrackBlocked(tr, blocked)),
         2,
       );
     }
@@ -359,6 +363,7 @@ export function SoundWavePage() {
     hideLiked,
     likedQuery.tracks,
     stableLanguages,
+    blocked,
     taste,
     refreshSeed,
   ]);

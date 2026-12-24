@@ -11,11 +11,13 @@ import {
 } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useAuthStore } from '../stores/auth';
+import { useLibraryLocalStore } from '../stores/library-local';
 import type { Track } from '../stores/player';
 import { usePlayerStore } from '../stores/player';
 import { usePlaylistDraftStore } from '../stores/playlist-draft';
 import { useSettingsStore } from '../stores/settings';
 import { api } from './api';
+import { isTrackBlocked } from './blocked-artists';
 import { initLikedUrns } from './likes';
 import { getSessionRevision, subscribeSession } from './live-session';
 import { rememberFollowingTracks, rememberLikedTracks, rememberTracks } from './offline-index';
@@ -1108,6 +1110,7 @@ export function useRelatedPool(likedTracks: Track[]) {
  *  Artist-diversity cap: at most 2 tracks per artist to prevent one popular
  *  artist from dominating the entire recommendation shelf. */
 export function useRecommendedTracks(pool: RelatedPool | undefined, limit = 40) {
+  const blocked = useLibraryLocalStore((s) => s.blockedArtists);
   return useMemo(() => {
     if (!pool) return [];
     const sorted = [...pool.values()].sort((a, b) => b.count - a.count);
@@ -1118,11 +1121,12 @@ export function useRecommendedTracks(pool: RelatedPool | undefined, limit = 40) 
       const key = track.user?.urn ?? track.user?.username ?? '';
       const n = key ? (artistCount.get(key) ?? 0) : 0;
       if (key && n >= 2) continue;
+      if (isTrackBlocked(track, blocked)) continue;
       if (key) artistCount.set(key, n + 1);
       result.push(track);
     }
     return result;
-  }, [pool, limit]);
+  }, [pool, limit, blocked]);
 }
 
 /** Related tracks grouped by genre, sorted by frequency — "Discover" */
@@ -1136,13 +1140,14 @@ export function useDiscoverData(pool: RelatedPool | undefined, likedTracks: Trac
     return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([g]) => g);
   }, [likedTracks]);
 
+  const blocked = useLibraryLocalStore((s) => s.blockedArtists);
   return useMemo(() => {
     if (!pool) return [];
 
     const byGenre = new Map<string, { count: number; track: Track }[]>();
     for (const entry of pool.values()) {
       const g = entry.track.genre?.trim().toLowerCase();
-      if (!g) continue;
+      if (!g || isTrackBlocked(entry.track, blocked)) continue;
       const arr = byGenre.get(g);
       if (arr) arr.push(entry);
       else byGenre.set(g, [entry]);
@@ -1161,7 +1166,7 @@ export function useDiscoverData(pool: RelatedPool | undefined, likedTracks: Trac
     }
 
     return result;
-  }, [pool, genreRanking]);
+  }, [pool, genreRanking, blocked]);
 }
 
 /* ── Infinite scroll ───────────────────────────────────────────── */

@@ -261,7 +261,7 @@ test('backup JSON round-trips custom EQ and the ordered, enabled music sources',
   };
   const backup = buildProfileBackupPayload({
     settings,
-    libraryLocal: { disliked: [], likesTop: [], likesBottom: [] },
+    libraryLocal: { disliked: [], likesTop: [], likesBottom: [], blockedArtists: [] },
     playerPreferences: {},
   });
   assert.deepEqual(

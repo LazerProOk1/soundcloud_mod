@@ -1145,5 +1145,16 @@
     "crashBody": "The screen hit an unexpected error. Reload to continue; the details are below if it happens again.",
     "reload": "Reload",
     "report": "Report a problem"
+  },
+  "blocked": {
+    "title": "Artists you never hear",
+    "desc": "They are left out of the wave, the picks and the endless queue. Search and their own pages still have them.",
+    "block": "Don't play this artist",
+    "allow": "Play this artist again",
+    "allowShort": "Play again",
+    "badge": "Not played",
+    "done": "{{name}} won't come up any more",
+    "doneHint": "In the search and on their own page they stay.",
+    "allowed": "{{name}} is back"
   }
 }

@@ -1,3 +1,4 @@
+import { type BlockedArtist, readBlocked } from './blocked-artists.ts';
 import { normalizePresetName } from './eq-presets.ts';
 import { EQ_BAND_COUNT, EQ_MAX_GAIN, EQ_MIN_GAIN } from './equalizer.ts';
 
@@ -88,6 +89,7 @@ export interface ProfileBackupPayload {
     disliked: unknown[];
     likesTop: string[];
     likesBottom: string[];
+    blockedArtists: BlockedArtist[];
   };
   playerPreferences: {
     volume?: number;
@@ -109,6 +111,7 @@ export function buildProfileBackupPayload(input: {
     disliked: unknown[];
     likesTop: string[];
     likesBottom: string[];
+    blockedArtists: BlockedArtist[];
   };
   playerPreferences: ProfileBackupPayload['playerPreferences'];
 }): ProfileBackupPayload {
@@ -128,6 +131,7 @@ export function buildProfileBackupPayload(input: {
       disliked: [...input.libraryLocal.disliked],
       likesTop: [...input.libraryLocal.likesTop],
       likesBottom: [...input.libraryLocal.likesBottom],
+      blockedArtists: [...input.libraryLocal.blockedArtists],
     },
     playerPreferences: { ...input.playerPreferences },
   };
@@ -240,6 +244,8 @@ export function parseProfileBackupPayload(raw: unknown): ProfileBackupPayload | 
       disliked,
       likesTop,
       likesBottom,
+      // Older files have none.
+      blockedArtists: readBlocked(lib.blockedArtists),
     },
     playerPreferences,
   };

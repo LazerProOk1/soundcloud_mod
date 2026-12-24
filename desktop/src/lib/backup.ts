@@ -19,6 +19,7 @@ export function createProfileBackup(): ProfileBackupPayload {
       disliked: libraryLocal.disliked,
       likesTop: libraryLocal.likesTop,
       likesBottom: libraryLocal.likesBottom,
+      blockedArtists: libraryLocal.blockedArtists,
     },
     playerPreferences: {
       volume: player.volume,
@@ -74,6 +75,7 @@ export function restoreProfileBackupFromText(jsonText: string): boolean {
     disliked: backup.libraryLocal.disliked as Track[],
     likesTop: backup.libraryLocal.likesTop,
     likesBottom: backup.libraryLocal.likesBottom,
+    blockedArtists: backup.libraryLocal.blockedArtists,
   });
 
   if (Object.keys(backup.playerPreferences).length > 0) {

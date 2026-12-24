@@ -5,7 +5,7 @@ import { buildProfileBackupPayload, parseProfileBackupPayload } from '../backup-
 const payload = (settings: Record<string, unknown>) =>
   buildProfileBackupPayload({
     settings,
-    libraryLocal: { disliked: [], likesTop: [], likesBottom: [] },
+    libraryLocal: { disliked: [], likesTop: [], likesBottom: [], blockedArtists: [] },
     playerPreferences: {},
   });
 

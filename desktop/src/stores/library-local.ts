@@ -1,19 +1,24 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import { type BlockedArtist, withoutArtist } from '../lib/blocked-artists';
 import { tauriStorage } from '../lib/tauri-storage';
 import type { Track } from './player';
 
 /**
  * Library state kept on this device only (the backend has no API for it):
- * the list of disliked tracks and a custom order for liked tracks.
+ * the list of disliked tracks, the artists not to play and a custom order for liked tracks.
  */
 interface LibraryLocalState {
   disliked: Track[];
   likesTop: string[];
   likesBottom: string[];
+  /** Never played unasked; they stay in the search and on their own pages. */
+  blockedArtists: BlockedArtist[];
   rememberDislike: (track: Track, disliked: boolean) => void;
   moveLiked: (urn: string, where: 'top' | 'bottom') => void;
   resetLikesOrder: () => void;
+  blockArtist: (artist: BlockedArtist) => void;
+  unblockArtist: (ids: string[]) => void;
 }
 
 const MAX_DISLIKED = 2000;
@@ -30,6 +35,7 @@ export const useLibraryLocalStore = create<LibraryLocalState>()(
       disliked: [],
       likesTop: [],
       likesBottom: [],
+      blockedArtists: [],
       rememberDislike: (track, disliked) =>
         set((s) => {
           const rest = s.disliked.filter((t) => t.urn !== track.urn);
@@ -44,6 +50,10 @@ export const useLibraryLocalStore = create<LibraryLocalState>()(
             : { likesTop: top, likesBottom: [...bottom, urn] };
         }),
       resetLikesOrder: () => set({ likesTop: [], likesBottom: [] }),
+      blockArtist: (artist) =>
+        set((s) => ({ blockedArtists: [artist, ...withoutArtist(s.blockedArtists, artist.ids)] })),
+      unblockArtist: (ids) =>
+        set((s) => ({ blockedArtists: withoutArtist(s.blockedArtists, ids) })),
     }),
     {
       name: 'sc-library-local',

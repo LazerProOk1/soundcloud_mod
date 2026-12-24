@@ -7,6 +7,7 @@ import {
   VibeTiles,
 } from '../music/soundwave/wave-tune-fields';
 import { Segmented } from '../ui/Segmented';
+import { BlockedArtists } from './BlockedArtists';
 import { SettingRow, SettingsGroup, SettingsSection, SwitchRow } from './SettingsKit';
 
 /** The same choices as in the window on My Wave, so they are found here too. */
@@ -58,6 +59,7 @@ export const WaveSection = React.memo(function WaveSection() {
             onChange={(id) => tune.setYtm(id === 'ytm')}
           />
         </SettingRow>
+        <BlockedArtists />
       </SettingsGroup>
     </SettingsSection>
   );

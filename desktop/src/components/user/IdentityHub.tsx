@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { countryName, formOf, monthYear } from '../../lib/formatters';
+import { BlockArtistBtn } from '../artist/BlockArtistBtn';
 import { CopyLinkButton } from '../ui/CopyLinkButton';
 import { FollowBtn } from './FollowBtn';
 import { PersonHero } from './PersonHero';
@@ -57,6 +58,11 @@ export function IdentityHub({ user, webProfiles, isOwnProfile }: IdentityHubProp
       about={user.description}
     >
       {!isOwnProfile && <FollowBtn userUrn={user.urn} />}
+      {!isOwnProfile && (
+        <BlockArtistBtn
+          artist={{ ids: [user.urn], name: user.username, avatar: user.avatar_url }}
+        />
+      )}
       {user.permalink_url && <CopyLinkButton url={user.permalink_url} />}
       {!!webProfiles?.length &&
         webProfiles.map((link) => (

@@ -54,6 +54,7 @@ test('buildProfileBackupPayload keeps only whitelisted settings keys', () => {
       disliked: [],
       likesTop: ['soundcloud:tracks:1'],
       likesBottom: [],
+      blockedArtists: [{ ids: ['artist:a1'], name: 'Demo', avatar: null }],
     },
     playerPreferences: {
       volume: 85,
@@ -117,6 +118,8 @@ test('parseProfileBackupPayload rejects invalid headers and clamps player values
   assert.equal('superlikes' in parsed.libraryLocal, false);
   assert.equal(parsed.libraryLocal.disliked.length, 1);
   assert.deepEqual(parsed.libraryLocal.likesTop, ['soundcloud:tracks:42']);
+  // Files from before the list of artists existed.
+  assert.deepEqual(parsed.libraryLocal.blockedArtists, []);
   assert.equal(parsed.playerPreferences.volume, 200);
   assert.equal(parsed.playerPreferences.playbackRate, 3);
   assert.equal(parsed.playerPreferences.pitchSemitones, -12);
@@ -385,7 +388,7 @@ test('backup-schema includes soundwaveVibe and soundwaveMode', () => {
       soundwaveMode: 'diverse',
       panelStyle: 'flat',
     },
-    libraryLocal: { disliked: [], likesTop: [], likesBottom: [] },
+    libraryLocal: { disliked: [], likesTop: [], likesBottom: [], blockedArtists: [] },
     playerPreferences: {},
   });
   const parsed = parseProfileBackupPayload(payload);

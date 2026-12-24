@@ -1,6 +1,7 @@
 import { memo, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import { idsOfArtist } from '../../lib/blocked-artists';
 import { countryName, formOf } from '../../lib/formatters';
 import { useIsPlayingFrom } from '../../lib/useTrackPlay';
 import { usePlayerStore } from '../../stores/player';
@@ -8,6 +9,7 @@ import { Button } from '../ui/Button';
 import { IceIcon } from '../ui/IceIcon';
 import { FollowBtn } from '../user/FollowBtn';
 import { PersonHero } from '../user/PersonHero';
+import { BlockArtistBtn } from './BlockArtistBtn';
 import { uniqueSocials } from './social-links';
 import { SocialIcon, socialLabel } from './socials';
 import type { ArtistDetail } from './types';
@@ -78,6 +80,16 @@ export const ArtistHero = memo(function ArtistHero({ artist }: { artist: ArtistD
         {t(playing ? 'track.pause' : 'artist.listen')}
       </Button>
       {accountUrn && <FollowBtn userUrn={accountUrn} />}
+      <BlockArtistBtn
+        artist={{
+          ids: idsOfArtist(
+            artist.id,
+            artist.sc_accounts.map((acc) => acc.sc_user_id),
+          ),
+          name: artist.name,
+          avatar: artist.avatar_url,
+        }}
+      />
       {accountUrn && (
         <Button
           title={t('artist.scProfile')}

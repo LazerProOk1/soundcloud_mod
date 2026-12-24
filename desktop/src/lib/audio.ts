@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import i18n from '../i18n';
 import { useAppStatusStore } from '../stores/app-status';
 import { useCachedUrnsStore } from '../stores/cached-urns';
+import { useLibraryLocalStore } from '../stores/library-local';
 import type { Track } from '../stores/player';
 import { usePlayerStore } from '../stores/player';
 import { type CrossfadeCurve, useSettingsStore } from '../stores/settings';
@@ -16,6 +17,7 @@ import {
 } from './api';
 import { findMissingArtwork } from './artwork-fallback';
 import { proxiedAssetUrl } from './asset-url';
+import { isTrackBlocked } from './blocked-artists';
 import {
   enforceAudioCacheLimit,
   ensureTrackCached,
@@ -1136,16 +1138,22 @@ usePlayerStore.subscribe((state, prev) => {
     lastEndedUrn = null;
 
     if (state.currentTrack) {
-      // Disliked tracks are skipped without loading, but only when the queue moves on by itself
-      // (same queue, next index). A disliked track you pick yourself (from Dislikes, a list or
-      // the queue) plays: skipping it turned every pick into a chain of skips and froze the UI.
+      // Disliked tracks and artists not to be played are skipped without loading, but only when the
+      // queue moves on by itself (same queue, next index). One you pick yourself (from Dislikes, a
+      // list or the queue) plays: skipping it turned every pick into a chain of skips and froze the
+      // UI. An album of such an artist goes on too: its first song played because it was asked for.
       // The skip runs on the next tick, not inside this listener (it used to recurse until the
       // stack overflowed), and a full lap of skips stops playback.
       const advanced =
         state.queue === prev.queue &&
         (state.queueIndex === prev.queueIndex + 1 ||
           (state.queueIndex === 0 && prev.queueIndex === state.queue.length - 1));
-      if (advanced && isUrnDisliked(state.currentTrack.urn)) {
+      const { blockedArtists } = useLibraryLocalStore.getState();
+      const unwanted =
+        isUrnDisliked(state.currentTrack.urn) ||
+        (isTrackBlocked(state.currentTrack, blockedArtists) &&
+          !(prev.currentTrack && isTrackBlocked(prev.currentTrack, blockedArtists)));
+      if (advanced && unwanted) {
         currentUrn = null;
         fallbackDuration = 0;
         cachedDuration = 0;
@@ -1320,6 +1328,7 @@ async function addRelated(lastTrack: Track): Promise<boolean> {
   const { queue, queueIndex } = usePlayerStore.getState();
   const existingUrns = new Set(queue.map((t) => t.urn));
   const hideVariants = useSettingsStore.getState().soundwaveHideVariants;
+  const blocked = useLibraryLocalStore.getState().blockedArtists;
   // Related tracks of the last one; if they're all filtered out or already played,
   // try the few before it — the music shouldn't just stop.
   const seeds = [lastTrack, ...queue.slice(Math.max(0, queueIndex - 3), queueIndex).reverse()];
@@ -1330,7 +1339,12 @@ async function addRelated(lastTrack: Track): Promise<boolean> {
     ).catch(() => ({ collection: [] as Track[] }));
     const fresh = rankWave(
       dedupeSongs(
-        res.collection.filter((t) => !existingUrns.has(t.urn) && (!hideVariants || !isVariant(t))),
+        res.collection.filter(
+          (t) =>
+            !existingUrns.has(t.urn) &&
+            (!hideVariants || !isVariant(t)) &&
+            !isTrackBlocked(t, blocked),
+        ),
       ),
       useWaveTasteStore.getState(),
     );

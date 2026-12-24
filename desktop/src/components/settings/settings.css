@@ -420,6 +420,18 @@
   }
 }
 
+.blocked-artists {
+  max-height: 320px;
+  overflow-y: auto;
+  margin-inline: -8px;
+}
+.blocked-artists > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 8px;
+}
+
 /* A living background in small; the gradient stands in where the machine cannot paint it. */
 .scene-preview {
   position: absolute;

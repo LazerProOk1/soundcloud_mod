@@ -117,6 +117,7 @@ export const ThumbsUp = ice('thumb');
 export const Trash2 = ice('trash');
 export const Upload = ice('upload');
 export const User = ice('user');
+export const UserX = ice('user-x');
 export const Users = ice('users');
 export const Video = ice('clip');
 export const Volume2 = ice('volume');
