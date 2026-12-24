@@ -189,6 +189,10 @@ export const ProgressSlider = React.memo(() => {
       paintProgress(rangeRef.current, thumbRef.current, getCurrentTime());
     });
   }, [wheelTargetRef]);
+  // A song that waits at its old place has no ticks: it is drawn once its length is known.
+  useEffect(() => {
+    if (duration > 0) paintProgress(rangeRef.current, thumbRef.current, getCurrentTime());
+  }, [duration]);
 
   const displayValue = dragging ? dragValue : syncedValue;
 

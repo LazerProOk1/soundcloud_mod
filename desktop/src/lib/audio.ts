@@ -39,6 +39,7 @@ import {
   rememberRefusedMirror,
 } from './refused-tracks';
 import { reportProblem } from './report';
+import { loadPlace, savePlace } from './resume-place';
 import { pauseAfterTrack, sendVolume, useSleepTimer } from './sleep-timer';
 import { bitrateOf } from './stream-format';
 import { getArtistDisplay, getDisplayTitle } from './track-display';
@@ -54,6 +55,10 @@ const FULL_PLAY_RATIO = 0.5;
 
 let currentUrn: string | null = null;
 let hasTrack = false;
+/** Where the last session ended; spent by the first song that loads. */
+let lastPlace = loadPlace();
+let placeSavedMs = 0;
+const PLACE_EVERY_MS = 5000;
 let fallbackDuration = 0;
 let cachedTime = 0;
 let cachedTimeWallMs = 0; // performance.now() when cachedTime was last set by a tick
@@ -372,6 +377,14 @@ function recordPlay(track: Track) {
   listenMeter.begin(entry.then((saved) => saved?.id ?? null).catch(() => null));
 }
 
+/** Remembers the second for the next start of the app. */
+function keepPlace() {
+  if (!hasTrack || !currentUrn) return;
+  placeSavedMs = performance.now();
+  savePlace(currentUrn, cachedTime, cachedDuration);
+}
+globalThis.addEventListener?.('pagehide', keepPlace);
+
 function stopTrack(fadeMs = 0) {
   invoke('audio_stop', { fadeMs }).catch(console.error);
   hasTrack = false;
@@ -592,6 +605,8 @@ async function loadTrack(track: Track, leaveMs = 0) {
   upcomingAnalyzedFor = null;
   currentUrn = track.urn;
   const urn = track.urn;
+  const goOnFrom = lastPlace?.urn === urn ? lastPlace.at : 0;
+  lastPlace = null;
 
   // Reset seek guards on new track load
   seekGuardUntilMs = 0;
@@ -600,7 +615,8 @@ async function loadTrack(track: Track, leaveMs = 0) {
 
   fallbackDuration = track.duration / 1000;
   cachedDuration = fallbackDuration;
-  cachedTime = 0;
+  cachedTime = goOnFrom;
+  cachedTimeWallMs = performance.now();
   usePlayerStore.setState({ downloadProgress: null, isBuffering: true });
   usePlayerStore.getState().setStream(null);
   notify();
@@ -630,7 +646,6 @@ async function loadTrack(track: Track, leaveMs = 0) {
   sendVolume();
   const initialRate = getEffectivePlaybackRate();
   cachedPlaybackRate = initialRate;
-  cachedTime = 0;
   cachedTimeWallMs = performance.now();
   invoke('audio_set_playback_rate', { rate: initialRate }).catch(console.error);
 
@@ -662,7 +677,7 @@ async function loadTrack(track: Track, leaveMs = 0) {
         invoke('track_preload', { entries: [preloadEntry(track)] }).catch(() => {});
         await loadAnalysis(urn, cached.path, gen);
         if (gen !== loadGen) return;
-        afterLoad(track, gen, rises);
+        afterLoad(track, gen, rises, goOnFrom);
         return;
       } catch (cacheLoadErr) {
         if (gen !== loadGen) return;
@@ -787,7 +802,7 @@ async function loadTrack(track: Track, leaveMs = 0) {
           void enforceAudioCacheLimit().catch(console.error);
         })
         .catch((e) => console.warn('[Audio] Background download failed after stream start:', e));
-      afterLoad(track, gen, rises);
+      afterLoad(track, gen, rises, goOnFrom);
       return;
     }
 
@@ -818,7 +833,7 @@ async function loadTrack(track: Track, leaveMs = 0) {
     if (gen !== loadGen) return;
     await loadAnalysis(urn, cachedInfo.path, gen);
     if (gen !== loadGen) return;
-    afterLoad(track, gen, rises);
+    afterLoad(track, gen, rises, goOnFrom);
   } catch (e) {
     console.error('[Audio] Load failed:', e);
     usePlayerStore.setState({ downloadProgress: null });
@@ -847,7 +862,7 @@ function skipUnplayable() {
   else pause();
 }
 
-function afterLoad(track: Track, gen: number, rises: boolean) {
+function afterLoad(track: Track, gen: number, rises: boolean, goOnFrom: number) {
   if (gen !== loadGen) {
     invoke('audio_stop').catch(console.error);
     return;
@@ -877,6 +892,8 @@ function afterLoad(track: Track, gen: number, rises: boolean) {
     lastSeekPosition = from;
     seekGuardUntilMs = performance.now() + 800;
     invoke('audio_seek', { position: from, keepFades: true }).catch(console.error);
+  } else if (goOnFrom > 0) {
+    seek(goOnFrom);
   }
   setAudible(isPlaying);
   updatePlaybackState(isPlaying);
@@ -940,6 +957,7 @@ tauriListen<number>('audio:tick', (event) => {
   if (usePlayerStore.getState().isPlaying) {
     if (unrecorded) recordPlay(unrecorded);
     listenMeter.tick(cachedTimeWallMs);
+    if (cachedTimeWallMs - placeSavedMs > PLACE_EVERY_MS) keepPlace();
   }
   if (cachedDuration <= 0) cachedDuration = fallbackDuration;
   notify();
@@ -1171,6 +1189,7 @@ usePlayerStore.subscribe((state, prev) => {
       }
     } else {
       setAudible(false);
+      keepPlace();
     }
     updatePlaybackState(state.isPlaying);
   }
