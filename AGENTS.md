@@ -45,37 +45,47 @@ cargo clippy --all-targets
 ## Architecture & Directory Map
 
 - `desktop/src/pages/` — Top-level routes (`Home.tsx`, `SoundWavePage.tsx`, `Discover.tsx`, `Search.tsx`, `Library.tsx`, `OfflinePage.tsx`, `UserPage.tsx`, `ArtistPage.tsx`, `AlbumPage.tsx`, `TrackPage.tsx`, `Settings.tsx`).
-- `desktop/src/components/` — Liquid Glass UI (`layout/`, `ui/`, `music/soundwave/`, `user/`, `artist/`, `album/`).
-- `desktop/src/lib/` — Audio bridge (`audio.ts`), disk/offline cache (`cache.ts`, `offline-index.ts`), streaming (`streaming.ts`), preset wallpapers (`wallpapers.ts`), JSON backup (`backup.ts`), aura helpers (`aura.ts`, `color.ts`), React Query hooks (`hooks.ts`).
+- `desktop/src/components/` — the UI (`layout/`, `ui/`, `music/soundwave/`, `track/`, `playlist/`, `search/`, `user/`, `artist/`, `album/`).
+- `desktop/src/lib/` — Audio bridge (`audio.ts`), disk/offline cache (`cache.ts`, `offline-index.ts`), streaming (`streaming.ts`), backgrounds (`wallpapers.ts`, `scene-looks.ts`), JSON backup (`backup.ts`), aura helpers (`aura.ts`, `color.ts`), React Query hooks (`hooks.ts`).
 - `desktop/src/stores/` — Zustand stores (`auth.ts`, `player.ts`, `settings.ts`, `app-status.ts`).
 - `desktop/src-tauri/src/` — Native Rust engine: `audio/` (`rodio`, Symphonia/Opus, 10-band EQ, ReplayGain, FFT), `track_cache/` (LRU + protected likes + HLS/progressive downloader), `network/` (image cache), `discord/` (rich presence), `app/` (diagnostics, native lifecycle) and `import/`.
 - `.github/workflows/ci.yml` — pull-request/manual checks and desktop packaging tests. `.github/workflows/release.yml`, `.github/flatpak/` and `desktop/src-tauri/tauri.conf.json` own release packaging. A frontend bundle alone is not a desktop installer.
 
 ## Coding Conventions
 
-- **Design system:** Preserve the Liquid Glass aesthetic (`backdrop-filter` glass layers, specular hairline borders, dynamic artwork color ambiance) while supporting `.no-glass` fallback and `prefers-reduced-motion`.
+- **Design system:** One canvas behind the whole window paints the light of a cover: the playing one, or the one whose page is open (`lib/scene.ts`, `lib/scene-gl.ts`, colours from `lib/cover-light.ts` as `--cover-ink`, `--cover-deep`, `--cover-light`, `--cover-glow`, `--cover-side`). No frames around page areas; the player is a floating glass panel. Main buttons are white; the accent colour is only for likes, progress, the current track and active icons. Text is not dimmer than `text-white/55`, labels are not in capitals. Support the `.no-glass` fallback and `prefers-reduced-motion`.
+- **Vendored kit:** `desktop/src/ice/` is an unchanged copy of `led-ui`; never edit files there, wrap them in `components/ui/` (`IceIcon`, `Button`, `HoldButton`, `RollingNumber`, `useBurst`, `useHighlight`). Icons the kit lacks are in `lib/ice-extra.ts`.
 - **i18n:** Every user-visible string belongs in both `desktop/src/i18n/locales/en.json` and `ru.json`; never hardcode UI copy.
 - **Formatting:** Biome enforces single quotes, trailing commas, semicolons, 2-space indent, and `lineWidth: 100` in `desktop/src/`.
 - **Comments in English.** Code comments and doc-comments are English only. When you edit a file that still has
   Russian comments, translate the ones in the code you touch (or the whole file if it is small) as part of the same
   change. Do not translate user-visible strings — those live in the locale files. Docs under `docs/` may stay
   in Russian.
-- **Auras & Wallpapers:** Star gating is gone — every artist/album page gets a deterministic aura from `aura.ts` (`auraFromHex`, `artistAuraForId`). Built-in wallpapers live under `desktop/public/wallpapers/` and resolve safely via `preset:<file>`.
+- **Auras & Wallpapers:** Star gating is gone — every artist/album page gets a deterministic aura from `aura.ts` (`auraFromHex`, `artistAuraForId`). Built-in backgrounds are shader functions in `scene-looks.ts`
+  (`scene:<look>`), painted in the colours of the cover; old `preset:<file>` ids map to them in `wallpapers.ts`.
 
 ## Reuse Before You Write
 
 Search first (`rg` in `desktop/src/lib`, `desktop/src/components/ui`, `desktop/src/components/settings`); a
 second copy of an existing helper is the most common mistake here. Known building blocks:
 
-- **UI kit** (`components/ui/`): `PlayFab` (round play/pause), `Segmented`, `LiquidSwitch`, `HorizontalScroll`
-  (carousels), `VirtualList` / `VirtualGrid`, `GlassHeroPanel`, `LetterAvatar`, `CopyLinkButton`,
+- **UI kit** (`components/ui/`): `Button` (main, plain, quiet), `HoldButton` (hold to confirm), `PlayFab` (round
+  play/pause), `CoverArt` (cover with its own light on hover), `RollingNumber`, `Segmented`, `LiquidSwitch`, `HorizontalScroll`
+  (carousels), `VirtualList` / `VirtualGrid`, `Sheet` (every dialog), `Waiting` (loading and empty screens),
+  `pop.css` + `useLeaving` (how pop-ups open and close), `PageLight` (cover light at the top of a page), `PageTitle`,
+  `SearchField`, `LetterAvatar`, `CopyLinkButton`,
   `ShelfSkeleton`. Settings rows: `SettingsSection` / `SettingRow` (`components/settings/SettingsKit.tsx`).
-- **Style classes** (`index.css`): `ui-accent`, `ui-primary`, `bar-control`, `ui-card`, `ui-float`,
-  `app-surface`, `liquid-panel-heavy`. Three interface styles: `html.no-glass` (Studio, the default), no class (Frosted),
+- **Style classes** (`index.css`): `ui-primary`, `bar-control`, `ui-card`, `ui-float`,
+  `app-surface`, `liquid-panel-heavy`. Three interface styles: `html.no-glass` (Plain), no class (Frosted),
   `html.liquid-glass`. Never animate `opacity` on a glass panel or its parent: Chromium drops the
-  `backdrop-filter` until the animation ends.
+  `backdrop-filter` until the animation ends. Write `-webkit-backdrop-filter` before `backdrop-filter`: the release
+  build keeps only the last one, and with the prefixed one last there is no blur on Windows and Linux.
 - **Data**: `api()` (`lib/api.ts`), React Query hooks in `lib/hooks.ts` (`useLikedTracks`, `useHistory`,
   `useMyPlaylists`…) and `lib/discover.ts`; dislikes in `lib/dislikes.ts`.
+- **Covers**: `CoverArt` for a card, `Avatar` / `LetterAvatar` for a person; a missing picture is printed by `Sleeve`,
+  never left as an empty box.
+- **Playlist edits**: `stores/playlist-draft.ts` holds the draft, `lib/playlist-save.ts` writes it to SoundCloud at once.
+- **Cover flights** (`lib/cover-flight.ts`): a clicked cover flies to the element with `data-cover-target` on the next page.
 - **Helpers**: `openExternalUrl`, `reportProblem` (`lib/report.ts`), catalog helpers in
   `lib/discover-utils.ts` (`dedupeReleases`, `freshReleases`, `spreadShelf`, `realImage`), `trackAlbum`
   (`components/music/TrackTableRow.tsx`).

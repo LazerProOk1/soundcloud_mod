@@ -55,9 +55,9 @@
 <p align="center">
   <img src="docs/screenshots/liquid-home.webp" alt="Liquid Glass" width="32%" />
   <img src="docs/screenshots/home.webp" alt="Матовое стекло" width="32%" />
-  <img src="docs/screenshots/flat-home.webp" alt="Студия" width="32%" />
+  <img src="docs/screenshots/flat-home.webp" alt="Просто" width="32%" />
 </p>
-<p align="center"><sub>Liquid Glass · Матовое стекло · Студия (по умолчанию)</sub></p>
+<p align="center"><sub>Liquid Glass · Матовое стекло (по умолчанию) · Просто</sub></p>
 
 ## Установка
 
@@ -71,7 +71,7 @@
 | Ubuntu / Debian | `amd64.deb` | `sudo apt install ./soundcloud-mod-*.deb` |
 | Fedora / openSUSE | `x86_64.rpm` | `sudo dnf install ./soundcloud-mod-*.rpm` |
 
-**macOS:** тестовые сборки для Apple Silicon и Intel, команды для запуска из исходников и ограничения: [гайд для Mac](docs/macos.md).
+**macOS:** экспериментальные сборки для Apple Silicon и Intel, команды для запуска из исходников и ограничения: [гайд для Mac](docs/macos.md).
 
 ## Горячие клавиши
 
