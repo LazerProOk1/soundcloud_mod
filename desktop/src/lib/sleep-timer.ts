@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import { create } from 'zustand';
 import { usePlayerStore } from '../stores/player';
 
@@ -37,17 +38,45 @@ export function getSleepTimerRemaining(): number | null {
   return Math.max(0, Math.floor((endsAt - Date.now()) / 1000));
 }
 
-// ── Tick: check timer every second ────────────────────────────
+// ── The last minute grows quieter ─────────────────────────────
 
-let tickId: ReturnType<typeof setInterval> | null = null;
+export const SLEEP_FADE_MS = 60_000;
+/** The steps of the volume are too small to be heard one by one. */
+const FADE_STEP_MS = 200;
+
+/** Share of the listener's volume that is left at `now`, 1 → 0 over the last minute. */
+export function sleepShare(endsAt: number | null, now: number): number {
+  if (endsAt === null) return 1;
+  const left = Math.min(1, Math.max(0, (endsAt - now) / SLEEP_FADE_MS));
+  // Squared: loudness is heard on a curve, an even line would seem to drop only at the very end.
+  return left * left;
+}
+
+/** Tells the engine how loud to play. The slider keeps the listener's own value. */
+export function sendVolume() {
+  const share = sleepShare(useSleepTimer.getState().endsAt, Date.now());
+  invoke('audio_set_volume', { volume: usePlayerStore.getState().volume * share }).catch(
+    console.error,
+  );
+}
+
+let nextCheck: ReturnType<typeof setTimeout> | undefined;
 
 function checkTimer() {
-  const { endsAt, afterTrack, cancel } = useSleepTimer.getState();
-
-  if (!afterTrack && endsAt !== null && Date.now() >= endsAt) {
-    cancel();
+  clearTimeout(nextCheck);
+  const { endsAt, cancel } = useSleepTimer.getState();
+  if (endsAt === null) return;
+  const left = endsAt - Date.now();
+  if (left <= 0) {
+    // Paused before the timer goes: the full volume comes back only with the next play.
     usePlayerStore.getState().pause();
+    cancel();
+    return;
   }
+  if (left <= SLEEP_FADE_MS) sendVolume();
+  // At most a second ahead: a computer that slept meanwhile is late by no more than that.
+  const wait = left <= SLEEP_FADE_MS ? FADE_STEP_MS : Math.min(1000, left - SLEEP_FADE_MS);
+  nextCheck = setTimeout(checkTimer, wait);
 }
 
 /** Consume this one-shot before changing the player; its subscriptions run synchronously. */
@@ -59,9 +88,18 @@ export function pauseAfterTrack(): boolean {
   return true;
 }
 
+let started = false;
+
 export function initSleepTimer() {
-  if (tickId !== null) return;
-  tickId = setInterval(checkTimer, 1000);
+  if (started) return;
+  started = true;
+
+  useSleepTimer.subscribe((state, previous) => {
+    if (state.endsAt === previous.endsAt) return;
+    // Called off, or moved further away, in the middle of the fade.
+    if (usePlayerStore.getState().isPlaying) sendVolume();
+    checkTimer();
+  });
 
   // Manual skips can move to another occurrence of the very same song.
   usePlayerStore.subscribe((state, previous) => {

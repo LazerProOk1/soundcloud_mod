@@ -39,7 +39,7 @@ import {
   rememberRefusedMirror,
 } from './refused-tracks';
 import { reportProblem } from './report';
-import { pauseAfterTrack, useSleepTimer } from './sleep-timer';
+import { pauseAfterTrack, sendVolume, useSleepTimer } from './sleep-timer';
 import { bitrateOf } from './stream-format';
 import { getArtistDisplay, getDisplayTitle } from './track-display';
 import { dedupeSongs, isVariant } from './track-variants';
@@ -627,7 +627,7 @@ async function loadTrack(track: Track, leaveMs = 0) {
   invoke('audio_set_normalization', { enabled: normalizeVolume }).catch(console.error);
 
   // Sync volume + playback rate (pitch is folded into the speed value sent to Rust)
-  invoke('audio_set_volume', { volume: usePlayerStore.getState().volume }).catch(console.error);
+  sendVolume();
   const initialRate = getEffectivePlaybackRate();
   cachedPlaybackRate = initialRate;
   cachedTime = 0;
@@ -1162,6 +1162,8 @@ usePlayerStore.subscribe((state, prev) => {
 
   if (playToggled && !trackChanged) {
     if (state.isPlaying) {
+      // The sleep timer leaves the music silent.
+      sendVolume();
       if (!hasTrack && state.currentTrack) {
         void loadTrack(state.currentTrack);
       } else {
@@ -1173,9 +1175,7 @@ usePlayerStore.subscribe((state, prev) => {
     updatePlaybackState(state.isPlaying);
   }
 
-  if (state.volume !== prev.volume) {
-    invoke('audio_set_volume', { volume: state.volume }).catch(console.error);
-  }
+  if (state.volume !== prev.volume) sendVolume();
 
   if (
     state.playbackRate !== prev.playbackRate ||
