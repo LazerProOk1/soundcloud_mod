@@ -146,9 +146,10 @@ h2 + p { margin-top: 22px; font-size: clamp(18px, 1.5vw, 23px); line-height: 1.4
 .files li span { font-size: 15px; text-align: right; } .files b { font-weight: inherit; white-space: nowrap; }
 .files p, .truth { font-size: 15px; line-height: 1.5; margin-top: 12px; }
 .truth { max-width: 74ch; margin-top: 60px; }
-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 14px 40px; margin-top: auto; padding: 40px 0 34px; font-size: 15px; }
+footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px 40px; margin-top: auto; padding: 40px 0 34px; font-size: 15px; }
 footer p { max-width: none; } footer ul { display: flex; flex-wrap: wrap; gap: 8px 26px; }
-footer a { text-decoration: none; } footer a:hover { text-decoration: underline; text-underline-offset: 5px; }
+footer li a { text-decoration: none; } footer li a:hover { text-decoration: underline; text-underline-offset: 5px; }
+.up { gap: 10px; margin-left: auto; } .up svg { transition: transform .35s var(--out); } .up:hover svg { transform: translateY(-3px); }
 
 /* pinned scenes */
 .motion :is(.stage, .sound-scene, .lyrics, .disk) { padding: 0; }
@@ -193,6 +194,7 @@ footer a { text-decoration: none; } footer a:hover { text-decoration: underline;
   .wave-text .hint { display: none !important; }
   .motion .light-text { top: 10svh; } .motion .light-text p { max-width: 30ch; }
   .knob { width: 18px; height: 18px; margin: -9px; box-shadow: 0 0 0 5px rgb(255 255 255 / .1); }
+  .up { margin: 6px 0 0; }
   .btn { padding: 0 20px; } .btn.big { padding: 0 26px; font-size: 18px; }
   .eq { margin: 22px -8px 0; height: clamp(190px, 34svh, 420px); } .eq-foot .moods { margin-block: 12px 4px; } .moods button { min-height: 40px; }
   .motion .eq-text { gap: 10px; } .eq span { font-size: 13px; }

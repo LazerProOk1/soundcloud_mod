@@ -164,7 +164,9 @@ const layout = () => {
   const alone = narrow ? { x: 0, foot: -0.08, w: 0.36, h: 0.36 } : { x: 0, foot: -0.13, w: 0.5, h: 0.5 };
   const above = { x: 0, foot: 0.62, w: wide * 0.7, h: 0.3, power: 0.5, room: 1.4 };
   const aside = narrow ? { x: wide * 0.62, foot: -0.3, w: 0.5, h: 0.5, yaw: -0.7, power: 0.35 } : { x: wide * 0.45, foot: -0.32, w: 0.62, h: 0.62, yaw: -0.72, power: 0.8 };
-const sign = narrow ? { x: 0, foot: -0.02, w: 0.2, h: 0.2, yaw: -0.3, corner: 0.044, pic: 'icon' } : { x: wide * 0.29, foot: -0.03, w: 0.4, h: 0.4, yaw: -0.4, corner: 0.088, room: 0.8, pic: 'icon' };
+  // The last lamp stands right above the list of files and goes up together with it.
+  const files = $('.files').getBoundingClientRect().top + scrollY, standing = (y) => 0.545 - (files - y) / h;
+  const sign = narrow ? { x: 0, foot: -0.02, w: 0.2, h: 0.2, yaw: -0.3, corner: 0.044, pic: 'icon' } : { x: wide * 0.29, foot: clamp(standing(at.download.top), -0.2, 0.05), w: 0.4, h: 0.4, yaw: -0.4, corner: 0.088, room: 0.8, pic: 'icon' };
   stops = [
     v('hero', 0, { ...hero, pic: 0 }), v('hero', 0.12, { ...hero, pic: 0 }),
     v('stage', 0.05, { ...app, pic: 'wine' }), v('stage', 4.3, { ...app, pic: 'violet' }),
@@ -176,7 +178,7 @@ const sign = narrow ? { x: 0, foot: -0.02, w: 0.2, h: 0.2, yaw: -0.3, corner: 0.
     v('glass', -0.3, { ...above, pic: 21 }), v('glass', 0.7, { ...above, pic: 21 }),
     v('more', -0.25, { ...aside, pic: 13 }), v('more', 0.35, { ...aside, pic: 13 }),
     // On a phone the text needs the whole width, so the lamp leaves over the top.
-    v('download', -0.6, sign), v('download', 0, narrow ? { ...sign, foot: 0.62 } : sign), v('download', 1, narrow ? { ...sign, foot: 0.62 } : sign),
+    v('download', -0.6, sign), v('download', 0, narrow ? { ...sign, foot: 0.62 } : sign), { s: Math.max(at.end, at.download.top + 1), ...BASE, ...sign, foot: narrow ? 0.62 : Math.max(sign.foot, standing(at.end)) },
   ];
 };
 
@@ -290,6 +292,7 @@ if (motion && matchMedia('(hover: hover)').matches) {
 }
 
 if (!motion) { layout(); const n = vp.narrow; Object.assign(cur, n ? { x: 0.08, foot: 0, w: 0.34, h: 0.34, yaw: -0.4 } : { x: Math.min(0.46, (vp.w / vp.h) * 0.27), foot: -0.3, w: 0.64, h: 0.64, yaw: -0.4 }); }
+$('.up').addEventListener('click', (e) => { e.preventDefault(); scrollTo({ top: 0, behavior: motion ? 'smooth' : 'instant' }); $('.brand').focus({ preventScroll: true }); });
 let size = '';
 const relayout = () => { const key = `${root.clientWidth}:${document.body.scrollHeight}:${window.innerHeight}`; if (key === size) return; size = key; layout(); wake(); };
 layout(); sy = scrollY;
