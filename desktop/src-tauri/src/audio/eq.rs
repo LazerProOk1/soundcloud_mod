@@ -117,8 +117,9 @@ impl<S: Source<Item = f32>> EqSource<S> {
             if let Ok(coeffs) =
                 Coefficients::<f64>::from_normalized_params(filter_type, EQ_FREQS[i] / highest, q)
             {
-                self.filters_l[i] = DirectForm1::<f64>::new(coeffs);
-                self.filters_r[i] = DirectForm1::<f64>::new(coeffs);
+                // Only the numbers change: a filter that starts anew is heard as a click.
+                self.filters_l[i].update_coefficients(coeffs);
+                self.filters_r[i].update_coefficients(coeffs);
             }
         }
 
@@ -242,5 +243,35 @@ mod tests {
             let away = lift(if band == 0 { 125.0 } else { EQ_FREQS[band] / 4.0 });
             assert!(away.abs() < 1.0, "{band}: {away} dB far from it");
         }
+    }
+
+    /// Every new filter began in silence, and that was a click for each step of a dragged band.
+    #[test]
+    fn a_dragged_band_does_not_click() {
+        let rate = 48_000;
+        let settings = Arc::new(RwLock::new(EqParams {
+            enabled: true,
+            ..EqParams::default()
+        }));
+        let tone = |n: usize| (std::f64::consts::TAU * 55.0 * n as f64 / f64::from(rate)).sin();
+        let input: Vec<f32> = (0..rate as usize).map(|n| 0.2 * tone(n) as f32).collect();
+        let source = rodio::buffer::SamplesBuffer::new(
+            NonZero::new(1).unwrap(),
+            NonZero::new(rate).unwrap(),
+            input,
+        );
+        let mut equalizer = EqSource::new(source, Arc::clone(&settings));
+        let mut output = Vec::new();
+        for step in 0..60 {
+            settings.write().unwrap().gains[1] = f64::from(step) * 0.2;
+            output.extend(equalizer.by_ref().take(rate as usize / 60));
+        }
+        let sharpest = |samples: &[f32]| {
+            let bends = samples.windows(3).map(|s| (s[0] - 2.0 * s[1] + s[2]).abs());
+            bends.fold(0.0, f32::max)
+        };
+        let settled = sharpest(&output[output.len() - 500..]);
+        let moving = sharpest(&output[1_000..]);
+        assert!(moving < 4.0 * settled, "{moving} against {settled}");
     }
 }
