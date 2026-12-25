@@ -10,7 +10,7 @@
   z-index: 0;
   pointer-events: none;
   border-radius: var(--ice-highlight-radius, 8px);
-  background: var(--ice-highlight, var(--wash));
+  background: var(--ice-highlight, var(--ice-wash, var(--wash)));
   opacity: 0;
   transition: opacity 140ms ease-out;
   will-change: transform, width, height;

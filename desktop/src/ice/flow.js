@@ -46,8 +46,9 @@ function strokesOf(el) {
   })}]
 }
 
-/** Measure a drawn icon in units of its 24×24 grid. Returns null while it has no size. @param {SVGSVGElement} svg @returns {Drawing|null} */
+/** Measure a drawn icon in units of its 24×24 grid. Returns null while it has no place on the page: WebKit throws when a shape in a hidden block is measured. @param {SVGSVGElement} svg @returns {Drawing|null} */
 export function measure(svg) {
+  if (!svg.getClientRects().length) return null
   const screen = svg.getScreenCTM()
   if (!screen || !(screen.a * screen.d - screen.b * screen.c)) return null
   const home = screen.inverse(), turn = Number(/** @type {any} */ (svg.querySelector('[data-turn]'))?.dataset.turn ?? 0)

@@ -62,7 +62,7 @@ function fadeCopy(dialog) {
   copy.inert = true
   copy.setAttribute('aria-hidden', 'true')
   copy.popover = 'manual';
-  (dialog.closest('.ice-ui') ?? dialog.parentElement).append(copy)
+  (dialog.parentElement.closest('[data-ice-theme], .ice-ui') ?? dialog.parentElement).append(copy)
   copy.showPopover()
   // A long form fades from where it was read. A closed dialog has no scroll any more, so its place was kept.
   copy.scrollTop = dialog.iceTop ?? 0

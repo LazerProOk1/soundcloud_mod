@@ -13,55 +13,67 @@ body:is([data-ice-style], [data-ice-surface], [data-ice-theme], [data-ice-accent
   --ice-release: 420ms linear(0, .082, .264, .479, .684, .853, .975, 1.052, 1.091, 1.101, 1.093, 1.074, 1.052, 1.032, 1.015, 1.002, .995, .991, .99, .991, 1);
 }
 
-/* The portable layer is scoped so the host can supply its own layout. */
-:where(.ice-ui) {
+/* The names every part reads are --ice-ink, --ice-control and so on, and without them --ink, --control. The short ones are written as they
+   always were; with data-ice-prefix on the root only the long ones, for a project that has an --ink of its own. */
+:where(.ice-ui:not([data-ice-prefix])) {
   --control:36px; --switch:36px; --box:18px; --knob:16px; --round:18px; --radius:10px;
   --time:320ms; --curve:cubic-bezier(.3,.06,.21,1);
-  font-family:var(--ice-font);
-  color:var(--ink); background:var(--panel);
 }
+:where(.ice-ui[data-ice-prefix]) {
+  --ice-control:36px; --ice-switch:36px; --ice-box:18px; --ice-knob:16px; --ice-round:18px; --ice-radius:10px;
+  --ice-time:320ms; --ice-curve:cubic-bezier(.3,.06,.21,1);
+}
+/* The portable layer is scoped so the host can supply its own layout. */
+:where(.ice-ui) {
+  font-family:var(--ice-font);
+  color:var(--ice-ink, var(--ink)); background:var(--ice-panel, var(--panel));
+}
+/* A part of the page with a theme of its own. index.js gives it the tokens; a sheet, or a class of yours, paints it by itself. */
+:where(.ice-ui [data-ice-theme]) { color:var(--ice-ink, var(--ink)); background:var(--ice-panel, var(--panel)) }
+/* The colors of the next cover come softly. The text does not wait: it reads on both. */
+@media(prefers-reduced-motion:no-preference) { :where([data-ice-cover]:not(.still, .still *)) { transition:background-color .9s ease-out } }
 /* Here and not in parts.css: the imports come first, so the size above would win over it. */
-@media (pointer:coarse) { :where(.ice-ui) { --control:44px } }
-:where(.ice-ui, .ice-ui *, .ice-ui *::before, .ice-ui *::after, .ice-dock, .ice-dock *) { box-sizing:border-box }
+@media (pointer:coarse) { :where(.ice-ui:not([data-ice-prefix])) { --control:44px } :where(.ice-ui[data-ice-prefix]) { --ice-control:44px } }
+:where(.ice-ui, .ice-ui *, .ice-dock, .ice-dock *) { box-sizing:border-box }
 :where(.ice-ui button, .ice-dock button) {
   border:none; background:none; padding:0; color:inherit; font:inherit;
   display:inline-flex; align-items:center; justify-content:center;
   cursor:pointer; -webkit-tap-highlight-color:transparent;
 }
 :where(.ice-ui button, .ice-dock button):disabled { opacity:.5; cursor:default }
-:where(.ice-ui button, .ice-dock button):focus-visible { outline:2px solid var(--focus); outline-offset:3px }
-:where(.ice-ui a[href]) { color:var(--label, var(--accent)); text-decoration-color:color-mix(in srgb, currentColor 40%, transparent); text-underline-offset:.2em }
+:where(.ice-ui button, .ice-dock button):focus-visible { outline:2px solid var(--ice-focus, var(--focus)); outline-offset:3px }
+:where(.ice-ui a[href]) { color:var(--ice-label, var(--label, var(--ice-accent, var(--accent)))); text-decoration-color:color-mix(in srgb, currentColor 40%, transparent); text-underline-offset:.2em }
 :where(.ice-ui a[href]:hover) { text-decoration-color:currentColor }
 /* All of it weighs nothing: a button, a row or a tile that is a link keeps its own looks and corners. */
-:where(.ice-ui a[href]:focus-visible) { outline:2px solid var(--focus); outline-offset:2px; border-radius:3px }
+:where(.ice-ui a[href]:focus-visible) { outline:2px solid var(--ice-focus, var(--focus)); outline-offset:2px; border-radius:3px }
 /* The way into a row or a tile. Its layout weighs nothing: with display:grid in a class of yours it is a grid. */
 :where(.ice-ui .ice-open) { display:flex; align-items:center; justify-content:flex-start; text-align:start; font-weight:500; color:inherit; text-decoration:none }
 :where(.ice-ui) :where(code, pre, samp) { font-family:var(--ice-mono); font-size:.93em }
 /* A link that is a part looks like the part. */
 :where(.ice-ui) a:is(.ice-tag, .ice-count, .ice-avatar, .ice-tile, .ice-stat, [role^=menuitem], [role=option], [role=tab], [role=radio]) { text-decoration:none }
 :where(.ice-ui) .ice-hover {
-  height:var(--control); padding-inline:16px; border:0;
-  border-radius:var(--radius); background:var(--ice-accent-fill, var(--solid)); color:var(--on);
+  height:var(--ice-control, var(--control)); padding-inline:16px; border:0;
+  border-radius:var(--ice-radius, var(--radius)); background:var(--ice-accent-fill, var(--ice-solid, var(--solid))); color:var(--ice-on, var(--on));
   box-shadow:var(--ice-accent-shadow, none);
   font-size:var(--ice-text); font-weight:600; letter-spacing:-.015em; line-height:1.15;
 }
 :where(.ice-ui) .control {
-  position:relative; flex:none; width:var(--box); height:var(--box);
-  border:1.5px solid var(--neutral); border-radius:5px; vertical-align:middle;
+  position:relative; flex:none; width:var(--ice-box, var(--box)); height:var(--ice-box, var(--box));
+  border:1.5px solid var(--ice-neutral, var(--neutral)); border-radius:min(5px, var(--ice-r, 10px) * 5 / 6); vertical-align:middle;
 }
 :where(.ice-ui) .control::before { content:""; position:absolute; inset:-7px -4px }
-:where(.ice-ui) .control[aria-checked=true]:not(.radio) { background:var(--ice-accent-fill, var(--solid)); border-color:transparent; background-origin:border-box; box-shadow:var(--ice-accent-shadow-sm, none) }
+:where(.ice-ui) .control[aria-checked=true]:not(.radio) { background:var(--ice-accent-fill, var(--ice-solid, var(--solid))); border-color:transparent; background-origin:border-box; box-shadow:var(--ice-accent-shadow-sm, none) }
 :where(.ice-ui) .switch {
-  width:var(--switch); height:calc(var(--knob) + 4px); border-radius:30px; background:var(--idle); border-color:transparent;
+  width:var(--ice-switch, var(--switch)); height:calc(var(--ice-knob, var(--knob)) + 4px); border-radius:30px; background:var(--ice-idle, var(--idle)); border-color:transparent;
   box-shadow:var(--ice-track-shadow, none);
 }
 :where(.ice-ui) .switch i {
-  position:absolute; top:50%; width:var(--knob); height:var(--knob); background:var(--ice-knob-fill, var(--knob-ink));
+  position:absolute; top:50%; width:var(--ice-knob, var(--knob)); height:var(--ice-knob, var(--knob)); background:var(--ice-knob-fill, var(--ice-knob-ink, var(--knob-ink)));
   border-radius:30px; box-shadow:var(--ice-knob-shadow, 0 0 0 .5px #0000000f,0 1px 2px #0000001f,0 2px 6px #00000014);
 }
-:where(.ice-ui) .checkbox svg { display:block; stroke-width:3; color:var(--on) }
+:where(.ice-ui) .checkbox svg { display:block; stroke-width:3; color:var(--ice-on, var(--on)) }
 :where(.ice-ui) .radio, :where(.ice-ui) .radio i { border-radius:50% }
-:where(.ice-ui) .radio[aria-checked=true] { border-color:transparent; background-origin:border-box; background:var(--ice-accent-fill, var(--solid)); box-shadow:var(--ice-accent-shadow-sm, none) }
+:where(.ice-ui) .radio[aria-checked=true] { border-color:transparent; background-origin:border-box; background:var(--ice-accent-fill, var(--ice-solid, var(--solid))); box-shadow:var(--ice-accent-shadow-sm, none) }
 :where(.ice-ui) .radio i { width:40%; height:40%; transform:scale(0) }
 :where(.ice-ui) .radio[aria-checked=true] i { transform:scale(1) }
 
@@ -69,12 +81,12 @@ body:is([data-ice-style], [data-ice-surface], [data-ice-theme], [data-ice-accent
    The rail takes the host's tone; the accent only tints the current item. */
 .ice-dock {
   display:flex; align-items:center; justify-content:center; width:max-content;
-  gap:6px; height:52px; padding:7px; border:1px solid var(--hair,var(--dock-edge,var(--line))); border-radius:14px;
-  background:color-mix(in srgb,var(--dock-panel,var(--surface)) 86%,transparent);
+  gap:6px; height:52px; padding:7px; border:1px solid var(--ice-hair, var(--hair,var(--ice-dock-edge, var(--dock-edge,var(--ice-line, var(--line)))))); border-radius:14px;
+  background:color-mix(in srgb,var(--ice-dock-panel, var(--dock-panel,var(--ice-surface, var(--surface)))) 86%,transparent);
   -webkit-backdrop-filter:blur(18px) saturate(1.6); backdrop-filter:blur(18px) saturate(1.6);
-  color:var(--dock-ink,var(--ink));
-  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--rim,#fff) 60%,transparent),0 1px 2px color-mix(in srgb,var(--shade,#0003) 35%,transparent),
-    0 12px 30px -14px var(--shade,#0003);
+  color:var(--ice-dock-ink, var(--dock-ink,var(--ice-ink, var(--ink))));
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--ice-rim, var(--rim,#fff)) 60%,transparent),0 1px 2px color-mix(in srgb,var(--ice-shade, var(--shade,#0003)) 35%,transparent),
+    0 12px 30px -14px var(--ice-shade, var(--shade,#0003));
 }
 .ice-dock > :is(button,a) {
   flex:none; position:relative; border-radius:50%; display:grid; grid-template:100% / 100%; place-items:center;
@@ -83,14 +95,14 @@ body:is([data-ice-style], [data-ice-surface], [data-ice-theme], [data-ice-accent
   transition:background-color 160ms ease-out, color 160ms ease-out;
 }
 .ice-dock > :is(button,a) svg { width:100%; height:100%; max-width:30px; max-height:30px; stroke-width:1.6 }
-.ice-dock > :is(button,a):is(:hover,:focus-visible) { background:color-mix(in srgb,var(--ink) 6%,transparent); color:var(--ink) }
+.ice-dock > :is(button,a):is(:hover,:focus-visible) { background:color-mix(in srgb,var(--ice-ink, var(--ink)) 6%,transparent); color:var(--ice-ink, var(--ink)) }
 .ice-dock > :is(button,a):is([aria-current]:not([aria-current=false]),[aria-pressed=true]) {
-  background:var(--dock-active,var(--wash)); color:var(--ink);
+  background:var(--ice-dock-active, var(--dock-active,var(--ice-wash, var(--wash)))); color:var(--ice-ink, var(--ink));
 }
 .ice-dock.ice-highlighted > :is(button,a):is(:hover,:focus-visible),
 .ice-dock-choice > :is(button,a):is([aria-current]:not([aria-current=false]),[aria-pressed=true]) { background:none }
-.ice-dock-pill { --ice-highlight-radius:50%; background:color-mix(in srgb,var(--ink) 7%,transparent) }
-.ice-dock-chosen { background:var(--dock-active,var(--wash)) }
+.ice-dock-pill { --ice-highlight-radius:50%; background:color-mix(in srgb,var(--ice-ink, var(--ink)) 7%,transparent) }
+.ice-dock-chosen { background:var(--ice-dock-active, var(--dock-active,var(--ice-wash, var(--wash)))) }
 .ice-dock:not(.ice-dock-choice) > .ice-dock-chosen { display:none }
 /* The picture steps towards the pointer, its button and its neighbours stay. */
 .ice-dock.ice-highlighted > :is(button,a) > :is(svg,i,img) { transition:scale 520ms var(--ice-lift-spring,ease-out) }
@@ -102,8 +114,8 @@ body:is([data-ice-style], [data-ice-surface], [data-ice-theme], [data-ice-accent
   content:attr(aria-label); pointer-events:none; position:absolute; z-index:12; left:50%; bottom:calc(100% + 10px);
   padding:5px 8px; white-space:nowrap; border-radius:7px;
   font:500 12px/1.15 var(--ice-font); letter-spacing:-.005em;
-  background:var(--pop,var(--panel)); color:var(--ink); border:.5px solid var(--hair,var(--line));
-  box-shadow:0 0 0 .5px color-mix(in srgb,var(--shade,#0003) 30%,transparent),0 6px 16px -6px var(--shade,#0003);
+  background:var(--ice-pop, var(--pop,var(--ice-panel, var(--panel)))); color:var(--ice-ink, var(--ink)); border:.5px solid var(--ice-hair, var(--hair,var(--ice-line, var(--line))));
+  box-shadow:0 0 0 .5px color-mix(in srgb,var(--ice-shade, var(--shade,#0003)) 30%,transparent),0 6px 16px -6px var(--ice-shade, var(--shade,#0003));
   opacity:0; transform:translate(-50%,4px) scale(.94);
   transition:opacity 140ms ease-out, transform 260ms cubic-bezier(.16,1,.3,1);
 }

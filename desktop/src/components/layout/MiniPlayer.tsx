@@ -5,6 +5,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { IconName } from '../../ice/index.js';
 import { getCurrentTime, getDuration, handlePrev, seek } from '../../lib/audio';
 import { art } from '../../lib/formatters';
 import { useCurrentTrackHydration } from '../../lib/hooks';
@@ -17,7 +18,7 @@ import { LikeButton } from '../music/LikeButton';
 import { CoverFlow } from '../music/lyrics/CoverFlow';
 import { SyncedLyrics } from '../music/lyrics/SyncedLyrics';
 import { useLyrics } from '../music/lyrics/useLyrics';
-import { type AppIconName, IceIcon } from '../ui/IceIcon';
+import { IceIcon } from '../ui/IceIcon';
 import { Sleeve } from '../ui/Sleeve';
 import { ProgressSlider, ProgressTime } from './NowPlayingBar';
 import './mini-player.css';
@@ -28,7 +29,7 @@ const Quiet = ({
   onClick,
   on,
 }: {
-  icon: AppIconName;
+  icon: IconName;
   label: string;
   onClick: () => void;
   on?: boolean;

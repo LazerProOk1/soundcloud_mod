@@ -1,9 +1,6 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { type IconName, playIcon, swapIcon } from '../../ice/index.js';
-import type { ExtraIconName } from '../../lib/ice-extra';
 import '../../lib/ice-extra';
-
-export type AppIconName = IconName | ExtraIconName;
 
 /**
  * An icon of the kit. It moves when its button is pointed at (`mountIcons` in main.tsx), and a new
@@ -19,7 +16,7 @@ export const IceIcon = React.memo(function IceIcon({
   className = '',
   style,
 }: {
-  name: AppIconName;
+  name: IconName;
   size?: number;
   solid?: boolean;
   /** Keeps moving on its own, for something that goes on right now. */
@@ -32,10 +29,7 @@ export const IceIcon = React.memo(function IceIcon({
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || (el.dataset.iceDrawn === name && el.firstElementChild)) return;
-    // Nothing is seen flowing in a hidden block, and WebKit throws when its shapes are measured.
-    // Only a swap asks: measuring every new icon laid the whole page out again and again.
-    if (el.firstElementChild && !el.getClientRects().length) el.replaceChildren();
-    swapIcon(el, name as IconName);
+    swapIcon(el, name);
   }, [name]);
   useLayoutEffect(() => {
     if (solid && !wasSolid.current && ref.current) playIcon(ref.current);

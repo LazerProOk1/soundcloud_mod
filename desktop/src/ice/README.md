@@ -1,6 +1,6 @@
 # Ice
 
-A UI kit of plain HTML, CSS and ES modules: buttons, fields, tables, charts, menus, dialogs, progress, 168 live icons. Two styles, five materials, light and dark from any two colors. No build step, no dependencies.
+A UI kit of plain HTML, CSS and ES modules: buttons, fields, tables, charts, menus, dialogs, progress, 229 live icons. Two styles, five materials, light and dark from any two colors. No build step, no dependencies.
 
 ```html
 <link rel="stylesheet" href="ice/ice.css">

@@ -9,6 +9,7 @@ dist/
 Thumbs.db
 .flatpak-builder
 # Claude / AI assistant scratch files
+.agents/
 .claude/
 docs/agent-*.md
 

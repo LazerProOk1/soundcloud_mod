@@ -1,10 +1,11 @@
 /**
  * Every icon of the app, by the name the components use. The drawings and their motion come from the
- * kit (`src/ice`), the few it lacks from `ice-extra.ts`: an icon moves when its button is pointed at.
+ * kit (`src/ice`), the one it lacks from `ice-extra.ts`: an icon moves when its button is pointed at.
  */
 import { memo } from 'react';
 import { siInstagram, siX, siYoutube } from 'simple-icons';
-import { type AppIconName, IceIcon } from '../components/ui/IceIcon';
+import { IceIcon } from '../components/ui/IceIcon';
+import type { IconName } from '../ice/index.js';
 
 interface IconProps {
   size?: number;
@@ -14,7 +15,7 @@ interface IconProps {
   style?: React.CSSProperties;
 }
 
-const ice = (name: AppIconName) =>
+const ice = (name: IconName) =>
   memo(function Icon({ size = 24, className, fill, style }: IconProps) {
     return (
       <IceIcon
@@ -119,7 +120,7 @@ export const Upload = ice('upload');
 export const User = ice('user');
 export const UserX = ice('user-x');
 export const Users = ice('users');
-export const Video = ice('clip');
+export const Video = ice('video-clip');
 export const Volume2 = ice('volume');
 export const Wifi = ice('wifi');
 export const WifiOff = ice('wifi-off');

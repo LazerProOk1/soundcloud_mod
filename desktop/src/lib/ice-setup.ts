@@ -4,8 +4,7 @@
  * dialogs that open later have them too. The kit's own `mountIce` is not used: it rewrites the insides
  * of switches and radio buttons, and those belong to React here.
  */
-import { mountIcons } from '../ice/icons.js';
-import { mountGlare } from '../ice/index.js';
+import { mountGlare, mountIcons } from '../ice/index.js';
 import './ice-extra';
 
 const LIT = '.ice-button, button.bar-control, .ui-primary, .quick-tile';

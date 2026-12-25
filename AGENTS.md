@@ -54,7 +54,7 @@ cargo clippy --all-targets
 ## Coding Conventions
 
 - **Design system:** One canvas behind the whole window paints the light of a cover: the playing one, or the one whose page is open (`lib/scene.ts`, `lib/scene-gl.ts`, colours from `lib/cover-light.ts` as `--cover-ink`, `--cover-deep`, `--cover-light`, `--cover-glow`, `--cover-side`). No frames around page areas; the player is a floating glass panel. Main buttons are white; the accent colour is only for likes, progress, the current track and active icons. Text is not dimmer than `text-white/55`, labels are not in capitals. Support the `.no-glass` fallback and `prefers-reduced-motion`.
-- **Vendored kit:** `desktop/src/ice/` is an unchanged copy of `led-ui`; never edit files there, wrap them in `components/ui/` (`IceIcon`, `Button`, `HoldButton`, `RollingNumber`, `useBurst`, `useHighlight`). Icons the kit lacks are in `lib/ice-extra.ts`.
+- **Vendored kit:** `desktop/src/ice/` is an unchanged copy of `led-ui`; never edit files there, wrap them in `components/ui/` (`IceIcon`, `Button`, `HoldButton`, `RollingNumber`, `useBurst`, `useHighlight`). Icons the kit lacks are added in `lib/ice-extra.ts` (`addIcons`). Update the copy from `desktop/` with `npx github:LazerProOk1/led-ui update`; the skill folders it also writes there stay out of the repository.
 - **i18n:** Every user-visible string belongs in both `desktop/src/i18n/locales/en.json` and `ru.json`; never hardcode UI copy.
 - **Formatting:** Biome enforces single quotes, trailing commas, semicolons, 2-space indent, and `lineWidth: 100` in `desktop/src/`.
 - **Comments in English.** Code comments and doc-comments are English only. When you edit a file that still has

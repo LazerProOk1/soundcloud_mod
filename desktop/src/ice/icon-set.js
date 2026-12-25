@@ -1,4 +1,4 @@
-// Drawings and motion of the icons; icons.js moves them. Shapes: Lucide (ISC). Motion data: Animate UI (MIT, 38b91776), registry/icons;
+// Drawings and motion of the icons; icons.js moves them. Shapes: Lucide (ISC, MIT). Motion data: Animate UI (MIT, 38b91776), registry/icons;
 // where marked, Lucide Animated by pqoqubbw (MIT, c7324af9), Line MD (MIT, 2ed22555) and Tabler (MIT, ab7315d6). See SOURCES.md.
 // https://github.com/imskyleen/animate-ui/tree/38b917762e3b6059c06a7af703071ba11a89091e/apps/www/registry/icons
 // An array plays through once and ends where it began; a single value is held while the pointer stays.
@@ -24,13 +24,11 @@ const ring = '<circle cx="12" cy="12" r="10"/>'
 const mark = (...lines) => lines.map((d, i) => `<path d="${d}" data-m="mark${i || ''}"/>`).join('')
 const marked = {mark:{draw:[0, 1], opacity:[0, 1], time:.5}, mark1:{draw:[0, 1], opacity:[0, 1], time:.4, delay:.2}}
 /* The holes of a notebook. */
-const rings = [6, 10, 14, 18].map(y => `<path d="M2 ${y}h4"/>`).join('')
+const rings = '<path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/>'
 const pop = {group:{scale:[1, .92, 1.06, 1], time:.6}}
 
-/** `loop` repeats while the pointer stays; data-ice-live on the element repeats any motion until it is removed.
- * name: [shapes, {part: motion}, 'open' or 'press']. 'open' follows aria-expanded of the button instead of the pointer, 'press' waits for the button to be pressed. Lengths are units of the 24×24 grid, times are seconds. */
-/** @type {Record<string, any[]>} */
-export const icons = {
+/* The file only declares: a call that runs when it is read would keep all the drawings in the bundle of a project that takes one function of the kit. */
+const drawn = () => ({
   arrow:[arrow(0), forward],
   bell:['<g data-m="group"><path d="M10.268 21a2 2 0 0 0 3.464 0" data-m="path1"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></g>',
     {group:{rotate:[0, 20, -10, 10, -5, 3, 0], origin:'top center', time:.9}, path1:{x:[0, -6, 5, -5, 4, -3, 2, 0], time:1.1}}],
@@ -306,23 +304,120 @@ export const icons = {
   'link-horizontal':['<path d="M9 17H7A5 5 0 0 1 7 7h2" data-m="a"/><path d="M15 7h2a5 5 0 1 1 0 10h-2" data-m="b"/><path d="M8 12h8"/>', {a:{x:[0, 1.4, -.6, 0], time:.5}, b:{x:[0, -1.4, .6, 0], time:.5}}],
 
   // Drawn for the kit. The reels turn.
-  tape:['<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 16h10"/><g data-m="left"><circle cx="8" cy="10" r="2"/><path d="M8 8.5v3"/></g><g data-m="right"><circle cx="16" cy="10" r="2"/><path d="M16 8.5v3"/></g>', {left:{rotate:[0, 360], time:1.2, ease:'linear'}, right:{rotate:[0, 360], time:1.2, ease:'linear'}}]
-}
+  tape:['<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 16h10"/><g data-m="left"><circle cx="8" cy="10" r="2"/><path d="M8 8.5v3"/></g><g data-m="right"><circle cx="16" cy="10" r="2"/><path d="M16 8.5v3"/></g>', {left:{rotate:[0, 360], time:1.2, ease:'linear'}, right:{rotate:[0, 360], time:1.2, ease:'linear'}}],
+
+  // Shapes of Lucide 1.52.0, motion written in a project that uses the kit.
+  list:['<path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 19h.01"/><path d="M8 5h13" data-m="a"/><path d="M8 12h13" data-m="b"/><path d="M8 19h13" data-m="c"/>',
+    {a:{draw:[0, 1], opacity:[0, 1], time:.35}, b:{draw:[0, 1], opacity:[0, 1], time:.35, delay:.1}, c:{draw:[0, 1], opacity:[0, 1], time:.35, delay:.2}}],
+  'list-checks':['<path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4" data-m="b"/><path d="m3 7 2 2 4-4" data-m="a"/>',
+    {a:{draw:[0, 1], opacity:[0, 1], time:.35}, b:{draw:[0, 1], opacity:[0, 1], time:.35, delay:.18}}],
+  'clipboard-list':['<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4" data-m="a"/><path d="M12 16h4" data-m="b"/><path d="M8 11h.01"/><path d="M8 16h.01"/>',
+    {a:{draw:[0, 1], opacity:[0, 1], time:.35}, b:{draw:[0, 1], opacity:[0, 1], time:.35, delay:.15}}],
+  'calendar-range':['<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M16 2v3"/><path d="M3 9h18"/><path d="M8 2v3"/><path d="M17 13h-6" data-m="a"/><path d="M13 17H7" data-m="b"/><path d="M7 13h.01"/><path d="M17 17h.01"/>',
+    {a:{draw:[0, 1], opacity:[0, 1], time:.35}, b:{draw:[0, 1], opacity:[0, 1], time:.35, delay:.15}}],
+  'calendar-plus':['<path d="M16 2v3"/><path d="M21 11.5V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2h8.3"/><path d="M3 9h18"/><path d="M8 2v3"/><g data-m="a"><path d="M16 18h6"/><path d="M19 15v6"/></g>',
+    {a:{rotate:[0, 180], time:.5}}],
+  'calendar-heart':['<path d="M12.127 21H5a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v5.125"/><path d="M14.62 17.8A2.25 2.25 0 1118 14.836a2.25 2.25 0 113.38 2.966l-2.626 2.856a.998.998 0 01-1.507 0z" data-m="a"/><path d="M16 2v3"/><path d="M3 9h18"/><path d="M8 2v3"/>',
+    {a:{scale:[1, 1.28, .94, 1.12, 1], time:.8}}],
+  'file-down':['<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><g data-m="a"><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></g>',
+    {a:{y:[0, 2, 0], time:.5}}],
+  'file-type':['<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M11 18h2"/><path d="M12 12v6" data-m="b"/><path d="M9 13v-.5a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 .5.5v.5" data-m="a"/>',
+    {a:{draw:[0, 1], opacity:[0, 1], time:.35}, b:{draw:[0, 1], opacity:[0, 1], time:.35, delay:.12}}],
+  'cloud-download':['<path d="M4.393 15.269A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.436 8.284"/><g data-m="a"><path d="M12 13v8l-4-4"/><path d="m12 21 4-4"/></g>', {a:{y:[0, 2, 0], time:.5}}],
+  'bookmark-check':['<path d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z"/><path d="m9 10 2 2 4-4" data-m="a"/>',
+    {a:{draw:[0, 1], opacity:[0, 1], time:.35}}],
+  ban:[ring + '<path d="M4.929 4.929 19.07 19.071" data-m="a"/>', {a:{draw:[0, 1], opacity:[0, 1], time:.35}}],
+  circle:['<circle cx="12" cy="12" r="10" data-m="a"/>', {a:{scale:[1, .82, 1.12, 1], time:.6}}],
+  'circle-dot':[ring + '<circle cx="12" cy="12" r="1" fill="currentColor" data-m="a"/>', {a:{scale:[1, 2.2, 1], time:.5}}],
+  'search-x':['<path d="m13.5 8.5-5 5" data-m="a"/><path d="m8.5 8.5 5 5" data-m="b"/><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    {a:{draw:[0, 1], opacity:[0, 1], time:.35}, b:{draw:[0, 1], opacity:[0, 1], time:.35, delay:.12}}],
+  'square-plus':['<rect width="18" height="18" x="3" y="3" rx="2"/><g data-m="a"><path d="M8 12h8"/><path d="M12 8v8"/></g>', {a:{rotate:[0, 180], time:.5}}],
+  'arrow-down-up':['<g data-m="a"><path d="m3 16 4 4 4-4"/><path d="M7 20V4"/></g><g data-m="b"><path d="m21 8-4-4-4 4"/><path d="M17 4v16"/></g>', {a:{y:[0, 2, 0], time:.5}, b:{y:[0, -2, 0], time:.5}}],
+  'arrow-left-right':['<g data-m="a"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/></g><g data-m="b"><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></g>', {a:{x:[0, -2, 0], time:.5}, b:{x:[0, 2, 0], time:.5}}],
+  'chevron-first':['<path d="m17 18-6-6 6-6" data-m="a"/><path d="M7 6v12"/>', {a:{x:[0, -2.5, 0], time:.5}}],
+  'chevron-last':['<path d="m7 18 6-6-6-6" data-m="a"/><path d="M17 6v12"/>', {a:{x:[0, 2.5, 0], time:.5}}],
+  'rotate-cw':['<g data-m="a"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></g>', {a:{rotate:[0, 360], time:.7}}],
+  maximize:['<g data-m="a"><path d="M15 3h6v6"/><path d="m21 3-7 7"/></g><g data-m="b"><path d="m3 21 7-7"/><path d="M9 21H3v-6"/></g>', {a:{x:1.5, y:-1.5, spring:[250, 15]}, b:{x:-1.5, y:1.5, spring:[250, 15]}}],
+  replace:['<path d="M14 4a1 1 0 0 1 1-1"/><path d="M15 10a1 1 0 0 1-1-1"/><path d="M21 4a1 1 0 0 0-1-1"/><path d="M21 9a1 1 0 0 1-1 1"/><path d="m3 7 3 3 3-3" data-m="a"/><path d="M6 10V5a2 2 0 0 1 2-2h2"/><rect x="3" y="14" width="7" height="7" rx="1" data-m="b"/>',
+    {a:{y:[0, 1.6, 0], time:.5}, b:{scale:[1, .82, 1.12, 1], time:.6, delay:.12}}],
+  import:['<path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/><g data-m="a"><path d="M12 3v12"/><path d="m8 11 4 4 4-4"/></g>', {a:{y:[0, 2.5, 0], time:.5}}],
+  text:['<g data-m="a"><path d="M12 4v16"/><path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2"/><path d="M9 20h6"/></g>', {a:{scale:['1 1', '1.05 .84', '1 1'], origin:'bottom center', time:.45}}],
+  'text-size':['<g data-m="a"><path d="m15 16 2.536-7.328a1.02 1.02 1 0 1 1.928 0L22 16"/><path d="M15.697 14h5.606"/></g><g data-m="b"><path d="m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16"/><path d="M3.304 13h6.392"/></g>',
+    {a:{scale:[1, 1.18, 1], origin:'bottom center', time:.5}, b:{scale:[1, .84, 1], origin:'bottom center', time:.5}}],
+  'text-larger':['<path d="m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16"/><path d="M3.304 13h6.392"/><g data-m="a"><path d="m14 11 4-4 4 4"/><path d="M18 16V7"/></g>', {a:{y:[0, -2, 0], time:.5}}],
+  'text-smaller':['<path d="m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16"/><path d="M3.304 13h6.392"/><g data-m="a"><path d="m14 12 4 4 4-4"/><path d="M18 16V7"/></g>', {a:{y:[0, 2, 0], time:.5}}],
+  highlighter:['<g data-m="a"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></g>', {a:{x:[0, -2, 1.5, 0], rotate:[0, -7, 5, 0], time:.6}}],
+  pipette:['<g data-m="a"><path d="m12 9-8.414 8.414A2 2 0 0 0 3 18.828v1.344a2 2 0 0 1-.586 1.414A2 2 0 0 1 3.828 21h1.344a2 2 0 0 0 1.414-.586L15 12"/><path d="m18 9 .4.4a1 1 0 1 1-3 3l-3.8-3.8a1 1 0 1 1 3-3l.4.4 3.4-3.4a1 1 0 1 1 3 3z"/><path d="m2 22 .414-.414"/></g>',
+    {a:{x:[0, -1.8, 0], y:[0, 1.8, 0], time:.5}}],
+  cursor:['<path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z" data-m="a"/>', {a:{x:[0, -2, 0], y:[0, -2, 0], scale:[1, .9, 1], time:.45}}],
+  workflow:['<rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4" data-m="a"/><rect width="8" height="8" x="13" y="13" rx="2" data-m="b"/>',
+    {a:{draw:[0, 1], opacity:[0, 1], time:.35}, b:{scale:[1, .82, 1.12, 1], time:.6, delay:.2}}],
+  presentation:['<path d="M2 3h20"/><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3"/><path d="m7 21 5-5 5 5" data-m="a"/>', {a:{scale:['1 1', '1 .6', '1 1'], origin:'top center', time:.5}}],
+  calculator:['<rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6" data-m="a"/><line x1="16" x2="16" y1="14" y2="18"/><g data-m="b"><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/></g><g data-m="c"><path d="M12 14h.01"/><path d="M8 14h.01"/></g><g data-m="d"><path d="M12 18h.01"/><path d="M8 18h.01"/></g>',
+    {a:{draw:[0, 1], opacity:[0, 1], time:.35}, b:{opacity:[1, .2, 1], time:.6, delay:.1}, c:{opacity:[1, .2, 1], time:.6, delay:.2}, d:{opacity:[1, .2, 1], time:.6, delay:.3}}],
+  lightbulb:['<g data-m="a"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></g>',
+    {a:{rotate:[0, -11, 9, -4, 0], origin:'bottom center', time:.8}}],
+  flame:['<path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4" data-m="a"/>', {a:{scale:['1 1', '.9 1.1', '1.08 .93', '.97 1.04', '1 1'], origin:'bottom center', time:.8}}],
+  gift:['<path d="M12 7v14"/><path d="M20 11v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8"/><g data-m="a"><path d="M7.5 7a1 1 0 0 1 0-5A4.8 8 0 0 1 12 7a4.8 8 0 0 1 4.5-5 1 1 0 0 1 0 5"/><rect x="3" y="7" width="18" height="4" rx="1"/></g>',
+    {a:{y:[0, -3, 0], rotate:[0, -8, 0], origin:'bottom right', time:.6}}],
+  radio:['<circle cx="12" cy="12" r="2"/><g data-m="a"><path d="M16.247 7.761a6 6 0 0 1 0 8.478"/><path d="M7.753 16.239a6 6 0 0 1 0-8.478"/></g><g data-m="b"><path d="M19.075 4.933a10 10 0 0 1 0 14.134"/><path d="M4.925 19.067a10 10 0 0 1 0-14.134"/></g>',
+    {a:{opacity:[1, .15, 1], time:.9, loop:true}, b:{opacity:[1, .15, 1], time:.9, delay:.18, loop:true}}],
+  'circle-user':[ring + '<circle cx="12" cy="10" r="3" data-m="a"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662" data-m="b"/>',
+    {a:{y:[0, -1.2, 0], time:.5}, b:{scale:['1 1', '1 .84', '1 1'], origin:'bottom center', time:.5}}],
+  quote:['<path d="M14 14a2 2 0 0 0 2-2V8h-2" data-m="b"/><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/><path d="M8 14a2 2 0 0 0 2-2V8H8" data-m="a"/>',
+    {a:{y:[0, -2, 0], time:.5}, b:{y:[0, -2, 0], time:.5, delay:.12}}],
+
+  // For a player and its queue. Shapes of Lucide 1.52.0, motion written in a project that uses the kit.
+  'thumb-down':['<g data-m="group"><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/><path d="M17 14V2"/></g>', {group:{rotate:[0, -20, -12, 0], origin:'top right', time:.6}}],
+  library:['<path d="m16 6 4 14" data-m="book"/><path d="M12 6v14" data-m="c"/><path d="M8 8v12" data-m="b"/><path d="M4 4v16"/>',
+    {book:{rotate:[0, -16, 4, 0], origin:'bottom right', time:.62}, c:{y:[0, -1.6, 0], time:.42, delay:.06}, b:{y:[0, -1.6, 0], time:.42, delay:.12}}],
+  compass:[ring + '<path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z" data-m="needle"/>', {needle:{rotate:[0, 150, 110, 200, 180], time:.95}}],
+  headphones:['<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3" data-m="path"/>', {path:{rotate:[0, -8, 7, -3, 0], origin:'top center', time:.6}}],
+  music:['<g data-m="group"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></g>', {group:{rotate:[0, -9, 7, 0], y:[0, -1.4, 0, 0], time:.55}}],
+  lyrics:['<g data-m="group"><path d="m11 7.601-5.994 8.19a1 1 0 0 0 .1 1.298l.817.818a1 1 0 0 0 1.314.087L15.09 12"/><path d="M16.5 21.174C15.5 20.5 14.372 20 13 20c-2.058 0-3.928 2.356-6 2-2.072-.356-2.775-3.369-1.5-4.5"/><circle cx="16" cy="7" r="5"/></g>',
+    {group:{rotate:[0, -12, 8, 0], origin:'bottom left', time:.6}}],
+  pip:['<path d="M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4"/><rect width="10" height="7" x="12" y="13" rx="2" data-m="card"/>', {card:{scale:[1, .72, 1.06, 1], origin:'bottom right', time:.5}}],
+  'list-plus':['<path d="M16 5H3"/><path d="M11 12H3"/><path d="M16 19H3"/><g data-m="plus"><path d="M18 9v6"/><path d="M21 12h-6"/></g>', {plus:{rotate:[0, 90], scale:[1, 1.18, 1], time:.42}}],
+  'list-start':['<path d="M3 5h6"/><path d="M3 12h13"/><path d="M3 19h13"/><g data-m="tip"><path d="m16 8-3-3 3-3"/><path d="M21 19V7a2 2 0 0 0-2-2h-6"/></g>', {tip:{x:[0, -2.4, 0], time:.42}}],
+  'list-end':['<path d="M16 5H3"/><path d="M16 12H3"/><path d="M9 19H3"/><g data-m="tip"><path d="m16 16-3 3 3 3"/><path d="M21 5v12a2 2 0 0 1-2 2h-6"/></g>', {tip:{x:[0, -2.4, 0], time:.42}}],
+  'list-x':['<path d="M16 5H3"/><path d="M11 12H3"/><path d="M16 19H3"/><g data-m="cross"><path d="m15.5 9.5 5 5"/><path d="m20.5 9.5-5 5"/></g>', {cross:{rotate:[0, 90], time:.4}}],
+  'to-bottom':['<path d="M19 21H5"/><g data-m="group"><path d="M12 17V3"/><path d="m6 11 6 6 6-6"/></g>', {group:{y:[0, -2, 1, 0], time:.5}}],
+  'to-top':['<path d="M5 3h14"/><g data-m="group"><path d="M12 7v14"/><path d="m18 13-6-6-6 6"/></g>', {group:{y:[0, 2, -1, 0], time:.5}}],
+  'repeat-one':['<g data-m="group"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></g><path d="M11 10h1v4"/>', {group:{rotate:180, spring:[90, 13]}}],
+  panel:['<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18" data-m="line"/>', {line:{x:[0, -2.6, 0], time:.45}}],
+  phone2:['<g data-m="group"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></g>', {group:{rotate:[0, -8, 8, -4, 0], time:.5}}],
+  hash:['<path d="M4 9h16"/><path d="M4 15h16"/><path d="M10 3 8 21" data-m="a"/><path d="m16 3-2 18" data-m="b"/>', {a:{x:[0, -1.4, 0], time:.4}, b:{x:[0, 1.4, 0], time:.4}}],
+  command:['<path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3" data-m="path"/>', {path:{rotate:[0, 90], time:.5}}],
+  enter:['<g data-m="group"><path d="M20 4v7a4 4 0 0 1-4 4H4"/><path d="m9 10-5 5 5 5"/></g>', {group:{x:[0, -2, 0], time:.4}}],
+  grip:['<g data-m="a"><circle cx="9" cy="5" r="1"/><circle cx="15" cy="5" r="1"/></g><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><g data-m="b"><circle cx="9" cy="19" r="1"/><circle cx="15" cy="19" r="1"/></g>',
+    {a:{y:[0, -1.6, 0], time:.45}, b:{y:[0, 1.6, 0], time:.45}}],
+  tuning:['<path d="M10 5H3"/><path d="M21 5h-7"/><path d="M14 3v4" data-m="a"/><path d="M8 12H3"/><path d="M21 12h-9"/><path d="M8 10v4" data-m="b"/><path d="M12 19H3"/><path d="M21 19h-5"/><path d="M16 17v4" data-m="c"/>',
+    {a:{x:[0, -3, 0], time:.5}, b:{x:[0, 3, 0], time:.5, delay:.06}, c:{x:[0, -3, 0], time:.5, delay:.12}}],
+  square:['<rect width="18" height="18" x="3" y="3" rx="2" data-m="group"/>', pop]
+})
 
 /* An icon and the same icon crossed out. A gap runs along the line, so it reads at 16 px. $ becomes a number: a mask needs an id of its own. */
-for (const name of ['bell', 'cloud', 'eye', 'link', 'mic', 'phone', 'pin', 'shield', 'video', 'wifi']) {
-  // The receiver lies along the usual line, so its line goes the other way.
-  const slash = name === 'phone' ? 'M21 3 3 21' : 'M3 3 21 21'
-  icons[name + '-off'] = [`<mask id="ice-cut-$" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><path d="M-2-2h28v28h-28z" fill="#fff" stroke="none"/><path d="${slash}" stroke="#000" stroke-width="5" data-slash pathLength="1"/></mask><g mask="url(#ice-cut-$)">${icons[name][0].replaceAll(/ data-m="[^"]*"/g, '')}</g><path d="${slash}" data-slash data-m="line" pathLength="1"/>`,
-    {line:{draw:[0, 1], time:.5}}]
+const withTwins = icons => {
+  for (const name of ['bell', 'cloud', 'eye', 'link', 'mic', 'phone', 'pin', 'shield', 'video', 'wifi']) {
+    // The receiver lies along the usual line, so its line goes the other way.
+    const slash = name === 'phone' ? 'M21 3 3 21' : 'M3 3 21 21'
+    icons[name + '-off'] = [`<mask id="ice-cut-$" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><path d="M-2-2h28v28h-28z" fill="#fff" stroke="none"/><path d="${slash}" stroke="#000" stroke-width="5" data-slash pathLength="1"/></mask><g mask="url(#ice-cut-$)">${icons[name][0].replaceAll(/ data-m="[^"]*"/g, '')}</g><path d="${slash}" data-slash data-m="line" pathLength="1"/>`,
+      {line:{draw:[0, 1], time:.5}}]
+  }
+  return icons
 }
+
+/** `loop` repeats while the pointer stays; data-ice-live on the element repeats any motion until it is removed.
+ * name: [shapes, {part: motion}, 'open' or 'press']. 'open' follows aria-expanded of the button instead of the pointer, 'press' waits for the button to be pressed. Lengths are units of the 24×24 grid, times are seconds. */
+/** @type {Record<string, any[]>} */
+export const icons = /* @__PURE__ */ withTwins(/* @__PURE__ */ drawn())
 
 /** Icons of one family flow into each other. The rest change through a point. */
 const families = ['play pause stop',
   'arrow arrow-left arrow-up arrow-down arrow-out chevron chevron-up chevron-left chevron-right plus minus x check checks menu search ellipsis',
-  'loader circle-check circle-x circle-plus circle-minus circle-alert circle-info circle-help', 'download upload downloaded', 'volume mute', 'sun moon', 'lock unlock',
-  'shield shield-check', 'user-plus user-check user-x', 'expand collapse', 'sidebar sidebar-open', 'grid rows', 'sort sort-up', 'folder folder-open', 'trend trend-down'].map(names => names.split(' '))
+  'loader circle circle-dot circle-check circle-x circle-plus circle-minus circle-alert circle-info circle-help', 'download upload downloaded', 'volume mute', 'repeat repeat-one', 'sun moon', 'lock unlock', 'bookmark bookmark-check',
+  'shield shield-check', 'user-plus user-check user-x', 'expand collapse', 'sidebar sidebar-open', 'grid rows', 'sort sort-up', 'folder folder-open', 'trend trend-down']
 /** @param {string} from @param {string} to */
-export const flows = (from, to) => families.some(names => names.includes(from) && names.includes(to))
+export const flows = (from, to) => families.some(line => { const names = line.split(' '); return names.includes(from) && names.includes(to) })
 /** Is it one icon and its crossed-out twin? */
 export const crossed = (from, to) => (from + '-off' === to || to + '-off' === from) && !!icons[from] && !!icons[to]

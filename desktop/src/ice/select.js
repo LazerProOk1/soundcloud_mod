@@ -61,10 +61,10 @@ export function mountSelect(select) {
     for (const el of [field, list, panel]) el.setAttribute('aria-label', select.getAttribute('aria-label') || select.labels?.[0]?.querySelector('span')?.textContent || hint)
     box.after(panel)
 
-    let found = [], at = 0, search = asked
+    let found = [], at = 0, search = asked, quiet = false
     const options = () => /** @type {HTMLElement[]} */ ([...list.querySelectorAll('[role=option]')])
     /** What holds the focus while the list is open. */
-    const holder = () => search ? field : list
+    const holder = () => search && (!quiet || doc.activeElement === field) ? field : list
     function aim(index, scroll = false) {
       at = index
       options().forEach((el, i) => el.toggleAttribute('data-aim', i === at))
@@ -116,7 +116,12 @@ export function mountSelect(select) {
       field.value = typed = ''
       fill()
       // The panel has to be in place before it may take the focus, or the page would scroll to where it was.
-      queueMicrotask(() => { holder().focus({preventScroll:true}); aim(at, true) })
+      queueMicrotask(() => {
+        // The keyboard of a phone would cover half of the lines before anyone has looked at them: a press on the search calls it.
+        quiet = finger && panel.dataset.side === 'drawer'
+        holder().focus({preventScroll:true})
+        aim(at, true)
+      })
     }})
     function choose(index) {
       const option = found[index]
@@ -146,6 +151,8 @@ export function mountSelect(select) {
       else if (edge !== undefined) { event.preventDefault(); aim(edge, true) }
       else if (event.key === 'Enter') { event.preventDefault(); choose(at) }
       else if (event.key === 'Tab') popover.close({focus:true})
+      // The letter itself lands in the field, which has the focus by then.
+      else if (search && doc.activeElement !== field && event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) field.focus()
       else if (!search && event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
         event.preventDefault()
         // A space inside a typed name is a part of it.

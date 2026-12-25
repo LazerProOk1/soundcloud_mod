@@ -9,14 +9,22 @@ export type Theme = 'light' | 'dark' | 'system'
 export interface Colors {
   /** Default: 'light'. 'system' follows the system later too. */
   theme?: Theme
-  /** HEX of the brand, or 'ink', the color of the text. */
+  /** The brand, or 'ink', the color of the text. This and all below: any color of CSS, '#6E5FD8', 'oklch(.6 .2 290)', 'var(--brand)'. */
   accent?: string
-  /** HEX of the page in each theme. */
+  /** The page in each theme. */
   light?: string
   dark?: string
-  /** HEX of the page whatever the theme. */
+  /** The page whatever the theme. */
   panel?: string
+  /** Cards, menus and windows in each theme. Without it they are made from the page. As light or as dark as the page, otherwise a RangeError. */
+  lightPane?: string
+  darkPane?: string
+  /** Cards whatever the theme. */
+  pane?: string
 }
+/** What mountIce() can mount: 'controls' are switches, ticks, radios and .ice-hover, every other name is the mount function of that name. */
+export type IcePart = 'controls' | 'icons' | 'live' | 'presets' | 'parts' | 'data' | 'charts' | 'sheets' | 'magic' | 'glare' | 'refraction' | 'dock' | 'hold' | 'select' | 'date' | 'pages' | 'code' | 'grip' | 'cover'
+export const iceParts: readonly IcePart[]
 export interface IceOptions extends Colors {
   style?: Style
   surface?: Surface
@@ -30,6 +38,10 @@ export interface IceOptions extends Colors {
   controlled?: boolean
   /** Selector of what the light follows. */
   glare?: string
+  /** Only these, the rest of the markup stays untouched. Everything when left out. */
+  parts?: readonly IcePart[]
+  /** Write the colors and sizes only as --ice-ink, --ice-control, never as --ink, --control. The same as data-ice-prefix on the root. */
+  prefix?: boolean
 }
 /** Every color of a page by the name of its variable without the dashes: tokens['ice-ok'], tokens.solid. */
 export type Tokens = Record<string, string>
@@ -42,10 +54,27 @@ export function setSurface(root: HTMLElement, surface: Surface | null): void
 /** The new theme opens as a circle from the trigger. Keep `apply` synchronous. */
 export function transitionTheme(trigger: HTMLElement, apply: () => void, shape?: 'circle' | 'fade'): Promise<void>
 /** The colors without a page. Runs in Node, from ice/theme.js. */
-export function themeTokens(panel: string, accent: string, style?: Style): Tokens
+export function themeTokens(panel: string, accent: string, style?: Style, pane?: string): Tokens
 /** The page of the dark theme that goes with an accent. */
 export function darkPage(accent: string): string
 export const styles: Style[]
+/** Puts tokens on an element: variables, color-scheme and data-tone. A mounted root has them already, setTheme() does it there. */
+export function applyTokens(node: HTMLElement, tokens: Tokens): void
+/** '#abc' or 'aabbcc' as '#AABBCC', null when it is not a HEX. */
+export function parseHex(value: unknown): string | null
+/** Any color of CSS as '#AABBCC', null when it is not one. With `el` the browser reads it, var() from that element; without it only HEX. */
+export function toHex(value: unknown, el?: HTMLElement): string | null
+/** Goes into setTheme() as it is: {theme: 'dark', ...colors}. */
+export interface CoverColors {
+  light: string
+  dark: string
+  /** 'ink' for a picture without colors. */
+  accent: string
+}
+/** A page in the hue of a picture for each theme, and an accent. The picture must be from the same site or allow CORS. */
+export function coverColors(img: HTMLImageElement): Promise<CoverColors>
+/** The same from the bytes of a canvas, red, green, blue, alpha. Runs in Node, from ice/theme.js. */
+export function pictureColors(pixels: ArrayLike<number>): CoverColors
 export const surfaces: Surface[]
 
 /* ---------------------------------------------------------------- Events */
@@ -138,7 +167,8 @@ export function mountPalette(dialog: HTMLDialogElement, options: {items: (query:
 
 /* ---------------------------------------------------------------- Icons */
 
-export type IconName =
+/** The icons of the kit. */
+export type KitIconName =
   | 'arrow' | 'bell' | 'bot' | 'check' | 'chevron' | 'clock' | 'copy' | 'dashboard' | 'download' | 'ellipsis' | 'heart' | 'lock' | 'logout' | 'menu'
   | 'message' | 'moon' | 'pause' | 'pin' | 'play' | 'plus' | 'refresh' | 'search' | 'send' | 'settings' | 'star' | 'sun' | 'trash' | 'upload' | 'user'
   | 'users' | 'volume' | 'x' | 'next' | 'prev' | 'shuffle' | 'repeat' | 'queue' | 'wave' | 'disc' | 'mute' | 'mic' | 'phone' | 'clip' | 'smile'
@@ -153,13 +183,58 @@ export type IconName =
   | 'receipt' | 'printer' | 'book' | 'notebook' | 'note' | 'task' | 'calendar-days' | 'shapes' | 'dice' | 'flask' | 'reset' | 'repost'
   | 'link-horizontal' | 'tape' | 'bell-off' | 'cloud-off' | 'eye-off' | 'link-off' | 'mic-off' | 'phone-off' | 'pin-off' | 'shield-off' | 'video-off'
   | 'wifi-off'
+  | 'list' | 'list-checks' | 'clipboard-list' | 'calendar-range' | 'calendar-plus' | 'calendar-heart' | 'file-down' | 'file-type' | 'cloud-download' | 'bookmark-check'
+  | 'ban' | 'circle' | 'circle-dot' | 'search-x' | 'square-plus' | 'arrow-down-up' | 'arrow-left-right' | 'chevron-first' | 'chevron-last' | 'rotate-cw'
+  | 'maximize' | 'replace' | 'import' | 'text' | 'text-size' | 'text-larger' | 'text-smaller' | 'highlighter' | 'pipette' | 'cursor'
+  | 'workflow' | 'presentation' | 'calculator' | 'lightbulb' | 'flame' | 'gift' | 'radio' | 'circle-user' | 'quote'
+  | 'thumb-down' | 'library' | 'compass' | 'headphones' | 'music' | 'lyrics' | 'pip' | 'list-plus' | 'list-start' | 'list-end'
+  | 'list-x' | 'to-bottom' | 'to-top' | 'repeat-one' | 'panel' | 'phone2' | 'hash' | 'command' | 'enter' | 'grip'
+  | 'tuning' | 'square'
+/** Those and the icons of a project, named once: declare global { interface IceIcons { turntable: true } }. */
+export type IconName = KitIconName | (keyof IceIcons & string)
+declare global {
+  interface IceIcons {}
+}
+/** One value goes there and stays while the pointer does; a list runs through and ends. Lengths are units of the 24×24 grid, times are seconds. */
+export interface IconMotion {
+  x?: number | number[]
+  y?: number | number[]
+  /** In degrees. */
+  rotate?: number | number[]
+  scale?: number | string | (number | string)[]
+  opacity?: number | number[]
+  /** How much of the line is drawn, 0 to 1. */
+  draw?: number[]
+  /** Another path. Chromium and Firefox only. */
+  d?: string | string[]
+  height?: number | number[]
+  /** `y` of a <rect>. */
+  top?: number | number[]
+  time?: number
+  delay?: number
+  /** The point it turns around and grows from, counted from the box of the moving part itself, not from the grid: '50% 100%', 'bottom center'. */
+  origin?: string
+  /** Of every step. */
+  ease?: string
+  /** Where on the way each value is reached, 0 to 1. */
+  at?: number[]
+  /** Stiffness and damping, instead of `time` and `ease`. */
+  spring?: [number, number]
+  /** Repeats while the pointer stays. */
+  loop?: boolean
+}
+/** The inside of an <svg> with data-m="part" on what moves; the motion of each part; what starts it, the pointer when left out. */
+export type IconDrawing = readonly [shapes: string, motion?: Record<string, IconMotion>, starts?: 'open' | 'press']
+/** Icons of a project next to those of the kit. The same name again replaces the drawing. */
+export function addIcons(drawings: Record<string, IconDrawing>): void
 /** Markup of an icon for template strings. */
 export function icon(name: IconName): string
 export function playIcon(el: Element, atOnce?: boolean): void
 export function restIcon(el: Element): void
 export function swapIcon(el: HTMLElement, name: IconName): void
-export const icons: Record<IconName, unknown>
-export const flows: unknown
+export const icons: {[name: string]: IconDrawing} & Record<KitIconName, IconDrawing>
+/** Does one drawing turn into the other? */
+export function flows(from: string, to: string): boolean
 
 /* ---------------------------------------------------------------- Motion */
 
@@ -194,12 +269,29 @@ export function mountDisclosure(button: HTMLElement): Handle
 export function mountHold(button: HTMLElement, options?: {duration?: number, hint?: string}): Handle
 export function mountMagnetic(el: HTMLElement, options?: {strength?: number, range?: number}): Handle
 export function mountDock(dock: HTMLElement, options?: {magnification?: number, distance?: number, tips?: boolean}): () => void
-export function mountPresets(root: HTMLElement): (() => void) & {scan(): void}
 export function mountRefraction(el: HTMLElement, options?: {bezel?: number, strength?: number}): () => void
+/** The light follows the pointer over `selector` and over every .ice-glare-edge. */
 export function mountGlare(root: HTMLElement, selector?: string): () => void
 export function refractionSupported(): boolean
 export function hoverLabel(label: string): string
 export const glareTargets: string
+
+export function mountSelect(select: HTMLSelectElement): Handle
+export function mountDate(field: HTMLElement): Handle
+export function mountPages(nav: HTMLElement): Handle
+export function mountCode(input: HTMLInputElement): Handle
+export function mountGrip(grip: HTMLElement): Handle
+/** data-ice-cover: writes the colors of the picture into data-ice-light, data-ice-dark and data-ice-accent of the element. */
+export function mountCover(el: HTMLElement): () => void
+/** A whole group inside `root`. scan() picks up what was rendered later, the call itself undoes everything. */
+export type Group = (() => void) & {scan(): void}
+export function mountIcons(root: HTMLElement): Group
+export function mountLive(root: HTMLElement): Group
+export function mountPresets(root: HTMLElement): Group
+export function mountParts(root: HTMLElement): Group
+export function mountData(root: HTMLElement): Group
+export function mountCharts(root: HTMLElement): Group
+export function mountSheets(root: HTMLElement): Group
 
 /* ---------------------------------------------------------------- Constants of the motion */
 

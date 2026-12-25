@@ -7,61 +7,61 @@
    solid is crisp, gloss satin, clear airy, acrylic frosted, glass clear with a lit rim. */
 :root { --ice-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 .05'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") }
 [data-ice-surface=solid], [data-ice-surface=solid] [data-tone] {
-  --ice-mat-bg: var(--pop, var(--panel));
+  --ice-mat-bg: var(--ice-pop, var(--pop, var(--ice-panel, var(--panel))));
   --ice-mat-filter: none;
   --ice-mat-image: none;
-  --ice-mat-edge: var(--line);
+  --ice-mat-edge: var(--ice-line, var(--line));
   --ice-mat-shine: 0 0 #0000;
 
-  --ice-btn-fill: color-mix(in srgb, var(--ink, #000) 2.5%, var(--panel, #fff));
-  --ice-btn-edge: color-mix(in srgb, var(--ink, #000) 13%, transparent);
-  --ice-btn-shadow: 0 1px 2px color-mix(in srgb, var(--shade, #0003) 22%, transparent);
-  --ice-accent-fill: var(--solid);
-  --ice-accent-shadow: 0 0 0 .5px color-mix(in srgb, color-mix(in oklab, var(--solid), #000 30%) 35%, transparent);
+  --ice-btn-fill: color-mix(in srgb, var(--ice-ink, var(--ink, #000)) 2.5%, var(--ice-raise, var(--raise, var(--ice-panel, var(--panel, #fff)))));
+  --ice-btn-edge: color-mix(in srgb, var(--ice-ink, var(--ink, #000)) 13%, transparent);
+  --ice-btn-shadow: 0 1px 2px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 22%, transparent);
+  --ice-accent-fill: var(--ice-solid, var(--solid));
+  --ice-accent-shadow: 0 0 0 .5px color-mix(in srgb, color-mix(in oklab, var(--ice-solid, var(--solid)), #000 30%) 35%, transparent);
   --ice-accent-shadow-sm: var(--ice-accent-shadow);
-  --ice-raised-fill: var(--surface, #fff);
-  --ice-raised-shadow: 0 0 0 .5px color-mix(in srgb, var(--shade, #0003) 45%, transparent), 0 1px 2px color-mix(in srgb, var(--shade, #0003) 30%, transparent);
-  --ice-track-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--shade, #0003) 30%, transparent);
+  --ice-raised-fill: var(--ice-surface, var(--surface, #fff));
+  --ice-raised-shadow: 0 0 0 .5px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 45%, transparent), 0 1px 2px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 30%, transparent);
+  --ice-track-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 30%, transparent);
   --ice-knob-fill: #fff;
   --ice-knob-shadow: 0 0 0 .5px #0000001f, 0 1px 2px #00000029;
 }
 /* Clear: plain translucency. --ice-clear sets how much of the panel colour stays (0–100%). */
 [data-ice-surface=clear], [data-ice-surface=clear] [data-tone] {
-  --ice-mat-bg: color-mix(in srgb, var(--pop, var(--panel)) var(--ice-clear, 72%), transparent);
+  --ice-mat-bg: color-mix(in srgb, var(--ice-pop, var(--pop, var(--ice-panel, var(--panel)))) var(--ice-clear, 72%), transparent);
   --ice-mat-filter: blur(var(--ice-blur, 12px));
   --ice-mat-image: none;
-  --ice-mat-edge: color-mix(in srgb, var(--line) 80%, transparent);
+  --ice-mat-edge: color-mix(in srgb, var(--ice-line, var(--line)) 80%, transparent);
   --ice-mat-shine: 0 0 #0000;
 
-  --ice-btn-fill: color-mix(in srgb, var(--ink, #000) 3%, transparent);
-  --ice-btn-edge: color-mix(in srgb, var(--ink, #000) 10%, transparent);
+  --ice-btn-fill: color-mix(in srgb, var(--ice-ink, var(--ink, #000)) 3%, transparent);
+  --ice-btn-edge: color-mix(in srgb, var(--ice-ink, var(--ink, #000)) 10%, transparent);
   --ice-btn-shadow: none;
-  --ice-accent-fill: var(--solid);
-  --ice-accent-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--ink, #000) 8%, transparent);
+  --ice-accent-fill: var(--ice-solid, var(--solid));
+  --ice-accent-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--ice-ink, var(--ink, #000)) 8%, transparent);
   --ice-accent-shadow-sm: var(--ice-accent-shadow);
-  --ice-raised-fill: color-mix(in srgb, var(--surface, #fff) 78%, transparent);
-  --ice-raised-shadow: 0 0 0 .5px color-mix(in srgb, var(--ink, #000) 8%, transparent), 0 1px 3px color-mix(in srgb, var(--shade, #0003) 25%, transparent);
+  --ice-raised-fill: color-mix(in srgb, var(--ice-surface, var(--surface, #fff)) 78%, transparent);
+  --ice-raised-shadow: 0 0 0 .5px color-mix(in srgb, var(--ice-ink, var(--ink, #000)) 8%, transparent), 0 1px 3px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 25%, transparent);
   --ice-track-shadow: none;
   --ice-knob-fill: #fff;
   --ice-knob-shadow: 0 1px 3px #00000026;
 }
 /* Acrylic (after Fluent): heavy blur, raised saturation, tint, 4% grain against banding. */
 [data-ice-surface=acrylic], [data-ice-surface=acrylic] [data-tone] {
-  --ice-mat-bg: color-mix(in srgb, var(--pop, var(--panel)) var(--ice-acrylic, 64%), transparent);
+  --ice-mat-bg: color-mix(in srgb, var(--ice-pop, var(--pop, var(--ice-panel, var(--panel)))) var(--ice-acrylic, 64%), transparent);
   --ice-mat-filter: blur(var(--ice-blur, 30px)) saturate(1.3);
   --ice-mat-image: var(--ice-noise);
-  --ice-mat-edge: color-mix(in srgb, var(--line) 70%, transparent);
-  --ice-mat-shine: inset 0 1px 0 var(--rim, #fff6);
+  --ice-mat-edge: color-mix(in srgb, var(--ice-line, var(--line)) 70%, transparent);
+  --ice-mat-shine: inset 0 1px 0 var(--ice-rim, var(--rim, #fff6));
 
-  --ice-btn-fill: var(--ice-noise), linear-gradient(180deg, color-mix(in srgb, var(--rim, #fff) 30%, transparent), transparent), color-mix(in srgb, var(--ink, #000) 5%, var(--panel, #fff));
-  --ice-btn-edge: color-mix(in srgb, var(--ink, #000) 8%, transparent);
-  --ice-btn-shadow: inset 0 1px 0 color-mix(in srgb, var(--rim, #fff) 55%, transparent), 0 1px 3px color-mix(in srgb, var(--shade, #0003) 28%, transparent);
-  --ice-accent-fill: var(--ice-noise), var(--solid);
-  --ice-accent-shadow: inset 0 1px 0 #ffffff47, 0 1px 3px color-mix(in srgb, color-mix(in oklab, var(--solid), #000 35%) 35%, transparent);
+  --ice-btn-fill: var(--ice-noise), linear-gradient(180deg, color-mix(in srgb, var(--ice-rim, var(--rim, #fff)) 30%, transparent), transparent), color-mix(in srgb, var(--ice-ink, var(--ink, #000)) 5%, var(--ice-raise, var(--raise, var(--ice-panel, var(--panel, #fff)))));
+  --ice-btn-edge: color-mix(in srgb, var(--ice-ink, var(--ink, #000)) 8%, transparent);
+  --ice-btn-shadow: inset 0 1px 0 color-mix(in srgb, var(--ice-rim, var(--rim, #fff)) 55%, transparent), 0 1px 3px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 28%, transparent);
+  --ice-accent-fill: var(--ice-noise), var(--ice-solid, var(--solid));
+  --ice-accent-shadow: inset 0 1px 0 #ffffff47, 0 1px 3px color-mix(in srgb, color-mix(in oklab, var(--ice-solid, var(--solid)), #000 35%) 35%, transparent);
   --ice-accent-shadow-sm: inset 0 1px 0 #ffffff40;
-  --ice-raised-fill: var(--ice-noise), color-mix(in srgb, var(--surface, #fff) 88%, transparent);
-  --ice-raised-shadow: inset 0 1px 0 color-mix(in srgb, var(--rim, #fff) 55%, transparent), 0 1px 3px color-mix(in srgb, var(--shade, #0003) 32%, transparent);
-  --ice-track-shadow: inset 0 1px 2px color-mix(in srgb, var(--shade, #0003) 30%, transparent);
+  --ice-raised-fill: var(--ice-noise), color-mix(in srgb, var(--ice-surface, var(--surface, #fff)) 88%, transparent);
+  --ice-raised-shadow: inset 0 1px 0 color-mix(in srgb, var(--ice-rim, var(--rim, #fff)) 55%, transparent), 0 1px 3px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 32%, transparent);
+  --ice-track-shadow: inset 0 1px 2px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 30%, transparent);
   --ice-knob-fill: var(--ice-noise), #fff;
   --ice-knob-shadow: 0 0 0 .5px #0000001a, 0 1px 3px #0000002e;
 }
@@ -70,29 +70,29 @@
    light inside the edge gives thickness. Controls stay flat and translucent: no lens blobs, no glow.
    Text surfaces keep more tint (--ice-glass-text) so menus stay readable over busy content. */
 [data-ice-surface=glass], [data-ice-surface=glass] [data-tone] {
-  --ice-mat-bg: color-mix(in srgb, var(--pop, var(--panel)) var(--ice-glass, 22%), transparent);
+  --ice-mat-bg: color-mix(in srgb, var(--ice-pop, var(--pop, var(--ice-panel, var(--panel)))) var(--ice-glass, 22%), transparent);
   --ice-mat-filter: blur(var(--ice-blur, 14px)) saturate(1.9) brightness(1.04);
-  --ice-mat-image: linear-gradient(180deg, color-mix(in srgb, var(--rim, #fff) 16%, transparent), transparent 45%);
+  --ice-mat-image: linear-gradient(180deg, color-mix(in srgb, var(--ice-rim, var(--rim, #fff)) 16%, transparent), transparent 45%);
   --ice-mat-edge: transparent;
-  --ice-spec: inset 0 1px 0 color-mix(in srgb, var(--rim, #fff) 85%, transparent),
-    inset 0 -1px 0 color-mix(in srgb, var(--rim, #fff) 22%, transparent),
-    inset 0 0 8px color-mix(in srgb, var(--rim, #fff) 14%, transparent);
+  --ice-spec: inset 0 1px 0 color-mix(in srgb, var(--ice-rim, var(--rim, #fff)) 85%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--ice-rim, var(--rim, #fff)) 22%, transparent),
+    inset 0 0 8px color-mix(in srgb, var(--ice-rim, var(--rim, #fff)) 14%, transparent);
   /* The hairline uses --hair too: on black a dark ring alone would vanish. */
-  --ice-mat-shine: var(--ice-spec), 0 0 0 .5px color-mix(in srgb, var(--shade, #0003) 45%, transparent), 0 0 0 1px var(--hair, #0000000f);
+  --ice-mat-shine: var(--ice-spec), 0 0 0 .5px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 45%, transparent), 0 0 0 1px var(--ice-hair, var(--hair, #0000000f));
 
-  --ice-btn-fill: color-mix(in srgb, var(--rim, #fff) 22%, transparent);
+  --ice-btn-fill: color-mix(in srgb, var(--ice-rim, var(--rim, #fff)) 22%, transparent);
   --ice-btn-edge: transparent;
-  --ice-btn-shadow: var(--ice-spec), 0 0 0 .5px color-mix(in srgb, var(--shade, #0003) 50%, transparent),
-    0 1px 2px color-mix(in srgb, var(--shade, #0003) 25%, transparent);
-  --ice-accent-fill: linear-gradient(180deg, color-mix(in oklab, var(--solid), #fff 8%), var(--solid) 60%);
-  --ice-accent-ring: color-mix(in srgb, color-mix(in oklab, var(--solid), #000 30%) 40%, transparent);
+  --ice-btn-shadow: var(--ice-spec), 0 0 0 .5px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 50%, transparent),
+    0 1px 2px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 25%, transparent);
+  --ice-accent-fill: linear-gradient(180deg, color-mix(in oklab, var(--ice-solid, var(--solid)), #fff 8%), var(--ice-solid, var(--solid)) 60%);
+  --ice-accent-ring: color-mix(in srgb, color-mix(in oklab, var(--ice-solid, var(--solid)), #000 30%) 40%, transparent);
   --ice-accent-shadow: inset 0 1px 0 #ffffff99, inset 0 -1px 0 #ffffff26, 0 0 0 .5px var(--ice-accent-ring), 0 1px 2px var(--ice-accent-ring);
   --ice-accent-shadow-sm: inset 0 1px 0 #ffffff80, 0 0 0 .5px var(--ice-accent-ring);
-  --ice-raised-fill: var(--surface, #fff);
-  --ice-raised-shadow: var(--ice-spec), 0 0 0 .5px color-mix(in srgb, var(--shade, #0003) 45%, transparent),
-    0 1px 3px color-mix(in srgb, var(--shade, #0003) 35%, transparent);
-  --ice-track-shadow: inset 0 1px 2px color-mix(in srgb, var(--shade, #0003) 40%, transparent),
-    inset 0 0 0 .5px color-mix(in srgb, var(--shade, #0003) 30%, transparent);
+  --ice-raised-fill: var(--ice-surface, var(--surface, #fff));
+  --ice-raised-shadow: var(--ice-spec), 0 0 0 .5px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 45%, transparent),
+    0 1px 3px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 35%, transparent);
+  --ice-track-shadow: inset 0 1px 2px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 40%, transparent),
+    inset 0 0 0 .5px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 30%, transparent);
   --ice-knob-fill: #fff;
   --ice-knob-shadow: 0 0 0 .5px #00000024, 0 1px 2px #00000026, 0 3px 8px -2px #00000033;
 }
@@ -100,30 +100,30 @@
    sheen from above on every raised surface, a crisp top highlight and a real drop shadow, so things
    sit on the page. Colours become glossy beads. Costs nothing: there is no backdrop filter. */
 [data-ice-surface=gloss], [data-ice-surface=gloss] [data-tone] {
-  --ice-mat-bg: var(--pop, var(--panel));
+  --ice-mat-bg: var(--ice-pop, var(--pop, var(--ice-panel, var(--panel))));
   --ice-mat-filter: none;
-  --ice-mat-image: linear-gradient(180deg, color-mix(in srgb, var(--rim, #fff) 35%, transparent), transparent 60%);
+  --ice-mat-image: linear-gradient(180deg, color-mix(in srgb, var(--ice-rim, var(--rim, #fff)) 35%, transparent), transparent 60%);
   --ice-mat-edge: transparent;
-  --ice-mat-shine: inset 0 1px 0 color-mix(in srgb, var(--rim, #fff) 90%, transparent),
-    0 0 0 .5px color-mix(in srgb, var(--shade, #0003) 55%, transparent), 0 0 0 1px var(--hair, #0000000f);
+  --ice-mat-shine: inset 0 1px 0 color-mix(in srgb, var(--ice-rim, var(--rim, #fff)) 90%, transparent),
+    0 0 0 .5px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 55%, transparent), 0 0 0 1px var(--ice-hair, var(--hair, #0000000f));
 
-  --ice-btn-fill: linear-gradient(180deg, color-mix(in srgb, var(--rim, #fff) 55%, transparent), color-mix(in srgb, var(--shade, #0003) 6%, transparent)), color-mix(in srgb, var(--ink, #000) 4%, var(--panel, #fff));
+  --ice-btn-fill: linear-gradient(180deg, color-mix(in srgb, var(--ice-rim, var(--rim, #fff)) 55%, transparent), color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 6%, transparent)), color-mix(in srgb, var(--ice-ink, var(--ink, #000)) 4%, var(--ice-raise, var(--raise, var(--ice-panel, var(--panel, #fff)))));
   --ice-btn-edge: transparent;
-  --ice-btn-shadow: inset 0 1px 0 color-mix(in srgb, var(--rim, #fff) 90%, transparent),
-    0 0 0 .5px color-mix(in srgb, var(--shade, #0003) 60%, transparent),
-    0 1px 2px color-mix(in srgb, var(--shade, #0003) 45%, transparent), 0 3px 8px -3px color-mix(in srgb, var(--shade, #0003) 70%, transparent);
+  --ice-btn-shadow: inset 0 1px 0 color-mix(in srgb, var(--ice-rim, var(--rim, #fff)) 90%, transparent),
+    0 0 0 .5px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 60%, transparent),
+    0 1px 2px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 45%, transparent), 0 3px 8px -3px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 70%, transparent);
   --ice-accent-fill: linear-gradient(180deg, #ffffff38, #fff0 55%),
-    linear-gradient(180deg, var(--solid), color-mix(in oklab, var(--solid), #000 6%));
-  --ice-accent-ring: color-mix(in srgb, color-mix(in oklab, var(--solid), #000 35%) 55%, transparent);
+    linear-gradient(180deg, var(--ice-solid, var(--solid)), color-mix(in oklab, var(--ice-solid, var(--solid)), #000 6%));
+  --ice-accent-ring: color-mix(in srgb, color-mix(in oklab, var(--ice-solid, var(--solid)), #000 35%) 55%, transparent);
   --ice-accent-shadow: inset 0 1px 0 #ffffffb3, 0 0 0 .5px var(--ice-accent-ring),
     0 1px 2px var(--ice-accent-ring), 0 2px 6px -2px var(--ice-accent-ring);
   --ice-accent-shadow-sm: inset 0 1px 0 #ffffffa6, 0 0 0 .5px var(--ice-accent-ring), 0 1px 2px var(--ice-accent-ring);
-  --ice-raised-fill: linear-gradient(180deg, color-mix(in srgb, var(--rim, #fff) 45%, transparent), transparent 70%), var(--surface, #fff);
-  --ice-raised-shadow: inset 0 1px 0 color-mix(in srgb, var(--rim, #fff) 90%, transparent),
-    0 0 0 .5px color-mix(in srgb, var(--shade, #0003) 55%, transparent),
-    0 1px 2px color-mix(in srgb, var(--shade, #0003) 45%, transparent), 0 3px 8px -3px color-mix(in srgb, var(--shade, #0003) 70%, transparent);
-  --ice-track-shadow: inset 0 1px 3px color-mix(in srgb, var(--shade, #0003) 55%, transparent),
-    inset 0 -1px 0 color-mix(in srgb, var(--rim, #fff) 45%, transparent);
+  --ice-raised-fill: linear-gradient(180deg, color-mix(in srgb, var(--ice-rim, var(--rim, #fff)) 45%, transparent), transparent 70%), var(--ice-surface, var(--surface, #fff));
+  --ice-raised-shadow: inset 0 1px 0 color-mix(in srgb, var(--ice-rim, var(--rim, #fff)) 90%, transparent),
+    0 0 0 .5px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 55%, transparent),
+    0 1px 2px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 45%, transparent), 0 3px 8px -3px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 70%, transparent);
+  --ice-track-shadow: inset 0 1px 3px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 55%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--ice-rim, var(--rim, #fff)) 45%, transparent);
   --ice-knob-fill: linear-gradient(180deg, #fff, #efeff3);
   --ice-knob-shadow: inset 0 1px 0 #fff, 0 0 0 .5px #0000002e, 0 1px 2px #0000002e, 0 3px 8px -2px #0000003d;
 }
@@ -132,34 +132,39 @@
    show the bare material, as the Dock sees it, carries .ice-thin. */
 [data-ice-surface=glass] :is(.ice-popover, .ice-toast, .ice-material:not(.ice-thin), .floating, .context-menu, .color-pop),
 [data-ice-surface=glass]:is(.ice-popover, .ice-toast, .ice-material:not(.ice-thin)) {
-  --ice-mat-bg: color-mix(in srgb, var(--pop, var(--panel)) var(--ice-glass-text, 58%), transparent);
+  --ice-mat-bg: color-mix(in srgb, var(--ice-pop, var(--pop, var(--ice-panel, var(--panel)))) var(--ice-glass-text, 58%), transparent);
   --ice-mat-filter: blur(var(--ice-blur-text, 44px)) saturate(2) brightness(1.05);
 }
 [data-ice-surface=clear] :is(.ice-popover, .ice-toast, .ice-material:not(.ice-thin), .floating, .context-menu, .color-pop),
 [data-ice-surface=clear]:is(.ice-popover, .ice-toast, .ice-material:not(.ice-thin)) {
-  --ice-mat-bg: color-mix(in srgb, var(--pop, var(--panel)) var(--ice-clear-text, 70%), transparent);
+  --ice-mat-bg: color-mix(in srgb, var(--ice-pop, var(--pop, var(--ice-panel, var(--panel)))) var(--ice-clear-text, 70%), transparent);
   --ice-mat-filter: blur(var(--ice-blur-text, 36px));
 }
 /* A dark menu often floats over something light (a light card, a photo). A thin dark tint mixed with a bright
    blur turns murky grey and the text loses contrast, so dark text surfaces keep more of their own colour. */
+[data-tone=light] { --ice-glare: 38% } [data-tone=dark] { --ice-glare: 16% }
 [data-tone=dark] { --ice-glass-text: 72%; --ice-clear-text: 80%; --ice-acrylic-text: 76% }
 [data-ice-surface=acrylic] :is(.ice-popover, .ice-toast, .ice-material:not(.ice-thin), .floating, .context-menu, .color-pop),
 [data-ice-surface=acrylic]:is(.ice-popover, .ice-toast, .ice-material:not(.ice-thin)) {
-  --ice-mat-bg: color-mix(in srgb, var(--pop, var(--panel)) var(--ice-acrylic-text, 64%), transparent);
+  --ice-mat-bg: color-mix(in srgb, var(--ice-pop, var(--pop, var(--ice-panel, var(--panel)))) var(--ice-acrylic-text, 64%), transparent);
   --ice-mat-filter: blur(var(--ice-blur-text, 52px)) saturate(1.4);
 }
 
 /* A solid grey disappears on coloured material, so quiet text there is the text colour thinned out. */
 :is([data-ice-surface=glass], [data-ice-surface=clear], [data-ice-surface=acrylic]) :is(.ice-popover, .ice-toast, .ice-material, .ice-dock, .floating, .context-menu, .color-pop),
 :is([data-ice-surface=glass], [data-ice-surface=clear], [data-ice-surface=acrylic]):is(.ice-popover, .ice-toast, .ice-material, .ice-dock) {
-  --faint: color-mix(in srgb, var(--ink) 74%, transparent);
+  --ice-quiet-text: color-mix(in srgb, var(--ice-ink, var(--ink)) 74%, transparent);
+  &:where(:not([data-ice-prefix] *)) { --faint: var(--ice-quiet-text) }
+  &:where([data-ice-prefix] *) { --ice-faint: var(--ice-quiet-text) }
 }
 
 /* Live glare: a soft light that follows the pointer (surface.js sets --ice-gx/--ice-gy on every lit
    element under it). Controls get a tight highlight on top; panels (Dock, menus, toasts, materials and
    anything with .ice-glare-wide) get a wide, faint one under their content. Acrylic scatters it: wider
    and dimmer. Nothing runs while the pointer is still. */
-:where([data-ice-surface=glass], [data-ice-surface=gloss], [data-ice-surface=acrylic]) :where(.ice-glare) { position: relative; isolation: isolate }
+:where([data-ice-surface=glass], [data-ice-surface=gloss], [data-ice-surface=acrylic]) :where(.ice-glare) { isolation: isolate }
+/* surface.js puts it on what is not positioned by itself, and only there. */
+:where([data-ice-seat]) { position: relative }
 :is([data-ice-surface=glass], [data-ice-surface=gloss], [data-ice-surface=acrylic]) .ice-glare::after {
   content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none;
   background: radial-gradient(var(--ice-glare-size, 90px) circle at var(--ice-gx, 50%) var(--ice-gy, 0%),
@@ -173,9 +178,6 @@
 [data-ice-surface=acrylic] .ice-glare:not(.ice-dock, .ice-popover, .ice-toast, .ice-material, .ice-glare-wide)::after { content: none }
 [data-ice-surface=gloss] .ice-glare::after { --ice-glare-k: .6 }
 [data-ice-surface=acrylic] :is(.ice-dock, .ice-popover, .ice-toast, .ice-material, .ice-glare-wide).ice-glare::after { --ice-glare-size: 300px; --ice-glare-k: .3 }
-[data-tone=dark]:is([data-ice-surface=glass], [data-ice-surface=gloss], [data-ice-surface=acrylic]) .ice-glare::after,
-[data-tone=dark] :is([data-ice-surface=glass], [data-ice-surface=gloss], [data-ice-surface=acrylic]) .ice-glare::after,
-:is([data-ice-surface=glass], [data-ice-surface=gloss], [data-ice-surface=acrylic]) [data-tone=dark] .ice-glare::after { --ice-glare: 16% }
 :is([data-ice-surface=glass], [data-ice-surface=gloss], [data-ice-surface=acrylic]) .ice-glare:hover::after { opacity: 1 }
 :is([data-ice-surface=glass], [data-ice-surface=gloss], [data-ice-surface=acrylic]) .ice-glare:active::after { opacity: 1; --ice-glare: 55%; transition-duration: .08s }
 @media (hover: none) { :is([data-ice-surface=glass], [data-ice-surface=gloss], [data-ice-surface=acrylic]) .ice-glare:hover:not(:active)::after { opacity: 0 } }
@@ -190,11 +192,11 @@
   border-color: var(--ice-mat-edge);
   -webkit-backdrop-filter: var(--ice-mat-filter);
   backdrop-filter: var(--ice-mat-filter);
-  box-shadow: var(--ice-mat-shine), 0 1px 2px color-mix(in srgb, var(--shade, #0003) 25%, transparent),
-    0 8px 20px -10px color-mix(in srgb, var(--shade, #0003) 70%, transparent), 0 24px 48px -20px var(--shade, #0003);
+  box-shadow: var(--ice-mat-shine), 0 1px 2px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 25%, transparent),
+    0 8px 20px -10px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 70%, transparent), 0 24px 48px -20px var(--ice-shade, var(--shade, #0003));
   transition: background-color .3s ease-out, border-color .3s ease-out;
 }
-:where(.ice-material) { border: 1px solid var(--ice-mat-edge, var(--line)); border-radius: 16px }
+:where(.ice-material) { border: 1px solid var(--ice-mat-edge, var(--ice-line, var(--line))); border-radius: 16px }
 /* The material switch itself never animates the blur: changing it is a single repaint. */
 
 /* Refraction (glass only): opt-in for one or two large layers, Chromium only. See surface.js. */
@@ -207,13 +209,13 @@
 /* Fallbacks: no backdrop blur, a request for less transparency, forced colours. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :where([data-ice-surface]) :is(.ice-dock, .ice-popover, .ice-toast, .ice-material) {
-    background-color: color-mix(in srgb, var(--pop, var(--panel)) 94%, transparent);
+    background-color: color-mix(in srgb, var(--ice-pop, var(--pop, var(--ice-panel, var(--panel)))) 94%, transparent);
   }
 }
 @media (prefers-reduced-transparency: reduce) {
   :where([data-ice-surface]) :is(.ice-dock, .ice-popover, .ice-toast, .ice-material),
   :where([data-ice-surface]):is(.ice-material, .ice-dock, .ice-popover, .ice-toast) {
-    background: var(--pop, var(--panel)); -webkit-backdrop-filter: none; backdrop-filter: none;
+    background: var(--ice-pop, var(--pop, var(--ice-panel, var(--panel)))); -webkit-backdrop-filter: none; backdrop-filter: none;
   }
 }
 @media (forced-colors: active) {

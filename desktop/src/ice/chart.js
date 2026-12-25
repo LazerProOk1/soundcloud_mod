@@ -173,7 +173,7 @@ function drawing(el, svg, {bars, inset, spread}) {
     stop() { run?.stop() }
   }
 }
-const color = (series, s) => series[s].tint || (series[s].quiet ? 'var(--ice-chart-quiet)' : series.filter(one => !one.quiet).length < 2 ? 'var(--ice-chart-1, var(--mark, var(--accent)))'
+const color = (series, s) => series[s].tint || (series[s].quiet ? 'var(--ice-chart-quiet)' : series.filter(one => !one.quiet).length < 2 ? 'var(--ice-chart-1, var(--ice-mark, var(--mark, var(--ice-accent, var(--accent)))))'
   : `var(--ice-series-${series.slice(0, s).filter(one => !one.quiet).length % 6 + 1})`)
 
 /** @param {HTMLElement} box */

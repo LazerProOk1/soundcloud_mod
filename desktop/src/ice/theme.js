@@ -7,6 +7,36 @@ export function parseHex(value) {
   return null
 }
 
+/** One pixel that turns any color into bytes. @type {CanvasRenderingContext2D|null|undefined} */
+let brush
+/**
+ * Any color CSS knows as '#AABBCC': rgb(), oklch(), green, var(--brand), color-mix(). The contrast is counted from bytes, so a color outside sRGB comes to its nearest,
+ * and a half-transparent one counts as full. null when it is not a color. HEX needs no page and works in Node.
+ * @param {unknown} value @param {HTMLElement} [el] Where the variables of the color are read.
+ */
+export function toHex(value,el) {
+  const hex=parseHex(value)
+  if(hex||typeof value!=='string'||!value.trim()||!el) return hex
+  // The browser puts the values into var() by itself. Nothing is added to the page, so nobody who watches it wakes up.
+  el.style.setProperty('--ice-read',value)
+  const text=el.ownerDocument.defaultView.getComputedStyle(el).getPropertyValue('--ice-read').trim()
+  el.style.removeProperty('--ice-read')
+  // The canvas of a page that is gone, of a closed frame, understands no colors any more.
+  if(brush===undefined||(brush&&brush.canvas.ownerDocument!==el.ownerDocument)) {
+    const canvas=el.ownerDocument.createElement('canvas')
+    canvas.width=canvas.height=1
+    brush=canvas.getContext('2d',{willReadFrequently:true})
+  }
+  if(!brush||!text||/^(currentcolor|inherit|initial|unset|revert|transparent)$/i.test(text)) return null
+  // A canvas keeps the last color when it does not understand the next one: two different ones before it tell that apart.
+  const [first,second]=['#000','#fff'].map(before=>{ brush.fillStyle=before; brush.fillStyle=text; return brush.fillStyle })
+  if(first!==second) return null
+  brush.clearRect(0,0,1,1)
+  brush.fillRect(0,0,1,1)
+  const [r,g,b,a]=brush.getImageData(0,0,1,1).data
+  return a?'#'+[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join('').toUpperCase():null
+}
+
 const channels = hex => [1,3,5].map(start=>parseInt(hex.slice(start,start+2),16))
 function mix(from,to,amount) {
   const end=channels(to)
@@ -78,11 +108,37 @@ function action(accent) {
 }
 
 /** The page of the dark theme: almost black, with a breath of the accent, so that two apps do not look like one. The layers over it are mixed
- *  from it and keep the hue. Warm hues turn brown in the dark and get less; a gray accent, or 'ink', gives a plain gray.
+ *  from it and keep the hue. Warm hues turn brown in the dark, most of all over a whole window, and get only a trace; a gray accent, or 'ink', gives a plain gray.
  *  @param {string} accent */
 export function darkPage(accent) {
   const [,C,H]=toLch(parseHex(accent) ?? '#F5F5F7'),angle=(H*180/Math.PI+360)%360
-  return fromLch(.155,C*(angle>20&&angle<115?.045:.07),H)
+  return fromLch(.155,C*(angle>20&&angle<115?.016:.07),H)
+}
+
+/** The colors of a picture, from its pixels as a canvas gives them. The hue is the one that covers the most of the picture in full color: a red coat weighs more than a wide
+ *  grey street. The pages keep a lightness of their own, so white or black covers do not blind and text reads on all of them; a grey picture gives grey pages and the accent 'ink'.
+ *  @param {ArrayLike<number>} pixels Red, green, blue and alpha of every pixel. */
+export function pictureColors(pixels) {
+  const hues=Array.from({length:24},()=>({weight:0,l:0,a:0,b:0}))
+  let seen=0,vivid=0
+  for(let i=0;i<pixels.length;i+=4){
+    if(pixels[i+3]<128) continue
+    seen++
+    const [L,C,H]=toLch('#'+[pixels[i],pixels[i+1],pixels[i+2]].map(v=>v.toString(16).padStart(2,'0')).join(''))
+    // Almost black and almost white have a hue on paper only.
+    if(C<.03||L<.16||L>.97) continue
+    const slot=hues[Math.floor(((H/(2*Math.PI)+1)%1)*24)%24]
+    vivid++
+    slot.weight+=C;slot.l+=L*C;slot.a+=C*C*Math.cos(H);slot.b+=C*C*Math.sin(H)
+  }
+  if(!seen||vivid/seen<.03) return {light:fromLch(.955,0,0),dark:fromLch(.235,0,0),accent:'ink'}
+  // A hue may lie on the border of two slots, so each is counted with its neighbours.
+  const around=i=>[hues[(i+23)%24],hues[i],hues[(i+1)%24]],weigh=i=>around(i).reduce((sum,slot)=>sum+slot.weight,0)
+  const best=hues.reduce((top,_,i)=>weigh(i)>weigh(top)?i:top,0),weight=weigh(best),sum=key=>around(best).reduce((total,slot)=>total+slot[key],0)/weight
+  const a=sum('a'),b=sum('b'),C=Math.hypot(a,b),H=Math.atan2(b,a)
+  // The same strength looks louder in a pale red than in a pale blue, and a dark orange or yellow is brown: they get less. A dark red gets more, or it is brown too.
+  const angle=(H*180/Math.PI+360)%360,red=angle<32||angle>345,warm=angle>=32&&angle<115
+  return {light:fromLch(.95,Math.min(red?.018:.026,C*.22),H),dark:fromLch(.255,Math.min(warm?.034:red?.078:.055,C*.45),H),accent:fromLch(Math.min(.74,Math.max(.52,sum('l'))),Math.min(.18,Math.max(.08,C)),H)}
 }
 
 /** @typedef {'soft'|'strict'} Style */
@@ -90,40 +146,45 @@ export function darkPage(accent) {
 export const styles=['soft','strict']
 
 /** The page and the accent stay exact. What is made of the accent, the fill of actions, small marks and labels, gets its own contrast.
- * @param {string} panel @param {string} accent @param {Style} [style] */
-export function themeTokens(panel,accent,style='soft') {
+ *  `pane` is the color of cards, menus and windows when it is not made of the page. Lines and washes are mixed from it, for they lie on cards; texts read on both.
+ * @param {string} panel @param {string} accent @param {Style} [style] @param {string} [pane] */
+export function themeTokens(panel,accent,style='soft',pane) {
   const end=readable(panel)
   const dark=end==='#FFFFFF'
-  const ink=ensureContrast(dark?'#F5F5F7':'#19191E',panel,7)
+  if(pane&&readable(pane)!==end) throw new RangeError('A card needs a color of the same kind as the page: both light or both dark. For a dark card on a light page use data-ice-theme.')
+  const ground=pane??panel
+  /** The one that leaves less room for a text. */
+  const tight=contrast(end,ground)<contrast(end,panel)?ground:panel
+  const ink=ensureContrast(dark?'#F5F5F7':'#19191E',tight,7)
   const {solid,on}=action(accent)
-  const idle=mix(panel,end,dark ? .27 : .16)
+  const idle=mix(ground,end,dark ? .27 : .16)
   // Mid-tone backgrounds have very little room for a raised surface.
   const layer=amount=>{
-    const color=mix(panel,end,amount)
+    const color=mix(ground,end,amount)
     if(contrast(ink,color)>=4.6) return color
-    return mix(panel,dark?'#000000':'#FFFFFF',amount)
+    return mix(ground,dark?'#000000':'#FFFFFF',amount)
   }
   const wash=layer(dark ? .1 : .06)
   const surface=dark?layer(.21):'#FFFFFF'
-  const mark=tuned(accent,panel,3.55)
-  const label=tuned(accent,panel,5.1)
-  const mutedBase=contrast(ink,wash)<contrast(ink,panel)?wash:panel
-  const faint=ensureContrast(mix(panel,end,.62),mutedBase,4.6)
-  const neutral=ensureContrast(idle,panel,3.8)
-  const active=contrast(panel,accent)<1.55?mark:accent
+  const mark=tuned(accent,tight,3.55)
+  const label=tuned(accent,tight,5.1)
+  const mutedBase=contrast(ink,wash)<contrast(ink,tight)?wash:tight
+  const faint=ensureContrast(mix(ground,end,.62),mutedBase,4.6)
+  const neutral=ensureContrast(idle,tight,3.8)
+  const active=contrast(ground,accent)<1.55?mark:accent
   // Popovers sit one step above the page. AMOLED keeps them close to black.
-  const pop=dark?layer(.11):'#FFFFFF'
+  const pop=pane??(dark?layer(.11):'#FFFFFF')
   // The Dock is a quiet, slightly translucent rail in the host's own tone.
   // The accent appears only as a soft tint behind the current item.
-  const dockPanel=dark?layer(.08):mix(panel,end,.025)
-  const dockEdge=mix(panel,end,dark ? .16 : .1)
-  const dockInk=ensureContrast(mix(panel,end,dark ? .7 : .62),dockPanel,4.6)
+  const dockPanel=dark?layer(.08):mix(ground,end,.025)
+  const dockEdge=mix(ground,end,dark ? .16 : .1)
+  const dockInk=ensureContrast(mix(ground,end,dark ? .7 : .62),dockPanel,4.6)
   const dockHover=mix(dockPanel,end,dark ? .09 : .06)
   const dockActive=mix(dockPanel,accent,dark ? .26 : .32)
   // The peak of Magic Card is a 14% tint. Lower its opacity on tight palettes.
   let glow=.8
   while (glow>0) {
-    const lit=mix(panel,active,.14*glow)
+    const lit=mix(tight,active,.14*glow)
     if ([ink,label,faint].every(c=>contrast(c,lit)>=4.55) &&
         [neutral,mark].every(c=>contrast(c,lit)>=3.05)) break
     glow=Math.max(0,Number((glow-.1).toFixed(1)))
@@ -131,12 +192,14 @@ export function themeTokens(panel,accent,style='soft') {
   const tokens={
     panel,ink,accent,solid,on,mark,label,idle,wash,surface,faint,neutral,active,
     pop,
+    // What a plain button is mixed from: it lies on a card more often than on the page.
+    raise:ground,
     'dock-panel':dockPanel, 'dock-edge':dockEdge, 'dock-ink':dockInk,
     'dock-hover':dockHover, 'dock-active':dockActive,
     'ice-glow-opacity':String(glow),
     focus:mark,
-    edge:mix(panel,end,dark ? .4 : .27),
-    line:mix(panel,end,dark ? .18 : .12),
+    edge:mix(ground,end,dark ? .4 : .27),
+    line:mix(ground,end,dark ? .18 : .12),
     'knob-ink':'#FFFFFF',
     // Materials (surface.css): the lit rim of glass and the shade under it.
     rim:dark?'#FFFFFF29':'#FFFFFFE6',
@@ -144,7 +207,7 @@ export function themeTokens(panel,accent,style='soft') {
     shade:dark?'#000000A6':'#0000002E',
     tone:dark?'dark':'light'
   }
-  const all={...tokens,...style==='strict'?strictTokens(tokens,dark):{},...sheetTokens(tokens,dark)}
+  const all={...tokens,...style==='strict'?strictTokens(tokens,dark,ground,tight,pane):{},...sheetTokens(tokens,dark,pane)}
   // A menu in the dark is lighter than the page, and the accent is a text there too.
   all.label=tuned(all.label,all.pop,4.55)
   return all
@@ -152,50 +215,60 @@ export function themeTokens(panel,accent,style='soft') {
 
 /** States and the two layers of an app. On a page the stylesheet makes them (button.css, data.css, parts.css), so that a page can set its own;
  *  here they are for whoever takes the colors without the stylesheet. tests/ice-more.html compares the two. */
-function sheetTokens({panel,ink},dark) {
+function sheetTokens({panel,ink},dark,pane) {
   return {
     'ice-ok':dark?'#5BD08D':'#1C8148',
     'ice-warn':dark?'#F0B44C':'#9A6200',
     'ice-danger-ink':dark?'#FF8B8D':'#C62A2F',
-    'ice-pane-bg':dark?mix(panel,ink,.055):panel,
-    'ice-side-bg':dark?panel:mix(panel,ink,.035)
+    'ice-pane-bg':pane??(dark?mix(panel,ink,.055):panel),
+    'ice-side-bg':dark||pane?panel:mix(panel,ink,.035)
   }
 }
 const written=new Set(Object.keys(sheetTokens({panel:'#FFFFFF',ink:'#000000'},false)))
 
 /** Strict: depth comes from many close steps of one cool neutral, never from the accent or a heavy shadow. */
-function strictTokens({panel,ink,accent},dark) {
+function strictTokens({ink,accent},dark,ground,tight,pane) {
   const tint=dark?'#E9EBF5':'#12131A'
   const step=amount=>{
-    const color=mix(panel,tint,amount)
-    return contrast(ink,color)>=4.6?color:mix(panel,dark?'#000000':'#FFFFFF',amount)
+    const color=mix(ground,tint,amount)
+    return contrast(ink,color)>=4.6?color:mix(ground,dark?'#000000':'#FFFFFF',amount)
   }
   const wash=step(dark ? .065 : .045)
-  const pop=dark?step(.12):step(0)
-  const tightest=[panel,wash,pop].reduce((a,b)=>contrast(ink,a)<contrast(ink,b)?a:b)
+  const pop=pane??(dark?step(.12):step(0))
+  const tightest=[tight,wash,pop].reduce((a,b)=>contrast(ink,a)<contrast(ink,b)?a:b)
   return {
     wash,pop,
     raise:dark?step(.1):step(0),
     surface:dark?step(.16):'#FFFFFF',
-    faint:ensureContrast(mix(panel,tint,dark ? .54 : .56),tightest,4.6),
-    neutral:ensureContrast(mix(panel,tint,dark ? .36 : .34),panel,3.05),
-    idle:mix(panel,tint,dark ? .24 : .2),
-    line:mix(panel,tint,dark ? .145 : .1),
-    edge:mix(panel,tint,dark ? .21 : .18),
-    'dock-panel':pop,'dock-edge':mix(panel,tint,dark ? .15 : .1),
-    'dock-ink':ensureContrast(mix(panel,tint,.6),pop,4.6),
+    faint:ensureContrast(mix(ground,tint,dark ? .54 : .56),tightest,4.6),
+    neutral:ensureContrast(mix(ground,tint,dark ? .36 : .34),tight,3.05),
+    idle:mix(ground,tint,dark ? .24 : .2),
+    line:mix(ground,tint,dark ? .145 : .1),
+    edge:mix(ground,tint,dark ? .21 : .18),
+    'dock-panel':pop,'dock-edge':mix(ground,tint,dark ? .15 : .1),
+    'dock-ink':ensureContrast(mix(ground,tint,.6),pop,4.6),
     'dock-hover':step(dark ? .16 : .06),'dock-active':step(dark ? .2 : .08),
     'ice-glow-opacity':'0',
-    focus:tuned(accent,panel,3.55),
+    focus:tuned(accent,tight,3.55),
     rim:dark?'#FFFFFF14':'#FFFFFFE6',
     hair:dark?'#FFFFFF1A':'#00000014',
     shade:dark?'#000000B3':'#00000026'
   }
 }
 
+/** Elements whose card got a color of its own: the next colors may come without one. @type {WeakSet<HTMLElement>} */
+const paned=new WeakSet()
+
+/** The variable a token is written to: --ink, or --ice-ink where data-ice-prefix keeps the short names for the project.
+ * @param {Element} node @param {string} name */
+export const tokenName=(node,name)=>`--${name.startsWith('ice-')||!node.closest('[data-ice-prefix]')?'':'ice-'}${name}`
+
 /** @param {HTMLElement} node @param {ReturnType<typeof themeTokens>} tokens */
 export function applyTokens(node,tokens) {
-  for (const [key,value] of Object.entries(tokens)) if(!written.has(key)) node.style.setProperty('--'+key,value)
+  const card=tokens['ice-pane-bg'],usual=card&&sheetTokens(tokens,tokens.tone==='dark'),own=Boolean(card)&&(card!==usual['ice-pane-bg']||tokens['ice-side-bg']!==usual['ice-side-bg'])
+  for (const [key,value] of Object.entries(tokens)) if(!written.has(key)||(own&&/-bg$/.test(key))) node.style.setProperty(tokenName(node,key),value)
+  if(!own&&paned.has(node)) for(const key of ['ice-pane-bg','ice-side-bg']) node.style.removeProperty('--'+key)
+  paned[own?'add':'delete'](node)
   node.style.colorScheme=tokens.tone
   node.dataset.tone=tokens.tone
 }

@@ -16,13 +16,13 @@
   max-height: min(360px, calc(100vh - 16px));
   overflow: auto;
   padding: 4px;
-  border: 1px solid var(--hair, var(--line));
+  border: 1px solid var(--ice-hair, var(--hair, var(--ice-line, var(--line))));
   /* Corners inside corners: all of them follow --ice-r, down to square ones. */
   border-radius: min(var(--ice-r) * 2, var(--ice-r) * .5 + 7px);
-  background: var(--pop, var(--surface, var(--panel)));
-  color: var(--ink);
-  box-shadow: 0 0 0 .5px color-mix(in srgb, var(--shade, #0003) 25%, transparent), 0 12px 32px -12px var(--shade, #0003),
-    0 3px 8px -4px color-mix(in srgb, var(--shade, #0003) 60%, transparent);
+  background: var(--ice-pop, var(--pop, var(--ice-surface, var(--surface, var(--ice-panel, var(--panel))))));
+  color: var(--ice-ink, var(--ink));
+  box-shadow: 0 0 0 .5px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 25%, transparent), 0 12px 32px -12px var(--ice-shade, var(--shade, #0003)),
+    0 3px 8px -4px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 60%, transparent);
 }
 .ice-popover[data-closing] { pointer-events: none }
 /* In the top layer, over a dialog. */
@@ -32,55 +32,86 @@
   display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; min-height: max(34px, var(--ice-text) * 2.4); padding: 0 10px;
   border: 0; border-radius: min(var(--ice-r), var(--ice-r) * .5 + 3px); background: none; color: inherit; font: inherit; font-size: var(--ice-text);
   font-weight: 400; letter-spacing: -.01em; text-align: start; cursor: pointer; transition: color .15s;
-  color: color-mix(in srgb, var(--ink) 86%, transparent);
+  color: color-mix(in srgb, var(--ice-ink, var(--ink)) 86%, transparent);
 }
 .ice-popover [role^=menuitem]:focus-visible { outline: none }
-.ice-popover [role^=menuitem] svg { flex: none; width: 16px; height: 16px; color: var(--faint) }
-.ice-popover [role^=menuitem] kbd { margin-inline-start: auto; font-family: inherit; font-size: .86em; line-height: 1; color: var(--faint) }
+.ice-popover [role^=menuitem] svg { flex: none; width: 16px; height: 16px; color: var(--ice-faint, var(--faint)) }
+.ice-popover [role^=menuitem] kbd { margin-inline-start: auto; font-family: inherit; font-size: .86em; line-height: 1; color: var(--ice-faint, var(--faint)) }
 .ice-popover :is([role=menuitemradio],[role=menuitemcheckbox])::after {
   content: ""; margin-inline-start: auto; width: 14px; height: 8px; flex: none;
   border: solid currentColor; border-width: 0 0 2px 2px; rotate: -45deg; translate: 0 -2px;
   opacity: 0; scale: .6; transition: opacity .15s, scale .2s var(--ice-ease-out);
 }
-.ice-popover [aria-checked=true]::after { opacity: 1; scale: 1; color: var(--mark, var(--accent)) }
-.ice-popover [aria-checked=true], .ice-popover [role^=menuitem]:is(:hover, :focus-visible) { color: var(--ink) }
+.ice-popover [aria-checked=true]::after { opacity: 1; scale: 1; color: var(--ice-mark, var(--mark, var(--ice-accent, var(--accent)))) }
+.ice-popover [aria-checked=true], .ice-popover [role^=menuitem]:is(:hover, :focus-visible) { color: var(--ice-ink, var(--ink)) }
 .ice-popover [aria-checked=true] { font-weight: 500 }
 /* A destructive item: red text, and a red wash under the pointer. */
 .ice-popover [role=menuitem][data-ice-danger] { color: var(--ice-danger, #E5484D) }
 .ice-popover [role=menuitem][data-ice-danger]:is(:hover, :focus-visible) { color: var(--ice-danger, #E5484D) }
-.ice-popover :is([role=separator], hr) { border: 0; height: 1px; margin: 3px 6px; background: var(--line) }
-.ice-popover .ice-highlight { --ice-highlight: color-mix(in srgb, var(--ink) 6%, transparent); --ice-highlight-radius: min(var(--ice-r), var(--ice-r) * .75 + 1.5px) }
+.ice-popover :is([role=separator], hr) { border: 0; height: 1px; margin: 3px 6px; background: var(--ice-line, var(--line)) }
+.ice-popover .ice-highlight { --ice-highlight: color-mix(in srgb, var(--ice-ink, var(--ink)) 6%, transparent); --ice-highlight-radius: min(var(--ice-r), var(--ice-r) * .75 + 1.5px) }
+
+/* On a phone the same panel is a drawer (presets.js, isDrawer): it stands on the bottom edge, or on the keyboard, and what scrolls scrolls inside it. */
+.ice-scrim { position: fixed; z-index: 50; inset: 0; width: auto; height: auto; margin: 0; border: 0; padding: 0; background: var(--ice-scrim, #0000007a); touch-action: none }
+/* !important: a list is as wide as its field, and says so in its style. */
+.ice-popover.ice-popover[data-side=drawer] {
+  inset: auto 0 var(--ice-drawer-up, 0px); box-sizing: border-box; width: auto !important; min-width: 0 !important; max-width: none;
+  max-height: min(70dvh, var(--ice-drawer-room, 100dvh) - 24px); min-height: min(var(--ice-drawer-min, 0px), var(--ice-drawer-room, 100dvh) - 24px);
+  --ice-drawer-pad: 8px; padding: 0 var(--ice-drawer-pad) calc(10px + env(safe-area-inset-bottom, 0px)); overscroll-behavior: contain;
+  border-width: 1px 0 0; border-radius: calc(var(--ice-r-pane) + 4px) calc(var(--ice-r-pane) + 4px) 0 0; box-shadow: 0 -18px 40px -24px var(--ice-shade, var(--shade, #0003));
+}
+.ice-handle { position: sticky; z-index: 2; top: 0; flex: none; display: grid; place-items: center; height: 22px; margin: 0 calc(-1 * var(--ice-drawer-pad)); touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none }
+.ice-handle::before { content: ""; width: 34px; height: 4px; border-radius: 2px; background: var(--ice-idle, var(--idle)) }
+.ice-popover[data-long] > .ice-handle { background: linear-gradient(var(--ice-pop, var(--pop, var(--ice-panel, var(--panel)))) 60%, transparent) }
+.ice-popover.ice-popover[data-side=drawer] [role^=menuitem] { min-height: 46px; gap: 12px; padding: 0 12px; font-size: max(16px, var(--ice-text)) }
+.ice-popover.ice-popover[data-side=drawer] [role^=menuitem] :is(svg, [data-ice-icon]) { width: 20px; height: 20px; font-size: 20px }
+.ice-popover[data-side=drawer] :is([role=separator], hr) { margin: 5px 12px }
 
 /* Tabs. A choice of one that is not a tab, a theme or a size, is role="radiogroup" with role="radio" and looks the same. */
 .ice-tabs {
   box-shadow: var(--ice-track-shadow, none);
-  display: inline-flex; gap: 2px; padding: 3px; border-radius: min(var(--ice-r) * 1.4, var(--ice-r) * .5 + 5px); background: var(--wash);
+  display: inline-flex; gap: 2px; padding: 3px; border-radius: min(var(--ice-r) * 1.4, var(--ice-r) * .5 + 5px); background: var(--ice-wash, var(--wash));
   max-width: 100%; overflow-x: auto; scrollbar-width: none;
 }
 .ice-tabs > :is([role=tab], [role=radio]) {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
   height: max(30px, var(--ice-text) * 2.14); gap: 7px; padding: 0 12px; border: 0; border-radius: min(var(--ice-r), var(--ice-r) * .25 + 4.5px); background: none; flex: none;
-  color: var(--faint); font: inherit; font-size: calc(var(--ice-text) - 1px); font-weight: 500; cursor: pointer; transition: color .2s ease-out;
+  color: var(--ice-faint, var(--faint)); font: inherit; font-size: calc(var(--ice-text) - 1px); font-weight: 500; cursor: pointer; transition: color .2s ease-out;
 }
-.ice-tabs > :is([aria-selected=true], [aria-checked=true]), .ice-tabs > :is([role=tab], [role=radio]):hover { color: var(--ink) }
+.ice-tabs > :is([aria-selected=true], [aria-checked=true]), .ice-tabs > :is([role=tab], [role=radio]):hover { color: var(--ice-ink, var(--ink)) }
 /* Before the script comes, or without it. */
-.ice-tabs:not(.ice-highlighted, [data-ice-tabs=line]) > :is([aria-selected=true], [aria-checked=true]) { background: var(--ice-raised-fill, var(--surface, var(--panel))) }
+.ice-tabs:not(.ice-highlighted, [data-ice-tabs=line]) > :is([aria-selected=true], [aria-checked=true]) { background: var(--ice-raised-fill, var(--ice-surface, var(--surface, var(--ice-panel, var(--panel))))) }
 .ice-tabs > :is([role=tab], [role=radio]):disabled { opacity: .45; pointer-events: none }
-.ice-tabs > :is([role=tab], [role=radio]):focus-visible { outline: 2px solid var(--focus); outline-offset: -2px }
+.ice-tabs > :is([role=tab], [role=radio]):focus-visible { outline: 2px solid var(--ice-focus, var(--focus)); outline-offset: -2px }
 .ice-tabs .ice-highlight {
-  --ice-highlight: var(--ice-raised-fill, var(--surface, var(--panel))); --ice-highlight-radius: min(var(--ice-r), var(--ice-r) * .25 + 4.5px);
+  --ice-highlight: var(--ice-raised-fill, var(--ice-surface, var(--surface, var(--ice-panel, var(--panel))))); --ice-highlight-radius: min(var(--ice-r), var(--ice-r) * .25 + 4.5px);
   box-shadow: var(--ice-raised-shadow, 0 0 0 .5px #0000000a, 0 1px 2px #00000012, 0 2px 8px #0000000a);
+}
+/* A row that scrolls sideways fades at the edge that hides something. The scroll itself drives it: no script, and no fade while everything fits.
+   Where a browser cannot, the row looks as before. data-ice-fade does the same for a row of the page. */
+@property --ice-fade-start { syntax: "<length>"; inherits: false; initial-value: 0px }
+@property --ice-fade-end { syntax: "<length>"; inherits: false; initial-value: 0px }
+@keyframes ice-fade { from { --ice-fade-start: 0px; --ice-fade-end: 28px } 12%, 88% { --ice-fade-start: 28px; --ice-fade-end: 28px } to { --ice-fade-start: 28px; --ice-fade-end: 0px } }
+:where([data-ice-fade]) { overflow-x: auto; scrollbar-width: none }
+@supports (animation-timeline: scroll()) {
+  .ice-tabs, [data-ice-fade] {
+    /* !important: a page that shortens every animation for those who asked for less motion would leave both edges in the middle. Nothing moves here by itself. */
+    --ice-fade-to: to right; animation: ice-fade linear both; animation-duration: auto !important; animation-timeline: scroll(self inline);
+    -webkit-mask-image: linear-gradient(var(--ice-fade-to), #0000, #000 var(--ice-fade-start), #000 calc(100% - var(--ice-fade-end)), #0000);
+    mask-image: linear-gradient(var(--ice-fade-to), #0000, #000 var(--ice-fade-start), #000 calc(100% - var(--ice-fade-end)), #0000);
+  }
+  :is(.ice-tabs, [data-ice-fade]):dir(rtl) { --ice-fade-to: to left }
 }
 
 /* A trailing number. */
-.ice-tabs > :is([role=tab], [role=radio]) > small { font-size: .9em; font-variant-numeric: tabular-nums; color: var(--faint) }
+.ice-tabs > :is([role=tab], [role=radio]) > small { font-size: .9em; font-variant-numeric: tabular-nums; color: var(--ice-faint, var(--faint)) }
 /* data-ice-tabs="line": the sections of a page, a level above the switches in it. The mark runs along one line. */
-.ice-tabs[data-ice-tabs=line] { display: flex; gap: 24px; padding: 0; border-radius: 0; background: none; box-shadow: inset 0 -1px var(--line) }
+.ice-tabs[data-ice-tabs=line] { display: flex; gap: 24px; padding: 0; border-radius: 0; background: none; box-shadow: inset 0 -1px var(--ice-line, var(--line)) }
 .ice-tabs[data-ice-tabs=line] > :is([role=tab], [role=radio]) { height: 40px; padding: 0; border-radius: 4px; font-size: var(--ice-text) }
 /* The gap belongs to the tabs around it: no dead zone between two names. */
 .ice-tabs[data-ice-tabs=line] > :is([role=tab], [role=radio])::before { content: ""; position: absolute; inset: 0 -12px }
 .ice-tabs[data-ice-tabs=line] > .ice-highlight { background: none; box-shadow: none; border-radius: 0; outline: none }
-.ice-tabs[data-ice-tabs=line] > .ice-highlight::after { content: ""; position: absolute; inset: auto 0 0; height: 2px; border-radius: 2px 2px 0 0; background: var(--mark, var(--accent)) }
+.ice-tabs[data-ice-tabs=line] > .ice-highlight::after { content: ""; position: absolute; inset: auto 0 0; height: 2px; border-radius: 2px 2px 0 0; background: var(--ice-mark, var(--mark, var(--ice-accent, var(--accent)))) }
 @media (forced-colors: active) { .ice-tabs[data-ice-tabs=line] > .ice-highlight::after { background: Highlight } }
 @media (pointer: coarse) { .ice-tabs[data-ice-tabs=line] > :is([role=tab], [role=radio]) { height: 46px } }
 
@@ -93,12 +124,12 @@
 /* A stack, newest in front. Older toasts sit behind it, 10 px higher and 5 % smaller each, cut to the front
    toast's height and blank, so no half-covered text shows. Hover or focus fans them out upwards. */
 .ice-toast {
-  --lift: calc(var(--i, 0) * 10px);
-  grid-area: 1 / 1; position: relative; z-index: calc(10 - var(--i, 0));
-  translate: 0 calc(-1 * var(--lift)); scale: calc(1 - var(--i, 0) * .05); transform-origin: 50% 0;
+  --ice-toast-lift: calc(var(--ice-toast-i, 0) * 10px);
+  grid-area: 1 / 1; position: relative; z-index: calc(10 - var(--ice-toast-i, 0));
+  translate: 0 calc(-1 * var(--ice-toast-lift)); scale: calc(1 - var(--ice-toast-i, 0) * .05); transform-origin: 50% 0;
   transition: translate .45s cubic-bezier(.16, 1, .3, 1), scale .45s cubic-bezier(.16, 1, .3, 1), opacity .25s ease-out;
   display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; pointer-events: auto;
-  border: 1px solid var(--hair, var(--line)); border-radius: 12px; background: var(--pop, var(--panel)); color: var(--ink);
+  border: 1px solid var(--ice-hair, var(--hair, var(--ice-line, var(--line)))); border-radius: 12px; background: var(--ice-pop, var(--pop, var(--ice-panel, var(--panel)))); color: var(--ice-ink, var(--ink));
   font-size: var(--ice-text, 14px); line-height: 1.35;
   box-shadow: 0 0 0 .5px #00000008, 0 12px 32px -12px #00000045, 0 3px 10px -6px #00000024;
 }
@@ -109,23 +140,23 @@
 .ice-toast > * { transition: opacity .2s ease-out }
 .ice-toast:not([data-front]) > * { opacity: 0 }
 .ice-toast[data-deep] { opacity: 0 }
-.ice-toasts:is(:hover, :focus-within) .ice-toast { --lift: var(--y, 0px); scale: 1; height: auto; opacity: 1 }
+.ice-toasts:is(:hover, :focus-within) .ice-toast { --ice-toast-lift: var(--ice-toast-y, 0px); scale: 1; height: auto; opacity: 1 }
 .ice-toasts:is(:hover, :focus-within) .ice-toast > * { opacity: 1 }
 /* Bridges the gap above each toast, so the stack stays open while the pointer moves between them. */
 .ice-toast::before { content: ""; position: absolute; inset: auto 0 100%; height: 10px }
 .still .ice-toast, .still .ice-toast > * { transition: none }
 @media (prefers-reduced-motion: reduce) { .ice-toast, .ice-toast > * { transition: none } }
-.ice-toast > svg { flex: none; margin-top: 1px; color: var(--faint) }
-.ice-toast[data-tone=success] > svg { color: var(--label, var(--ink)) }
+.ice-toast > svg { flex: none; margin-top: 1px; color: var(--ice-faint, var(--faint)) }
+.ice-toast[data-tone=success] > svg { color: var(--ice-label, var(--label, var(--ice-ink, var(--ink)))) }
 .ice-toast[data-tone=error] > svg { color: #E5484D }
 .ice-toast > div { flex: 1; display: grid; gap: 2px; min-width: 0 }
 .ice-toast strong { font-weight: 600 }
-.ice-toast span { color: var(--faint) }
+.ice-toast span { color: var(--ice-faint, var(--faint)) }
 .ice-toast strong + span { font-size: max(13px, var(--ice-text, 14px) - 1px) }
 .ice-toast > div > span:only-child { color: inherit }
 .ice-toast > button {
   flex: none; align-self: center; height: 28px; padding: 0 10px; border: 0; border-radius: 8px;
-  background: var(--wash); color: var(--ink); font: inherit; font-size: calc(var(--ice-text, 14px) - 1px); font-weight: 600; cursor: pointer;
+  background: var(--ice-wash, var(--wash)); color: var(--ice-ink, var(--ink)); font: inherit; font-size: calc(var(--ice-text, 14px) - 1px); font-weight: 600; cursor: pointer;
 }
 
 /* Disclosure: height is animated by presets.js; the open state needs no extra style. */
