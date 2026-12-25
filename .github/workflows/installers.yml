@@ -10,6 +10,7 @@ on:
       - 'desktop/src-tauri/dmg/**'
       - 'desktop/src-tauri/tauri*.conf.json'
       - 'scripts/check-windows-*.ps1'
+      - 'scripts/collect-windows-runtime.sh'
       - 'scripts/check-macos-dmg.sh'
       - '.github/workflows/installers.yml'
   workflow_dispatch:
@@ -55,11 +56,14 @@ jobs:
           mkdir -p desktop/src-tauri/target/release desktop/dist
           cp "portable/SoundCloud Mod.exe" desktop/src-tauri/target/release/soundcloud-desktop.exe
           cp "portable/SoundCloud Mod.exe" desktop/src-tauri/target/release/SoundCloud-Mod.exe
+      - name: Collect the Visual C++ files
+        shell: bash
+        run: scripts/collect-windows-runtime.sh
       - name: Build the installer
         working-directory: desktop
         shell: bash
         run: |
-          node_modules/.bin/tauri bundle --bundles nsis --config "$CONFIG"
+          node_modules/.bin/tauri bundle --bundles nsis --config "$CONFIG" --config src-tauri/nsis/runtime.conf.json
           ls -l src-tauri/target/release/bundle/nsis
       - name: Walk through it
         shell: pwsh

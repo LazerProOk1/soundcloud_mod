@@ -88,7 +88,7 @@ jobs:
       matrix:
         include:
           - platform: windows-latest
-            args: "--bundles nsis,msi"
+            args: "--bundles nsis,msi --config src-tauri/nsis/runtime.conf.json"
             job_name: windows
           - platform: ubuntu-22.04
             args: "--bundles deb,appimage,rpm"
@@ -133,6 +133,12 @@ jobs:
         working-directory: desktop
         run: pnpm install --frozen-lockfile
 
+      # The program of the lyrics by voice runs a library that needs them.
+      - name: Collect the Visual C++ files
+        if: matrix.job_name == 'windows'
+        shell: bash
+        run: scripts/collect-windows-runtime.sh
+
       - name: Build Tauri
         uses: tauri-apps/tauri-action@v0
         with:
@@ -152,6 +158,7 @@ jobs:
             Select-Object -First 1
           if (-not $exe) { throw "Release executable not found" }
           Copy-Item $exe.FullName "$portableDir/SoundCloud Mod.exe"
+          Copy-Item desktop/src-tauri/windows-runtime/*.dll $portableDir
           @"
           SoundCloud Mod v$version (Windows x64 Portable)
           ===============================================
