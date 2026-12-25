@@ -27,7 +27,7 @@ import {
 /** Nobody waits longer than this for a server while there is something to show. */
 const SOON_MS = 4_000;
 /** Songs with a common name have a hundred namesakes. */
-const MOST_NAMESAKES = 12;
+export const MOST_NAMESAKES = 12;
 
 const soon = <T>(answer: Promise<T>, otherwise: T): Promise<T> =>
   Promise.race([answer, new Promise<T>((resolve) => setTimeout(resolve, SOON_MS, otherwise))]);
@@ -64,6 +64,20 @@ const hear = (
 export async function placeByTaps(track: Track, text: LyricsResult, taps: Tap[]) {
   const file = await getCacheInfo(track.urn);
   return file ? ((await hear(file.path, track, text, { taps }))[0] ?? null) : null;
+}
+
+/** The best place of a text; null while the track is not on the disk or the voice says nothing. */
+export async function placeOf(track: Track, text: LyricsResult, own: boolean) {
+  const file = text.synced && (await getCacheInfo(track.urn));
+  if (!file) return null;
+  // The other releases of this song say nothing about one that only has the same name.
+  const versions = own
+    ? await soon(
+        versionsFor(track).catch(() => []),
+        [],
+      )
+    : [];
+  return (await hear(file.path, track, text, { versions }))[0] ?? null;
 }
 
 /** A text and all places it may stand at, the best first. */
@@ -142,12 +156,7 @@ export async function otherLyrics(
 ): Promise<Placed<LyricsResult> | 'all' | 'none'> {
   const before = [...(seen.get(track.urn) ?? []), shown];
   seen.set(track.urn, before);
-  const [file, versions, byTitle, ...answers] = await Promise.all([
-    getCacheInfo(track.urn),
-    soon(
-      versionsFor(track).catch(() => []),
-      [],
-    ),
+  const [byTitle, ...answers] = await Promise.all([
     soon(
       askByTitle(track).catch(() => ({ own: [], others: [] })),
       { own: [], others: [] },
@@ -160,11 +169,13 @@ export async function otherLyrics(
     ...byTitle.others.slice(0, MOST_NAMESAKES).map((text) => ({ text, own: false })),
   ];
   const offers = await Promise.all(
-    texts.map(async ({ text, own }): Promise<Offered<LyricsResult>> => {
-      const near = own ? { versions } : {};
-      const places = file && text.synced ? await hear(file.path, track, text, near) : [];
-      return { text, own, place: places[0] ?? null };
-    }),
+    texts.map(
+      async ({ text, own }): Promise<Offered<LyricsResult>> => ({
+        text,
+        own,
+        place: await placeOf(track, text, own),
+      }),
+    ),
   );
   signal.throwIfAborted();
   const next = offers

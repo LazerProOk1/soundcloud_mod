@@ -2,7 +2,7 @@ import { fetch } from '@tauri-apps/plugin-http';
 import { fetchWithTimeout } from './api-client';
 import { type LyricLine, type LyricsResult, parseLRC, WORDLESS } from './lyrics';
 import { usualLength, type Version } from './lyrics-agree';
-import { pickByDuration, sameTimes, timedLines } from './lyrics-pick';
+import { pickByDuration, richness, sameTimes, timedLines } from './lyrics-pick';
 import {
   isSameSong,
   isWordless,
@@ -12,6 +12,7 @@ import {
   sameArtist,
   sameTitle,
 } from './same-song';
+import type { Wanted } from './song-hits';
 import { isRepaced } from './track-variants';
 
 const BASE = 'https://lrclib.net/api';
@@ -68,10 +69,9 @@ export async function lrclibGet(
 }
 
 /** Rejects when the server gives no answer: that says nothing about the song. */
-async function ask(artist: string, title: string): Promise<LrclibTrack[]> {
-  const q = `${leadArtist(artist)} ${plainTitle(title)}`.trim();
+async function request(params: Record<string, string>): Promise<LrclibTrack[]> {
   const res = await fetchWithTimeout(
-    `${BASE}/search?q=${encodeURIComponent(q)}`,
+    `${BASE}/search?${new URLSearchParams(params)}`,
     { headers: { 'Lrclib-Client': 'SoundCloud-Mod/1.3' }, connectTimeout: 5000 },
     12_000,
   );
@@ -79,6 +79,9 @@ async function ask(artist: string, title: string): Promise<LrclibTrack[]> {
   // Anyone can add a text there: one entry without names must not end the whole search.
   return ((await res.json()) as LrclibTrack[]).filter((hit) => hit.trackName && hit.artistName);
 }
+
+const ask = (artist: string, title: string) =>
+  request({ q: `${leadArtist(artist)} ${plainTitle(title)}`.trim() });
 
 const search = (artist: string, title: string) => ask(artist, title).catch(() => []);
 
@@ -158,6 +161,31 @@ export async function lrclibByTitle(
     return [...versionsOf(some), ...plain.filter((text) => text !== null)];
   };
   return { own: texts(true), others: texts(false) };
+}
+
+/**
+ * Every text under a title as the listener typed it, whoever sings the song. One answer has room for
+ * twenty entries, mostly copies of the best known song, so the artist is asked for as well when there
+ * is one. Rejects when the server gives no answer at all.
+ */
+export async function lrclibSongs({ title, artist }: Wanted) {
+  const answers = await Promise.allSettled([
+    ...(artist ? [request({ q: `${leadArtist(artist)} ${title}` })] : []),
+    request({ track_name: title }),
+    request({ q: title }),
+  ]);
+  const hits = answers.flatMap((answer) => (answer.status === 'fulfilled' ? answer.value : []));
+  if (answers.every(({ status }) => status === 'rejected')) throw new Error('lrclib is silent');
+  const found = new Map<number, ReturnType<typeof songOf>>();
+  for (const hit of hits) found.set(hit.id, found.get(hit.id) ?? songOf(hit));
+  return [...found.values()].filter((song) => song !== null);
+}
+
+function songOf(hit: LrclibTrack) {
+  const text = toResult(hit);
+  if (!text || !richness(text)) return null;
+  const { trackName: title, artistName: artist } = hit;
+  return { id: String(hit.id), title, artist, seconds: text.duration, text };
 }
 
 /** What the same song is called elsewhere: uploads carry names that no other server knows. */

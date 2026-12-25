@@ -57,6 +57,7 @@ import { CoverFlow } from './lyrics/CoverFlow';
 import { LyricsTuner } from './lyrics/LyricsTuner';
 import { PanelMenu } from './lyrics/PanelMenu';
 import { SyncedLyrics } from './lyrics/SyncedLyrics';
+import { TextSearch } from './lyrics/TextSearch';
 import { TrackVideo } from './lyrics/TrackVideo';
 import { type LyricsState, useLyrics } from './lyrics/useLyrics';
 import { useOwnVideo } from './lyrics/useOwnVideo';
@@ -365,67 +366,6 @@ const PlainLyrics = React.memo(({ text, improving }: { text: string; improving: 
   );
 });
 
-/* ── Manual search edit panel ─────────────────────────────── */
-
-const ManualSearchPanel = React.memo(
-  ({
-    initialArtist,
-    initialTitle,
-    onCancel,
-    onSubmit,
-  }: {
-    initialArtist: string;
-    initialTitle: string;
-    onCancel: () => void;
-    onSubmit: (artist: string, title: string) => void;
-  }) => {
-    const { t } = useTranslation();
-    const [artist, setArtist] = useState(initialArtist);
-    const [title, setTitle] = useState(initialTitle);
-
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center gap-4 px-12 animate-fade-in-up">
-        <h3 className="text-white/80 font-bold mb-2">{t('track.manualSearch')}</h3>
-        <input
-          value={artist}
-          onChange={(e) => setArtist(e.target.value)}
-          placeholder="Artist"
-          autoFocus
-          className="w-full max-w-[280px] ui-card px-4 py-2.5 rounded-xl text-white text-[14px] outline-none focus-visible:ring-1 focus-visible:ring-white/25 placeholder:text-white/30"
-        />
-        <input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Title"
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && artist.trim() && title.trim()) {
-              onSubmit(artist.trim(), title.trim());
-            }
-          }}
-          className="w-full max-w-[280px] ui-card px-4 py-2.5 rounded-xl text-white text-[14px] outline-none focus-visible:ring-1 focus-visible:ring-white/25 placeholder:text-white/30"
-        />
-        <div className="flex gap-3 mt-4">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="px-5 py-2 rounded-full ui-icon text-[13px] font-medium text-white/62 hover:text-white cursor-pointer"
-          >
-            {t('common.back')}
-          </button>
-          <button
-            type="button"
-            disabled={!artist.trim() || !title.trim()}
-            onClick={() => onSubmit(artist.trim(), title.trim())}
-            className="px-6 py-2 rounded-full bar-control text-[13px] font-bold text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            {t('track.search')}
-          </button>
-        </div>
-      </div>
-    );
-  },
-);
-
 /* ── Resizable split divider ──────────────────────────────── */
 
 const SplitDivider = React.memo(
@@ -526,16 +466,7 @@ const LyricsPane = React.memo(({ track, lyrics }: { track: Track; lyrics: Lyrics
   const { t } = useTranslation();
   const wordMode = useSettingsStore((s) => s.lyricsWordMode);
 
-  if (lyrics.searching) {
-    return (
-      <ManualSearchPanel
-        initialArtist={lyrics.guess.artist}
-        initialTitle={lyrics.guess.title}
-        onCancel={lyrics.stopSearch}
-        onSubmit={(artist, title) => lyrics.search({ artist, title })}
-      />
-    );
-  }
+  if (lyrics.searching) return <TextSearch track={track} lyrics={lyrics} />;
   if (lyrics.loading) {
     return (
       <div className="lyrics-wait" role="status" aria-label={t('track.lyricsLoading')}>

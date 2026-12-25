@@ -35,7 +35,7 @@ export const timedLines = <T extends { time: number }>(
     ? lines
     : null;
 
-interface Timed {
+export interface Timed {
   plain: string | null;
   synced: { time: number; text: string; words?: unknown[] }[] | null;
 }

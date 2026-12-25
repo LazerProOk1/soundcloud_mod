@@ -30,9 +30,6 @@ for (const [i,t] of tracks.entries()) {
   q.setQueryData(lyricsQueryKey(t), i===2 ? null : i===3 ? {source:'lrclib',plain:'Plain lyrics',synced:null}
     : {source:'lrclib',plain:null,synced:parseLRC(lines)});
 }
-q.setQueryData(['lyrics','search','Fixture Artist','Replacement',30000], {
-  source:'lrclib', synced:parseLRC('[00:00.00]<00:00.00>Replacement <00:01.00>verse'), plain:null,
-});
 usePlayerStore.getState().setQueue(tracks);
 usePlayerStore.getState().playFromQueue(0);
 window.testNativeEnded = async () => {

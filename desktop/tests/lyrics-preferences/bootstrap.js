@@ -1,7 +1,26 @@
 // Test entry only. Install the real Tauri mock boundary before audio.ts registers handlers.
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 mockWindows('main');
-mockIPC((cmd) => {
+
+// The only server that answers is the open lyrics base, and it knows one song.
+const SONG = [{ id: 1, trackName: 'Replacement', artistName: 'Someone Else', duration: 30,
+  syncedLyrics: '[00:00.00]<00:00.00>Replacement <00:01.00>verse' }];
+const answers = [];
+const http = {
+  fetch: ({ clientConfig: { url } }) => {
+    const known = /lrclib.*\/search\?/.test(url) && url.includes('Replacement');
+    return answers.push({ url, body: JSON.stringify(known ? SONG : []) }) - 1;
+  },
+  fetch_send: ({ rid }) => ({ rid, url: answers[rid].url, status: 200, statusText: '',
+    headers: [['content-type', 'application/json']] }),
+  fetch_read_body: ({ rid }) => {
+    const { body } = answers[rid];
+    answers[rid].body = null;
+    return body ? [...new TextEncoder().encode(body), 0] : [1];
+  },
+};
+mockIPC((cmd, args) => {
+  if (cmd.startsWith('plugin:http|')) return http[cmd.split('|')[1]]?.(args) ?? null;
   if (cmd === 'track_get_cache_info') return { path: '/synthetic/track', quality: 'sq', source: 'storage' };
   if (cmd === 'audio_load_file') return { duration_secs: 30 };
   if (cmd === 'track_list_cached') return [];

@@ -9,7 +9,7 @@ NAMES = {
     'ru': dict(menu='Настройки текста и видео', words='По словам', restore='Вернуть исходный текст',
                other='Искать по названию', close='Закрыть текст'),
     'en': dict(menu='Lyrics and video settings', words='Word by word', restore='Restore original',
-               other='Search by name', close='Close lyrics'),
+               other='Search by title', close='Close lyrics'),
 }
 
 

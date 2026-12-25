@@ -25,8 +25,9 @@ with sync_playwright() as pw:
         assert saved['uiScale'] == 95
         # A manual lookup on the current song must not demote animation or leak source lines.
         panel.menu().get_by_role('button', name=panel.names['other']).click()
-        page.get_by_placeholder('Title').fill('Replacement')
-        page.get_by_role('button',name='Search', exact=True).last.click()
+        # The title alone is enough: the song is of another artist.
+        page.get_by_role('combobox', name='Song title').fill('Replacement')
+        page.get_by_role('option', name='Someone Else').click()
         expect(panel.line('Replacement verse')).to_be_visible()
         panel.expect_words(True)
         # Delay only the external File API. The stale promise resolves after Next.
