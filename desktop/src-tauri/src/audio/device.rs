@@ -40,7 +40,7 @@ impl OutputSink {
     fn open(
         device: &cpal::Device,
         channels: Option<NonZeroU16>,
-        on_error: impl FnMut(cpal::StreamError) + Send + 'static,
+        on_error: impl FnMut(cpal::Error) + Send + 'static,
     ) -> Result<Self, String> {
         let default = device
             .default_output_config()
@@ -56,18 +56,18 @@ impl OutputSink {
         };
         let (mixer, source) = mixer(channels, rate);
         let stream = match default.sample_format() {
-            cpal::SampleFormat::F32 => build::<f32>(device, &config, source, on_error),
-            cpal::SampleFormat::F64 => build::<f64>(device, &config, source, on_error),
-            cpal::SampleFormat::I8 => build::<i8>(device, &config, source, on_error),
-            cpal::SampleFormat::I16 => build::<i16>(device, &config, source, on_error),
-            cpal::SampleFormat::I24 => build::<cpal::I24>(device, &config, source, on_error),
-            cpal::SampleFormat::I32 => build::<i32>(device, &config, source, on_error),
-            cpal::SampleFormat::I64 => build::<i64>(device, &config, source, on_error),
-            cpal::SampleFormat::U8 => build::<u8>(device, &config, source, on_error),
-            cpal::SampleFormat::U16 => build::<u16>(device, &config, source, on_error),
-            cpal::SampleFormat::U24 => build::<cpal::U24>(device, &config, source, on_error),
-            cpal::SampleFormat::U32 => build::<u32>(device, &config, source, on_error),
-            cpal::SampleFormat::U64 => build::<u64>(device, &config, source, on_error),
+            cpal::SampleFormat::F32 => build::<f32>(device, config, source, on_error),
+            cpal::SampleFormat::F64 => build::<f64>(device, config, source, on_error),
+            cpal::SampleFormat::I8 => build::<i8>(device, config, source, on_error),
+            cpal::SampleFormat::I16 => build::<i16>(device, config, source, on_error),
+            cpal::SampleFormat::I24 => build::<cpal::I24>(device, config, source, on_error),
+            cpal::SampleFormat::I32 => build::<i32>(device, config, source, on_error),
+            cpal::SampleFormat::I64 => build::<i64>(device, config, source, on_error),
+            cpal::SampleFormat::U8 => build::<u8>(device, config, source, on_error),
+            cpal::SampleFormat::U16 => build::<u16>(device, config, source, on_error),
+            cpal::SampleFormat::U24 => build::<cpal::U24>(device, config, source, on_error),
+            cpal::SampleFormat::U32 => build::<u32>(device, config, source, on_error),
+            cpal::SampleFormat::U64 => build::<u64>(device, config, source, on_error),
             other => return Err(format!("unsupported sample format {other}")),
         }
         .map_err(|e| e.to_string())?;
@@ -90,10 +90,10 @@ fn buffer_frames(rate: u32) -> u32 {
 
 fn build<T: SizedSample + FromSample<f32>>(
     device: &cpal::Device,
-    config: &cpal::StreamConfig,
+    config: cpal::StreamConfig,
     mut source: MixerOutput,
-    on_error: impl FnMut(cpal::StreamError) + Send + 'static,
-) -> Result<cpal::Stream, cpal::BuildStreamError> {
+    on_error: impl FnMut(cpal::Error) + Send + 'static,
+) -> Result<cpal::Stream, cpal::Error> {
     device.build_output_stream::<T, _, _>(
         config,
         move |data, _| {
@@ -104,6 +104,13 @@ fn build<T: SizedSample + FromSample<f32>>(
         on_error,
         None,
     )
+}
+
+/// cpal also reports what an open stream survives: a late buffer, or the system moving it to another
+/// output. Opening the output again for those would cut the song for nothing.
+fn ends_the_stream(kind: cpal::ErrorKind) -> bool {
+    use cpal::ErrorKind::{DeviceChanged, RealtimeDenied, Xrun};
+    !matches!(kind, DeviceChanged | RealtimeDenied | Xrun)
 }
 
 pub fn open_device_sink(
@@ -140,6 +147,9 @@ pub fn open_device_sink(
             let sent = AtomicBool::new(false);
             OutputSink::open(&device, channels, move |err| {
                 eprintln!("[audio] stream error: {err}");
+                if !ends_the_stream(err.kind()) {
+                    return;
+                }
                 err_flag.store(true, Ordering::Relaxed);
                 if !sent.swap(true, Ordering::Relaxed) {
                     tx.send(AudioThreadCmd::Reconnect).ok();
@@ -478,6 +488,15 @@ mod tests {
         assert_eq!(buffer_frames(48_000), 2048);
         assert_eq!(buffer_frames(96_000), 4096);
         assert_eq!(buffer_frames(8_000), 512);
+    }
+
+    #[test]
+    fn a_late_buffer_does_not_open_the_output_again() {
+        use cpal::ErrorKind;
+        assert!(!ends_the_stream(ErrorKind::Xrun));
+        assert!(!ends_the_stream(ErrorKind::DeviceChanged));
+        assert!(ends_the_stream(ErrorKind::DeviceNotAvailable));
+        assert!(ends_the_stream(ErrorKind::StreamInvalidated));
     }
 
     #[test]

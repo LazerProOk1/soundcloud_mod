@@ -93,8 +93,6 @@ pub fn start_media_controls(app: &AppHandle) {
                         cover_url,
                         duration_secs,
                     }) => {
-                        #[cfg(target_os = "macos")]
-                        let cover_url = cover_url.and_then(|url| local_cover(&handle, &url));
                         controls
                             .set_metadata(SmtcMetadata {
                                 title: Some(&title),
@@ -143,47 +141,4 @@ pub fn start_media_controls(app: &AppHandle) {
             }
         })
         .expect("failed to spawn media-controls thread");
-}
-
-/// souvlaki hands the cover URL straight to `NSImage initWithContentsOfURL:` and then messages
-/// the result without a nil check, so any cover macOS cannot load (a proxied URL, a 404, an
-/// unsupported format) aborts the app. Download it first and pass a local file only when the
-/// bytes are an image NSImage reads; otherwise the track simply shows no artwork.
-#[cfg(target_os = "macos")]
-fn local_cover(app: &AppHandle, url: &str) -> Option<String> {
-    let bytes = tauri::async_runtime::block_on(async {
-        // A stalled CDN must not hold back the media keys served by this thread.
-        let request = reqwest::Client::new().get(url).timeout(Duration::from_secs(4));
-        let resp = request.send().await.ok()?.error_for_status().ok()?;
-        resp.bytes().await.ok()
-    })?;
-    if !is_supported_image(&bytes) {
-        return None;
-    }
-    let dir = app.path().app_cache_dir().ok()?;
-    std::fs::create_dir_all(&dir).ok()?;
-    let path = dir.join("now-playing-cover");
-    std::fs::write(&path, &bytes).ok()?;
-    Some(format!("file://{}", path.to_str()?))
-}
-
-#[cfg(any(target_os = "macos", test))]
-fn is_supported_image(bytes: &[u8]) -> bool {
-    bytes.starts_with(&[0xFF, 0xD8, 0xFF])
-        || bytes.starts_with(b"\x89PNG")
-        || (bytes.len() > 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::is_supported_image;
-
-    #[test]
-    fn recognises_cover_formats() {
-        assert!(is_supported_image(&[0xFF, 0xD8, 0xFF, 0xE0]));
-        assert!(is_supported_image(b"\x89PNG\r\n\x1a\n"));
-        assert!(is_supported_image(b"RIFF\0\0\0\0WEBPVP8 "));
-        assert!(!is_supported_image(b"<html>not an image</html>"));
-        assert!(!is_supported_image(&[]));
-    }
 }

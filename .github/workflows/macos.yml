@@ -27,10 +27,6 @@ jobs:
             arch: x86_64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
-    env:
-      LIBOPUS_STATIC: '1'
-      LIBOPUS_NO_PKG: '1'
-      HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -49,12 +45,6 @@ jobs:
           workspaces: desktop/src-tauri -> target
           cache-on-failure: true
           key: macos-preview-${{ matrix.arch }}
-      - name: Locate static Opus
-        run: |
-          brew list --versions opus >/dev/null || brew install opus
-          dir="$(brew --prefix opus)/lib"
-          test -s "$dir/libopus.a"
-          echo "LIBOPUS_LIB_DIR=$dir" >> "$GITHUB_ENV"
       - name: Install locked frontend dependencies
         working-directory: desktop
         run: pnpm install --frozen-lockfile

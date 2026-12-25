@@ -18,6 +18,8 @@ use crate::audio::types::{
 };
 
 const NORMALIZATION_CACHE_VERSION: u8 = 2;
+/// Opus always decodes at this rate, whatever the recording had.
+const OPUS_RATE: u32 = 48_000;
 
 pub fn is_ogg_opus(bytes: &[u8]) -> bool {
     // OpusHead appears at byte 28 in a standard OGG Opus header page
@@ -30,7 +32,7 @@ pub fn is_ogg_opus(bytes: &[u8]) -> bool {
 
 pub(crate) struct OpusSource<R: std::io::Read + std::io::Seek> {
     reader: ogg::reading::PacketReader<R>,
-    decoder: audiopus::coder::Decoder,
+    decoder: opus::Decoder,
     channels: ChannelCount,
     buffer: Vec<f32>,
     buf_pos: usize,
@@ -67,17 +69,17 @@ impl<R: std::io::Read + std::io::Seek> OpusSource<R> {
         let ch_count = head[9];
         let pre_skip = u16::from_le_bytes([head[10], head[11]]) as usize;
         let opus_ch = if ch_count == 1 {
-            audiopus::Channels::Mono
+            opus::Channels::Mono
         } else {
-            audiopus::Channels::Stereo
+            opus::Channels::Stereo
         };
 
         reader
             .read_packet()
             .map_err(|e| format!("OGG read error: {}", e))?;
 
-        let decoder = audiopus::coder::Decoder::new(audiopus::SampleRate::Hz48000, opus_ch)
-            .map_err(|e| format!("Opus decoder error: {:?}", e))?;
+        let decoder = opus::Decoder::new(OPUS_RATE, opus_ch)
+            .map_err(|e| format!("Opus decoder error: {e}"))?;
 
         let channel_count = if ch_count == 1 { 1u16 } else { 2u16 };
 
@@ -111,7 +113,7 @@ impl<R: std::io::Read + std::io::Seek> OpusSource<R> {
                     }
                     let channels = self.channels.get() as usize;
                     let mut buf = vec![0f32; 5760 * channels];
-                    match self.decoder.decode_float(Some(&data), &mut buf, false) {
+                    match self.decoder.decode_float(&data, &mut buf, false) {
                         Ok(samples_per_ch) => {
                             let total = samples_per_ch * channels;
                             buf.truncate(total);
@@ -186,11 +188,8 @@ impl<R: std::io::Read + std::io::Seek> Source for OpusSource<R> {
                 let mut end_gp = None;
                 while let Ok(Some(pkt)) = self.reader.read_packet() {
                     if !pkt.data.is_empty() {
-                        samples += audiopus::packet::nb_samples(
-                            pkt.data.as_slice(),
-                            audiopus::SampleRate::Hz48000,
-                        )
-                        .unwrap_or(960) as u64;
+                        samples += opus::packet::get_nb_samples(&pkt.data, OPUS_RATE)
+                            .unwrap_or(960) as u64;
                     }
                     let last = pkt.last_in_page();
                     let gp = pkt.absgp_page();
@@ -210,16 +209,15 @@ impl<R: std::io::Read + std::io::Seek> Source for OpusSource<R> {
                     })
                     .unwrap_or(0);
                 let opus_ch = if self.channels.get() == 1 {
-                    audiopus::Channels::Mono
+                    opus::Channels::Mono
                 } else {
-                    audiopus::Channels::Stereo
+                    opus::Channels::Stereo
                 };
-                self.decoder =
-                    audiopus::coder::Decoder::new(audiopus::SampleRate::Hz48000, opus_ch).map_err(
-                        |_| SeekError::NotSupported {
-                            underlying_source: "opus decoder reinit failed",
-                        },
-                    )?;
+                self.decoder = opus::Decoder::new(OPUS_RATE, opus_ch).map_err(|_| {
+                    SeekError::NotSupported {
+                        underlying_source: "opus decoder reinit failed",
+                    }
+                })?;
                 self.buffer.clear();
                 self.buf_pos = 0;
                 self.pre_skip = skip_frames as usize * self.channels.get() as usize;
@@ -484,11 +482,11 @@ mod tests {
 
     /// Two seconds of quiet noise as Ogg/Opus.
     fn opus_bytes() -> Arc<[u8]> {
-        use audiopus::{coder::Encoder, Application, Channels, SampleRate};
+        use opus::{Application, Channels, Encoder};
         use ogg::PacketWriteEndInfo::{EndPage, EndStream, NormalPacket};
         const PACKETS: u64 = 100;
-        let encoder = Encoder::new(SampleRate::Hz48000, Channels::Stereo, Application::Audio)
-            .expect("encoder");
+        let mut encoder =
+            Encoder::new(OPUS_RATE, Channels::Stereo, Application::Audio).expect("encoder");
         let mut out = Vec::new();
         let mut writer = ogg::PacketWriter::new(&mut out);
         let mut head = b"OpusHead\x01\x02".to_vec();
