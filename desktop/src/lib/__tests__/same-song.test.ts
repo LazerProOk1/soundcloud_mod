@@ -68,3 +68,21 @@ test('a song has no words when nearly all its entries say so', () => {
   assert.ok(!isWordless(asked, entries(5, 0, 'Quiet Rooms (Instrumental)')), 'of a sung song');
   assert.ok(!isWordless(asked, entries(5, 0, 'Quiet Rooms', 'Somebody')), 'another artist');
 });
+
+test('an artist known abroad under another spelling', () => {
+  for (const [own, abroad] of [
+    ['Скриптонит', 'Scriptonite'],
+    ['Макс Корж', 'Max Korzh'],
+    ['Хаски', 'Husky'],
+    ['Агата Кристи', 'Agatha Christie'],
+    ['Хлеб', 'CREAM SODA, Khleb'],
+  ]) {
+    assert.ok(sameArtist(own, abroad), abroad);
+    assert.ok(sameArtist(abroad, own), own);
+  }
+  assert.ok(!sameArtist('Земфира', 'Zveri'));
+  assert.ok(!sameArtist('Баста', 'Kasta'));
+  // Two names in one script are compared letter by letter.
+  assert.ok(!sameArtist('Haski', 'Husky'));
+  assert.ok(isSameSong(song('Тает лёд', 'Грибы'), song('Тает лёд текст песни', 'Грибы')));
+});

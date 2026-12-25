@@ -31,6 +31,7 @@ export const plainTitle = (title: string) =>
   title
     .replace(/\(.*?\)|\[.*?\]/g, ' ')
     .replace(/\s(feat|ft|prod)\b.*$/iu, '')
+    .replace(/\s(текст песни|lyrics)\s*$/iu, '')
     .replace(/\s[-–—]\s.*\b(remaster(ed)?|version|edit|mix|live|mono|stereo)\b.*$/iu, '')
     .replace(/\s+/g, ' ')
     .trim() || title;
@@ -55,11 +56,43 @@ const names = (artist = '') =>
     .map((name) => key(name).replace(/y/g, 'i'))
     .filter((name) => name.length > 1);
 
+/** How many letters have to be changed, added or left out to make one word of the other. */
+function lettersApart(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (const [i, letter] of [...a].entries()) {
+    const next = [i + 1];
+    for (let j = 0; j < b.length; j++)
+      next.push(Math.min(row[j] + Number(letter !== b[j]), row[j + 1] + 1, next[j] + 1));
+    row = next;
+  }
+  return row[b.length];
+}
+
+/** A name in Latin letters roughly as it sounds: "Max" is "Maks", "Christie" ends like "Kristi". */
+const sound = (name: string) =>
+  name
+    .replace(/x/g, 'ks')
+    .replace(/ph/g, 'f')
+    .replace(/([kt])h/g, (_, letter) => (letter === 'k' ? 'h' : 't'))
+    .replace(/c(?!h)/g, 'k')
+    .replace(/(.)\1/g, '$1')
+    .replace(/e$/, '');
+
+const inCyrillic = (text = '') => /\p{Script=Cyrillic}/u.test(text);
+
 export function sameArtist(asked?: string, found?: string): boolean {
   const theirs = names(found);
+  // Artists spell their names abroad in their own way: "Скриптонит" is "Scriptonite" there.
+  const abroad = inCyrillic(asked) !== inCyrillic(found);
+  // "Баста" and "Каста" are two artists.
+  const alike = (a: string, b: string) =>
+    a[0] === b[0] && lettersApart(a, b) <= Math.min(a.length, b.length) / 4;
   return names(asked).some((a) =>
     theirs.some(
-      (b) => a === b || (Math.min(a.length, b.length) > 3 && (a.includes(b) || b.includes(a))),
+      (b) =>
+        a === b ||
+        (Math.min(a.length, b.length) > 3 && (a.includes(b) || b.includes(a))) ||
+        (abroad && alike(sound(a), sound(b))),
     ),
   );
 }
