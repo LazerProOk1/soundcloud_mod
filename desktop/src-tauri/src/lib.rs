@@ -105,7 +105,6 @@ fn set_window_corner_preference(window: tauri::WebviewWindow, round: bool) {
 }
 
 use discord::DiscordState;
-use network::server::ServerState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -198,16 +197,13 @@ pub fn run() {
                 ))
                 .ok();
 
-            let (static_port, proxy_port) = rt.block_on(network::server::start_all(wallpapers_dir));
+            let servers = rt.block_on(network::server::start_all(wallpapers_dir));
 
             std::thread::spawn(move || {
                 rt.block_on(std::future::pending::<()>());
             });
 
-            app.manage(Arc::new(ServerState {
-                static_port,
-                proxy_port,
-            }));
+            app.manage(Arc::new(servers));
             app::diagnostics::install_panic_hook(&app.handle());
             app::diagnostics::mark_session_started(&app.handle());
             app::diagnostics::start_linux_fd_monitor(&app.handle());

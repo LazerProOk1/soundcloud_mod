@@ -45,7 +45,7 @@ window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {unregisterListener(){}};
 window.__TAURI_INTERNALS__ = {
   metadata:{currentWindow:{label:'main'},currentWebview:{label:'main'}},
   transformCallback:()=>++id, unregisterCallback:()=>{}, invoke:async (cmd, a, options) => {
-    if(cmd==='get_server_ports') return [3081,3080];
+    if(cmd==='get_server_ports') return [3081,3080,'k1'];
     if(cmd==='plugin:fs|exists') return false;
     if(cmd==='plugin:window|scale_factor') return 1;
     if(cmd==='plugin:event|listen') return 42;

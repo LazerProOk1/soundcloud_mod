@@ -41,18 +41,25 @@ export const APP_VERSION = __APP_VERSION__;
 // Checks GitHub releases of this repo on start and shows the update dialog.
 export const CHECK_UPDATES = true;
 
-let _staticPort: number | null = null;
+let _staticBase: string | null = null;
 let _proxyPort: number | null = null;
+let _serverSecret = '';
 
-export function setServerPorts(staticP: number, proxy: number) {
-  _staticPort = staticP;
-  _proxyPort = proxy;
+/** The local servers answer only below a secret of this run: other pages can reach them too. */
+export function setServerPorts(staticPort: number, proxyPort: number, secret: string) {
+  _staticBase = `http://127.0.0.1:${staticPort}/${secret}`;
+  _proxyPort = proxyPort;
+  _serverSecret = secret;
 }
 
-export function getStaticPort(): number | null {
-  return _staticPort;
+export function getStaticBase(): string | null {
+  return _staticBase;
 }
 
 export function getProxyPort(): number | null {
   return _proxyPort;
+}
+
+export function getServerSecret(): string {
+  return _serverSecret;
 }

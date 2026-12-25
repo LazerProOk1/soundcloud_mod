@@ -4,7 +4,7 @@ import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import { useCachedUrnsStore } from '../stores/cached-urns';
 import { usePlayerStore } from '../stores/player';
 import { useSettingsStore } from '../stores/settings';
-import { getStaticPort } from './constants';
+import { getStaticBase } from './constants';
 import { trackedInvoke as invoke } from './diagnostics';
 import { resolveWallpaperUrl } from './wallpapers';
 
@@ -241,7 +241,7 @@ export async function removeWallpaper(name: string): Promise<void> {
 
 /** HTTP / asset URL для wallpaper по имени файла (поддерживает preset:*) */
 export function getWallpaperUrl(name: string): string | null {
-  return resolveWallpaperUrl(name, getStaticPort());
+  return resolveWallpaperUrl(name, getStaticBase());
 }
 
 /* ── Track Download ──────────────────────────────────────── */

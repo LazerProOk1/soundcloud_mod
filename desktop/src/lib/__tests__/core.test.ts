@@ -144,17 +144,18 @@ test('semver compares versions accurately', () => {
 });
 
 test('backgrounds: own pictures have an address, built-in ones a look', () => {
+  const base = 'http://127.0.0.1:9876/k1';
   assert.equal(resolveWallpaperUrl('wallpaper_123.jpg', null), null);
   assert.equal(
-    resolveWallpaperUrl('wallpaper_123.jpg', 9876),
-    'http://127.0.0.1:9876/wallpapers/wallpaper_123.jpg',
+    resolveWallpaperUrl('wallpaper_123.jpg', base),
+    'http://127.0.0.1:9876/k1/wallpapers/wallpaper_123.jpg',
   );
   // A name can never leave the folder.
   assert.equal(
-    resolveWallpaperUrl('../secret.png', 9876),
-    'http://127.0.0.1:9876/wallpapers/..%2Fsecret.png',
+    resolveWallpaperUrl('../secret.png', base),
+    'http://127.0.0.1:9876/k1/wallpapers/..%2Fsecret.png',
   );
-  assert.equal(resolveWallpaperUrl('preset:../secret.png', 9876), null);
+  assert.equal(resolveWallpaperUrl('preset:../secret.png', base), null);
   assert.equal(livingLook('preset:../secret.png'), null);
   assert.equal(livingLook('wallpaper_123.jpg'), null);
   assert.equal(livingLook(''), null);

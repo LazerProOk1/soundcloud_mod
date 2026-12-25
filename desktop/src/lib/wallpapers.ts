@@ -38,7 +38,7 @@ export const isOwnPicture = (name: string) =>
   !!name && !name.startsWith(SCENE_PREFIX) && !name.startsWith(PRESET_PREFIX);
 
 /** Where the app's own server gives out a picture of the listener. */
-export function resolveWallpaperUrl(name: string, staticPort: number | null): string | null {
-  if (!isOwnPicture(name) || !staticPort) return null;
-  return `http://127.0.0.1:${staticPort}/wallpapers/${encodeURIComponent(name)}`;
+export function resolveWallpaperUrl(name: string, staticBase: string | null): string | null {
+  if (!isOwnPicture(name) || !staticBase) return null;
+  return `${staticBase}/wallpapers/${encodeURIComponent(name)}`;
 }

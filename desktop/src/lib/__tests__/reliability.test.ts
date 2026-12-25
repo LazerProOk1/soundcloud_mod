@@ -18,7 +18,7 @@ const state = {
 const modules: Record<string, string> = {
   sonner: 'export const toast={error:()=>{}}',
   './constants':
-    'export const API_HOSTS=t.hosts, IMAGE_HOSTS=["https://covers.invalid"], getProxyPort=()=>3080',
+    'export const API_HOSTS=t.hosts, IMAGE_HOSTS=["https://covers.invalid"], getProxyPort=()=>3080, getServerSecret=()=>"k1"',
   './platform': 'export const isMac=()=>t.mac',
   '@tauri-apps/plugin-http': 'export const fetch=(...args)=>t.fetch(...args)',
   '../stores/app-status':
@@ -107,7 +107,7 @@ test('direct CDN artwork gets one native-cache retry, including attribute assign
   const cover = 'https://i1.sndcdn.com/artworks-123-large.jpg';
   img.value = cover; // setAttribute does not invoke the JS property setter
   assert.equal(img.fire('error'), true, 'component fallback must wait for the retry');
-  assert.match(img.src, /^http:\/\/scproxy-\d+\.localhost:3080\/img\//);
+  assert.match(img.src, /^http:\/\/scproxy-\d+\.localhost:3080\/k1\/img\//);
   assert.equal(JSON.parse(atob(decodeURIComponent(img.src.split('/img/')[1])))[0], cover);
   const retryUrl = img.src;
   assert.equal(img.fire('error'), false, 'final failure reaches the component');
@@ -153,7 +153,7 @@ test('already routed album artwork in React gets one direct retry on each native
       img.value = art(first, 't67x67'); // same src value as the real TrackTableRow
       assert.match(
         img.src,
-        mac ? /^scproxy:\/\/localhost\/img\// : /^http:\/\/scproxy-\d+\.localhost:3080\/img\//,
+        mac ? /^scproxy:\/\/localhost\/img\// : /^http:\/\/scproxy-\d+\.localhost:3080\/k1\/img\//,
       );
       assert.equal(img.fire('error'), true, 'the component must not see a recoverable cache miss');
       assert.equal(img.src, first, 'retry the exact origin URL, not a rescaled copy');
@@ -190,8 +190,9 @@ test('only this app’s cache URLs qualify for direct retry', async () => {
     expected.replace(':3080/', ':3081/'),
     expected.replace('.localhost:', '.localhost.example.invalid:'),
     expected.replace('/img/', '/p/'),
+    expected.replace('/k1/', '/k2/'),
     `${expected}?extra`,
-    'http://scproxy-0.localhost:3080/img/not-an-encoded-image',
+    'http://scproxy-0.localhost:3080/k1/img/not-an-encoded-image',
   ]) {
     const img = new TestImage();
     img.value = url;

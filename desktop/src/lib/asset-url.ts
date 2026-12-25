@@ -1,4 +1,4 @@
-import { getProxyPort, IMAGE_HOSTS } from './constants';
+import { getProxyPort, getServerSecret, IMAGE_HOSTS } from './constants';
 import { isMac } from './platform';
 
 const ARTWORK_HOSTS = [
@@ -116,7 +116,7 @@ export function toScproxyUrl(url: string, { bypassCache = false } = {}): string 
   const proxyPort = getProxyPort();
   if (proxyPort && !isMac()) {
     const shard = hashShard(target);
-    return `http://scproxy-${shard}.localhost:${proxyPort}/p/${encoded}`;
+    return `http://scproxy-${shard}.localhost:${proxyPort}/${getServerSecret()}/p/${encoded}`;
   }
 
   return `scproxy://localhost/${encoded}`;
@@ -133,7 +133,7 @@ export function toImageCacheUrl(url: string, { bypassCache = false } = {}): stri
   const proxyPort = getProxyPort();
   if (proxyPort && !isMac()) {
     const shard = hashShard(target);
-    return `http://scproxy-${shard}.localhost:${proxyPort}/img/${encoded}`;
+    return `http://scproxy-${shard}.localhost:${proxyPort}/${getServerSecret()}/img/${encoded}`;
   }
 
   return `scproxy://localhost/img/${encoded}`;
@@ -143,7 +143,7 @@ export function toImageCacheUrl(url: string, { bypassCache = false } = {}): stri
 export function imageCacheOrigin(url: string): string | null {
   try {
     const cache = new URL(url);
-    const match = /^\/img\/([^/]+)$/.exec(cache.pathname);
+    const match = /^(?:\/\w+)?\/img\/([^/]+)$/.exec(cache.pathname);
     if (!match) return null;
     const payload: unknown = JSON.parse(atob(decodeURIComponent(match[1])));
     if (!Array.isArray(payload) || typeof payload[0] !== 'string') return null;
@@ -157,7 +157,7 @@ export function imageCacheOrigin(url: string): string | null {
     ) {
       return null;
     }
-    // Prove it is the exact current app endpoint, port, shard and payload, not a
+    // Prove it is the exact current app endpoint, port, secret, shard and payload, not a
     // remote path that merely looks like /img/... or the generic proxy endpoint.
     return toImageCacheUrl(origin) === url ? origin : null;
   } catch {
