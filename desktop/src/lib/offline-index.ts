@@ -34,6 +34,7 @@ export interface CachedLyrics {
   chosen?: boolean;
   askedAt?: number;
   search?: number;
+  wordless?: boolean;
   cachedAt: number;
 }
 
@@ -356,7 +357,7 @@ export async function getRecentlyPlayed() {
 
 /** Save lyrics for a track URN. Pass the full LyricsResult. */
 export async function rememberLyrics(trackUrn: string, result: LyricsResult): Promise<void> {
-  if (!trackUrn || (!result.synced?.length && !result.plain)) return;
+  if (!trackUrn || (!result.synced?.length && !result.plain && !result.wordless)) return;
   const index = await loadIndex();
   index.lyricsByUrn[trackUrn] = {
     lines: result.synced ?? null,
@@ -368,6 +369,7 @@ export async function rememberLyrics(trackUrn: string, result: LyricsResult): Pr
     chosen: result.chosen,
     askedAt: result.askedAt,
     search: result.search,
+    wordless: result.wordless,
     cachedAt: Date.now(),
   };
   // Evict oldest entries if over limit
@@ -423,5 +425,6 @@ export async function getOfflineLyrics(trackUrn: string): Promise<LyricsResult |
     chosen: cached.chosen,
     askedAt: cached.askedAt,
     search: cached.search,
+    wordless: cached.wordless,
   };
 }

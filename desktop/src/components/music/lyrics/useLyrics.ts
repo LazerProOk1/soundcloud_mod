@@ -41,7 +41,9 @@ async function searchByHand(track: Track, words: Words): Promise<LyricsResult | 
   const seconds = duration > 0 ? duration / 1000 : undefined;
   // The names were typed by hand: they are what the song is called.
   const wordsP = findWordLyrics({ ...words, seconds, sure: !!words.artist });
-  const lrcP = lrclibGet(words.artist, words.title, seconds);
+  // The listener looks for a text, whatever is known of the song.
+  const sung = (text: LyricsResult | null) => (text?.wordless ? null : text);
+  const lrcP = lrclibGet(words.artist, words.title, seconds).then(sung);
   const backendP = searchLyricsManual(words.artist, words.title, duration);
   const timed = await wordsP.catch(() => null);
   let found = timed?.synced ? timed : await firstSynced([lrcP, backendP]);
@@ -51,7 +53,7 @@ async function searchByHand(track: Track, words: Words): Promise<LyricsResult | 
   }
   if (!found) {
     const { searchArtist, cleanTitle, sure } = searchNames(track);
-    found = await lrclibSearch({ artist: searchArtist, title: cleanTitle, seconds, sure });
+    found = sung(await lrclibSearch({ artist: searchArtist, title: cleanTitle, seconds, sure }));
   }
   if (found) void rememberLyrics(track.urn, { ...found, chosen: true });
   return found;
@@ -196,6 +198,8 @@ export function useLyrics(track: Track) {
     /** The source gives the time of every word, not only of the lines. */
     timedWords: !!synced?.some((line) => line.words?.length),
     text: synced ? synced.map((line) => line.text).join('\n') : plain,
+    /** Nobody sings here: there is nothing to look for. */
+    wordless: !!data?.wordless,
 
     /** The text as it was found, before it was moved. */
     found: data ?? null,

@@ -1,10 +1,11 @@
 import { fetch } from '@tauri-apps/plugin-http';
 import { fetchWithTimeout } from './api-client';
-import { type LyricLine, type LyricsResult, parseLRC } from './lyrics';
+import { type LyricLine, type LyricsResult, parseLRC, WORDLESS } from './lyrics';
 import { usualLength, type Version } from './lyrics-agree';
 import { pickByDuration, sameTimes, timedLines } from './lyrics-pick';
 import {
   isSameSong,
+  isWordless,
   leadArtist,
   plainTitle,
   type SongNames,
@@ -37,7 +38,10 @@ function toResult(track: LrclibTrack | null): LyricsResult | null {
   };
 }
 
-/** Exact-match lookup (best for known artist/title/duration). Returns null on miss or error. */
+/**
+ * Exact-match lookup (best for known artist/title/duration). Returns null on miss or error, and
+ * `WORDLESS` like `lrclibSearch`.
+ */
 export async function lrclibGet(
   artist: string,
   title: string,
@@ -55,6 +59,8 @@ export async function lrclibGet(
     });
     if (!res.ok) return null;
     const data = (await res.json()) as LrclibTrack;
+    // One entry can be marked by mistake: the others of the song have the last word.
+    if (data.instrumental) return lrclibSearch({ artist, title, seconds: durationSec, sure: true });
     return toResult(data);
   } catch {
     return null;
@@ -82,19 +88,22 @@ type Asked = SongNames & {
   repaced?: boolean;
 };
 
-const namesOf = (hit: LrclibTrack): SongNames => ({
+const namesOf = (hit: LrclibTrack) => ({
   title: hit.trackName,
   artist: hit.artistName,
   seconds: hit.duration,
+  instrumental: hit.instrumental,
 });
 
 /** Fuzzy search: the synced hit closest in length to the track, or null.
  *  With a known duration, hits more than 20 seconds off are covers, remixes or other songs; they
  *  are used only when nothing closer exists.
  *  `byTitle` leaves the artist out of the search: the name may be spelled otherwise there. The
- *  length then has to agree closely. */
+ *  length then has to agree closely.
+ *  A song that is known to have no words gives `WORDLESS`. */
 export async function lrclibSearch(asked: Asked, byTitle = false): Promise<LyricsResult | null> {
   const found = await search(byTitle ? '' : asked.artist, asked.title);
+  if (isWordless(asked, found.map(namesOf))) return WORDLESS;
   const list = found.filter((hit) => isSameSong(asked, namesOf(hit)));
   const reach = byTitle || asked.repaced ? 4 : 20;
   return toResult(pickByDuration(list, asked.seconds, reach, !byTitle));

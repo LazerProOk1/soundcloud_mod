@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   dedupeSongs,
   foldUploads,
+  isCalledWordless,
   isRepaced,
   isVariant,
   sameSong,
@@ -134,4 +135,16 @@ test('the text of a sped up or slowed upload is looked up by the song itself', (
   ]) {
     assert.equal(withoutPace(upload), song);
   }
+});
+
+test('a title that says that nobody sings', () => {
+  for (const title of [
+    'Song (Instrumental)',
+    'Dark Type Beat',
+    'Песня [инструментал]',
+    'Минусовка',
+  ])
+    assert.ok(isCalledWordless({ title }), title);
+  for (const title of ['Instrumentality', 'Beat It', 'Минус один', 'Your Type'])
+    assert.ok(!isCalledWordless({ title }), title);
 });

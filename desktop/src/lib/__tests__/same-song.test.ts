@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isSameSong, leadArtist, sameArtist, sameTitle } from '../same-song.ts';
+import { isSameSong, isWordless, leadArtist, sameArtist, sameTitle } from '../same-song.ts';
 
 const song = (title: string, artist?: string, seconds?: number) => ({ title, artist, seconds });
 
@@ -50,4 +50,21 @@ test('finds songs of one name whoever sings them', () => {
   // "й" as one sign and as two.
   assert.ok(sameTitle('Чужо\u0438\u0306', 'чужой'));
   assert.ok(!sameTitle('', 'Million'));
+});
+
+test('a song has no words when nearly all its entries say so', () => {
+  const asked = { title: 'Quiet Rooms', artist: 'Mara', seconds: 200, sure: true };
+  const entries = (marked: number, sung: number, title = 'Quiet Rooms', artist = 'Mara') =>
+    Array.from({ length: marked + sung }, (_, i) => ({
+      title,
+      artist,
+      seconds: 200,
+      instrumental: i < marked,
+    }));
+  assert.ok(isWordless(asked, entries(4, 0)));
+  assert.ok(isWordless(asked, entries(19, 1)), 'one entry with a foreign text');
+  assert.ok(!isWordless(asked, entries(2, 18)), 'a few wrong marks');
+  assert.ok(!isWordless(asked, []), 'nothing is known');
+  assert.ok(!isWordless(asked, entries(5, 0, 'Quiet Rooms (Instrumental)')), 'of a sung song');
+  assert.ok(!isWordless(asked, entries(5, 0, 'Quiet Rooms', 'Somebody')), 'another artist');
 });

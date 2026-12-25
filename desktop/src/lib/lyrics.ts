@@ -38,7 +38,18 @@ export interface LyricsResult {
   askedAt?: number;
   /** Which search found it, see `SEARCH`. */
   search?: number;
+  /** Nobody sings in this song: there is no text, and none is missing. */
+  wordless?: boolean;
 }
+
+/** What is kept of a song without words. */
+export const WORDLESS: LyricsResult = {
+  plain: null,
+  synced: null,
+  source: 'none',
+  language: null,
+  wordless: true,
+};
 
 interface BackendLyricsResponse {
   scTrackId: string;

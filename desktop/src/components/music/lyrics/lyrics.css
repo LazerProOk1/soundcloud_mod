@@ -306,6 +306,19 @@
   border-radius: 12px;
 }
 
+/* It comes while the cover glides aside. */
+@media (prefers-reduced-motion: no-preference) {
+  .lyrics-side {
+    animation: lyrics-side-in 0.5s 0.1s var(--ease-apple) backwards;
+  }
+}
+@keyframes lyrics-side-in {
+  from {
+    opacity: 0;
+    translate: 28px 0;
+  }
+}
+
 /* A text without times is on screen while one with times is being looked for. */
 .lyrics-improving {
   position: absolute;

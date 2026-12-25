@@ -47,11 +47,22 @@ const Quiet = ({
 );
 
 /** Without a timed text: what plays after this one. */
-const NextUp = React.memo(function NextUp({ loading }: { loading: boolean }) {
+const NextUp = React.memo(function NextUp({
+  loading,
+  wordless,
+}: {
+  loading: boolean;
+  wordless: boolean;
+}) {
   const { t } = useTranslation();
   const next = usePlayerStore((s) => s.queue[s.queueIndex + 1]);
   if (loading) return <p className="mini-next text-white/55">{t('track.lyricsLoading')}</p>;
-  if (!next) return <p className="mini-next text-white/55">{t('track.lyricsNotFound')}</p>;
+  if (!next)
+    return (
+      <p className="mini-next text-white/55">
+        {t(wordless ? 'track.wordless' : 'track.lyricsNotFound')}
+      </p>
+    );
   return (
     <button
       type="button"
@@ -86,7 +97,7 @@ const Words = React.memo(function Words({ track, whole }: { track: Track; whole:
         </p>
       </div>
     );
-  return <NextUp loading={lyrics.loading} />;
+  return <NextUp loading={lyrics.loading} wordless={lyrics.wordless} />;
 });
 
 /** The wheel over the controls is the volume; the number is shown while it turns. */

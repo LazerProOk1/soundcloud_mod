@@ -32,6 +32,14 @@ export function isRepaced(track: Pick<Track, 'title'>): boolean {
   return REPACED_RE.test(track.title ?? '');
 }
 
+const WORDLESS_RE =
+  /(^|[^\p{L}\p{N}])(instrumentals?|type\s+beat|инструментал\p{L}*|минусовк\p{L}*)(?=[^\p{L}\p{N}]|$)/iu;
+
+/** Does the title itself say that nobody sings here? */
+export function isCalledWordless(track: Pick<Track, 'title'>): boolean {
+  return WORDLESS_RE.test(track.title ?? '');
+}
+
 const PACE_TAIL =
   /[\s,+&-]+(?:(?:super|ultra|perfectly|slowed|sped|speed|spedup|up|down|nightcore|daycore|reverb(?:ed)?|tiktok|version|and|n|замедл[её]н\p{L}*|ускор[её]н\p{L}*|\+|&|,|-)(?:\s+|$))+$/iu;
 

@@ -10,7 +10,7 @@ import {
   lrclibVersions,
 } from './lrclib';
 import { nameSingers } from './lyric-lines';
-import { getLyricsByTrack, type LyricsResult, searchLyricsManual } from './lyrics';
+import { getLyricsByTrack, type LyricsResult, searchLyricsManual, WORDLESS } from './lyrics';
 import { placeThrough, relate } from './lyrics-agree';
 import {
   canImprove,
@@ -26,7 +26,7 @@ import { getOfflineLyrics, noteLyrics, rememberLyrics } from './offline-index';
 import { queryClient } from './query-client';
 import type { SongNames } from './same-song';
 import { getArtistDisplay, getSong, isArtistKnown } from './track-display';
-import { isRepaced, withoutPace } from './track-variants';
+import { isCalledWordless, isRepaced, withoutPace } from './track-variants';
 import { withSingleQuotes } from './word-lines';
 
 /**
@@ -63,7 +63,10 @@ function cleanSearchTitle(title: string): string {
   return withoutPace(t);
 }
 
-/** Returns the first promise that resolves with synced lyrics that fit, or null if none do. */
+/**
+ * Returns the first promise that resolves with synced lyrics that fit or knows that the song has no
+ * words, or null if none do.
+ */
 export function firstSynced(
   promises: Promise<LyricsResult | null>[],
   fits: (text: LyricsResult) => boolean = () => true,
@@ -76,7 +79,7 @@ export function firstSynced(
     }
     for (const p of promises) {
       p.then((r) => {
-        if (r?.synced?.length && fits(r)) resolve(r);
+        if (r?.wordless || (r?.synced?.length && fits(r))) resolve(r);
         else if (--remaining === 0) resolve(null);
       }).catch(() => {
         if (--remaining === 0) resolve(null);
@@ -190,12 +193,18 @@ async function findLyrics(track: Track, words: boolean): Promise<Found> {
   const wordsFirst = new Promise<LyricsResult>((resolve) => {
     void wordsP.then((text) => text?.synced && readable(text) && resolve(text));
   });
-  const first = (asked: Promise<LyricsResult | null>[]) =>
-    Promise.race([firstSynced(asked, readable), wordsFirst]);
-  const synced1 = await first([urnP, lrcP, lrcCleanP]);
+  const late = () => new Promise<null>((resolve) => setTimeout(resolve, WORDS_WAIT_MS, null));
+  /** For a song without words the other servers have those of its vocal remix, or of any song. */
+  const first = async (others: Promise<LyricsResult | null>[], lrclib: typeof others) => {
+    const found = await Promise.race([firstSynced([...others, ...lrclib], readable), wordsFirst]);
+    const known = found && (await Promise.race([firstSynced(lrclib), late()]));
+    return known?.wordless ? known : found;
+  };
+  const wordless: Found = { text: WORDLESS, words: Promise.resolve(null) };
+  const synced1 = await first([urnP], [lrcP, lrcCleanP]);
+  if (synced1?.wordless) return wordless;
   if (synced1) {
-    const late = new Promise<null>((resolve) => setTimeout(resolve, WORDS_WAIT_MS, null));
-    const best = hasWords(synced1) ? synced1 : await Promise.race([wordsP, late]);
+    const best = hasWords(synced1) ? synced1 : await Promise.race([wordsP, late()]);
     return done(best && hasWords(best) && readable(best) ? best : synced1);
   }
 
@@ -208,7 +217,9 @@ async function findLyrics(track: Track, words: boolean): Promise<Found> {
   // Title-only catches tracks where the artist's name is still wrong or unknown. It says less, so it
   // never goes before an answer that knows the artist.
   const titleOnlyP = lrclibSearch(asked, true);
-  const synced2 = (await first([backendP, fuzzyP, fuzzyCleanP])) ?? (await first([titleOnlyP]));
+  const synced2 =
+    (await first([backendP], [fuzzyP, fuzzyCleanP])) ?? (await first([], [titleOnlyP]));
+  if (synced2?.wordless) return wordless;
   if (synced2) return done(synced2);
 
   // Nothing is timed: the best plain text, and one in the wrong letters after all others.
@@ -221,7 +232,7 @@ async function findLyrics(track: Track, words: boolean): Promise<Found> {
     all.find((found) => found?.plain && readable(found)) ??
     all.find((found) => found?.synced?.length) ??
     all.find((found) => found?.plain) ??
-    null;
+    (isCalledWordless(track) ? WORDLESS : null);
   return { text, words: wordsP };
 }
 
@@ -287,7 +298,7 @@ export async function askByTitle(track: Track) {
 function offer(track: Track, stored: LyricsResult, found: LyricsResult) {
   const asked = { askedAt: Date.now(), search: SEARCH };
   // What an earlier search took for the song and has nothing in common with it.
-  const wrong = stored.search !== SEARCH && !sameWords(stored, found);
+  const wrong = found.wordless || (stored.search !== SEARCH && !sameWords(stored, found));
   const { overrides, setOverride } = useTrackOverridesStore.getState();
   if (wrong) setOverride(track.urn, { lyricsOffset: undefined, lyricsPace: undefined });
   const { lyricsOffset: mine, lyricsPace } = (!wrong && overrides[track.urn]) || {};

@@ -1,5 +1,7 @@
 /** Whether what a text server found is the song that was asked for. */
 
+import { isCalledWordless } from './track-variants.ts';
+
 export interface SongNames {
   title: string;
   /** One name or several: "A & B", "A feat. B". */
@@ -60,6 +62,23 @@ export function sameArtist(asked?: string, found?: string): boolean {
       (b) => a === b || (Math.min(a.length, b.length) > 3 && (a.includes(b) || b.includes(a))),
     ),
   );
+}
+
+/**
+ * Whether the entries of a text server say that nobody sings in the song. Here and there an entry
+ * has a wrong mark or somebody else's text, so nearly all have to agree. One that is called an
+ * instrumental version says nothing about the song it was made from.
+ */
+export function isWordless(
+  asked: SongNames,
+  found: (SongNames & { instrumental: boolean })[],
+): boolean {
+  const own = found.filter(
+    (hit) =>
+      isSameSong(asked, hit) && sameArtist(asked.artist, hit.artist) && !isCalledWordless(hit),
+  );
+  const marked = own.filter((hit) => hit.instrumental).length;
+  return marked > 0 && marked >= own.length * 0.8;
 }
 
 /** Titles this long are hardly ever shared by two songs. */

@@ -8,8 +8,6 @@ import { hexToRgbTriplet } from '../../../lib/color';
 import { scene } from '../../../lib/scene';
 import { ringReach, smoothBins } from '../../../lib/sound-ring';
 
-/** How far the light may go from the cover, in CSS pixels. */
-export const RING_ROOM = 88;
 /** Under the cover stands its title. */
 const ROOM_BELOW = 26;
 const POINTS = 180;
@@ -55,7 +53,8 @@ function outline(size: number): Edge[] {
   });
 }
 
-export const Visualizer = React.memo(function Visualizer() {
+/** `room`: how far the light may go from the cover, in CSS pixels. */
+export const Visualizer = React.memo(function Visualizer({ room }: { room: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -71,19 +70,19 @@ export const Visualizer = React.memo(function Visualizer() {
     let quietSince = 0;
     let turn = 0;
     let loudest = 0.3;
-    let above = RING_ROOM - 8;
+    let above = room - 8;
     const levels = RINGS.map(() => new Float32Array(32));
 
     const resize = () => {
       const scale = Math.min(window.devicePixelRatio || 1, 2);
       const box = canvas.clientWidth;
-      size = box - RING_ROOM * 2;
+      size = box - room * 2;
       // In a low window the cover comes close to the tabs above it.
       const header = canvas.closest('.curtain')?.querySelector('header');
       const free = header
-        ? canvas.getBoundingClientRect().top + RING_ROOM - header.getBoundingClientRect().bottom
-        : RING_ROOM;
-      above = Math.max(10, Math.min(RING_ROOM - 8, free));
+        ? canvas.getBoundingClientRect().top + room - header.getBoundingClientRect().bottom
+        : room;
+      above = Math.max(10, Math.min(room - 8, free));
       canvas.width = Math.round(box * scale);
       canvas.height = Math.round(box * scale);
       ctx.setTransform(scale, 0, 0, scale, (box / 2) * scale, (box / 2) * scale);
@@ -94,7 +93,7 @@ export const Visualizer = React.memo(function Visualizer() {
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016;
       last = now;
       turn += dt;
-      const half = size / 2 + RING_ROOM;
+      const half = size / 2 + room;
       ctx.clearRect(-half, -half, half * 2, half * 2);
       ctx.globalCompositeOperation = 'lighter';
       ctx.lineWidth = 1.5;
@@ -109,9 +108,10 @@ export const Visualizer = React.memo(function Visualizer() {
         const [red, green, blue] = hexToRgbTriplet(scene.track[ring.tone]) ?? [255, 255, 255];
         const points = edge.map(({ x, y, nx, ny }, i) => {
           const out = ringReach(level, i / POINTS + ring.from + turn * ring.turn) * ring.reach;
-          const side = RING_ROOM - 8;
-          const room = side + ((ny > 0 ? ROOM_BELOW : above) - side) * Math.abs(ny);
-          return [x + nx * (out * room - 2), y + ny * (out * room - 2)] as const;
+          // A small cover would be lost in light that is made for a large one.
+          const side = Math.min(room - 8, size * 0.3);
+          const way = side + ((ny > 0 ? ROOM_BELOW : above) - side) * Math.abs(ny);
+          return [x + nx * (out * way - 2), y + ny * (out * way - 2)] as const;
         });
         ctx.beginPath();
         for (let i = 0; i <= POINTS; i++) {
@@ -157,7 +157,7 @@ export const Visualizer = React.memo(function Visualizer() {
       cancelAnimationFrame(raf);
       watch.disconnect();
     };
-  }, []);
+  }, [room]);
 
   return (
     <canvas
@@ -165,9 +165,9 @@ export const Visualizer = React.memo(function Visualizer() {
       aria-hidden="true"
       className="pointer-events-none absolute"
       style={{
-        inset: -RING_ROOM,
-        width: `calc(100% + ${RING_ROOM * 2}px)`,
-        height: `calc(100% + ${RING_ROOM * 2}px)`,
+        inset: -room,
+        width: `calc(100% + ${room * 2}px)`,
+        height: `calc(100% + ${room * 2}px)`,
       }}
     />
   );

@@ -48,6 +48,7 @@ import { Button } from '../ui/Button';
 import { IceIcon } from '../ui/IceIcon';
 import { Segmented } from '../ui/Segmented';
 import { Sleeve } from '../ui/Sleeve';
+import { useGlide } from '../ui/useGlide';
 import { useLeaving } from '../ui/useLeaving';
 import { AddToPlaylistDialog } from './AddToPlaylistDialog';
 import { LikeButton } from './LikeButton';
@@ -204,7 +205,7 @@ const ArtworkViewModal = React.memo(
 /* ── Track column (artwork + info + slider + controls) ────── */
 
 const TrackColumn = React.memo(
-  ({ track, own, wide }: { track: Track; own: LyricsVideo | null; wide?: boolean }) => {
+  ({ track, own, wide }: { track: Track; own: LyricsVideo | null; wide: boolean }) => {
     const { t } = useTranslation();
     const artwork500 = art(track.artwork_url, 't500x500');
     const artwork200 = art(track.artwork_url, 't200x200');
@@ -242,16 +243,19 @@ const TrackColumn = React.memo(
 
     const videoPlace = useSettingsStore((s) => s.videoPlace);
     const visualizer = useSettingsStore((s) => s.lyricsVisualizer);
+    const column = useRef<HTMLDivElement>(null);
+    useGlide(column, wide);
 
     return (
       <div
+        ref={column}
         className="mx-auto flex h-full min-h-0 w-full min-w-[320px] flex-col items-center justify-center gap-5 px-6 pb-8"
         // As large as the window lets it be with everything under it still in view.
         style={{ maxWidth: `calc(min(${wide ? 520 : 420}px, 100vh - 400px) + 48px)` }}
       >
         {/* In a low window the column keeps its width and only the cover gives way. */}
         <div className="relative w-full max-w-[max(96px,calc(100vh-400px))]">
-          {visualizer && <Visualizer />}
+          {visualizer && <Visualizer room={wide ? 150 : 88} />}
           <div className="relative group/art aspect-square w-full overflow-hidden rounded-[18px] shadow-[0_34px_70px_-22px_rgba(0,0,0,0.85)]">
             {artwork500 ? (
               <>
@@ -606,7 +610,9 @@ const OpenPanel = React.memo(({ track, motion }: { track: Track; motion: Motion 
   const own = useOwnVideo(track.urn);
 
   const splitPercent = splitRatio * 100;
-  const panelLabel = rightPanelOpen ? t('track.hidePanel') : t('track.showPanel');
+  /** Without words there is nothing to stand beside the cover. */
+  const side = rightPanelOpen && (tab === 'comments' || !lyrics.wordless || lyrics.searching);
+  const panelLabel = side ? t('track.hidePanel') : t('track.showPanel');
 
   return (
     <div
@@ -626,7 +632,7 @@ const OpenPanel = React.memo(({ track, motion }: { track: Track; motion: Motion 
           // With the side closed neither is chosen; a click on one opens it again.
           value={rightPanelOpen ? tab : ('' as LyricsPanelTab)}
           options={[
-            { id: 'lyrics', label: t('track.lyrics') },
+            { id: 'lyrics', label: t(lyrics.wordless ? 'track.wordless' : 'track.lyrics') },
             { id: 'comments', label: t('track.comments') },
           ]}
           onChange={(next) => openPanel({ tab: next, rightPanelOpen: true })}
@@ -650,7 +656,11 @@ const OpenPanel = React.memo(({ track, motion }: { track: Track; motion: Motion 
           />
           <Button
             kind="quiet"
-            onClick={toggleRightPanel}
+            onClick={() =>
+              !side && lyrics.wordless
+                ? openPanel({ tab: 'comments', rightPanelOpen: true })
+                : toggleRightPanel()
+            }
             title={panelLabel}
             aria-label={panelLabel}
             className="text-white/60"
@@ -667,38 +677,35 @@ const OpenPanel = React.memo(({ track, motion }: { track: Track; motion: Motion 
         </div>
       </header>
 
-      {rightPanelOpen ? (
-        <div
-          ref={splitLayoutRef}
-          className="relative z-10 grid flex-1 min-h-0"
-          style={{
-            isolation: 'isolate',
-            gridTemplateColumns: `${splitPercent}% ${100 - splitPercent}%`,
-          }}
-        >
-          <div className="min-w-0 min-h-0">
-            <TrackColumn track={track} own={own.clip} />
-          </div>
-
-          <SplitDivider
-            splitRatio={splitRatio}
-            onChange={setSplitRatio}
-            layoutRef={splitLayoutRef}
-          />
-
-          <div className="min-w-0 min-h-0 flex flex-col relative">
-            {tab === 'comments' ? (
-              <CommentsRail key={track.urn} trackUrn={track.urn} />
-            ) : (
-              <LyricsPane key={track.urn} track={track} lyrics={lyrics} />
-            )}
-          </div>
+      <div
+        ref={splitLayoutRef}
+        className="relative z-10 grid flex-1 min-h-0"
+        style={{
+          isolation: 'isolate',
+          gridTemplateColumns: side ? `${splitPercent}% ${100 - splitPercent}%` : '100%',
+        }}
+      >
+        <div className="min-w-0 min-h-0">
+          <TrackColumn track={track} own={own.clip} wide={!side} />
         </div>
-      ) : (
-        <div className="relative z-10 min-h-0 flex-1" style={{ isolation: 'isolate' }}>
-          <TrackColumn track={track} own={own.clip} wide />
-        </div>
-      )}
+
+        {side && (
+          <>
+            <SplitDivider
+              splitRatio={splitRatio}
+              onChange={setSplitRatio}
+              layoutRef={splitLayoutRef}
+            />
+            <div className="lyrics-side min-w-0 min-h-0 flex flex-col relative">
+              {tab === 'comments' ? (
+                <CommentsRail key={track.urn} trackUrn={track.urn} />
+              ) : (
+                <LyricsPane key={track.urn} track={track} lyrics={lyrics} />
+              )}
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 });
