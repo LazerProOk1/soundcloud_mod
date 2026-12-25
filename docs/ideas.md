@@ -336,7 +336,9 @@
 - **Питомец и мини-игры** (KittyTune). Мило, но к музыке не относится.
 - **Распознавание песен с микрофона** (KittyTune). На телефоне это уже есть и работает лучше.
 - **Уход с Tauri** (исходный проект сделал это в версии 10). Автор пишет, что программа стала легче и быстрее. Для одного человека это месяцы без новых возможностей.
-- **Приложение для телефона.** Это второй такой же проект.
+- **Своё приложение для телефона.** Это второй такой же проект. К тому же оно уже есть:
+  [SoundCloud Android](https://github.com/okeydw/SoundCloud-Android) и [для iPhone](https://github.com/okeydw/SoundCloud-IOS), лицензия MIT.
+  Если захочется своё, начинать с него, а не с нуля.
 
 ---
 
@@ -395,6 +397,16 @@
 
 ---
 
+## Better Lyrics и Kawarp
+
+[Better Lyrics](https://github.com/better-lyrics/better-lyrics) (GPL-3.0) показывает тексты в YouTube Music. Код брать нельзя, две мысли стоят внимания:
+перевод с записью латиницей под строкой (№ 18) и выбор, у какого сервиса искать текст первым.
+
+[Kawarp](https://github.com/better-lyrics/kawarp) (MIT) от тех же авторов превращает обложку в живой фон. У нас это уже есть
+(`lib/cover-flow-gl.ts`), и без лишней библиотеки. Взять стоит одно: фон умеет брать цвета из идущего видео.
+
+---
+
 ## Надёжность и код
 
 Записано 25 декабря 2026 после проверки ветки `dev`. Сами ошибки лежат в [плане](plan.md), здесь то, что сделает плеер крепче.
@@ -416,6 +428,7 @@
 |---|---|
 | [SoundCloud-Desktop](https://github.com/zxcloli666/SoundCloud-Desktop), [SoundCloud-Core](https://github.com/zxcloli666/SoundCloud-Core) | MIT |
 | [BetterSoundCloud](https://github.com/AlirezaKJ/BetterSoundCloud) | MIT |
+| [Better Lyrics](https://github.com/better-lyrics/better-lyrics), [Kawarp](https://github.com/better-lyrics/kawarp) | GPL-3.0, MIT |
 | [MotlySCL](https://github.com/motly-suana/MotlySCL) | GPL-3.0 |
 | [KittyTune Desktop](https://github.com/alan7383/KittyTuneDesktop) | GPL-3.0 |
 | [sctui](https://github.com/Illogicalll/sctui), [parakeet](https://github.com/depado/parakeet) | MIT |
