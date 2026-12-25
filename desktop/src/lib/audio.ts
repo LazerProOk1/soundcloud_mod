@@ -115,6 +115,8 @@ interface TrackAnalysis {
 let currentAnalysis: TrackAnalysis | null = null;
 /** Load generation whose quiet intro was already handled (skip silence). */
 let silenceIntroGen = -1;
+/** Second this play began at: later than 0 when the silence before the music was left out. */
+let musicFrom = 0;
 /** Disliked tracks skipped in a row (see the player subscription). */
 let dislikedSkips = 0;
 /** The upcoming track's analysis was already requested for this current track. */
@@ -337,8 +339,8 @@ export function seek(seconds: number) {
 }
 
 export function handlePrev() {
-  if (getCurrentTime() > 3) {
-    seek(0);
+  if (getCurrentTime() - musicFrom > 3) {
+    seek(musicFrom);
   } else {
     usePlayerStore.getState().prev();
   }
@@ -604,6 +606,7 @@ async function loadTrack(track: Track, leaveMs = 0) {
   resumeAfterPendingSeek = false;
   seekNeedsFullFile = false;
   currentAnalysis = null;
+  musicFrom = 0;
   upcomingAnalyzedFor = null;
   currentUrn = track.urn;
   const urn = track.urn;
@@ -889,6 +892,7 @@ function afterLoad(track: Track, gen: number, rises: boolean, goOnFrom: number) 
       ? startOfMusic(currentAnalysis)
       : 0;
   if (from > 0) {
+    musicFrom = from;
     cachedTime = from;
     cachedTimeWallMs = performance.now();
     lastSeekPosition = from;
@@ -978,7 +982,8 @@ tauriListen<number>('audio:tick', (event) => {
   if (sa && silenceIntroGen !== loadGen) {
     silenceIntroGen = loadGen;
     if (sa.musicStartSecs > 1 && cachedTime < sa.musicStartSecs - 0.5) {
-      seek(sa.musicStartSecs);
+      musicFrom = sa.musicStartSecs;
+      seek(musicFrom);
       return;
     }
   }
