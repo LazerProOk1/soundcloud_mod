@@ -18,6 +18,7 @@ import {
   type Trust,
   throughTaps,
   timedLines,
+  withoutPreface,
 } from '../lyrics-pick.ts';
 import { readWordLyrics, withSingleQuotes } from '../word-lines.ts';
 
@@ -184,6 +185,29 @@ test('offers a text of this song before one of its namesakes', () => {
 test('leaves only the words of an untimed text', () => {
   const text = '[Paroles de "X"]\n\n[Couplet 1 : A & B]\none [oh]\ntwo\n\n[Refrain]\nthree12Embed';
   assert.equal(plainVerses(text), 'one [oh]\ntwo\n\nthree');
+});
+
+test('drops the description of the song that stands before its words', () => {
+  const about = '“Song” is the fourth single from the band. It features… Read More';
+  const lines = [
+    { time: 1.2, text: '(one two)' },
+    { time: 3, text: 'three' },
+  ];
+  const timed = (first: string) =>
+    withoutPreface({ plain: null, synced: [{ time: 0, text: first }, ...lines] })?.synced;
+  assert.deepEqual(timed(`${about} [Intro]`), lines);
+  assert.deepEqual(timed(`${about} zero`), [{ time: 0, text: 'zero' }, ...lines]);
+  // Several paragraphs, each on its own line.
+  const long = [{ time: 0, text: 'About the song.' }, { time: 0.4, text: about }, ...lines];
+  assert.deepEqual(withoutPreface({ plain: null, synced: long })?.synced, lines);
+  assert.equal(
+    withoutPreface({ plain: `${about}\n[Verse: A]\none`, synced: null })?.plain,
+    '[Verse: A]\none',
+  );
+  // The song has a page and no words.
+  assert.equal(withoutPreface({ plain: `${about} [Instrumental]`, synced: null }), null);
+  const clean = { plain: 'wait... read more books', synced: lines };
+  assert.equal(withoutPreface(clean), clean);
 });
 
 test('lines that all stand at the very beginning have no times', () => {

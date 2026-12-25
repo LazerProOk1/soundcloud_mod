@@ -224,6 +224,30 @@ export function canImprove(
   return richness(text) < 3 && now - (text.askedAt ?? 0) > LOOK_AGAIN_MS;
 }
 
+/**
+ * Genius puts a description of the song before its words and cuts it short with "Read More". The
+ * server that times such a text by the voice takes the description for the first line.
+ */
+const PREFACE = /^[\s\S]{0,1500}?(?:…|\.{3})\s*Read More\s*/;
+/** A section title without the name of a singer. */
+const BARE_TITLE = /^\[[^\]:]*\]$/;
+
+/** The text without the description; null when there was nothing else in it. */
+export function withoutPreface<T extends Timed>(text: T): T | null {
+  const plain = text.plain?.replace(PREFACE, '') ?? null;
+  const at = text.synced?.slice(0, 10).findIndex((line) => PREFACE.test(line.text)) ?? -1;
+  let synced = text.synced;
+  if (synced && at >= 0) {
+    const { time, text: words } = synced[at];
+    const rest = words.replace(PREFACE, '').trim();
+    synced = synced.slice(at + 1);
+    if (rest && !BARE_TITLE.test(rest)) synced.unshift({ time, text: rest });
+  }
+  if (plain === text.plain && synced === text.synced) return text;
+  if (!synced?.length && !plainVerses(plain ?? '')) return null;
+  return { ...text, plain, synced: synced?.length ? synced : null };
+}
+
 /** An untimed text without the section titles and the advertising that Genius leaves in it. */
 export const plainVerses = (text: string) =>
   text

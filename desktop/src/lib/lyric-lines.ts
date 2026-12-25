@@ -221,7 +221,7 @@ export function layOutLyrics(lines: LyricLine[], byWord: boolean): LyricItem[] {
     if (
       pieces.length &&
       pieces.every((piece) => piece.behind) &&
-      above?.pieces.length &&
+      above?.pieces.some((piece) => !piece.behind) &&
       line.time - above.line.time < BEHIND_SECS
     ) {
       above.echoes.push(line);

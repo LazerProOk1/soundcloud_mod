@@ -20,6 +20,7 @@ import {
   SEARCH,
   sameWords,
   timedLines,
+  withoutPreface,
 } from './lyrics-pick';
 import { findWordLyrics } from './lyricsplus';
 import { getOfflineLyrics, noteLyrics, rememberLyrics } from './offline-index';
@@ -321,7 +322,8 @@ function offer(track: Track, stored: LyricsResult, found: LyricsResult) {
 
 /** The stored text. One without real times counts as untimed, whatever was made of it. */
 async function storedText(track: Track): Promise<LyricsResult | null> {
-  const text = await getOfflineLyrics(track.urn);
+  const kept = await getOfflineLyrics(track.urn);
+  const text = kept && withoutPreface(kept);
   if (!text?.synced?.length) return text;
   if (timedLines(text.synced)) return { ...text, synced: withSingleQuotes(text.synced) };
   // The listener tried to align what could not be aligned.

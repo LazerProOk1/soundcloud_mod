@@ -1,6 +1,6 @@
 import { api } from './api';
 import { type LyricLine, parseLRC } from './lyric-timing';
-import { timedLines } from './lyrics-pick';
+import { timedLines, withoutPreface } from './lyrics-pick';
 
 export { type LyricLine, parseLRC } from './lyric-timing';
 
@@ -62,12 +62,12 @@ interface BackendLyricsResponse {
 
 function toResult(data: BackendLyricsResponse | null): LyricsResult | null {
   if (!data) return null;
-  return {
+  return withoutPreface({
     plain: data.plainText,
     synced: data.syncedLrc ? timedLines(parseLRC(data.syncedLrc)) : null,
     source: data.source,
     language: data.language,
-  };
+  });
 }
 
 /** Load lyrics by track URN/id. Backend resolves artist/title itself and writes to cache. */
