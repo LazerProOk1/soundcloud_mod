@@ -29,7 +29,7 @@ const SOON_MS = 4_000;
 /** Songs with a common name have a hundred namesakes. */
 export const MOST_NAMESAKES = 12;
 
-const soon = <T>(answer: Promise<T>, otherwise: T): Promise<T> =>
+export const soon = <T>(answer: Promise<T>, otherwise: T): Promise<T> =>
   Promise.race([answer, new Promise<T>((resolve) => setTimeout(resolve, SOON_MS, otherwise))]);
 
 /** The file of a track; waits for it while the track is still on its way to the disk. */

@@ -18,6 +18,7 @@ import {
 } from '../../../lib/lyrics-pick';
 import { type FoundSong, wordsOf } from '../../../lib/lyrics-search';
 import { placeByTaps } from '../../../lib/lyrics-tune';
+import { useVoicedLyrics } from '../../../lib/lyrics-voice';
 import { forgetLyrics, noteLyrics, rememberLyrics } from '../../../lib/offline-index';
 import { getSong } from '../../../lib/track-display';
 import type { Track } from '../../../stores/player';
@@ -80,13 +81,14 @@ export function useLyrics(track: Track) {
   current.current = urn;
 
   const improving = useLyricsSearch((s) => s.urns.has(urn));
-  const { data, isLoading } = useQuery({
+  const { data: found, isLoading } = useQuery({
     queryKey: lyricsQueryKey(track),
     queryFn: () => fetchLyricsForTrack(track),
     staleTime: Number.POSITIVE_INFINITY,
     retry: 1,
   });
 
+  const { text: data, listening } = useVoicedLyrics(track, found);
   const { lines: synced, shift, pace } = useFittedLyrics(track, data);
   const source: LyricsSource = data?.source ?? 'none';
   const setPlace = (place: LyricsFit | undefined) => {
@@ -181,7 +183,7 @@ export function useLyrics(track: Track) {
   return {
     loading: isLoading,
     /** A text with better times is still being looked for. */
-    improving,
+    improving: improving || listening,
     synced,
     plain,
     source,

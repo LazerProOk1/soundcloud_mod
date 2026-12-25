@@ -83,6 +83,11 @@ fn raise_linux_nofile_limit() {
 }
 
 fn main() {
+    // The same program listens to a song for the player, without a window.
+    if soundcloud_desktop_lib::run_if_asked() {
+        return;
+    }
+
     #[cfg(target_os = "linux")]
     {
         apply_linux_gpu_workarounds();

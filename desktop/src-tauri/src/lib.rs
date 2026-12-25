@@ -5,6 +5,9 @@ mod import;
 mod network;
 mod shared;
 mod track_cache;
+mod voice;
+
+pub use voice::run_if_asked;
 
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
@@ -277,6 +280,10 @@ pub fn run() {
             audio::audio_analyze_track,
             audio::audio_fit_lyrics,
             audio::audio_place_lyrics,
+            voice::voice_files,
+            voice::voice_install,
+            voice::voice_remove,
+            voice::voice_place_lyrics,
             audio::audio_set_analyser,
             audio::audio_set_playback_rate,
             audio::audio_set_eq,

@@ -298,6 +298,11 @@ export async function askByTitle(track: Track) {
  */
 function offer(track: Track, stored: LyricsResult, found: LyricsResult) {
   const asked = { askedAt: Date.now(), search: SEARCH };
+  // The words of the stored text were heard in the song: another one is of another song.
+  if (stored.voice?.lines && !sameWords(stored, found)) {
+    void noteLyrics(track.urn, asked);
+    return;
+  }
   // What an earlier search took for the song and has nothing in common with it.
   const wrong = found.wordless || (stored.search !== SEARCH && !sameWords(stored, found));
   const { overrides, setOverride } = useTrackOverridesStore.getState();

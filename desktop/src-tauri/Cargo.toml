@@ -40,6 +40,9 @@ rodio = { version = "0.22.2", features = ["mp3", "symphonia-aac", "symphonia-iso
 cpal = "0.17"
 biquad = "0.5"
 rustfft = { version = "6", default-features = false }
+# The library itself is not built in: it is downloaded with the voice model (src/voice/install.rs).
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-17"] }
+flate2 = "1"
 souvlaki = "0.8"
 raw-window-handle = "0.6"
 tauri-plugin-dialog = "2.7.0"

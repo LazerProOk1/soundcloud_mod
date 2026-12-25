@@ -1,0 +1,329 @@
+//! Finds where the words of a text are sung, by how likely every letter is at every moment.
+
+use std::ops::Range;
+
+use super::helper::{Heard, LETTERS, ROW_SECS, SIGNS};
+
+const SPACE: u8 = 0;
+const APOSTROPHE: u8 = 1;
+/// "No letter here": the last sign.
+const BLANK: u8 = SIGNS as u8 - 1;
+/// Between two lines anything may sound. That costs this much more than the likeliest letter, or
+/// the words would be left for noise.
+const NOISE: f32 = 1.5;
+/// A line nobody sings may be left out, for this price.
+const SKIP: f32 = 10.0;
+const NEVER: f32 = -1e9;
+
+/// A word of the text and where it was heard.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Word {
+    /// Its place in the line, in characters of `str`.
+    pub text: Range<usize>,
+    /// Seconds from the start of the recording.
+    pub start: f64,
+    pub end: f64,
+    /// How likely its letters are there, from 0 to 1.
+    pub sure: f32,
+}
+
+/// A text as the model spells it.
+#[derive(Default)]
+pub struct Spelled {
+    signs: Vec<u8>,
+    words: Vec<Spelling>,
+    /// Where lines begin, in signs.
+    begins: Vec<usize>,
+}
+
+struct Spelling {
+    line: usize,
+    text: Range<usize>,
+    signs: Range<usize>,
+}
+
+fn sign(c: char) -> Option<u8> {
+    let c = match c {
+        'ё' => 'е',
+        '’' => '\'',
+        c => c,
+    };
+    (c != '\u{2581}').then(|| LETTERS.chars().position(|l| l == c)).flatten().map(|i| i as u8)
+}
+
+pub fn spell<'a>(lines: impl IntoIterator<Item = &'a str>) -> Spelled {
+    let mut text = Spelled::default();
+    for (row, line) in lines.into_iter().enumerate() {
+        let mut begun = false;
+        for part in line.split_whitespace() {
+            let signs: Vec<u8> =
+                part.chars().flat_map(char::to_lowercase).filter_map(sign).collect();
+            // Quotation marks around a word are not sung.
+            let Some(first) = signs.iter().position(|&s| s != APOSTROPHE) else { continue };
+            let last = signs.iter().rposition(|&s| s != APOSTROPHE).unwrap_or(first);
+            if begun {
+                text.signs.push(SPACE);
+            } else {
+                text.begins.push(text.signs.len());
+                begun = true;
+            }
+            let from = part.as_ptr() as usize - line.as_ptr() as usize;
+            let start = text.signs.len();
+            text.signs.extend(&signs[first..=last]);
+            text.words.push(Spelling {
+                line: row,
+                text: from..from + part.len(),
+                signs: start..text.signs.len(),
+            });
+        }
+    }
+    text
+}
+
+impl Spelled {
+    pub fn words(&self) -> usize {
+        self.words.len()
+    }
+
+    /// Whether a state may follow the one before the previous: two different signs need no blank
+    /// between them.
+    fn may_skip(&self, state: usize) -> bool {
+        state >= 3 && state % 2 == 1 && self.signs[state / 2] != self.signs[state / 2 - 1]
+    }
+
+    /// The states of a way through the text: blank, sign, blank, sign … blank.
+    fn states(&self) -> Vec<u8> {
+        let mut states = vec![BLANK; 2 * self.signs.len() + 1];
+        for (i, &sign) in self.signs.iter().enumerate() {
+            states[2 * i + 1] = sign;
+        }
+        states
+    }
+
+    /// The likeliest way through the whole text, line by line. A line that was left out has no words.
+    pub fn align(&self, heard: &Heard) -> Vec<Vec<Word>> {
+        let rows = self.words.last().map_or(0, |word| word.line + 1);
+        let mut lines = vec![Vec::new(); rows];
+        if heard.len() == 0 || rows == 0 {
+            return lines;
+        }
+        const JUMP: u8 = 3;
+        let states = self.states();
+        let count = states.len();
+        // Where a line begins, and the end: here noise may sound, and from here lines may be left out.
+        let gates: Vec<usize> = self.begins.iter().map(|&b| 2 * b).chain([count - 1]).collect();
+        let skips: Vec<bool> = (0..count).map(|s| self.may_skip(s)).collect();
+        // The step that led to every state in every row, and for jumps the gate they began at.
+        let mut steps = vec![0u8; heard.len() * count];
+        let mut jumps = vec![0u16; heard.len() * gates.len()];
+        let mut best = vec![NEVER; count];
+        let mut next = vec![NEVER; count];
+        for (i, &gate) in gates.iter().enumerate() {
+            best[gate] = if i == 0 { 0.0 } else { -SKIP };
+        }
+        for (t, row) in heard.rows().enumerate() {
+            let steps = &mut steps[t * count..][..count];
+            if t > 0 {
+                for s in 0..count {
+                    let mut top = (best[s], 0);
+                    if s > 0 && best[s - 1] > top.0 {
+                        top = (best[s - 1], 1);
+                    }
+                    if skips[s] && best[s - 2] > top.0 {
+                        top = (best[s - 2], 2);
+                    }
+                    (next[s], steps[s]) = top;
+                }
+                let mut top = (NEVER, 0);
+                for (i, &gate) in gates.iter().enumerate() {
+                    let own = next[gate];
+                    if top.0 - SKIP > own {
+                        next[gate] = top.0 - SKIP;
+                        steps[gate] = JUMP;
+                        jumps[t * gates.len() + i] = top.1;
+                    }
+                    if own >= top.0 {
+                        top = (own, i as u16);
+                    }
+                }
+                std::mem::swap(&mut best, &mut next);
+            }
+            let noise = row.iter().copied().fold(NEVER, f32::max) - NOISE;
+            for (value, &state) in best.iter_mut().zip(&states) {
+                *value += row[state as usize];
+            }
+            for &gate in &gates {
+                best[gate] += noise.max(row[BLANK as usize]) - row[BLANK as usize];
+            }
+        }
+        let last = gates.len() - 1;
+        let end = |i: usize| best[gates[i]] - if i == last { 0.0 } else { SKIP };
+        let mut state = gates[(0..=last).max_by(|&a, &b| end(a).total_cmp(&end(b))).unwrap_or(last)];
+        // The first and the last row of every sign, and how likely it is at its best.
+        let mut spans: Vec<Option<(usize, usize, f32)>> = vec![None; self.signs.len()];
+        for (t, row) in heard.rows().enumerate().rev() {
+            if state % 2 == 1 {
+                let sure = row[states[state] as usize].exp();
+                let span = spans[state / 2].get_or_insert((t, t, sure));
+                *span = (t, span.1, span.2.max(sure));
+            }
+            let mut step = steps[t * count + state];
+            if step == JUMP {
+                let gate = gates.partition_point(|&g| g < state);
+                state = gates[jumps[t * gates.len() + gate] as usize];
+                step = steps[t * count + state];
+            }
+            state -= step as usize;
+        }
+        for word in &self.words {
+            let sung: Vec<_> = spans[word.signs.clone()].iter().flatten().collect();
+            let (Some(from), Some(to)) = (sung.first(), sung.last()) else { continue };
+            lines[word.line].push(Word {
+                text: word.text.clone(),
+                start: from.0 as f64 * ROW_SECS,
+                end: (to.1 + 1) as f64 * ROW_SECS,
+                sure: sung.iter().map(|s| s.2).sum::<f32>() / word.signs.len() as f32,
+            });
+        }
+        lines
+    }
+
+    /// How well any stretch of the text explains a piece of the song.
+    fn explains(&self, piece: &Heard) -> f32 {
+        let states = self.states();
+        let skips: Vec<bool> = (0..states.len()).map(|s| self.may_skip(s)).collect();
+        let mut best = vec![0.0f32; states.len()];
+        for (t, row) in piece.rows().enumerate() {
+            if t > 0 {
+                // From the end, so that what a state is compared with is still of the row before.
+                for s in (1..states.len()).rev() {
+                    let mut top = best[s].max(best[s - 1]);
+                    if skips[s] {
+                        top = top.max(best[s - 2]);
+                    }
+                    best[s] = top;
+                }
+            }
+            for (value, &state) in best.iter_mut().zip(&states) {
+                *value += row[state as usize];
+            }
+        }
+        best.into_iter().fold(f32::NEG_INFINITY, f32::max)
+    }
+
+    /// How much worse the text explains the pieces than letters put freely, for every letter heard.
+    /// The less, the likelier it is the text of this song.
+    pub fn cost(&self, pieces: &[Heard]) -> f32 {
+        let loss: f32 = pieces.iter().map(|p| free(p) - self.explains(p)).sum();
+        loss / pieces.iter().map(letters).sum::<usize>().max(1) as f32
+    }
+}
+
+fn likeliest(row: &[f32]) -> (usize, f32) {
+    let better = |a: (usize, f32), b: (usize, f32)| if b.1 > a.1 { b } else { a };
+    row.iter().copied().enumerate().fold((0, NEVER), better)
+}
+
+fn free(piece: &Heard) -> f32 {
+    piece.rows().map(|row| likeliest(row).1).sum()
+}
+
+/// How many letters are heard in a piece without any text.
+fn letters(piece: &Heard) -> usize {
+    let mut before = usize::MAX;
+    let mut count = 0;
+    for row in piece.rows() {
+        let sign = likeliest(row).0;
+        count += usize::from(sign != before && sign != BLANK as usize);
+        before = sign;
+    }
+    count
+}
+
+/// Pieces of the song where the most is sung, one from each half: enough to tell texts apart.
+pub fn telling(heard: &Heard) -> Vec<Heard> {
+    const PIECE: usize = (25.0 / ROW_SECS) as usize;
+    const FEW: usize = 25;
+    let starts = (0..heard.len().saturating_sub(PIECE).max(1)).step_by(PIECE / 2);
+    let pieces: Vec<_> = starts
+        .map(|from| {
+            let piece = heard.part(from, PIECE);
+            (letters(&piece), from, piece)
+        })
+        .collect();
+    let (first, second): (Vec<_>, Vec<_>) =
+        pieces.into_iter().partition(|(_, from, _)| from * 2 < heard.len());
+    [first, second]
+        .into_iter()
+        .filter_map(|half| half.into_iter().max_by_key(|(count, from, _)| (*count, *from)))
+        .filter(|(count, ..)| *count >= FEW)
+        .map(|(.., piece)| piece)
+        .collect()
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+
+    /// A recording where exactly these letters are heard, each for a row, with silence between them.
+    pub fn sung(text: &str) -> Heard {
+        let mut rows = Vec::new();
+        let mut row = |sign: usize| {
+            rows.extend((0..SIGNS).map(|i| if i == sign { -0.05f32 } else { -7.0 }));
+        };
+        for c in text.chars() {
+            match c {
+                '.' => row(BLANK as usize),
+                ' ' => row(SPACE as usize),
+                c => row(sign(c).unwrap() as usize),
+            }
+        }
+        Heard::new(rows)
+    }
+
+    fn starts(lines: &[Vec<Word>]) -> Vec<Vec<usize>> {
+        let row = |w: &Word| (w.start / ROW_SECS).round() as usize;
+        lines.iter().map(|line| line.iter().map(row).collect()).collect()
+    }
+
+    #[test]
+    fn words_are_found_where_they_sound() {
+        let text = spell(["Тёплый дом", "", "it's Late"]);
+        let found = text.align(&sung("...теплый.. дом......it's...late.."));
+        assert_eq!(starts(&found), [vec![3, 12], vec![], vec![21, 28]]);
+        assert_eq!((found[2][1].text.clone(), found[2][0].text.clone()), (5..9, 0..4));
+        assert!((found[0][0].end - 9.0 * ROW_SECS).abs() < 1e-9);
+        assert!(found.iter().flatten().all(|w| w.sure > 0.9));
+    }
+
+    #[test]
+    fn a_line_nobody_sings_is_left_out() {
+        let text = spell(["тихо падает снег", "никто не поет эту строку", "белый на крыше"]);
+        let found = text.align(&sung("..тихо падает снег...белый на крыше.."));
+        assert_eq!(found.iter().map(Vec::len).collect::<Vec<_>>(), [3, 0, 3]);
+        assert_eq!(starts(&found)[2], [21, 27, 30]);
+    }
+
+    #[test]
+    fn twice_the_same_letter_needs_a_pause() {
+        let found = spell(["анна"]).align(&sung(".ан.на."));
+        assert_eq!(starts(&found), [[1]]);
+        assert!(found[0][0].sure > 0.9);
+    }
+
+    #[test]
+    fn the_right_text_costs_less() {
+        let heard = [sung("тихо.падает снег.белый на крыше")];
+        let right = spell(["и кто то", "тихо падает снег", "белый на крыше", "и так всегда"]);
+        let wrong = spell(["дальние огни горят", "поезд ушел на юг", "и никого вокруг"]);
+        assert!(right.cost(&heard) < 0.5);
+        assert!(wrong.cost(&heard) > 3.0);
+    }
+
+    #[test]
+    fn a_text_without_letters_of_the_model_has_no_words() {
+        let text = spell(["東京", "♪ — !"]);
+        assert_eq!(text.words(), 0);
+        assert!(text.align(&sung("....")).is_empty());
+    }
+}

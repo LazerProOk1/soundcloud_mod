@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { type LyricsSize, useSettingsStore } from '../../stores/settings';
 import { Segmented } from '../ui/Segmented';
 import { SettingRow, SettingsGroup, SettingsSection, SliderRow, SwitchRow } from './SettingsKit';
+import { VoiceRows } from './VoiceRows';
 
 /** Three lines sung over and over, the way the lyrics page draws them. */
 function Stage() {
@@ -50,6 +51,7 @@ export const LyricsSection = React.memo(function LyricsSection() {
           checked={s.lyricsFindWords}
           onChange={s.setLyricsFindWords}
         />
+        <VoiceRows />
         <SettingRow title={t('settings.lyricsSize')}>
           <Segmented
             value={s.lyricsSize}

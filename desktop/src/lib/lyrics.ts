@@ -32,6 +32,8 @@ export interface LyricsResult {
   fit?: LyricsFit | null;
   /** Which way of listening gave `fit`, see `HEARING`. */
   hearing?: number;
+  /** What the model that hears the voice said, see `VOICE`; no lines when it was not sure. */
+  voice?: { by: number; lines: LyricLine[] | null };
   /** Chosen or aligned by the listener: never exchanged for another text. */
   chosen?: boolean;
   /** When a better text was last searched for. */

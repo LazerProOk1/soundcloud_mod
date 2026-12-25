@@ -1,7 +1,7 @@
 pub mod analyser;
 mod analysis;
 pub mod commands;
-mod decode;
+pub(crate) mod decode;
 mod device;
 mod engine;
 mod eq;

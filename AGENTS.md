@@ -48,7 +48,7 @@ cargo clippy --all-targets
 - `desktop/src/components/` — the UI (`layout/`, `ui/`, `music/soundwave/`, `track/`, `playlist/`, `search/`, `user/`, `artist/`, `album/`).
 - `desktop/src/lib/` — Audio bridge (`audio.ts`), disk/offline cache (`cache.ts`, `offline-index.ts`), streaming (`streaming.ts`), backgrounds (`wallpapers.ts`, `scene-looks.ts`), JSON backup (`backup.ts`), aura helpers (`aura.ts`, `color.ts`), React Query hooks (`hooks.ts`).
 - `desktop/src/stores/` — Zustand stores (`auth.ts`, `player.ts`, `settings.ts`, `app-status.ts`).
-- `desktop/src-tauri/src/` — Native Rust engine: `audio/` (`rodio`, Symphonia/Opus, 10-band EQ, ReplayGain, FFT), `track_cache/` (LRU + protected likes + HLS/progressive downloader), `network/` (image cache), `discord/` (rich presence), `app/` (diagnostics, native lifecycle) and `import/`.
+- `desktop/src-tauri/src/` — Native Rust engine: `audio/` (`rodio`, Symphonia/Opus, 10-band EQ, ReplayGain, FFT), `track_cache/` (LRU + protected likes + HLS/progressive downloader), `voice/` (GigaAM through ONNX Runtime in a separate process: where the words of a text are sung), `network/` (image cache), `discord/` (rich presence), `app/` (diagnostics, native lifecycle) and `import/`.
 - `.github/workflows/ci.yml` — pull-request/manual checks and desktop packaging tests. `.github/workflows/release.yml`, `.github/flatpak/` and `desktop/src-tauri/tauri.conf.json` own release packaging. A frontend bundle alone is not a desktop installer.
 
 ## Coding Conventions

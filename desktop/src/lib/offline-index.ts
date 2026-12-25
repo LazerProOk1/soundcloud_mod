@@ -31,6 +31,7 @@ export interface CachedLyrics {
   duration?: number;
   fit?: LyricsFit | null;
   hearing?: number;
+  voice?: LyricsResult['voice'];
   chosen?: boolean;
   askedAt?: number;
   search?: number;
@@ -366,6 +367,7 @@ export async function rememberLyrics(trackUrn: string, result: LyricsResult): Pr
     duration: result.duration,
     fit: result.fit,
     hearing: result.hearing,
+    voice: result.voice,
     chosen: result.chosen,
     askedAt: result.askedAt,
     search: result.search,
@@ -387,7 +389,7 @@ export async function rememberLyrics(trackUrn: string, result: LyricsResult): Pr
 export async function noteLyrics(
   trackUrn: string,
   note: Partial<
-    Pick<CachedLyrics, 'duration' | 'fit' | 'hearing' | 'chosen' | 'askedAt' | 'search'>
+    Pick<CachedLyrics, 'duration' | 'fit' | 'hearing' | 'voice' | 'chosen' | 'askedAt' | 'search'>
   >,
 ): Promise<void> {
   const text = (await loadIndex()).lyricsByUrn[trackUrn];
@@ -422,6 +424,7 @@ export async function getOfflineLyrics(trackUrn: string): Promise<LyricsResult |
     duration: cached.duration,
     fit: cached.fit,
     hearing: cached.hearing,
+    voice: cached.voice,
     chosen: cached.chosen,
     askedAt: cached.askedAt,
     search: cached.search,

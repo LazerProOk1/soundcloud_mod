@@ -14,6 +14,7 @@ import { searchNames, versionsFor } from './lyrics-fetch';
 import { sameTimes } from './lyrics-pick';
 import { noteLyrics } from './offline-index';
 import { isRepaced } from './track-variants';
+import { SAME_PLACE_SECS } from './voice-lines';
 
 /** Texts are timed by hand: a smaller difference is not a reason to move a line. */
 const NOTICED_SECS = 0.4;
@@ -25,9 +26,7 @@ const NOTICED_SECS = 0.4;
  * knows where the text stands in every other release, the sixth one hears single words and believes
  * the text itself before other releases.
  */
-const HEARING = 6;
-/** A shift set by hand this close to a place that was heard means that very place. */
-const SAME_PLACE_SECS = 1.5;
+export const HEARING = 6;
 
 /** Everything the native side needs to look for the place of a text. */
 export const toPlace = (track: Track, text: LyricsResult, versions: Version[]) => {

@@ -5,6 +5,7 @@ import { getCurrentTime, subscribe } from '../../../lib/audio';
 import { layOutLyrics } from '../../../lib/lyric-lines';
 import { fetchLyricsForTrack, lyricsQueryKey } from '../../../lib/lyrics-fetch';
 import { useFittedLyrics } from '../../../lib/lyrics-fit';
+import { useVoicedLyrics } from '../../../lib/lyrics-voice';
 import { useLyricsStore } from '../../../stores/lyrics';
 import type { Track } from '../../../stores/player';
 
@@ -21,7 +22,8 @@ export const LyricNow = React.memo(function LyricNow({ track }: { track: Track }
     staleTime: Number.POSITIVE_INFINITY,
     enabled: false,
   });
-  const { lines } = useFittedLyrics(track, data);
+  const { text } = useVoicedLyrics(track, data);
+  const { lines } = useFittedLyrics(track, text);
   const items = useMemo(() => (lines ? layOutLyrics(lines, false) : []), [lines]);
   const [line, setLine] = useState('');
 

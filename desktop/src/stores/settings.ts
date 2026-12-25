@@ -123,6 +123,8 @@ export interface SettingsState {
   lyricsWordMode: boolean;
   /** Ask the Lyrics+ server for the time of every word. */
   lyricsFindWords: boolean;
+  /** Listen to the voice with the downloaded model to put the words of a text in their place. */
+  voiceLyrics: boolean;
   lyricsSize: LyricsSize;
   setLyricsSize: (v: LyricsSize) => void;
   /** Lines that are not sung now are out of focus. */
@@ -198,6 +200,7 @@ export interface SettingsState {
   setLyricsVisualizer: (v: boolean) => void;
   setLyricsWordMode: (v: boolean) => void;
   setLyricsFindWords: (on: boolean) => void;
+  setVoiceLyrics: (on: boolean) => void;
   setVideoEnabled: (v: boolean) => void;
   setVideoPlace: (v: 'background' | 'cover') => void;
   setVideoDarkness: (v: number) => void;
@@ -263,6 +266,7 @@ const DEFAULTS = {
   lyricsVisualizer: true,
   lyricsWordMode: true,
   lyricsFindWords: true,
+  voiceLyrics: false,
   lyricsSize: 'm' as LyricsSize,
   lyricsSoft: true,
   lightStrength: 100,
@@ -355,6 +359,7 @@ export const useSettingsStore = create<SettingsState>()(
       setLyricsVisualizer: (lyricsVisualizer) => set({ lyricsVisualizer }),
       setLyricsWordMode: (lyricsWordMode) => set({ lyricsWordMode }),
       setLyricsFindWords: (lyricsFindWords) => set({ lyricsFindWords }),
+      setVoiceLyrics: (voiceLyrics) => set({ voiceLyrics }),
       setLyricsSize: (lyricsSize) => set({ lyricsSize }),
       setLyricsSoft: (lyricsSoft) => set({ lyricsSoft }),
       setLightStrength: (lightStrength) => set({ lightStrength }),
@@ -482,6 +487,7 @@ export const useSettingsStore = create<SettingsState>()(
         lyricsVisualizer: s.lyricsVisualizer,
         lyricsWordMode: s.lyricsWordMode,
         lyricsFindWords: s.lyricsFindWords,
+        voiceLyrics: s.voiceLyrics,
         lyricsSize: s.lyricsSize,
         lyricsSoft: s.lyricsSoft,
         lightStrength: s.lightStrength,

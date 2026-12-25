@@ -33,7 +33,7 @@ export interface LyricItem {
 /* ── Brackets ─────────────────────────────────────────────────── */
 
 /** "(x2)", "(2 раза)": notes for the reader, nobody sings them. */
-const TIMES = /[([]\s*(?:[xх×]\s*\d+|\d+\s*(?:[xх×]|раза?))\s*[)\]]/giu;
+export const TIMES = /[([]\s*(?:[xх×]\s*\d+|\d+\s*(?:[xх×]|раза?))\s*[)\]]/giu;
 
 interface Piece {
   text: string;
@@ -100,9 +100,9 @@ function cutWords(words: LyricWord[]): { lead: LyricWord[]; behind: LyricWord[][
 /* ── Singers ──────────────────────────────────────────────────── */
 
 /** "[Припев]", "[Verse 2: SZA]": the name of a section, with its singer or without. */
-const SECTION = /^\s*\[([^\]:]+)(?::\s*([^\]]+))?\]\s*$/;
+export const SECTION = /^\s*\[([^\]:]+)(?::\s*([^\]]+))?\]\s*$/;
 /** Marks of karaoke files: "F: …", "v2: …", "男：…". */
-const MARK = /^\s*(v\d+|[MFD]|男|女|合)\s*[:：]\s*/;
+export const MARK = /^\s*(v\d+|[MFD]|男|女|合)\s*[:：]\s*/;
 const TOGETHER = /^(D|合)$|[&,+]|\b(both|all|and)\b|вместе|\sи\s/iu;
 
 const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
