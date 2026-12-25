@@ -3,13 +3,13 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
-use rodio::mixer::Mixer;
 use rodio::Player;
 use tauri::AppHandle;
 
 use crate::app::diagnostics;
 use crate::audio::analyser::AnalyserBuffer;
 use crate::audio::device::{open_device_sink, OutputSink};
+use crate::audio::mixer::Mixer;
 use crate::audio::output_policy::OutputSelection;
 use crate::audio::types::{
     AudioThreadCmd, EqParams, LyricsTimingLine, MediaCmd, REST_AFTER_MS,
@@ -124,7 +124,7 @@ pub fn init(app: AppHandle) -> AudioState {
     // Starting with no output device is normal (Bluetooth off, HDMI unplugged, remote session)
     // and must not block the app: mixing goes into this silent mixer until a device opens, then
     // the thread swaps its contents for the real one without touching the state layout.
-    let (silent_mixer, _silent_output) = rodio::mixer::mixer(
+    let (silent_mixer, _silent_output) = crate::audio::mixer::mixer(
         NonZeroU16::new(2).unwrap_or(NonZeroU16::MIN),
         NonZeroU32::new(48_000).unwrap_or(NonZeroU32::MIN),
     );
@@ -312,7 +312,7 @@ mod tests {
     #[test]
     fn the_output_rests_after_silence_and_wakes_before_the_sound() {
         let (tx, rx) = std::sync::mpsc::channel();
-        let (mixer, _output) = rodio::mixer::mixer(NonZeroU16::MIN, NonZeroU32::MIN);
+        let (mixer, _output) = crate::audio::mixer::mixer(NonZeroU16::MIN, NonZeroU32::MIN);
         let state = state_for_output(
             Arc::new(Mutex::new(mixer)),
             tx,

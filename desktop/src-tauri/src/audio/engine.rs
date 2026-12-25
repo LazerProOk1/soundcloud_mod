@@ -237,7 +237,7 @@ fn starting_volume(state: &AudioState) -> f32 {
 
 async fn build_player_from_bytes(
     bytes: Arc<[u8]>,
-    mixer: rodio::mixer::Mixer,
+    mixer: crate::audio::mixer::Mixer,
     volume: f32,
     normalization_enabled: bool,
     normalization_cache_dir: Option<PathBuf>,
@@ -770,7 +770,7 @@ mod tests {
 
     fn state() -> AudioState {
         let (tx, _rx) = std::sync::mpsc::channel();
-        let (mixer, _output) = rodio::mixer::mixer(NonZeroU16::MIN, NonZeroU32::new(8_000).unwrap());
+        let (mixer, _output) = crate::audio::mixer::mixer(NonZeroU16::MIN, NonZeroU32::new(8_000).unwrap());
         let state = crate::audio::state::state_for_output(
             Arc::new(Mutex::new(mixer)),
             tx,

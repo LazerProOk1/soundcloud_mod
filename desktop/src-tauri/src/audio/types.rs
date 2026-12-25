@@ -1,7 +1,7 @@
 use std::num::NonZero;
 use std::sync::mpsc::Sender;
 
-use rodio::mixer::Mixer;
+use crate::audio::mixer::Mixer;
 
 pub const EQ_BANDS: usize = 10;
 pub const EQ_FREQS: [f64; EQ_BANDS] = [

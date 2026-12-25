@@ -4,13 +4,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
-use rodio::mixer::Mixer;
 use rodio::source::SeekError;
 use rodio::{Decoder, Player, Source};
 use sha2::{Digest, Sha256};
 
 use crate::audio::analyser::{AnalyserBuffer, AnalyserSource};
 use crate::audio::eq::{EqSource, GainSource};
+use crate::audio::mixer::Mixer;
 use crate::audio::types::{
     ChannelCount, EqParams, SampleRate, NORMALIZATION_ANALYSIS_SAMPLES,
     NORMALIZATION_BLOCK_SAMPLES, NORMALIZATION_MAX_ATTENUATION_DB, NORMALIZATION_MAX_BOOST_DB,
@@ -396,7 +396,7 @@ pub fn create_player_from_reader<R>(
 where
     R: std::io::Read + std::io::Seek + Send + Sync + 'static,
 {
-    let player = Player::connect_new(mixer);
+    let player = mixer.player();
     player.set_volume(volume);
     if start_paused {
         player.pause();
@@ -439,7 +439,7 @@ pub fn create_player_from_bytes(
     eq_params: Arc<RwLock<EqParams>>,
     analyser_buffer: Arc<AnalyserBuffer>,
 ) -> Result<(Player, Option<f64>), String> {
-    let player = Player::connect_new(mixer);
+    let player = mixer.player();
     player.set_volume(volume);
     if start_paused {
         player.pause();
@@ -516,7 +516,7 @@ mod tests {
     fn opus_follows_the_speed() {
         for (speed, seconds) in [(1.0, 2.0), (2.0, 1.0), (0.5, 4.0)] {
             let (mixer, mut output) =
-                rodio::mixer::mixer(NonZero::new(2).unwrap(), NonZero::new(48000).unwrap());
+                crate::audio::mixer::mixer(NonZero::new(2).unwrap(), NonZero::new(48000).unwrap());
             let (player, _) = create_player_from_bytes(
                 &opus_bytes(),
                 &mixer,
@@ -530,7 +530,7 @@ mod tests {
             player.set_speed(speed);
             let mut samples = 0u32;
             while !player.empty() && samples < 960_000 {
-                output.next();
+                output.sample();
                 samples += 1;
             }
             let played = f64::from(samples) / 96_000.0;

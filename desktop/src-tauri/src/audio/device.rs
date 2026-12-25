@@ -5,12 +5,11 @@ use std::time::Duration;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SizedSample};
-use rodio::mixer::{Mixer, MixerSource};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::app::diagnostics;
 use crate::audio::engine;
-use crate::audio::limiter::Limiter;
+use crate::audio::mixer::{mixer, Mixer, MixerOutput};
 use crate::audio::state::AudioState;
 use crate::audio::types::{AudioSink, AudioThreadCmd};
 
@@ -55,8 +54,7 @@ impl OutputSink {
             sample_rate: rate.get(),
             buffer_size: cpal::BufferSize::Fixed(buffer_frames(rate.get())),
         };
-        let (mixer, source) = rodio::mixer::mixer(channels, rate);
-        let source = Limiter::new(source, channels.get(), rate.get());
+        let (mixer, source) = mixer(channels, rate);
         let stream = match default.sample_format() {
             cpal::SampleFormat::F32 => build::<f32>(device, &config, source, on_error),
             cpal::SampleFormat::F64 => build::<f64>(device, &config, source, on_error),
@@ -93,7 +91,7 @@ fn buffer_frames(rate: u32) -> u32 {
 fn build<T: SizedSample + FromSample<f32>>(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
-    mut source: Limiter<MixerSource>,
+    mut source: MixerOutput,
     on_error: impl FnMut(cpal::StreamError) + Send + 'static,
 ) -> Result<cpal::Stream, cpal::BuildStreamError> {
     device.build_output_stream::<T, _, _>(
@@ -456,7 +454,7 @@ mod tests {
     fn playing_track(paused: bool) -> (AudioState, mpsc::Receiver<AudioThreadCmd>) {
         let (tx, rx) = mpsc::channel();
         let (mixer, _output) =
-            rodio::mixer::mixer(NonZero::new(1).unwrap(), NonZero::new(8_000).unwrap());
+            crate::audio::mixer::mixer(NonZero::new(1).unwrap(), NonZero::new(8_000).unwrap());
         let state = super::super::state::state_for_output(
             Arc::new(Mutex::new(mixer)),
             tx,
@@ -519,13 +517,13 @@ mod tests {
                     panic!("unexpected command")
                 };
                 let (mixer, mut output) =
-                    rodio::mixer::mixer(NonZero::new(1).unwrap(), NonZero::new(8000).unwrap());
+                    crate::audio::mixer::mixer(NonZero::new(1).unwrap(), NonZero::new(8000).unwrap());
                 reply.send(Ok(mixer)).unwrap();
                 // rodio seeks on the audio thread; pump small chunks with a bounded lifetime.
                 let start = std::time::Instant::now();
                 while !done.load(Ordering::Relaxed) && start.elapsed() < Duration::from_secs(3) {
                     for _ in 0..32 {
-                        let _ = output.next();
+                        output.sample();
                     }
                     std::thread::sleep(Duration::from_millis(1));
                 }
