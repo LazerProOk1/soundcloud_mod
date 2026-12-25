@@ -22,6 +22,11 @@ jobs:
           - platform: ubuntu-22.04
             args: "--bundles deb,appimage,rpm"
             job_name: ubuntu
+    # The last two let GitHub sign where the files came from.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
@@ -170,6 +175,15 @@ jobs:
           name: sigs-${{ matrix.job_name }}
           path: sigs/*.sig
 
+      # Proof that the files were built here from this commit. A release is worth more than its proof,
+      # so a failure does not stop it; the notes then stay silent about it.
+      - name: Attest where the files came from
+        uses: actions/attest@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        continue-on-error: true
+        with:
+          subject-path: release-assets/*
+
       - name: Upload release assets
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/v')
@@ -188,6 +202,11 @@ jobs:
             arch: arm64
           - os: macos-15-intel
             arch: x86_64
+    # The last two let GitHub sign where the files came from.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     env:
@@ -223,6 +242,12 @@ jobs:
             "../release-assets/soundcloud-mod-$(jq -r .version package.json)-macos-${{ matrix.arch }}.dmg"
       - name: Open it
         run: bash scripts/check-macos-dmg.sh release-assets/*.dmg "$RUNNER_TEMP/pictures"
+      - name: Attest where the files came from
+        uses: actions/attest@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        continue-on-error: true
+        with:
+          subject-path: release-assets/*
       - uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/v')
         with:
@@ -235,6 +260,9 @@ jobs:
     name: Release notes and updater manifest
     needs: [build-and-release, macos]
     if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+      attestations: read
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -242,6 +270,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      # proof.md goes into the notes, and it is written only when every file has its proof.
+      - name: Check where the files came from
+        continue-on-error: true
+        run: |
+          gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p 'soundcloud-mod-*' -D files
+          for f in files/*; do
+            gh attestation verify "$f" -R "$GITHUB_REPOSITORY"
+          done
+          cat > proof.md <<EOF
+          GitHub подтверждает, что файлы собраны из этого кода. Проверить можно программой
+          [gh](https://cli.github.com): \`gh attestation verify имя-файла -R $GITHUB_REPOSITORY\`.
+          EOF
 
       - name: Write release notes
         run: |
@@ -300,6 +341,7 @@ jobs:
           Контрольные суммы всех файлов лежат в `SHA256SUMS.txt`. В Windows сумма своего файла:
           `Get-FileHash имя-файла`, в Linux и macOS: `shasum -a 256 имя-файла`.
           EOF
+            if [ -s proof.md ]; then echo; cat proof.md; fi
             [ -n "$prev" ] && printf '\n[Все изменения](https://github.com/%s/compare/%s...%s)\n' \
               "$GITHUB_REPOSITORY" "$prev" "$tag"
             printf '\n---\n\nНашли баг или есть идея? Напишите в [Issues](https://github.com/%s/issues/new/choose) или прямо из приложения: «Настройки → О программе → Сообщить о проблеме».\n' \
