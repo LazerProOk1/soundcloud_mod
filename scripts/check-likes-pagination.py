@@ -43,14 +43,14 @@ window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {unregisterListener(){}};
 window.__TAURI_INTERNALS__ = {
   metadata: {currentWindow: {label: 'main'}, currentWebview: {label: 'main'}},
   transformCallback: () => 1, unregisterCallback: () => {},
-  invoke: async (cmd, input) => {
+  invoke: async (cmd, input, options) => {
     if (cmd === 'get_server_ports') return [3081,3080];
     if (cmd === 'plugin:fs|exists') return false;
     if (cmd === 'plugin:window|scale_factor') return 1;
     if (cmd === 'plugin:event|listen') return 42;
     if (cmd === 'track_list_cached' || cmd === 'audio_list_devices') return [];
     if (cmd === 'plugin:http|fetch') {
-      const url = new URL(input.clientConfig.url);
+      const url = new URL(JSON.parse(decodeURIComponent(options.headers['client-config'])).url);
       const page = Number(url.searchParams.get('page'));
       const bulkLikes = url.pathname === '/me/likes/tracks' && url.searchParams.get('limit') === '200';
       const rid = nextRid++;

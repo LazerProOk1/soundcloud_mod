@@ -7,7 +7,7 @@ const SONG = [{ id: 1, trackName: 'Replacement', artistName: 'Someone Else', dur
   syncedLyrics: '[00:00.00]<00:00.00>Replacement <00:01.00>verse' }];
 const answers = [];
 const http = {
-  fetch: ({ clientConfig: { url } }) => {
+  fetch: ({ url }) => {
     const known = /lrclib.*\/search\?/.test(url) && url.includes('Replacement');
     return answers.push({ url, body: JSON.stringify(known ? SONG : []) }) - 1;
   },
@@ -28,4 +28,10 @@ mockIPC((cmd, args) => {
   if (cmd === 'audio_seek') window.testSeekCount = (window.testSeekCount || 0) + 1;
   return null;
 }, { shouldMockEvents: true });
+// The mock drops the headers of a call, and the address of a request is in one of them.
+const { invoke } = window.__TAURI_INTERNALS__;
+window.__TAURI_INTERNALS__.invoke = (cmd, args, options) => {
+  const request = options?.headers?.['client-config'];
+  return invoke(cmd, request ? JSON.parse(decodeURIComponent(request)) : args);
+};
 await import('./fixture.jsx');

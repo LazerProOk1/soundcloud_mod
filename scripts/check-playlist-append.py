@@ -43,14 +43,15 @@ window.__TAURI_EVENT_PLUGIN_INTERNALS__={unregisterListener(){}};
 window.__TAURI_INTERNALS__={
   metadata:{currentWindow:{label:'main'},currentWebview:{label:'main'}},
   transformCallback:()=>1,unregisterCallback:()=>{},
-  invoke:async(cmd,input)=>{
+  invoke:async(cmd,input,options)=>{
     if(cmd==='get_server_ports') return [3081,3080];
     if(cmd==='plugin:fs|exists') return false;
     if(cmd==='plugin:window|scale_factor') return 1;
     if(cmd==='plugin:event|listen') return 42;
     if(cmd==='track_list_cached'||cmd==='audio_list_devices') return [];
     if(cmd==='plugin:http|fetch'){
-      const cfg=input.clientConfig,url=new URL(cfg.url),path=decodeURIComponent(url.pathname);
+      const cfg=JSON.parse(decodeURIComponent(options.headers['client-config'])),
+        url=new URL(cfg.url),path=decodeURIComponent(url.pathname);
       const rid=nextRid++,page=Number(url.searchParams.get('page')),limit=Number(url.searchParams.get('limit'));
       let status=200,body={collection:[],page,has_more:false};
       if(path==='/me') body=owner;
@@ -58,7 +59,7 @@ window.__TAURI_INTERNALS__={
       if(path==='/me/playlists') body={collection:[playlist],page,has_more:false};
       if(path==='/playlists/'+playlist.urn){
         if(cfg.method==='PUT'){
-          state.writes.push(JSON.parse(new TextDecoder().decode(Uint8Array.from(cfg.data))).playlist.tracks.map(t=>t.urn));
+          state.writes.push(JSON.parse(new TextDecoder().decode(input)).playlist.tracks.map(t=>t.urn));
           body=playlist;
         }else{
           state.details++;body={...playlist};

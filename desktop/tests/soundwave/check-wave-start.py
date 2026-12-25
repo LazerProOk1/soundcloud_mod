@@ -44,7 +44,7 @@ localStorage.setItem('__sc_store_sc-settings',JSON.stringify({state:{
 window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {unregisterListener(){}};
 window.__TAURI_INTERNALS__ = {
   metadata:{currentWindow:{label:'main'},currentWebview:{label:'main'}},
-  transformCallback:()=>++id, unregisterCallback:()=>{}, invoke:async (cmd, a) => {
+  transformCallback:()=>++id, unregisterCallback:()=>{}, invoke:async (cmd, a, options) => {
     if(cmd==='get_server_ports') return [3081,3080];
     if(cmd==='plugin:fs|exists') return false;
     if(cmd==='plugin:window|scale_factor') return 1;
@@ -58,7 +58,7 @@ window.__TAURI_INTERNALS__ = {
       window.loadedWaveTracks.push(a.cacheKey);
       return {duration_secs:120};
     }
-    if(cmd==='plugin:http|fetch') { const rid=id++;requests.set(rid,a.clientConfig.url);return rid; }
+    if(cmd==='plugin:http|fetch') { const rid=id++;requests.set(rid,JSON.parse(decodeURIComponent(options.headers['client-config'])).url);return rid; }
     if(cmd==='plugin:http|fetch_send')
       return {status:200,statusText:'OK',url:requests.get(a.rid),headers:[['content-type','application/json']],rid:a.rid};
     if(cmd==='plugin:http|fetch_read_body') {
