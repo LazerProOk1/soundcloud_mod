@@ -5,6 +5,7 @@ pub(crate) mod decode;
 mod device;
 mod engine;
 mod eq;
+mod limiter;
 mod lyric_fit;
 mod media_controls;
 mod output_policy;

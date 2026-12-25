@@ -10,6 +10,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::app::diagnostics;
 use crate::audio::engine;
+use crate::audio::limiter::Limiter;
 use crate::audio::state::AudioState;
 use crate::audio::types::{AudioSink, AudioThreadCmd};
 
@@ -55,6 +56,7 @@ impl OutputSink {
             buffer_size: cpal::BufferSize::Fixed(buffer_frames(rate.get())),
         };
         let (mixer, source) = rodio::mixer::mixer(channels, rate);
+        let source = Limiter::new(source, channels.get(), rate.get());
         let stream = match default.sample_format() {
             cpal::SampleFormat::F32 => build::<f32>(device, &config, source, on_error),
             cpal::SampleFormat::F64 => build::<f64>(device, &config, source, on_error),
@@ -91,14 +93,14 @@ fn buffer_frames(rate: u32) -> u32 {
 fn build<T: SizedSample + FromSample<f32>>(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
-    mut source: MixerSource,
+    mut source: Limiter<MixerSource>,
     on_error: impl FnMut(cpal::StreamError) + Send + 'static,
 ) -> Result<cpal::Stream, cpal::BuildStreamError> {
     device.build_output_stream::<T, _, _>(
         config,
         move |data, _| {
             for sample in data.iter_mut() {
-                *sample = source.next().map_or(T::EQUILIBRIUM, T::from_sample);
+                *sample = T::from_sample(source.sample());
             }
         },
         on_error,
