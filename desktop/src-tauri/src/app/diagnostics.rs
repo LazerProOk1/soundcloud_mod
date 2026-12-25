@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::OnceLock;
 
-use chrono::Local;
 use tauri::{AppHandle, Manager};
 
 const LOG_FILE_NAME: &str = "desktop.log";
@@ -49,7 +48,7 @@ fn append_log_line(app: &AppHandle, line: &str) -> Result<(), String> {
 }
 
 fn format_log_line(level: &str, message: &str) -> String {
-    let timestamp = Local::now().format("%Y-%m-%d %H:%M:%S");
+    let timestamp = jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S");
     format!("[{timestamp}] [{level}] {message}")
 }
 
