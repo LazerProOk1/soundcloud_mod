@@ -18,19 +18,41 @@ const join = (known: Partial<Parameters<typeof joinOwnList>[0]>) => {
 
 test('new likes of the site are added, ones the server has forgotten do not come back', () => {
   // "c" and "e" were unliked in the app, and SoundCloud never heard of it.
-  assert.deepEqual(join({ server: songs('bd'), site: songs('abcde') }), ['abd', 'a']);
-  assert.deepEqual(join({ site: songs('abc') }), ['abc', 'abc']);
+  const likes = { site: songs('abcde'), dropsForgotten: true };
+  assert.deepEqual(join({ ...likes, server: songs('bd') }), ['abd', 'a']);
+  assert.deepEqual(join(likes), ['abcde', 'abcde']);
+  // The server knows little of playlists: whatever the site has is shown.
+  assert.deepEqual(join({ server: songs('bd'), site: songs('abcde') }), ['abcde', 'ace']);
 });
 
 test('the end of a long list, which the server leaves out, comes from the site', () => {
   const site = Array.from({ length: 1400 }, (_, i) => ({ urn: `${i}`, from: 'site' }));
   const read = (server: typeof site) =>
-    joinOwnList({ server, whole: true, site, kept: [], onlySite: [] });
+    joinOwnList({ server, whole: true, site, kept: [], onlySite: [], dropsForgotten: true });
   assert.equal(read(site.slice(3, 1003)).items.length, 1400);
   // The list of the server is one shorter right after an unlike.
   const { items, onlySite } = read(site.slice(3, 1003).filter((song) => song.urn !== '500'));
   assert.equal(items.length, 1399);
   assert.equal(onlySite.length, 400);
+});
+
+test('a long list read from the site once stays whole where the site is closed', () => {
+  const all = Array.from({ length: 1405 }, (_, i) => ({ urn: `${i}` }));
+  let copy = { items: all.slice(5), onlySite: all.slice(1005).map((song) => song.urn) };
+  // Five new likes, one at a time: each pushes the last song out of what the server gives.
+  for (let first = 4; first >= 0; first--) {
+    copy = joinOwnList({
+      server: all.slice(first, first + 1000),
+      whole: true,
+      site: null,
+      kept: copy.items,
+      onlySite: copy.onlySite,
+    });
+  }
+  assert.deepEqual(copy.items, all);
+  // A short list has no such end: what the server has no more was removed on another device.
+  const short = { server: songs('ab'), kept: songs('abc') };
+  assert.deepEqual(join(short), ['ab', '']);
 });
 
 test('a like made in the app stays while the site does not know it', () => {
@@ -83,11 +105,11 @@ test('a song comes once, and from the server when it has it', () => {
 
 test('an unlike in the app holds until SoundCloud knows it, a newer like on the site wins', () => {
   const like = (urn: string, day: number) => ({
-    likedAt: `2026-12-${String(day).padStart(2, '0')}T10:00:00Z`,
-    track: { urn },
+    at: `2026-12-${String(day).padStart(2, '0')}T10:00:00Z`,
+    item: { urn },
   });
   const at = Date.parse('2026-12-10T10:00:00Z');
-  const { tracks, left } = withoutTakenBack(
+  const { items, left } = withoutTakenBack(
     [like('again', 12), like('gone', 9), like('other', 8)],
     [
       { urn: 'gone', at },
@@ -95,6 +117,6 @@ test('an unlike in the app holds until SoundCloud knows it, a newer like on the 
       { urn: 'forgotten', at },
     ],
   );
-  assert.equal(names(tracks), 'againother');
+  assert.equal(names(items), 'againother');
   assert.deepEqual(left, [{ urn: 'gone', at }]);
 });

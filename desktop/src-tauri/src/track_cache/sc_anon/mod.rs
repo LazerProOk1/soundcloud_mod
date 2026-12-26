@@ -6,7 +6,7 @@
 //! SoundCloud directly, we save a round trip to our infra.
 
 mod hls;
-mod likes;
+mod profile;
 
 use bytes::Bytes;
 use reqwest::Client;
@@ -20,7 +20,7 @@ use tokio::sync::{Mutex, RwLock};
 use crate::app::diagnostics::log_native;
 pub use hls::Sink;
 use hls::{download_hls_full, download_progressive};
-pub use likes::SiteLike;
+pub use profile::{SiteEntry, SiteList};
 
 const SC_BASE_URL: &str = "https://soundcloud.com";
 const SC_API_V2: &str = "https://api-v2.soundcloud.com";

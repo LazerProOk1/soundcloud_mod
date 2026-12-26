@@ -17,7 +17,7 @@ use tokio::io::{AsyncWriteExt, BufWriter};
 use tokio::sync::{Mutex, Notify, OwnedSemaphorePermit, Semaphore};
 
 use crate::app::diagnostics::log_native;
-use crate::track_cache::sc_anon::{AnonClient, AnonStream, SiteLike, Taste};
+use crate::track_cache::sc_anon::{AnonClient, AnonStream, SiteEntry, SiteList, Taste};
 
 const MIN_AUDIO_SIZE: u64 = 8192;
 const AUDIO_SNIFF_LEN: usize = 16;
@@ -1140,9 +1140,9 @@ impl TrackCacheState {
         self.anon.resolve_url(url).await
     }
 
-    /// The likes of an open profile, read from SoundCloud itself.
-    pub async fn site_likes(&self, user_id: u64) -> Result<Vec<SiteLike>, String> {
-        self.anon.user_likes(user_id).await
+    /// A list of an open profile, read from SoundCloud itself.
+    pub async fn site_list(&self, user_id: u64, list: SiteList) -> Result<Vec<SiteEntry>, String> {
+        self.anon.site_list(user_id, list).await
     }
 
     pub async fn cache_from_fallback(

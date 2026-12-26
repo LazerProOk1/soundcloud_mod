@@ -277,42 +277,68 @@ test('likes that only the site had outlive a new answer of the server', async ()
   const { fetchAllLikedTracks } = await load('hooks');
   const { setSessionId } = await load('api-client');
   const { getOfflineLikedTracks } = await load('offline-index');
-  const { keepLikes, readKeptLikes } = await load('site-likes');
+  const { keptLikes } = await load('site-lists');
   const song = (urn: string) => ({ urn, user: {} });
   const urns = (tracks: { urn: string }[]) => tracks.map((track) => track.urn);
   state.owner = 'user:site';
   setSessionId('user:site');
-  keepLikes(['new', 'a', 'unliked', 'old'].map(song), ['new', 'old']);
+  keptLikes.write(['new', 'a', 'unliked', 'old'].map(song), ['new', 'old']);
   state.fetch = async () => Response.json({ collection: [song('a')], has_more: false });
   assert.deepEqual(urns(await fetchAllLikedTracks()), ['new', 'a', 'old']);
   assert.deepEqual(urns(await getOfflineLikedTracks()), ['new', 'a', 'old']);
-  assert.deepEqual((await readKeptLikes()).onlySite, ['new', 'old']);
+  assert.deepEqual((await keptLikes.read()).onlySite, ['new', 'old']);
 });
 
 test('a like taken back in the app does not return from the site, a later one does', async () => {
   const { setSessionId } = await load('api-client');
-  const { keepLikes, noteTakenBack, readKeptLikes, readSiteLikes } = await load('site-likes');
+  const { keptLikes, noteTakenBack, readSiteList } = await load('site-lists');
   const like = (urn: string, likedAt: number) => ({
-    likedAt: new Date(likedAt).toISOString(),
-    track: { urn, user: {} },
+    at: new Date(likedAt).toISOString(),
+    item: { urn, user: {} },
   });
-  const read = async () => (await readSiteLikes('user:back')).map((it: { urn: string }) => it.urn);
+  const read = async () =>
+    (await readSiteList('likes', 'user:back')).map((it: { urn: string }) => it.urn);
   state.owner = 'user:back';
   setSessionId('user:back');
-  keepLikes([like('a', 0).track, like('b', 0).track], []);
-  noteTakenBack('a', true);
+  keptLikes.write([like('a', 0).item, like('b', 0).item], []);
+  noteTakenBack('likes', 'a', true);
   state.invoke = async () => [like('b', Date.now() - 1000), like('a', Date.now() - 2000)];
   assert.deepEqual(await read(), ['b']);
   assert.deepEqual(await read(), ['b'], 'SoundCloud has not forgotten it yet');
-  assert.equal((await readKeptLikes()).items.length, 1);
+  assert.equal((await keptLikes.read()).items.length, 1);
   state.invoke = async () => [like('a', Date.now() + 1000), like('b', 0)];
   assert.deepEqual(await read(), ['a', 'b']);
-  assert.equal((await readKeptLikes()).items.length, 2);
+  assert.equal((await keptLikes.read()).items.length, 2);
   state.invoke = async () => {
     state.owner = 'user:next';
     return [];
   };
   await assert.rejects(read(), 'the answer is for the account that has left');
+});
+
+test('a deleted playlist does not return from the site, which is not asked at every change', async () => {
+  const { setSessionId } = await load('api-client');
+  const { keptList, noteTakenBack, readSiteList } = await load('site-lists');
+  const lists = ['a', 'b'].map((urn) => ({ at: '2026-12-01T10:00:00Z', item: { urn } }));
+  let asked = 0;
+  state.owner = 'user:lists';
+  setSessionId('user:lists');
+  state.invoke = async () => {
+    asked++;
+    return lists;
+  };
+  const read = async () =>
+    (await readSiteList('playlists', 'user:lists')).map((it: { urn: string }) => it.urn);
+  assert.deepEqual(await read(), ['a', 'b']);
+  const copy = keptList('playlists');
+  copy.write(
+    lists.map((it) => it.item),
+    ['b'],
+  );
+  noteTakenBack('playlists', 'a', true);
+  assert.deepEqual(await read(), ['b']);
+  assert.equal(asked, 1);
+  assert.deepEqual(await copy.read(), { items: [{ urn: 'b' }], onlySite: ['b'] });
 });
 
 test('a sign-in is asked for only on the host it began on', async () => {

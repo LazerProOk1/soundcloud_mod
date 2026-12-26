@@ -20,18 +20,20 @@ import { api } from './api';
 import { isTrackBlocked } from './blocked-artists';
 import { initLikedUrns } from './likes';
 import { getSessionRevision, subscribeSession } from './live-session';
-import {
-  getOfflineList,
-  rememberFollowingTracks,
-  rememberList,
-  rememberTracks,
-} from './offline-index';
+import { rememberFollowingTracks, rememberTracks } from './offline-index';
 import { joinOwnList } from './own-list';
 import { appendToOwnedPlaylist, saveOwnedOrder } from './playlist-append';
 import type { PlaylistDraft } from './playlist-list';
 import { savePlaylist } from './playlist-save';
 import { isBusy, untilFree } from './server-busy';
-import { keepLikes, readKeptLikes, readSiteLikes } from './site-likes';
+import {
+  type KeptCopy,
+  keptLikes,
+  keptList,
+  noteTakenBack,
+  readSiteList,
+  type SiteList,
+} from './site-lists';
 import { tracksByUrn } from './tracks-by-urn';
 
 /* ── Types ─────────────────────────────────────────────────────── */
@@ -252,33 +254,17 @@ function usePagedQuery<T>(opts: PagedQueryOptions<T>): PagedQueryResult<T> {
 const askedAgain = (query: { failureCount: number; failureReason: unknown }) =>
   query.failureCount > 1 && isBusy(query.failureReason);
 
-/** Where the device keeps a list of the listener. */
-interface KeptCopy<T> {
-  read: () => Promise<{ items: T[]; onlySite: string[] }>;
-  write: (items: T[], onlySite: string[]) => void;
-}
-
-const keptList = <T>(name: string): KeptCopy<T> => ({
-  read: async () => ({ items: await getOfflineList<T>(name), onlySite: [] }),
-  write: (items) => void rememberList(name, items),
-});
-
 /**
  * A list of the listener's own. The server can be busy for minutes: it is asked until it answers, and
- * the copy on the device stands in for the pages that have not come yet. With `readSite` the list is
- * also read from SoundCloud itself, where it opens, and what the server does not have is added.
+ * the copy on the device stands in for the pages that have not come yet. The list is also read from
+ * SoundCloud itself, where it opens, and what the server does not have is added.
  */
 function useOwnList<T extends { urn: string }>(
+  list: SiteList,
   path: string,
   key: string[],
   copy: KeptCopy<T>,
-  {
-    readSite,
-    ...opts
-  }: Pick<PagedQueryOptions<T>, 'staleTime' | 'autoFetchAll'> & {
-    limit: number;
-    readSite?: (ownerUrn: string) => Promise<T[]>;
-  },
+  opts: Pick<PagedQueryOptions<T>, 'staleTime' | 'autoFetchAll'> & { limit: number },
 ) {
   const revision = useSyncExternalStore(subscribeSession, getSessionRevision);
   const owner = useAuthStore((s) => s.ownerUrn);
@@ -299,14 +285,14 @@ function useOwnList<T extends { urn: string }>(
       const { items, onlySite } = await copy.read();
       return { pages: [{ collection: items }], onlySite };
     },
-    enabled: !!owner && (!whole || !!readSite),
+    enabled: !!owner,
     staleTime: Number.POSITIVE_INFINITY,
     networkMode: 'always',
   });
   const site = useQuery({
     queryKey: [...queryKey, 'site', owner],
-    queryFn: async () => ({ pages: [{ collection: (await readSite?.(owner!)) ?? [] }] }),
-    enabled: !!owner && !!readSite,
+    queryFn: async () => ({ pages: [{ collection: await readSiteList<T>(list, owner!) }] }),
+    enabled: !!owner,
     staleTime: opts.staleTime,
     // Where the site is blocked, every page that opens would wait for it again.
     retry: false,
@@ -320,11 +306,12 @@ function useOwnList<T extends { urn: string }>(
       site: fromSite.length > 0 ? fromSite : null,
       kept: flattenCollectionPages(kept?.pages),
       onlySite: kept?.onlySite ?? [],
+      dropsForgotten: list === 'likes',
     });
-  }, [loaded, kept, whole, site.data]);
+  }, [loaded, kept, whole, site.data, list]);
 
   // A partial or failed load must not replace a whole copy.
-  const complete = whole && query.isSuccess && !query.isFetching && (!readSite || keptRead);
+  const complete = whole && query.isSuccess && !query.isFetching && keptRead;
   useEffect(() => {
     if (owner && complete && revision === getSessionRevision()) copy.write(items, onlySite);
   }, [owner, complete, revision, copy, items, onlySite]);
@@ -531,18 +518,15 @@ export function useCurrentTrackHydration() {
 
 /* ── Liked tracks ──────────────────────────────────────────────── */
 
-const LIKES_COPY: KeptCopy<Track> = { read: readKeptLikes, write: keepLikes };
-
 /**
  * Every liked track, newest first. All pages are fetched right away in the background, so shuffle
  * covers the whole list and scrolling never waits. Every screen shares this one request.
  */
 export function useLikedTracks() {
-  const query = useOwnList('/me/likes/tracks', ['me', 'likes', 'tracks'], LIKES_COPY, {
+  const query = useOwnList('likes', '/me/likes/tracks', ['me', 'likes', 'tracks'], keptLikes, {
     limit: 200,
     staleTime: SHORT_CACHE_MS,
     autoFetchAll: true,
-    readSite: readSiteLikes,
   });
   const { items: tracks, complete } = query;
 
@@ -612,7 +596,7 @@ export function fetchAllLikedTracks(
     checkScope();
     _allLikesFailCount = 0;
     _allLikesRetryAt = 0;
-    const kept = await LIKES_COPY.read();
+    const kept = await keptLikes.read();
     checkScope();
     const { items, onlySite } = joinOwnList({
       server: all,
@@ -621,7 +605,7 @@ export function fetchAllLikedTracks(
       kept: kept.items,
       onlySite: kept.onlySite,
     });
-    LIKES_COPY.write(items, onlySite);
+    keptLikes.write(items, onlySite);
     return items;
   })();
 
@@ -929,12 +913,15 @@ const LIKED_PLAYLISTS_COPY = keptList<Playlist>('liked-playlists');
 const PLAYLISTS_COPY = keptList<Playlist>('playlists');
 
 export function useMyFollowings() {
-  const query = useOwnList('/me/followings', ['me', 'followings'], FOLLOWINGS_COPY, { limit: 50 });
+  const query = useOwnList('followings', '/me/followings', ['me', 'followings'], FOLLOWINGS_COPY, {
+    limit: 50,
+  });
   return { users: query.items, ...query };
 }
 
 export function useMyLikedPlaylists() {
   const query = useOwnList(
+    'liked-playlists',
     '/me/likes/playlists',
     ['me', 'likes', 'playlists'],
     LIKED_PLAYLISTS_COPY,
@@ -944,7 +931,9 @@ export function useMyLikedPlaylists() {
 }
 
 export function useMyPlaylists() {
-  const query = useOwnList('/me/playlists', ['me', 'playlists'], PLAYLISTS_COPY, { limit: 50 });
+  const query = useOwnList('playlists', '/me/playlists', ['me', 'playlists'], PLAYLISTS_COPY, {
+    limit: 50,
+  });
   return { playlists: query.items, ...query };
 }
 
@@ -1074,7 +1063,8 @@ export function useDeletePlaylist() {
   return useMutation({
     mutationFn: (playlistUrn: string) =>
       api(`/playlists/${encodeURIComponent(playlistUrn)}`, { method: 'DELETE' }),
-    onSuccess: () => {
+    onSuccess: (_, playlistUrn) => {
+      noteTakenBack('playlists', playlistUrn, true);
       qc.invalidateQueries({ queryKey: ['me', 'playlists'] });
     },
   });

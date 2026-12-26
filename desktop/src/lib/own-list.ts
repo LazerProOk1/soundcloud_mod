@@ -13,24 +13,29 @@ export interface KnownList<T> {
   kept: T[];
   /** Items of `kept` that came from the site and that the server did not have. */
   onlySite: string[];
+  /** An old item that only the site has was removed in the app, and SoundCloud never heard of it. */
+  dropsForgotten?: boolean;
 }
 
 /** The server gives no more of a list than this. */
 const SERVER_MOST = 1000;
+
+/** Where the end of a list begins that did not fit into the answer of the server. */
+function cutFrom(list: Item[], known: Map<string, unknown>): number {
+  const last = list.reduce((at, item, i) => (known.has(item.urn) ? i : at), -1);
+  const end = list.length - 1 - last;
+  return last >= 0 && known.size + end > SERVER_MOST ? last + 1 : list.length;
+}
 
 /**
  * The site without what the server knew and has no more. An unlike in the app may never reach
  * SoundCloud, so an old song that only the site has, among others the server knows, was taken back.
  * News are above everything the server has seen; below it is what did not fit into its answer.
  */
-function withoutForgotten<T extends Item>(site: T[], known: T[]): T[] {
-  const urns = new Set(known.map((item) => item.urn));
-  const shared = site.map((item) => urns.has(item.urn));
-  const first = shared.indexOf(true);
-  if (first < 0) return site;
-  const last = shared.lastIndexOf(true);
-  const cut = known.length + (site.length - 1 - last) > SERVER_MOST;
-  return site.filter((_, i) => shared[i] || i < first || (i > last && cut));
+function withoutForgotten<T extends Item>(site: T[], known: Map<string, T>): T[] {
+  const first = site.findIndex((item) => known.has(item.urn));
+  const cut = cutFrom(site, known);
+  return site.filter((item, i) => known.has(item.urn) || i < first || i >= cut || first < 0);
 }
 
 /** The order of `base`; what only `other` has goes in front of the item it stands before there. */
@@ -54,19 +59,30 @@ function weave<T extends Item>(base: T[], other: T[]): T[] {
  * has stays even when the site opens: a like made in the app reaches the site late, a private song
  * never does.
  */
-export function joinOwnList<T extends Item>({ server, whole, site, kept, onlySite }: KnownList<T>) {
+export function joinOwnList<T extends Item>({
+  server,
+  whole,
+  site,
+  kept,
+  onlySite,
+  dropsForgotten,
+}: KnownList<T>) {
   const given = new Map<string, T>();
   for (const item of server) if (!given.has(item.urn)) given.set(item.urn, item);
   const known = [...given.values()];
   // The server is done, so what it once had and has no more was removed on another device.
-  // What it never had says nothing of the kind.
+  // What it never had says nothing of the kind, nor does what new songs have pushed out of its answer.
   const own = new Set(onlySite);
+  for (const item of kept.slice(cutFrom(kept, given))) own.add(item.urn);
   const stays = kept.filter((item) => !whole || given.has(item.urn) || own.has(item.urn));
   const old = stays.filter((item) => !given.has(item.urn) && !own.has(item.urn));
   const listed = weave([...known, ...old], stays);
 
   const sure = whole ? known : listed;
-  const items = site ? weave(withoutForgotten(site, sure), sure) : listed;
+  const shown = dropsForgotten
+    ? site && withoutForgotten(site, new Map(sure.map((item) => [item.urn, item])))
+    : site;
+  const items = shown ? weave(shown, sure) : listed;
   return {
     items: items.map((item) => given.get(item.urn) ?? item),
     onlySite: whole
@@ -75,31 +91,32 @@ export function joinOwnList<T extends Item>({ server, whole, site, kept, onlySit
   };
 }
 
-/** A like as the profile page of SoundCloud shows it. */
-export interface SiteLike<T> {
-  likedAt: string;
-  track: T;
+/** An item as the profile page of SoundCloud shows it. */
+export interface SiteEntry<T> {
+  /** When it got into the list, if SoundCloud tells it. */
+  at: string | null;
+  item: T;
 }
 
-/** A like that was taken back in the app; SoundCloud hears of it later. */
+/** What was removed in the app; SoundCloud hears of it later. */
 export interface TakenBack {
   urn: string;
   at: number;
 }
 
 /**
- * The likes of the site without those the listener has taken back in the app since. `left` are the
- * ones SoundCloud still has to forget.
+ * The list of the site without what the listener has removed in the app since. `left` is what
+ * SoundCloud still has to forget.
  */
-export function withoutTakenBack<T extends Item>(likes: SiteLike<T>[], takenBack: TakenBack[]) {
-  const at = new Map(takenBack.map((it) => [it.urn, it.at]));
-  const isStale = ({ likedAt, track }: SiteLike<T>) => {
-    const takenAt = at.get(track.urn);
-    return takenAt !== undefined && Date.parse(likedAt) <= takenAt;
+export function withoutTakenBack<T extends Item>(entries: SiteEntry<T>[], takenBack: TakenBack[]) {
+  const removed = new Map(takenBack.map((it) => [it.urn, it.at]));
+  const isStale = ({ at, item }: SiteEntry<T>) => {
+    const removedAt = removed.get(item.urn);
+    return removedAt !== undefined && (!at || Date.parse(at) <= removedAt);
   };
-  const stale = new Set(likes.filter(isStale).map((like) => like.track.urn));
+  const stale = new Set(entries.filter(isStale).map(({ item }) => item.urn));
   return {
-    tracks: likes.map((like) => like.track).filter((track) => !stale.has(track.urn)),
+    items: entries.map(({ item }) => item).filter((item) => !stale.has(item.urn)),
     left: takenBack.filter((it) => stale.has(it.urn)),
   };
 }

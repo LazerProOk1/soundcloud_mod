@@ -36,6 +36,7 @@ import { Heart, ListMusic, ListPlus, Loader2, Pencil } from '../lib/icons';
 import { getOfflinePlaylist, rememberPlaylist } from '../lib/offline-index';
 import { PLAYLIST_LIMIT } from '../lib/playlist-append';
 import { saveFailure } from '../lib/playlist-save';
+import { noteTakenBack } from '../lib/site-lists';
 import { getAppMode } from '../stores/app-status';
 import { useAuthStore } from '../stores/auth';
 import type { Track } from '../stores/player';
@@ -71,6 +72,7 @@ const PlaylistLikeBtn = React.memo(
         await api(`/likes/playlists/${encodeURIComponent(playlistUrn)}`, {
           method: next ? 'POST' : 'DELETE',
         });
+        noteTakenBack('liked-playlists', playlistUrn, !next);
         setTimeout(() => {
           qc.invalidateQueries({ queryKey: ['likes', 'playlist', playlistUrn] });
           qc.invalidateQueries({ queryKey: ['me', 'likes', 'playlists'] });

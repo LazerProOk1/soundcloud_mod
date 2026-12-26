@@ -27,7 +27,7 @@ class Frontend(http.server.SimpleHTTPRequestHandler):
 
 FIXTURE = r"""
 // `site`: what SoundCloud itself answers; null where it does not open.
-const fixture = { requested: [], recover: false, pages: 2, site: null, siteAsked: 0, ...window.fixtureOptions };
+const fixture = { requested: [], recover: false, pages: 2, site: null, siteAsked: 0, sync: null, ...window.fixtureOptions };
 window.paginationFixture = fixture;
 localStorage.setItem('__sc_store_sc-auth', JSON.stringify({
   state: {sessionId: 'fixture-only', ownerUrn: 'soundcloud:users:42'}, version: 0,
@@ -49,13 +49,19 @@ window.__TAURI_INTERNALS__ = {
     if (cmd === 'plugin:fs|exists') return false;
     if (cmd === 'plugin:window|scale_factor') return 1;
     if (cmd === 'plugin:event|listen') return 42;
-    if (cmd === 'site_likes') {
-      fixture.siteAsked++;
+    if (cmd === 'site_list') {
+      if (input.list === 'likes') fixture.siteAsked++;
       if (!fixture.site) throw 'soundcloud.com does not answer';
-      return fixture.site.map((id, i) => ({
-        likedAt: new Date(Date.now() - i * 60000).toISOString(),
-        track: {...track(id - 1), title: 'Site track '+id},
-      }));
+      const at = i => new Date(Date.now() - i * 60000).toISOString();
+      if (input.list === 'likes') {
+        return fixture.site.map((id, i) => ({at: at(i), item: {...track(id - 1), title: 'Site track '+id}}));
+      }
+      if (input.list !== 'playlists') return [];
+      return [{at: at(0), item: {
+        id: 5, urn: 'soundcloud:playlists:5', title: 'Playlist of the site', description: null, duration: 1000,
+        artwork_url: null, genre: '', tag_list: '', track_count: 1, likes_count: 0, playlist_type: '',
+        created_at: at(0), last_modified: at(0), sharing: 'public', user: {...owner, id: 42},
+      }}];
     }
     if (cmd === 'track_list_cached' || cmd === 'audio_list_devices') return [];
     if (cmd === 'plugin:http|fetch') {
@@ -66,6 +72,7 @@ window.__TAURI_INTERNALS__ = {
       let status = 200;
       let body = {collection: [], page, has_more: false};
       if (url.pathname === '/me') body = owner;
+      if (url.pathname === '/me/sync' && fixture.sync) body = fixture.sync;
       if (bulkLikes) {
         fixture.requested.push(page);
         if (page === 1 && !fixture.recover) status = 404;
@@ -159,18 +166,28 @@ def check_site(browser, origin):
     rows = page.locator("text=/^(Site|Fixture) .*track/")
     expect(page.get_by_text("Site track 9", exact=True).first).to_be_visible()
     expect(page.get_by_text("Fixture second track", exact=True).first).to_be_visible()
-    titles = list(dict.fromkeys(rows.all_text_contents()))
-    print("Likes of the server and the site:", json.dumps(titles), flush=True)
     # The server knows the songs around track 8: it was unliked in the app.
-    assert titles == ["Site track 9", "Fixture first track", "Fixture second track"]
+    wanted = ["Site track 9", "Fixture first track", "Fixture second track"]
+    # Home has the same songs, and on a slow computer it may still be on its way out.
+    for _ in range(50):
+        titles = list(dict.fromkeys(rows.all_text_contents()))
+        if titles == wanted:
+            break
+        page.wait_for_timeout(200)
+    print("Likes of the server and the site:", json.dumps(titles), flush=True)
+    assert titles == wanted
     expect(page.get_by_text(late, exact=True)).to_have_count(0)
+    expect(page.get_by_text("Playlist of the site", exact=True).first).to_be_visible()
 
-    page, likes = open_app(browser, origin, {"recover": True})
+    waiting = {"pendingCount": 133, "delayedCount": 0, "failedCount": 0, "deadCount": 0}
+    sync = {**waiting, "needsRelogin": False, "actions": [{**waiting, "kind": "likes"}]}
+    page, likes = open_app(browser, origin, {"recover": True, "sync": sync})
     likes.click()
-    expect(page.get_by_text(late, exact=True)).to_be_visible()
+    expect(page.get_by_text(late)).to_be_visible()
+    expect(page.get_by_text("133 changes in likes have not reached SoundCloud yet.")).to_be_visible()
     expect(page.get_by_text("Fixture second track", exact=True)).to_have_count(1)
     assert page.evaluate("window.paginationFixture.siteAsked") == 1, "a closed site is not asked by every page"
-    print("PASS: new likes of the site are added, and a closed site is asked once.")
+    print("PASS: likes and playlists of the site are added, and a closed site is asked once.")
 
 
 def run(root):

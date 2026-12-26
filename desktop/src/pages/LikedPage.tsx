@@ -10,6 +10,8 @@ import { art } from '../lib/formatters';
 import { useLikedTracks } from '../lib/hooks';
 import { Loader2 } from '../lib/icons';
 import { type ListArtist, listArtists } from '../lib/list-artists';
+import { useSyncQueue } from '../lib/sync-queue';
+import { likesOnTheWay } from '../lib/sync-state';
 import { getArtistDisplay } from '../lib/track-display';
 import { useAuthStore } from '../stores/auth';
 import { orderLikes, useLibraryLocalStore } from '../stores/library-local';
@@ -72,6 +74,12 @@ export function LikedPage() {
     [all, artist],
   );
 
+  const onTheWay = likesOnTheWay(useSyncQueue());
+  const notes = [
+    likes.site.isError && likes.complete && t('library.likesLate'),
+    onTheWay > 0 && t('library.likesOnTheWay', { count: onTheWay }),
+  ].filter(Boolean);
+
   const ring = useMemo(() => ringTracks(all), [all]);
   const [light, setLight] = useState<string | null>(null);
 
@@ -109,7 +117,7 @@ export function LikedPage() {
           : undefined
       }
       downloadable
-      description={likes.site.isError && likes.complete ? t('library.likesLate') : undefined}
+      description={notes.join('\n') || undefined}
       banner={
         artists.length > 2 && <Faces artists={artists} chosen={artist} onChoose={setChosen} />
       }
