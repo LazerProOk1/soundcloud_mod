@@ -39,11 +39,12 @@ export function useCacheKindsVersion(): number {
     () => version,
   );
 }
-function resyncOnDisk() {
+async function resyncOnDisk() {
+  // The list goes first: whoever looks again asks only about the files on it.
+  useCachedUrnsStore.getState().markManyCached(await listCachedUrns().catch(() => []));
   kinds.clear();
   version++;
   for (const l of versionListeners) l();
-  void listCachedUrns().then((urns) => useCachedUrnsStore.getState().markManyCached(urns));
 }
 if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
   void import('@tauri-apps/api/event').then(({ listen }) =>
@@ -52,11 +53,11 @@ if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
         lastRunFailed = payload.failed;
         if (resyncTimer) clearTimeout(resyncTimer);
         resyncTimer = null;
-        resyncOnDisk();
+        void resyncOnDisk();
       } else if (!resyncTimer) {
         resyncTimer = setTimeout(() => {
           resyncTimer = null;
-          resyncOnDisk();
+          void resyncOnDisk();
         }, 1000);
       }
     }),
