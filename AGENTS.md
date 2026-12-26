@@ -108,8 +108,9 @@ second copy of an existing helper is the most common mistake here. Known buildin
   changes), tag `main`, then fast-forward `dev`.
 - `gh-pages` is the website. It shares no files with the app; never merge it anywhere.
 - Never force-push `main` or `dev`. An abandoned experiment becomes an `archive/<name>` tag before its branch is deleted.
-- Verify upstream licenses at the source revision before reusing code or assets. If permission is absent,
-  compare public behavior and implement independently; do not copy source, art or branding.
+- The app is GPL-3.0-or-later. Code under MIT, BSD, ISC, Apache-2.0, MPL-2.0 or GPL-3.0 may be reused: check the license
+  at the source revision, keep its copyright notice and add the source to `NOTICE.md`. GPL-2.0-only code and code
+  without a license may not: compare public behavior and implement independently. Do not copy art or branding.
 
 ## Commits
 

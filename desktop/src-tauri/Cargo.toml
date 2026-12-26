@@ -3,6 +3,7 @@ name = "soundcloud-desktop"
 version = "2.0.1"
 description = "SoundCloud Mod — native desktop SoundCloud client with Liquid Glass UI"
 authors = ["LazerProOk1"]
+license = "GPL-3.0-or-later"
 edition = "2021"
 
 # A window started from the sources (`tauri dev`) is called by this name in the Dock. The name of the

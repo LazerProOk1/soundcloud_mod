@@ -6,7 +6,7 @@
 
 [![Release](https://img.shields.io/github/v/release/LazerProOk1/soundcloud_mod?style=flat-square&color=ff5500&label=release)](https://github.com/LazerProOk1/soundcloud_mod/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/LazerProOk1/soundcloud_mod/total?style=flat-square&color=334155)](https://github.com/LazerProOk1/soundcloud_mod/releases)
-[![License](https://img.shields.io/badge/license-MIT-334155?style=flat-square)](LICENSE)
+[![License](https://img.shields.io/badge/license-GPL--3.0-334155?style=flat-square)](LICENSE)
 
 Неофициальный клиент SoundCloud для компьютера.<br/>
 Без рекламы и капчи, работает в России без VPN.
@@ -165,6 +165,7 @@ Electron, so the Windows installer is under ten megabytes. Get it from the
 
 ## Лицензия
 
-[MIT](LICENSE). Проект не связан с SoundCloud; SoundCloud является товарным знаком SoundCloud Global Limited & Co. KG.
+[GPL-3.0](LICENSE) или новее: код можно брать и менять, но то, что сделано на его основе, тоже должно быть открытым.
+Чьи части есть внутри, написано в [NOTICE.md](NOTICE.md). Проект не связан с SoundCloud; SoundCloud является товарным знаком SoundCloud Global Limited & Co. KG.
 Снимки сделаны в самом приложении на демонстрационной медиатеке. Обложки, фотографии и названия песен принадлежат их
 правообладателям; песня на снимках с текстом выдумана.
