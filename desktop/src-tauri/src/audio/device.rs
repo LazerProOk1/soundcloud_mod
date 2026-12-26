@@ -471,10 +471,8 @@ mod tests {
             Arc::default(),
             Arc::default(),
         );
-        let (player, _source) = rodio::Player::new();
-        if paused {
-            player.pause();
-        }
+        let silence = rodio::source::Zero::new(NonZero::<u16>::MIN, NonZero::new(8_000).unwrap());
+        let player = state.mixer.lock().unwrap().play(silence, 1.0, paused);
         *state.player.lock().unwrap() = Some(player);
         *state.song_pos_secs.lock().unwrap() = 0.25;
         *state.source_bytes.lock().unwrap() = Some(silence_wav());

@@ -3,7 +3,6 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
-use rodio::Player;
 use tauri::AppHandle;
 
 use crate::app::diagnostics;
@@ -11,6 +10,7 @@ use crate::audio::analyser::AnalyserBuffer;
 use crate::audio::device::{open_device_sink, OutputSink};
 use crate::audio::mixer::Mixer;
 use crate::audio::output_policy::OutputSelection;
+use crate::audio::player::Player;
 use crate::audio::types::{
     AudioThreadCmd, EqParams, LyricsTimingLine, MediaCmd, REST_AFTER_MS,
 };

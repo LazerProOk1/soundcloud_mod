@@ -10,6 +10,7 @@ mod lyric_fit;
 mod media_controls;
 mod mixer;
 mod output_policy;
+mod player;
 mod resample;
 mod state;
 mod tick;

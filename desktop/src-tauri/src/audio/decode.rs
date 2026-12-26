@@ -5,12 +5,13 @@ use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use rodio::source::SeekError;
-use rodio::{Decoder, Player, Source};
+use rodio::{Decoder, Source};
 use sha2::{Digest, Sha256};
 
 use crate::audio::analyser::{AnalyserBuffer, AnalyserSource};
 use crate::audio::eq::{EqSource, GainSource};
 use crate::audio::mixer::Mixer;
+use crate::audio::player::Player;
 use crate::audio::types::{
     ChannelCount, EqParams, SampleRate, NORMALIZATION_ANALYSIS_SAMPLES,
     NORMALIZATION_BLOCK_SAMPLES, NORMALIZATION_MAX_ATTENUATION_DB, NORMALIZATION_MAX_BOOST_DB,
@@ -378,6 +379,23 @@ pub fn resolve_normalization_gain(
     Ok(gain)
 }
 
+fn start(
+    source: impl Source + Send + 'static,
+    mixer: &Mixer,
+    volume: f32,
+    normalization_gain: f32,
+    paused: bool,
+    eq_params: Arc<RwLock<EqParams>>,
+    analyser_buffer: Arc<AnalyserBuffer>,
+) -> (Player, Option<f64>) {
+    let duration = source.total_duration().map(|d| d.as_secs_f64());
+    let song = AnalyserSource::new(
+        EqSource::new(GainSource::new(source, normalization_gain), eq_params),
+        analyser_buffer,
+    );
+    (mixer.play(song, volume, paused), duration)
+}
+
 /// Same chain as `create_player_from_bytes`, but over a reader (e.g. a file that is still
 /// downloading). `byte_len` (0 = unknown) makes the decoder seekable.
 pub fn create_player_from_reader<R>(
@@ -386,94 +404,53 @@ pub fn create_player_from_reader<R>(
     opus: bool,
     mixer: &Mixer,
     volume: f32,
-    normalization_gain: f32,
-    start_paused: bool,
-    eq_params: Arc<RwLock<EqParams>>,
-    analyser_buffer: Arc<AnalyserBuffer>,
+    gain: f32,
+    paused: bool,
+    eq: Arc<RwLock<EqParams>>,
+    analyser: Arc<AnalyserBuffer>,
 ) -> Result<(Player, Option<f64>), String>
 where
     R: std::io::Read + std::io::Seek + Send + Sync + 'static,
 {
-    let player = mixer.player();
-    player.set_volume(volume);
-    if start_paused {
-        player.pause();
-    }
-    let duration;
     if opus {
         let source =
             OpusSource::from_reader(reader).map_err(|e| format!("Failed to decode: {e}"))?;
-        duration = source.total_duration().map(|d| d.as_secs_f64());
-        player.append(AnalyserSource::new(
-            EqSource::new(GainSource::new(source, normalization_gain), eq_params),
-            analyser_buffer,
-        ));
-    } else {
-        let mut builder = Decoder::builder().with_data(reader).with_seekable(true);
-        if byte_len > 0 {
-            builder = builder.with_byte_len(byte_len);
-        }
-        // rodio panics ("Seek errors should not occur during initialization") when the
-        // growing stream file fails mid-probe, e.g. the download dropped. Turn that into
-        // a normal error so the caller falls back to the full download.
-        let source = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| builder.build()))
-            .map_err(|_| "Failed to decode: stream ended during probe".to_string())?
-            .map_err(|e| format!("Failed to decode: {e}"))?;
-        duration = source.total_duration().map(|d| d.as_secs_f64());
-        player.append(AnalyserSource::new(
-            EqSource::new(GainSource::new(source, normalization_gain), eq_params),
-            analyser_buffer,
-        ));
+        return Ok(start(source, mixer, volume, gain, paused, eq, analyser));
     }
-    Ok((player, duration))
+    let mut builder = Decoder::builder().with_data(reader).with_seekable(true);
+    if byte_len > 0 {
+        builder = builder.with_byte_len(byte_len);
+    }
+    // rodio panics ("Seek errors should not occur during initialization") when the
+    // growing stream file fails mid-probe, e.g. the download dropped. Turn that into
+    // a normal error so the caller falls back to the full download.
+    let source = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| builder.build()))
+        .map_err(|_| "Failed to decode: stream ended during probe".to_string())?
+        .map_err(|e| format!("Failed to decode: {e}"))?;
+    Ok(start(source, mixer, volume, gain, paused, eq, analyser))
 }
 
 pub fn create_player_from_bytes(
     bytes: &Arc<[u8]>,
     mixer: &Mixer,
     volume: f32,
-    normalization_gain: f32,
-    start_paused: bool,
-    eq_params: Arc<RwLock<EqParams>>,
-    analyser_buffer: Arc<AnalyserBuffer>,
+    gain: f32,
+    paused: bool,
+    eq: Arc<RwLock<EqParams>>,
+    analyser: Arc<AnalyserBuffer>,
 ) -> Result<(Player, Option<f64>), String> {
-    let player = mixer.player();
-    player.set_volume(volume);
-    if start_paused {
-        player.pause();
-    }
-
-    let duration;
+    let opus = || OpusSource::new(Arc::clone(bytes));
     if is_ogg_opus(bytes) {
-        let source =
-            OpusSource::new(Arc::clone(bytes)).map_err(|e| format!("Failed to decode: {}", e))?;
-        duration = source.total_duration().map(|d| d.as_secs_f64());
-        player.append(AnalyserSource::new(
-            EqSource::new(GainSource::new(source, normalization_gain), eq_params),
-            analyser_buffer,
-        ));
-    } else {
-        match seekable_decoder(bytes) {
-            Ok(source) => {
-                duration = source.total_duration().map(|d| d.as_secs_f64());
-                player.append(AnalyserSource::new(
-                    EqSource::new(GainSource::new(source, normalization_gain), eq_params),
-                    analyser_buffer,
-                ));
-            }
-            Err(decode_err) => {
-                let source = OpusSource::new(Arc::clone(bytes))
-                    .map_err(|opus_err| format!("Failed to decode: {decode_err}; {opus_err}"))?;
-                duration = source.total_duration().map(|d| d.as_secs_f64());
-                player.append(AnalyserSource::new(
-                    EqSource::new(GainSource::new(source, normalization_gain), eq_params),
-                    analyser_buffer,
-                ));
-            }
+        let source = opus().map_err(|e| format!("Failed to decode: {e}"))?;
+        return Ok(start(source, mixer, volume, gain, paused, eq, analyser));
+    }
+    match seekable_decoder(bytes) {
+        Ok(source) => Ok(start(source, mixer, volume, gain, paused, eq, analyser)),
+        Err(error) => {
+            let source = opus().map_err(|e| format!("Failed to decode: {error}; {e}"))?;
+            Ok(start(source, mixer, volume, gain, paused, eq, analyser))
         }
     }
-
-    Ok((player, duration))
 }
 
 #[cfg(test)]
