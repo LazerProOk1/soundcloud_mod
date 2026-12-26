@@ -269,12 +269,16 @@ export async function getOfflineLikedTracks() {
 }
 
 /** Keeps one of the listener's own lists; call it once every page of it is in. */
-export async function rememberList(name: string, items: unknown[]) {
+export const rememberList = <T>(name: string, items: T[]) => changeList<T>(name, () => items);
+
+export async function changeList<T>(name: string, change: (kept: T[]) => T[]) {
   const { ownerUrn } = useAuthStore.getState();
   if (!ownerUrn) return;
   const revision = getSessionRevision();
   const index = await loadIndex();
   if (revision !== getSessionRevision()) return;
+  const kept = index.listsByName[name];
+  const items = change(kept?.ownerUrn === ownerUrn ? (kept.items as T[]) : []);
   index.listsByName[name] = { ownerUrn, items };
   schedulePersist();
 }

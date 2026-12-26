@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use tauri::State;
 
+use crate::track_cache::sc_anon::SiteLike;
 use crate::track_cache::state::{yes, LikeCacheEntry, TrackCacheEntry, TrackCacheState};
 
 #[derive(serde::Deserialize)]
@@ -81,6 +82,20 @@ pub async fn wave_ytm_radio(
     state
         .ytm_radio(&query, duration_ms, limit.unwrap_or(25).min(50))
         .await
+}
+
+/// Every like of a user as their profile on SoundCloud shows it. Fails where the site is blocked.
+#[tauri::command]
+pub async fn site_likes(
+    user_urn: String,
+    state: State<'_, TrackCacheState>,
+) -> Result<Vec<SiteLike>, String> {
+    let user_id = user_urn
+        .rsplit(':')
+        .next()
+        .and_then(|id| id.parse().ok())
+        .ok_or("not a user")?;
+    state.site_likes(user_id).await
 }
 
 #[tauri::command]

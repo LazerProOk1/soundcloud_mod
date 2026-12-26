@@ -6,6 +6,7 @@
 //! SoundCloud directly, we save a round trip to our infra.
 
 mod hls;
+mod likes;
 
 use bytes::Bytes;
 use reqwest::Client;
@@ -19,6 +20,7 @@ use tokio::sync::{Mutex, RwLock};
 use crate::app::diagnostics::log_native;
 pub use hls::Sink;
 use hls::{download_hls_full, download_progressive};
+pub use likes::SiteLike;
 
 const SC_BASE_URL: &str = "https://soundcloud.com";
 const SC_API_V2: &str = "https://api-v2.soundcloud.com";
@@ -475,18 +477,24 @@ impl AnonClient {
     }
 
     async fn get_track_by_id(&self, track_id: &str) -> Result<ResolvedTrack, String> {
-        let client_id = self.get_client_id().await?;
-        let target = format!("{SC_API_V2}/tracks/{track_id}?client_id={client_id}");
+        self.fetch_api(&format!("{SC_API_V2}/tracks/{track_id}"))
+            .await
+    }
 
-        match self.fetch_json::<ResolvedTrack>(&target).await {
-            Ok(t) => Ok(t),
+    /// Asks the public API; when it fails, once more with a new `client_id`, if there is one.
+    async fn fetch_api<T: serde::de::DeserializeOwned>(&self, url: &str) -> Result<T, String> {
+        let client_id = self.get_client_id().await?;
+        let target = build_transcoding_target(url, &client_id, None);
+
+        match self.fetch_json(&target).await {
+            Ok(answer) => Ok(answer),
             Err(first_err) => {
                 let new_id = self.invalidate_and_refresh(Some(&client_id)).await?;
                 if new_id == client_id {
                     return Err(first_err);
                 }
-                let retry = format!("{SC_API_V2}/tracks/{track_id}?client_id={new_id}");
-                self.fetch_json(&retry).await
+                self.fetch_json(&build_transcoding_target(url, &new_id, None))
+                    .await
             }
         }
     }

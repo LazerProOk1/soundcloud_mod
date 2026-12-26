@@ -109,6 +109,7 @@ export function LikedPage() {
           : undefined
       }
       downloadable
+      description={likes.site.isError && likes.complete ? t('library.likesLate') : undefined}
       banner={
         artists.length > 2 && <Faces artists={artists} chosen={artist} onChoose={setChosen} />
       }

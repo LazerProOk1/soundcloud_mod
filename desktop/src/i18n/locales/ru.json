@@ -451,6 +451,7 @@
     "usersCount_many": "{{value}} пользователей",
     "usersCount_other": "{{value}} пользователей",
     "likedTracks": "Любимые треки",
+    "likesLate": "SoundCloud напрямую не открывается: новые лайки с сайта появятся позже.",
     "likedPlaylists": "Любимые плейлисты",
     "yourPlaylists": "Твои плейлисты",
     "history": "История",

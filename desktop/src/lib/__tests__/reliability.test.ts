@@ -14,6 +14,9 @@ const state = {
   fetch: async (_url: string, _init: RequestInit): Promise<Response> => {
     throw Error('Unexpected request');
   },
+  invoke: async (_command: string): Promise<unknown> => {
+    throw Error('Unexpected command');
+  },
 };
 const modules: Record<string, string> = {
   sonner: 'export const toast={error:()=>{}}',
@@ -23,7 +26,8 @@ const modules: Record<string, string> = {
   '@tauri-apps/plugin-http': 'export const fetch=(...args)=>t.fetch(...args)',
   '../stores/app-status':
     'export const useAppStatusStore={getState:()=>({setBackendReachable:b=>t.reachable=b})}',
-  './diagnostics': 'export const trackAsync=(_,p)=>p,logHttpFailure=()=>{},logHttpError=()=>{}',
+  './diagnostics':
+    'export const trackAsync=(_,p)=>p,logHttpFailure=()=>{},logHttpError=()=>{},trackedInvoke=(...args)=>t.invoke(...args)',
   './auth-recovery': 'export const noteAuthGap=()=>{},noteRateLimit=()=>{},noteSuccess=()=>{}',
   './api': "export {apiRequest as api} from '/src/lib/api-client.ts'",
   '../stores/player': 'export const usePlayerStore=()=>{}',
@@ -267,6 +271,48 @@ test('bulk likes isolate cached promises, delayed responses and offline snapshot
   await assert.rejects(old, { name: 'AbortError' });
   assert.equal((await offline.getOfflineLikedTracks())[0].urn, 'track:C');
   assert.equal(fetchAllLikedTracks(), fresh);
+});
+
+test('likes that only the site had outlive a new answer of the server', async () => {
+  const { fetchAllLikedTracks } = await load('hooks');
+  const { setSessionId } = await load('api-client');
+  const { getOfflineLikedTracks } = await load('offline-index');
+  const { keepLikes, readKeptLikes } = await load('site-likes');
+  const song = (urn: string) => ({ urn, user: {} });
+  const urns = (tracks: { urn: string }[]) => tracks.map((track) => track.urn);
+  state.owner = 'user:site';
+  setSessionId('user:site');
+  keepLikes(['new', 'a', 'unliked', 'old'].map(song), ['new', 'old']);
+  state.fetch = async () => Response.json({ collection: [song('a')], has_more: false });
+  assert.deepEqual(urns(await fetchAllLikedTracks()), ['new', 'a', 'old']);
+  assert.deepEqual(urns(await getOfflineLikedTracks()), ['new', 'a', 'old']);
+  assert.deepEqual((await readKeptLikes()).onlySite, ['new', 'old']);
+});
+
+test('a like taken back in the app does not return from the site, a later one does', async () => {
+  const { setSessionId } = await load('api-client');
+  const { keepLikes, noteTakenBack, readKeptLikes, readSiteLikes } = await load('site-likes');
+  const like = (urn: string, likedAt: number) => ({
+    likedAt: new Date(likedAt).toISOString(),
+    track: { urn, user: {} },
+  });
+  const read = async () => (await readSiteLikes('user:back')).map((it: { urn: string }) => it.urn);
+  state.owner = 'user:back';
+  setSessionId('user:back');
+  keepLikes([like('a', 0).track, like('b', 0).track], []);
+  noteTakenBack('a', true);
+  state.invoke = async () => [like('b', Date.now() - 1000), like('a', Date.now() - 2000)];
+  assert.deepEqual(await read(), ['b']);
+  assert.deepEqual(await read(), ['b'], 'SoundCloud has not forgotten it yet');
+  assert.equal((await readKeptLikes()).items.length, 1);
+  state.invoke = async () => [like('a', Date.now() + 1000), like('b', 0)];
+  assert.deepEqual(await read(), ['a', 'b']);
+  assert.equal((await readKeptLikes()).items.length, 2);
+  state.invoke = async () => {
+    state.owner = 'user:next';
+    return [];
+  };
+  await assert.rejects(read(), 'the answer is for the account that has left');
 });
 
 test('a sign-in is asked for only on the host it began on', async () => {

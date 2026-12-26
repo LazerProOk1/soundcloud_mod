@@ -21,17 +21,17 @@ import { isTrackBlocked } from './blocked-artists';
 import { initLikedUrns } from './likes';
 import { getSessionRevision, subscribeSession } from './live-session';
 import {
-  getOfflineLikedTracks,
   getOfflineList,
   rememberFollowingTracks,
-  rememberLikedTracks,
   rememberList,
   rememberTracks,
 } from './offline-index';
+import { joinOwnList } from './own-list';
 import { appendToOwnedPlaylist, saveOwnedOrder } from './playlist-append';
 import type { PlaylistDraft } from './playlist-list';
 import { savePlaylist } from './playlist-save';
 import { isBusy, untilFree } from './server-busy';
+import { keepLikes, readKeptLikes, readSiteLikes } from './site-likes';
 import { tracksByUrn } from './tracks-by-urn';
 
 /* ── Types ─────────────────────────────────────────────────────── */
@@ -254,24 +254,31 @@ const askedAgain = (query: { failureCount: number; failureReason: unknown }) =>
 
 /** Where the device keeps a list of the listener. */
 interface KeptCopy<T> {
-  read: () => Promise<T[]>;
-  write: (items: T[]) => void;
+  read: () => Promise<{ items: T[]; onlySite: string[] }>;
+  write: (items: T[], onlySite: string[]) => void;
 }
 
 const keptList = <T>(name: string): KeptCopy<T> => ({
-  read: () => getOfflineList<T>(name),
+  read: async () => ({ items: await getOfflineList<T>(name), onlySite: [] }),
   write: (items) => void rememberList(name, items),
 });
 
 /**
  * A list of the listener's own. The server can be busy for minutes: it is asked until it answers, and
- * the copy on the device stands in for the pages that have not come yet.
+ * the copy on the device stands in for the pages that have not come yet. With `readSite` the list is
+ * also read from SoundCloud itself, where it opens, and what the server does not have is added.
  */
 function useOwnList<T extends { urn: string }>(
   path: string,
   key: string[],
   copy: KeptCopy<T>,
-  opts: Pick<PagedQueryOptions<T>, 'staleTime' | 'autoFetchAll'> & { limit: number },
+  {
+    readSite,
+    ...opts
+  }: Pick<PagedQueryOptions<T>, 'staleTime' | 'autoFetchAll'> & {
+    limit: number;
+    readSite?: (ownerUrn: string) => Promise<T[]>;
+  },
 ) {
   const revision = useSyncExternalStore(subscribeSession, getSessionRevision);
   const owner = useAuthStore((s) => s.ownerUrn);
@@ -284,24 +291,43 @@ function useOwnList<T extends { urn: string }>(
   });
   const loaded = query.items;
   const whole = !!query.data && !query.hasNextPage;
-  const { data: kept } = useQuery({
-    // Under the key of the list and in its shape: a like that is taken back leaves the copy too.
+  // The two below are under the key of the list and in its shape: a like that is taken back leaves
+  // them too.
+  const { data: kept, isFetched: keptRead } = useQuery({
     queryKey: [...queryKey, 'kept', owner],
-    queryFn: async () => ({ pages: [{ collection: await copy.read() }] }),
-    enabled: !!owner && !whole,
+    queryFn: async () => {
+      const { items, onlySite } = await copy.read();
+      return { pages: [{ collection: items }], onlySite };
+    },
+    enabled: !!owner && (!whole || !!readSite),
     staleTime: Number.POSITIVE_INFINITY,
     networkMode: 'always',
   });
-  const items = useMemo(() => {
-    const rest = whole ? [] : flattenCollectionPages(kept?.pages);
-    return rest.length > 0 ? dedupeByKey([...loaded, ...rest], (item) => item.urn) : loaded;
-  }, [loaded, kept, whole]);
+  const site = useQuery({
+    queryKey: [...queryKey, 'site', owner],
+    queryFn: async () => ({ pages: [{ collection: (await readSite?.(owner!)) ?? [] }] }),
+    enabled: !!owner && !!readSite,
+    staleTime: opts.staleTime,
+    // Where the site is blocked, every page that opens would wait for it again.
+    retry: false,
+    retryOnMount: false,
+  });
+  const { items, onlySite } = useMemo(() => {
+    const fromSite = flattenCollectionPages(site.data?.pages);
+    return joinOwnList({
+      server: loaded,
+      whole,
+      site: fromSite.length > 0 ? fromSite : null,
+      kept: flattenCollectionPages(kept?.pages),
+      onlySite: kept?.onlySite ?? [],
+    });
+  }, [loaded, kept, whole, site.data]);
 
   // A partial or failed load must not replace a whole copy.
-  const complete = whole && query.isSuccess && !query.isFetching;
+  const complete = whole && query.isSuccess && !query.isFetching && (!readSite || keptRead);
   useEffect(() => {
-    if (owner && complete && revision === getSessionRevision()) copy.write(loaded);
-  }, [owner, complete, revision, copy, loaded]);
+    if (owner && complete && revision === getSessionRevision()) copy.write(items, onlySite);
+  }, [owner, complete, revision, copy, items, onlySite]);
 
   const empty = items.length === 0;
   return {
@@ -313,6 +339,7 @@ function useOwnList<T extends { urn: string }>(
     busy: askedAgain(query),
     isLoading: query.isLoading && empty,
     isPending: query.isPending && empty,
+    site,
   };
 }
 
@@ -504,10 +531,7 @@ export function useCurrentTrackHydration() {
 
 /* ── Liked tracks ──────────────────────────────────────────────── */
 
-const LIKES_COPY: KeptCopy<Track> = {
-  read: getOfflineLikedTracks,
-  write: (tracks) => void rememberLikedTracks(tracks),
-};
+const LIKES_COPY: KeptCopy<Track> = { read: readKeptLikes, write: keepLikes };
 
 /**
  * Every liked track, newest first. All pages are fetched right away in the background, so shuffle
@@ -518,6 +542,7 @@ export function useLikedTracks() {
     limit: 200,
     staleTime: SHORT_CACHE_MS,
     autoFetchAll: true,
+    readSite: readSiteLikes,
   });
   const { items: tracks, complete } = query;
 
@@ -526,15 +551,18 @@ export function useLikedTracks() {
   }, [tracks, complete]);
 
   // Likes change in other apps too: coming back to the window re-reads a stale list.
+  // Every screen with likes hears of it, so a load that has begun goes on: a new one in its place
+  // starts from the first page, and a long list never came to its end.
   const { refetch, isStale, isFetchNextPageError } = query;
+  const { refetch: refetchSite, isStale: isSiteStale } = query.site;
   useEffect(() => {
-    if (isFetchNextPageError) return;
     const onFocus = () => {
-      if (isStale) void refetch();
+      if (isStale && !isFetchNextPageError) void refetch({ cancelRefetch: false });
+      if (isSiteStale) void refetchSite({ cancelRefetch: false });
     };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, [isStale, isFetchNextPageError, refetch]);
+  }, [isStale, isFetchNextPageError, refetch, isSiteStale, refetchSite]);
 
   return { tracks, ...query };
 }
@@ -584,8 +612,17 @@ export function fetchAllLikedTracks(
     checkScope();
     _allLikesFailCount = 0;
     _allLikesRetryAt = 0;
-    void rememberLikedTracks(all);
-    return all;
+    const kept = await LIKES_COPY.read();
+    checkScope();
+    const { items, onlySite } = joinOwnList({
+      server: all,
+      whole: true,
+      site: null,
+      kept: kept.items,
+      onlySite: kept.onlySite,
+    });
+    LIKES_COPY.write(items, onlySite);
+    return items;
   })();
 
   if (!onPage) {

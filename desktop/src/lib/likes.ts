@@ -4,6 +4,7 @@ import { useAuthStore } from '../stores/auth';
 import type { Track } from '../stores/player';
 import { recordEvent } from './events';
 import { getSessionRevision, subscribeSession } from './live-session';
+import { noteTakenBack } from './site-likes';
 
 interface PagedTracks {
   collection: Track[];
@@ -79,6 +80,7 @@ export function useLiked(urn: string): boolean {
 export function optimisticToggleLike(qc: QueryClient, track: Track, nowLiked: boolean) {
   // Update global liked URNs
   setLikedUrn(track.urn, nowLiked);
+  noteTakenBack(track.urn, !nowLiked);
 
   // Record like event for SoundWave taste model (only on positive transition)
   if (nowLiked) recordEvent('like', track.urn);

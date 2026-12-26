@@ -419,6 +419,7 @@
     "usersCount_one": "{{value}} user",
     "usersCount_other": "{{value}} users",
     "likedTracks": "Liked Tracks",
+    "likesLate": "SoundCloud does not open directly: new likes from the site will show up later.",
     "likedPlaylists": "Liked Playlists",
     "yourPlaylists": "Your Playlists",
     "history": "History",

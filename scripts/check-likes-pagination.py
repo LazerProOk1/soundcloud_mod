@@ -26,7 +26,8 @@ class Frontend(http.server.SimpleHTTPRequestHandler):
 
 
 FIXTURE = r"""
-const fixture = { requested: [], recover: false };
+// `site`: what SoundCloud itself answers; null where it does not open.
+const fixture = { requested: [], recover: false, pages: 2, site: null, siteAsked: 0, ...window.fixtureOptions };
 window.paginationFixture = fixture;
 localStorage.setItem('__sc_store_sc-auth', JSON.stringify({
   state: {sessionId: 'fixture-only', ownerUrn: 'soundcloud:users:42'}, version: 0,
@@ -35,7 +36,7 @@ const requests = new Map(), read = new Set();
 const owner = {urn: 'soundcloud:users:42', username: 'Synthetic account', public_favorites_count: 2};
 const track = page => ({
   id: page+1, urn: 'soundcloud:tracks:'+(page+1),
-  title: page === 0 ? 'Fixture first track' : 'Fixture second track',
+  title: ['Fixture first track', 'Fixture second track'][page] ?? 'Fixture track '+(page+1),
   duration: 180000, artwork_url: null, user: owner, publisher_metadata: {artist: 'Synthetic artist'},
 });
 let nextRid = 1;
@@ -48,6 +49,14 @@ window.__TAURI_INTERNALS__ = {
     if (cmd === 'plugin:fs|exists') return false;
     if (cmd === 'plugin:window|scale_factor') return 1;
     if (cmd === 'plugin:event|listen') return 42;
+    if (cmd === 'site_likes') {
+      fixture.siteAsked++;
+      if (!fixture.site) throw 'soundcloud.com does not answer';
+      return fixture.site.map((id, i) => ({
+        likedAt: new Date(Date.now() - i * 60000).toISOString(),
+        track: {...track(id - 1), title: 'Site track '+id},
+      }));
+    }
     if (cmd === 'track_list_cached' || cmd === 'audio_list_devices') return [];
     if (cmd === 'plugin:http|fetch') {
       const url = new URL(JSON.parse(decodeURIComponent(options.headers['client-config'])).url);
@@ -60,7 +69,7 @@ window.__TAURI_INTERNALS__ = {
       if (bulkLikes) {
         fixture.requested.push(page);
         if (page === 1 && !fixture.recover) status = 404;
-        else body = {collection: [track(page)], page, has_more: page === 0};
+        else body = {collection: [track(page)], page, has_more: page < fixture.pages - 1};
       }
       requests.set(rid, {rid, url: url.href, status, statusText: '', body});
       return rid;
@@ -82,6 +91,88 @@ window.__TAURI_INTERNALS__ = {
 """
 
 
+def open_app(browser, origin, options=None, clock=False):
+    page = browser.new_page(locale="en-US", viewport={"width": 1400, "height": 920})
+    page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(origin + "/") else r.abort())
+    if clock:
+        page.clock.install()
+    page.add_init_script(f"window.fixtureOptions = {json.dumps(options or {})};")
+    page.add_init_script(FIXTURE)
+    page.goto(origin + "/home", wait_until="domcontentloaded")
+    likes = page.locator('a[href="/liked"]').first
+    expect(likes).to_be_visible(timeout=10000)
+    return page, likes
+
+
+def check_failed_page(browser, origin):
+    page, likes = open_app(browser, origin)
+    page.wait_for_function(
+        "() => window.paginationFixture.requested.filter(p => p === 1).length >= 2",
+        timeout=10000,
+    )
+    # Leave enough time for a second logical fetch cycle to start. Record
+    # the already-read requests too so a burst before navigation cannot escape.
+    page.wait_for_timeout(8000)
+    pages = page.evaluate("window.paginationFixture.requested")
+    print("Bulk likes from Home:", json.dumps(pages), flush=True)
+    assert pages == [0, 1, 1], "after its configured retry, the failed page must stop"
+    likes.click()
+    expect(page).to_have_url(origin + "/liked")
+    expect(page.get_by_text("Fixture first track", exact=True)).to_have_count(1)
+    retry = page.get_by_role("button", name="Retry loading more tracks", exact=True)
+    expect(retry).to_be_visible()
+    assert page.evaluate("window.paginationFixture.requested") == pages
+    page.evaluate("window.paginationFixture.recover = true")
+    retry.click()
+    expect(page.get_by_text("Fixture second track", exact=True)).to_have_count(1)
+    expect(page.get_by_text("Fixture first track", exact=True)).to_have_count(1)
+    expect(retry).to_have_count(0)
+    assert page.evaluate("window.paginationFixture.requested") == [0, 1, 1, 1]
+    print("PASS: preserved page 0, explicit retry appended page 1 exactly once.")
+
+
+def check_window_focus(browser, origin):
+    """Coming back to the window re-reads old likes once, however often it happens meanwhile."""
+    whole = [0, 1, 2, 3, 4]
+    page, _ = open_app(browser, origin, {"pages": 5, "recover": True}, clock=True)
+    loaded = "n => window.paginationFixture.requested.length >= n"
+    page.wait_for_function(loaded, arg=5, timeout=10000)
+    page.wait_for_timeout(500)
+    assert page.evaluate("window.paginationFixture.requested") == whole
+    page.clock.fast_forward(3 * 60 * 1000)
+    for _ in range(3):
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+        page.wait_for_timeout(150)
+    page.wait_for_function(loaded, arg=10, timeout=10000)
+    page.wait_for_timeout(1000)
+    pages = page.evaluate("window.paginationFixture.requested")
+    print("Likes after three returns to the window:", json.dumps(pages), flush=True)
+    assert pages == whole + whole, "a load that has begun must go on, not start anew"
+    print("PASS: returning to the window does not restart the load.")
+
+
+def check_site(browser, origin):
+    """New likes of the site are shown; where it is closed, the page says so."""
+    late = "SoundCloud does not open directly: new likes from the site will show up later."
+    page, likes = open_app(browser, origin, {"recover": True, "site": [9, 1, 8, 2]})
+    likes.click()
+    rows = page.locator("text=/^(Site|Fixture) .*track/")
+    expect(page.get_by_text("Site track 9", exact=True).first).to_be_visible()
+    expect(page.get_by_text("Fixture second track", exact=True).first).to_be_visible()
+    titles = list(dict.fromkeys(rows.all_text_contents()))
+    print("Likes of the server and the site:", json.dumps(titles), flush=True)
+    # The server knows the songs around track 8: it was unliked in the app.
+    assert titles == ["Site track 9", "Fixture first track", "Fixture second track"]
+    expect(page.get_by_text(late, exact=True)).to_have_count(0)
+
+    page, likes = open_app(browser, origin, {"recover": True})
+    likes.click()
+    expect(page.get_by_text(late, exact=True)).to_be_visible()
+    expect(page.get_by_text("Fixture second track", exact=True)).to_have_count(1)
+    assert page.evaluate("window.paginationFixture.siteAsked") == 1, "a closed site is not asked by every page"
+    print("PASS: new likes of the site are added, and a closed site is asked once.")
+
+
 def run(root):
     server = http.server.ThreadingHTTPServer(
         ("127.0.0.1", 0), functools.partial(Frontend, directory=root)
@@ -93,35 +184,9 @@ def run(root):
             executable_path=os.environ.get("CHROMIUM_EXECUTABLE"), args=["--no-sandbox"]
         )
         try:
-            page = browser.new_page(locale="en-US", viewport={"width": 1400, "height": 920})
-            page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(origin + "/") else r.abort())
-            page.add_init_script(FIXTURE)
-            page.goto(origin + "/home", wait_until="domcontentloaded")
-            likes = page.locator('a[href="/liked"]').first
-            expect(likes).to_be_visible(timeout=10000)
-            page.wait_for_function(
-                "() => window.paginationFixture.requested.filter(p => p === 1).length >= 2",
-                timeout=10000,
-            )
-            # Leave enough time for a second logical fetch cycle to start. Record
-            # the already-read requests too so a burst before navigation cannot escape.
-            page.wait_for_timeout(8000)
-            pages = page.evaluate("window.paginationFixture.requested")
-            print("Bulk likes from Home:", json.dumps(pages), flush=True)
-            assert pages == [0, 1, 1], "after its configured retry, the failed page must stop"
-            likes.click()
-            expect(page).to_have_url(origin + "/liked")
-            expect(page.get_by_text("Fixture first track", exact=True)).to_have_count(1)
-            retry = page.get_by_role("button", name="Retry loading more tracks", exact=True)
-            expect(retry).to_be_visible()
-            assert page.evaluate("window.paginationFixture.requested") == pages
-            page.evaluate("window.paginationFixture.recover = true")
-            retry.click()
-            expect(page.get_by_text("Fixture second track", exact=True)).to_have_count(1)
-            expect(page.get_by_text("Fixture first track", exact=True)).to_have_count(1)
-            expect(retry).to_have_count(0)
-            assert page.evaluate("window.paginationFixture.requested") == [0, 1, 1, 1]
-            print("PASS: preserved page 0, explicit retry appended page 1 exactly once.")
+            check_failed_page(browser, origin)
+            check_window_focus(browser, origin)
+            check_site(browser, origin)
         finally:
             browser.close()
             server.shutdown()
