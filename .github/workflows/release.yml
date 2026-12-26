@@ -24,7 +24,7 @@ jobs:
             job_name: ubuntu
     # The last two let GitHub sign where the files came from.
     permissions:
-      contents: write
+      contents: read
       id-token: write
       attestations: write
     runs-on: ${{ matrix.platform }}
@@ -184,11 +184,15 @@ jobs:
         with:
           subject-path: release-assets/*
 
-      - name: Upload release assets
-        uses: softprops/action-gh-release@v2
+      - name: Hand the files over to the release
+        uses: actions/upload-artifact@v4
         if: startsWith(github.ref, 'refs/tags/v')
         with:
-          files: release-assets/*
+          name: files-${{ matrix.job_name }}
+          path: release-assets/*
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
 
   # An experiment: the app is not signed by Apple, so a failure here must not hold the release back.
   macos:
@@ -204,7 +208,7 @@ jobs:
             arch: x86_64
     # The last two let GitHub sign where the files came from.
     permissions:
-      contents: write
+      contents: read
       id-token: write
       attestations: write
     runs-on: ${{ matrix.os }}
@@ -248,16 +252,24 @@ jobs:
         continue-on-error: true
         with:
           subject-path: release-assets/*
-      - uses: softprops/action-gh-release@v2
+      - name: Hand the files over to the release
+        uses: actions/upload-artifact@v4
         if: startsWith(github.ref, 'refs/tags/v')
         with:
-          files: release-assets/*
+          name: files-macos-${{ matrix.arch }}
+          path: release-assets/*
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
 
   # Release notes = the annotated tag message (hand-written intro, optional) + commit subjects
   # since the previous v* tag. The in-app updater reads latest.json from the newest release;
   # it is built from the build jobs' signatures, so the repacked AppImage gets its final one.
-  release-notes-and-manifest:
-    name: Release notes and updater manifest
+  #
+  # The release is a draft until everything is in it. The site and the updater look at the newest
+  # public release, and one without its files is a dead download button and a failed update.
+  publish:
+    name: Publish the release
     needs: [build-and-release, macos]
     if: startsWith(github.ref, 'refs/tags/v')
     permissions:
@@ -271,11 +283,16 @@ jobs:
         with:
           fetch-depth: 0
 
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: files-*
+          path: files
+          merge-multiple: true
+
       # proof.md goes into the notes, and it is written only when every file has its proof.
       - name: Check where the files came from
         continue-on-error: true
         run: |
-          gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p 'soundcloud-mod-*' -D files
           for f in files/*; do
             gh attestation verify "$f" -R "$GITHUB_REPOSITORY"
           done
@@ -349,7 +366,6 @@ jobs:
             true
           } > notes.md
           cat notes.md
-          gh release edit "$tag" -R "$GITHUB_REPOSITORY" --notes-file notes.md
 
       - uses: actions/download-artifact@v4
         with:
@@ -357,7 +373,7 @@ jobs:
           path: sigs
           merge-multiple: true
 
-      - name: Publish latest.json
+      - name: Write latest.json
         run: |
           tag="$GITHUB_REF_NAME"
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag"
@@ -374,21 +390,33 @@ jobs:
               "windows-x86_64": $win, "windows-x86_64-nsis": $win,
               "linux-x86_64": $linux, "linux-x86_64-appimage": $linux}}' > latest.json
           cat latest.json
-          gh release upload "$tag" latest.json -R "$GITHUB_REPOSITORY" --clobber
 
-      # Taken from the files people really download, so a broken upload shows here too.
-      - name: Publish SHA256SUMS.txt
+      - name: Fill a draft
         run: |
-          mkdir dist && cd dist
-          gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p 'soundcloud-mod-*'
-          sha256sum -- * > ../SHA256SUMS.txt
-          cat ../SHA256SUMS.txt
-          gh release upload "$GITHUB_REF_NAME" ../SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --clobber
+          gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft --verify-tag \
+              --title "$GITHUB_REF_NAME" --notes ''
+          gh release upload "$GITHUB_REF_NAME" files/* latest.json -R "$GITHUB_REPOSITORY" --clobber
+
+      # Taken from the files people will download, and a broken upload stops the release here.
+      - name: Write SHA256SUMS.txt
+        run: |
+          mkdir dist
+          gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p 'soundcloud-mod-*' -D dist
+          (cd dist && sha256sum -- *) > SHA256SUMS.txt
+          (cd files && sha256sum -- *) | diff - SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release upload "$GITHUB_REF_NAME" SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --clobber
+
+      - name: Open it to everybody
+        run: |
+          gh release edit "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --notes-file notes.md \
+            --draft=false --latest
 
   # Keep package.json on main at the released version, so dev builds and the next release agree.
   bump-version:
     name: Write version back to main
-    needs: release-notes-and-manifest
+    needs: publish
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
