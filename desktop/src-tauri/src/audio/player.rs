@@ -1,8 +1,12 @@
-//! The player of rodio with a seek that has a limit. Its own waits for the output, and with the
-//! headphones pulled out it waits for ever.
+//! The player of rodio without two habits that stop the app. Its seek waits for the output, and with
+//! the headphones pulled out it waits for ever. And a panic in a decoder goes up into the callback of
+//! the output, which on macOS ends the whole program.
 
 use std::ops::Deref;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
+use std::sync::Arc;
 use std::time::Duration;
 
 use rodio::queue::SourcesQueueOutput;
@@ -44,6 +48,7 @@ impl SeekAnswer {
 pub struct Player {
     inner: rodio::Player,
     seeks: Sender<SeekOrder>,
+    broke: Arc<AtomicBool>,
 }
 
 impl Player {
@@ -58,9 +63,18 @@ impl Player {
         if paused {
             inner.pause();
         }
-        inner.append(song);
+        let broke = Arc::new(AtomicBool::new(false));
+        inner.append(Guarded {
+            song,
+            broke: broke.clone(),
+        });
         let (seeks, orders) = std::sync::mpsc::channel();
-        (Self { inner, seeks }, sound, SeekOrders(orders))
+        let player = Self {
+            inner,
+            seeks,
+            broke,
+        };
+        (player, sound, SeekOrders(orders))
     }
 
     /// Takes the place of rodio's own, which waits without a limit. Wait for the answer without the
@@ -70,6 +84,11 @@ impl Player {
         // Without an output nobody is there to take it; the answer then ends at once.
         self.seeks.send(SeekOrder { to, answer }).ok();
         SeekAnswer(answered)
+    }
+
+    /// The song could not be read to its end.
+    pub fn broke(&self) -> bool {
+        self.broke.load(Ordering::Relaxed)
     }
 }
 
@@ -140,5 +159,63 @@ impl<S: Source> Source for Seekable<S> {
 
     fn try_seek(&mut self, pos: Duration) -> Result<(), SeekError> {
         self.source.try_seek(pos)
+    }
+}
+
+/// Ends a song where reading it panics, and only this song. The library that reads AAC does so on a
+/// file with a hole of zeros.
+struct Guarded<S> {
+    song: S,
+    broke: Arc<AtomicBool>,
+}
+
+impl<S> Guarded<S> {
+    /// None once the song is broken: what is left inside after a panic must not be used.
+    fn guard<T>(&mut self, read: impl FnOnce(&mut S) -> T) -> Option<T> {
+        if self.broke.load(Ordering::Relaxed) {
+            return None;
+        }
+        let result = catch_unwind(AssertUnwindSafe(|| read(&mut self.song)));
+        if result.is_err() {
+            self.broke.store(true, Ordering::Relaxed);
+        }
+        result.ok()
+    }
+}
+
+impl<S: Source> Iterator for Guarded<S> {
+    type Item = f32;
+
+    fn next(&mut self) -> Option<f32> {
+        self.guard(S::next).flatten()
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.song.size_hint()
+    }
+}
+
+impl<S: Source> Source for Guarded<S> {
+    fn current_span_len(&self) -> Option<usize> {
+        self.song.current_span_len()
+    }
+
+    fn channels(&self) -> ChannelCount {
+        self.song.channels()
+    }
+
+    fn sample_rate(&self) -> SampleRate {
+        self.song.sample_rate()
+    }
+
+    fn total_duration(&self) -> Option<Duration> {
+        self.song.total_duration()
+    }
+
+    fn try_seek(&mut self, pos: Duration) -> Result<(), SeekError> {
+        self.guard(|song| song.try_seek(pos))
+            .unwrap_or(Err(SeekError::NotSupported {
+                underlying_source: "a broken file",
+            }))
     }
 }

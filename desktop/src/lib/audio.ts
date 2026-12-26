@@ -921,10 +921,10 @@ async function hydrateTrackMetadata(track: Track, gen: number) {
   }
 }
 
-function handleTrackEnd() {
+function handleTrackEnd(broke = false) {
   const state = usePlayerStore.getState();
   if (!state.isPlaying || pauseAfterTrack()) return;
-  if (state.repeat === 'one') {
+  if (state.repeat === 'one' && !broke) {
     // rodio sink is empty after track ends — must reload
     if (state.currentTrack) void loadTrack(state.currentTrack);
   } else {
@@ -1066,11 +1066,12 @@ function recheckEndedLater() {
   }, 1300);
 }
 
-tauriListen<void>('audio:ended', () => {
+tauriListen<boolean>('audio:ended', ({ payload: broke }) => {
   // The queue already moved on for an overlapping crossfade.
   if (handoffPending) return;
+  // A broken file cannot be read any further: its end is never a spurious one.
   // Suppress spurious ended events fired by Rodio during/immediately after a seek
-  if (performance.now() < seekGuardUntilMs) {
+  if (!broke && performance.now() < seekGuardUntilMs) {
     recheckEndedLater();
     return;
   }
@@ -1078,7 +1079,7 @@ tauriListen<void>('audio:ended', () => {
   // Extended seek guard: block audio:ended if it fires significantly earlier than
   // the expected remaining playtime. E.g. seeking to 5s before end → guard 4s.
   // This catches Rodio emitting ended 1-2s after seek instead of waiting.
-  if (lastSeekWallMs > 0 && cachedDuration > 0) {
+  if (!broke && lastSeekWallMs > 0 && cachedDuration > 0) {
     const expectedRemainingMs =
       ((cachedDuration - lastSeekPosition) / Math.max(1, cachedPlaybackRate)) * 1000;
     const elapsedSinceSeekMs = performance.now() - lastSeekWallMs;
@@ -1091,7 +1092,7 @@ tauriListen<void>('audio:ended', () => {
 
   recordFullPlay();
   hasTrack = false;
-  handleTrackEnd();
+  handleTrackEnd(broke);
 });
 
 function recordFullPlay() {

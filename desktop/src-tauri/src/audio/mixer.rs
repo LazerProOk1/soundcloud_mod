@@ -51,15 +51,17 @@ mod tests {
         mixer(ChannelCount::MIN, SampleRate::new(RATE).unwrap())
     }
 
-    /// Ten seconds; every sample tells its second.
+    /// Ten seconds; every sample tells its second. Reading `hole` panics.
     struct Seconds {
         at: u32,
+        hole: u32,
     }
 
     impl Iterator for Seconds {
         type Item = f32;
 
         fn next(&mut self) -> Option<f32> {
+            assert!(self.at < self.hole, "a hole in the file");
             self.at += 1;
             (self.at <= 10 * RATE).then(|| (self.at / RATE) as f32 / 100.0)
         }
@@ -80,11 +82,15 @@ mod tests {
         }
         fn try_seek(&mut self, pos: Duration) -> Result<(), rodio::source::SeekError> {
             self.at = (pos.as_secs_f64() * f64::from(RATE)) as u32;
+            assert!(self.at < self.hole, "a hole in the file");
             Ok(())
         }
     }
 
-    const WHOLE: Seconds = Seconds { at: 0 };
+    const WHOLE: Seconds = Seconds {
+        at: 0,
+        hole: u32::MAX,
+    };
 
     /// The last sample of the next `ms`.
     fn hear(output: &mut MixerOutput, ms: u32) -> f32 {
@@ -121,5 +127,35 @@ mod tests {
             Seek::Waits
         ));
         assert!(started.elapsed() < Duration::from_millis(100));
+    }
+
+    #[test]
+    fn a_song_that_breaks_ends_alone() {
+        let (mixer, mut output) = eight_khz();
+        let whole = mixer.play(WHOLE, 1.0, false);
+        let torn = mixer.play(Seconds { at: 0, hole: RATE }, 1.0, false);
+        hear(&mut output, 500);
+        assert!(!torn.empty() && !torn.broke());
+        hear(&mut output, 700);
+        assert!(torn.empty() && torn.broke());
+        assert!(!whole.empty() && !whole.broke());
+        assert!((hear(&mut output, 1_000) - 0.02).abs() < 0.001);
+    }
+
+    #[test]
+    fn a_seek_into_the_hole_ends_the_song() {
+        let (mixer, mut output) = eight_khz();
+        let torn = mixer.play(
+            Seconds {
+                at: 0,
+                hole: 3 * RATE,
+            },
+            1.0,
+            false,
+        );
+        let answer = torn.try_seek(Duration::from_secs(4));
+        hear(&mut output, 100);
+        assert!(matches!(answer.wait(), Seek::Refused(_)));
+        assert!(torn.empty() && torn.broke());
     }
 }
