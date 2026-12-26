@@ -1224,6 +1224,7 @@
   "errors": {
     "serverBusy": "The server is busy right now. Try again in a minute.",
     "serverBusyWait": "The server is busy right now. The list updates by itself as soon as it answers.",
+    "listLate": "The server is still reading this list from SoundCloud. It will update here by itself.",
     "server": "Server error ({{status}}). Try again later.",
     "request": "That did not work (error {{status}}).",
     "crashTitle": "Something went wrong",

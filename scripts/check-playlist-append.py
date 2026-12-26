@@ -30,7 +30,7 @@ function track(id){
   return {id,urn:'soundcloud:tracks:'+id,title:id===999?'Append fixture track':'Existing '+id,
     user:owner,duration:123456,artwork_url:cover,access:'playable',publisher_metadata:{artist:'Fixture'}};
 }
-const count=MODE==='empty'?0:205;
+const count=['empty','neverRead'].includes(MODE)?0:205;
 const existing=Array.from({length:count},(_,index)=>track(index+1));
 if(MODE==='alreadyPresent') existing[204]=track(999);
 const playlist={id:8,urn:'soundcloud:playlists:8',user:MODE==='foreign'?{...owner,urn:'soundcloud:users:8'}:owner,
@@ -72,6 +72,7 @@ window.__TAURI_INTERNALS__={
         if((MODE==='pageError'&&page===1)||MODE==='firstPageError') status=503;
         if(MODE==='truncated'&&page===0) body.has_more=false;
         if(MODE==='missingFlag') delete body.has_more;
+        if(MODE==='neverRead') body.sync={status:'refreshing',lastCompletedAt:null};
       }
       requests.set(rid,{rid,url:url.href,status,body});
       return rid;
@@ -93,7 +94,7 @@ window.__TAURI_INTERNALS__={
 
 def run(root):
     cases = ["embedded", "paged", "pageError", "firstPageError", "truncated",
-             "missingFlag", "empty", "alreadyPresent", "foreign", "changed"]
+             "missingFlag", "neverRead", "empty", "alreadyPresent", "foreign", "changed"]
     failures = []
     with ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Frontend, directory=root)) as srv, sync_playwright() as pw:
         origin = f"http://127.0.0.1:{srv.server_port}"

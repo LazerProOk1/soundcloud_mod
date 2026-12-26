@@ -1,5 +1,6 @@
 import { useAuthStore } from '../stores/auth';
 import { api } from './api';
+import { isListPartial, type ListSync } from './list-sync';
 import { getSessionId, getSessionRevision } from './live-session';
 import { mergeOrder } from './playlist-list';
 
@@ -32,6 +33,7 @@ interface TrackPage {
   collection: { urn: string }[];
   page: number;
   has_more: boolean;
+  sync?: ListSync | null;
 }
 
 // One replacement per playlist in this process; never replay an uncertain write.
@@ -92,6 +94,7 @@ async function readAllTracks(path: string, count: number, session: Session): Pro
     );
     if (
       result?.page !== page ||
+      isListPartial(result.sync) ||
       typeof result.has_more !== 'boolean' ||
       !Array.isArray(result.collection) ||
       result.collection.some((track) => !isTrackUrn(track?.urn))

@@ -165,6 +165,7 @@ export const PlaylistPage = React.memo(() => {
     isLoading: tracksLoading,
     isError: tracksFailed,
     isSuccess: tracksReady,
+    partial,
     refetch: refetchTracks,
     hasNextPage,
     isFetchingNextPage,
@@ -187,7 +188,12 @@ export const PlaylistPage = React.memo(() => {
     staleTime: Number.POSITIVE_INFINITY,
   });
   const playlist = livePlaylist ?? saved?.playlist;
-  const onlineReady = !!livePlaylist && !playlistLoading && !tracksLoading;
+  const onlineReady =
+    !!livePlaylist &&
+    !playlistLoading &&
+    !tracksLoading &&
+    // The saved copy stays until the server has read more than it holds.
+    !(partial && (saved?.tracks.length ?? 0) > playlistTracks.length);
   const isOwner = !!playlist && !!myUrn && playlist.user.urn === myUrn;
 
   const serverTracks: Track[] = React.useMemo(() => {
@@ -199,10 +205,10 @@ export const PlaylistPage = React.memo(() => {
 
   // Save the full list once every page is in, for the next (possibly offline) visit.
   useEffect(() => {
-    if (!onlineReady || !livePlaylist || hasNextPage || tracksFailed) return;
+    if (!onlineReady || !livePlaylist || hasNextPage || partial || tracksFailed) return;
     const list = playlistTracks.length > 0 ? playlistTracks : (livePlaylist.tracks ?? []);
     if (list.length > 0) void rememberPlaylist(livePlaylist, list);
-  }, [onlineReady, livePlaylist, playlistTracks, hasNextPage, tracksFailed]);
+  }, [onlineReady, livePlaylist, playlistTracks, hasNextPage, partial, tracksFailed]);
 
   // Local track order for DnD
   const [localTracks, setLocalTracks] = useState<Track[]>([]);
@@ -242,7 +248,7 @@ export const PlaylistPage = React.memo(() => {
 
   const tracks = isOwner ? localTracks : serverTracks;
   // Reorder/remove submits the entire list; partial results must remain read-only.
-  const canEditTracks = isOwner && onlineReady && tracksReady && !hasNextPage;
+  const canEditTracks = isOwner && onlineReady && tracksReady && !hasNextPage && !partial;
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -360,6 +366,7 @@ export const PlaylistPage = React.memo(() => {
           }
           description={playlist.description ?? undefined}
           tracks={tracks}
+          late={partial}
           totalCount={playlist.track_count ?? tracks.length}
           onRetry={tracksFailed && !isFetchNextPageError ? () => void refetchTracks() : undefined}
           onRetryMore={
@@ -388,7 +395,7 @@ export const PlaylistPage = React.memo(() => {
                   icon={<ListPlus size={22} />}
                   title={t('playlist.copyMine')}
                   aria-label={t('playlist.copyMine')}
-                  disabled={!onlineReady || hasNextPage || createPlaylist.isPending}
+                  disabled={!onlineReady || hasNextPage || partial || createPlaylist.isPending}
                   onClick={copyToMine}
                 />
               )}

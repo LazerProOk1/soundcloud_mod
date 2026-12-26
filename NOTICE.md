@@ -32,6 +32,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## SoundCloud-Core
+
+Правила, по которым приложение ждёт списки от сервера (`desktop/src/lib/list-sync.ts`), взяты из
+[SoundCloud-Core](https://github.com/zxcloli666/SoundCloud-Core). Лицензия MIT, текст тот же, а строка об авторе своя:
+`Copyright (c) 2026 noname`.
+
 ## Набор элементов интерфейса
 
 Папка [desktop/src/ice](desktop/src/ice) — копия `led-ui`, © 2026 LazerProOk1, лицензия MIT. Откуда взяты движения и

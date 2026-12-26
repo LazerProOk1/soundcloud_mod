@@ -27,7 +27,7 @@ class Frontend(http.server.SimpleHTTPRequestHandler):
 
 FIXTURE = r"""
 // `site`: what SoundCloud itself answers; null where it does not open.
-const fixture = { requested: [], recover: false, pages: 2, site: null, siteAsked: 0, sync: null, ...window.fixtureOptions };
+const fixture = { requested: [], recover: false, pages: 2, site: null, siteAsked: 0, sync: null, reading: 0, probes: 0, ...window.fixtureOptions };
 window.paginationFixture = fixture;
 localStorage.setItem('__sc_store_sc-auth', JSON.stringify({
   state: {sessionId: 'fixture-only', ownerUrn: 'soundcloud:users:42'}, version: 0,
@@ -73,6 +73,16 @@ window.__TAURI_INTERNALS__ = {
       let body = {collection: [], page, has_more: false};
       if (url.pathname === '/me') body = owner;
       if (url.pathname === '/me/sync' && fixture.sync) body = fixture.sync;
+      // `reading`: how many times the server says that it is still reading the playlists.
+      if (url.pathname === '/me/playlists' && fixture.reading > 0) {
+        if (url.searchParams.get('limit') === '1') fixture.probes++;
+        const ready = fixture.probes >= fixture.reading;
+        body.sync = {status: ready ? 'ready' : 'refreshing', lastCompletedAt: null, retryAfterSeconds: 5};
+        if (ready) body.collection = [{
+          id: 6, urn: 'soundcloud:playlists:6', title: 'Private playlist', description: null, duration: 1000,
+          artwork_url: null, track_count: 3, sharing: 'private', user: {...owner, id: 42},
+        }];
+      }
       if (bulkLikes) {
         fixture.requested.push(page);
         if (page === 1 && !fixture.recover) status = 404;
@@ -190,6 +200,22 @@ def check_site(browser, origin):
     print("PASS: likes and playlists of the site are added, and a closed site is asked once.")
 
 
+def check_wait(browser, origin):
+    """A list that the server is still reading is asked for again until it comes."""
+    page, _ = open_app(browser, origin, {"recover": True, "reading": 2}, clock=True)
+    page.clock.run_for(3000)
+    expect(page.get_by_text("Private playlist", exact=True)).to_have_count(0)
+    for _ in range(12):
+        page.clock.run_for(3000)
+        page.wait_for_timeout(60)
+    expect(page.get_by_text("Private playlist", exact=True).first).to_be_visible()
+    page.clock.run_for(120000)
+    probes = page.evaluate("window.paginationFixture.probes")
+    print("Asked while the server was reading:", probes, flush=True)
+    assert probes == 2, "a list that has come is not asked for again"
+    print("PASS: a list the server is still reading comes by itself.")
+
+
 def run(root):
     server = http.server.ThreadingHTTPServer(
         ("127.0.0.1", 0), functools.partial(Frontend, directory=root)
@@ -204,6 +230,7 @@ def run(root):
             check_failed_page(browser, origin)
             check_window_focus(browser, origin)
             check_site(browser, origin)
+            check_wait(browser, origin)
         finally:
             browser.close()
             server.shutdown()

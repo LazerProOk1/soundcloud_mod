@@ -19,6 +19,7 @@ import { useSettingsStore } from '../stores/settings';
 import { api } from './api';
 import { isTrackBlocked } from './blocked-artists';
 import { initLikedUrns } from './likes';
+import { hasListMoved, isListComing, isListPartial, type ListSync, listPause } from './list-sync';
 import { getSessionRevision, subscribeSession } from './live-session';
 import { rememberFollowingTracks, rememberTracks } from './offline-index';
 import { joinOwnList } from './own-list';
@@ -55,6 +56,7 @@ export interface PagedResponse<T> {
   page: number;
   page_size: number;
   has_more: boolean;
+  sync?: ListSync | null;
 }
 
 type TrackPage = PagedResponse<Track>;
@@ -190,12 +192,50 @@ interface PagedQueryOptions<T> {
 type PagedQueryResult<T> = UseInfiniteQueryResult<
   InfiniteData<PagedResponse<T>, number>,
   DefaultError
-> & { items: T[] };
+> & {
+  items: T[];
+  /** The server has not read the list from SoundCloud to its end yet. */
+  partial: boolean;
+};
 
 // A partial failure marks the cache stale. Mount/reconnect must not replace the
 // failed next-page state with a background refetch just before the user can retry.
 function canAutoRefreshPages({ state }: { state: Pick<QueryState, 'status' | 'fetchMeta'> }) {
   return state.status !== 'error' || state.fetchMeta?.fetchMore?.direction !== 'forward';
+}
+
+/** For this long an empty list that the server is still reading is shown as one that loads. */
+const FIRST_READ_MS = 90_000;
+
+/**
+ * The server answers with what it has while it reads the list from SoundCloud anew. It is asked for
+ * one item from time to time, and once that says something new, for the list again.
+ */
+function useListWait(
+  queryKey: QueryKey,
+  url: string,
+  list: { sync: ListSync | null | undefined; readAt: number; reload: () => unknown },
+) {
+  const { sync, readAt, reload } = list;
+  const coming = isListComing(sync);
+  const { data, dataUpdatedAt, errorUpdatedAt } = useQuery({
+    queryKey: ['list-wait', ...queryKey, sync],
+    queryFn: async ({ signal }) =>
+      (await api<PagedResponse<unknown>>(url, { signal, silent: true })).sync ?? null,
+    initialData: sync,
+    initialDataUpdatedAt: readAt,
+    enabled: coming,
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+    refetchInterval: ({ state }) => listPause(state.dataUpdateCount + state.errorUpdateCount, sync),
+  });
+  const moved = coming && !!sync && dataUpdatedAt > readAt && hasListMoved(data ?? null, sync);
+  const reloadRef = useRef(reload);
+  reloadRef.current = reload;
+  useEffect(() => {
+    if (moved) void reloadRef.current();
+  }, [moved]);
+  return { partial: isListPartial(sync), waited: Math.max(dataUpdatedAt, errorUpdatedAt) - readAt };
 }
 
 /**
@@ -247,7 +287,19 @@ function usePagedQuery<T>(opts: PagedQueryOptions<T>): PagedQueryResult<T> {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query.data]);
 
-  return Object.assign(query, { items }) as PagedQueryResult<T>;
+  const { partial, waited } = useListWait(opts.queryKey, opts.url(0, 1), {
+    sync: query.data?.pages[0]?.sync,
+    readAt: query.dataUpdatedAt,
+    reload: () => !isFetchNextPageError && query.refetch({ cancelRefetch: false }),
+  });
+  const firstRead = partial && items.length === 0 && waited < FIRST_READ_MS;
+
+  return {
+    ...query,
+    items,
+    partial,
+    isLoading: query.isLoading || firstRead,
+  } as PagedQueryResult<T>;
 }
 
 /** The server has turned the request away more than once and is being asked again. */
@@ -276,7 +328,8 @@ function useOwnList<T extends { urn: string }>(
     retry: untilFree,
   });
   const loaded = query.items;
-  const whole = !!query.data && !query.hasNextPage;
+  const ended = !!query.data && !query.hasNextPage;
+  const whole = ended && !query.partial;
   // The two below are under the key of the list and in its shape: a like that is taken back leaves
   // them too.
   const { data: kept, isFetched: keptRead } = useQuery({
@@ -310,17 +363,18 @@ function useOwnList<T extends { urn: string }>(
     });
   }, [loaded, kept, whole, site.data, list]);
 
-  // A partial or failed load must not replace a whole copy.
-  const complete = whole && query.isSuccess && !query.isFetching && keptRead;
+  // A load that failed or goes on must not replace a whole copy. What the server has not read to
+  // the end yet may: nothing of the copy is dropped then.
+  const settled = ended && query.isSuccess && !query.isFetching && keptRead;
   useEffect(() => {
-    if (owner && complete && revision === getSessionRevision()) copy.write(items, onlySite);
-  }, [owner, complete, revision, copy, items, onlySite]);
+    if (owner && settled && revision === getSessionRevision()) copy.write(items, onlySite);
+  }, [owner, settled, revision, copy, items, onlySite]);
 
   const empty = items.length === 0;
   return {
     ...query,
     items,
-    complete,
+    complete: settled && whole,
     /** Every item is known: the server gave them all, or the copy has them. */
     full: whole || items.length > loaded.length,
     busy: askedAgain(query),

@@ -28,6 +28,7 @@ export const TrackListPage = React.memo(function TrackListPage({
   totalCount,
   isLoading,
   busy,
+  late,
   onRetry,
   onRetryMore,
   footer,
@@ -53,6 +54,8 @@ export const TrackListPage = React.memo(function TrackListPage({
   isLoading?: boolean;
   /** The server is too busy to give the list and is being asked again. */
   busy?: boolean;
+  /** The server has not read the whole list from SoundCloud yet. */
+  late?: boolean;
   /** Set when loading failed: the empty state then offers a retry instead of "nothing here". */
   onRetry?: () => void;
   /** Keep the existing rows visible when a later page failed. */
@@ -205,9 +208,9 @@ export const TrackListPage = React.memo(function TrackListPage({
         </p>
       )}
 
-      {busy && (
+      {(busy || late) && (
         <div className="px-8 pb-4">
-          <BusyNote />
+          <BusyNote late={!busy} />
         </div>
       )}
       {banner && <div className="px-8 pb-4">{banner}</div>}

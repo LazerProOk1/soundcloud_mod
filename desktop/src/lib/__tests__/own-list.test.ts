@@ -86,7 +86,8 @@ test('while the server is still answering, nothing that was shown goes away', ()
   assert.deepEqual(join({ whole: false, kept }), ['abcd', '']);
   // The first page has "c" at the top now: it was liked anew.
   assert.deepEqual(join({ server: songs('ca'), whole: false, kept }), ['cabd', '']);
-  assert.deepEqual(join({ whole: false, kept, site: songs('nab') }), ['nabcd', '']);
+  // What only the site has is noted, or it would be gone once the server is done and the site shut.
+  assert.deepEqual(join({ whole: false, kept, site: songs('nab') }), ['nabcd', 'n']);
 });
 
 test('a song comes once, and from the server when it has it', () => {

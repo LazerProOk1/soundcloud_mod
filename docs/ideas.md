@@ -477,6 +477,9 @@
 | [ncspot](https://github.com/hrkfdn/ncspot) | BSD-2-Clause |
 | [Feishin](https://github.com/jeffvli/feishin), [Supersonic](https://github.com/supersonic-app/supersonic), [Navidrome](https://github.com/navidrome/navidrome) | GPL-3.0 |
 | [Psysonic](https://github.com/Psysonic/psysonic), [Rufin](https://github.com/rufin-app/rufin) | GPL-3.0 |
+| [Limusic](https://github.com/SimoHypers/limusic), [YTubic](https://github.com/NUber-dev/YTubic), [ytm-rs](https://github.com/grapedjuice/ytm-rs), [Sonora](https://github.com/sonorahq/sonora) | GPL-3.0 |
+| [Spotifast](https://github.com/crmne/spotifast), [LRCGET](https://github.com/tranxuanthang/lrcget), [multi-scrobbler](https://github.com/FoxxMD/multi-scrobbler) | MIT |
+| [sc-player](https://github.com/waterlilo/sc-player), [resona](https://github.com/savo-o/resona) | GPL-3.0 |
 | [Nuclear](https://github.com/nukeop/nuclear) | AGPL-3.0 |
 | [Cider 2](https://github.com/ciderapp/Cider-2) | лицензии нет, открыт только список просьб |
 | [Tauon](https://github.com/Taiko2k/Tauon), [Moosync](https://github.com/Moosync/Moosync) | GPL-3.0 |

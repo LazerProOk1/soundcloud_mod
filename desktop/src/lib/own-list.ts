@@ -83,11 +83,13 @@ export function joinOwnList<T extends Item>({
     ? site && withoutForgotten(site, new Map(sure.map((item) => [item.urn, item])))
     : site;
   const items = shown ? weave(shown, sure) : listed;
+  // Until the server is done, what the copy had from it is still its own.
+  const its = new Set(whole ? [] : old.map((item) => item.urn));
   return {
     items: items.map((item) => given.get(item.urn) ?? item),
-    onlySite: whole
-      ? items.filter((item) => !given.has(item.urn)).map((item) => item.urn)
-      : onlySite,
+    onlySite: items
+      .filter((item) => !given.has(item.urn) && !its.has(item.urn))
+      .map((item) => item.urn),
   };
 }
 

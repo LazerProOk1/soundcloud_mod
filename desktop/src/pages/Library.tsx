@@ -265,9 +265,9 @@ function Collection() {
 
       {sections && <Shortcuts />}
 
-      {lists.some((list) => list.busy) && (
+      {lists.some((list) => list.busy || list.partial) && (
         <div className="mt-8 mb-6">
-          <BusyNote />
+          <BusyNote late={!lists.some((list) => list.busy)} />
         </div>
       )}
 

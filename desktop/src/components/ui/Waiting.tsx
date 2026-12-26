@@ -63,13 +63,16 @@ export function PageWait({ round = false }: { round?: boolean }) {
   );
 }
 
-/** The server is busy and is being asked again: what is shown is the copy on the device, or blanks. */
-export function BusyNote() {
+/**
+ * The server is busy, or (`late`) has not read the list from SoundCloud yet, and is being asked
+ * again: what is shown is the copy on the device, or blanks.
+ */
+export function BusyNote({ late = false }: { late?: boolean }) {
   const { t } = useTranslation();
   return (
     <p role="status" className="flex items-center gap-2.5 text-[14px] text-white/70">
       <Loader2 size={16} className="shrink-0 animate-spin" />
-      {t('errors.serverBusyWait')}
+      {t(late ? 'errors.listLate' : 'errors.serverBusyWait')}
     </p>
   );
 }
