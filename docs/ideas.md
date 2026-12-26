@@ -1,6 +1,6 @@
 # Что стоит взять у похожих программ
 
-Дата: 24 декабря 2026. Изучено больше двадцати открытых проектов: клиенты SoundCloud, YouTube Music и Spotify, плееры для своей музыки, программы для совместного прослушивания. Их список с лицензиями в конце.
+Дата: 24 декабря 2026. Изучено больше тридцати открытых проектов: клиенты SoundCloud, YouTube Music и Spotify, плееры для своей музыки, программы для совместного прослушивания. Их список с лицензиями в конце.
 
 Перед тем как назвать что-то отсутствующим, я искал это в коде и текстах приложения. То, что уже есть, сюда не попало.
 
@@ -108,7 +108,7 @@
 ### 10. Кнопки на панели задач Windows
 
 - **Что даёт.** «Назад», «пауза» и «вперёд» прямо в окошке, которое всплывает над значком.
-- **Где видел.** Исходный проект, pear-desktop, MotlySCL, [Harmonoid](https://github.com/harmonoid/harmonoid) (PolyForm Strict, код брать нельзя).
+- **Где видел.** Исходный проект, pear-desktop, MotlySCL, [готовый код](#новые-находки) в Aeri, [Harmonoid](https://github.com/harmonoid/harmonoid) (PolyForm Strict, код брать нельзя).
 - **Как сделать здесь.** Работа в Rust-части рядом с `tray.rs`. Нажатия передавать туда же, куда идут медиаклавиши.
 - **Объём.** Средний.
 - **Риск.** Проверять можно только на настоящей Windows. Мини-плеер и переключение окон могут сбить кнопки.
@@ -140,7 +140,7 @@
 ### 14. Настройка звука под наушники
 
 - **Что даёт.** Выбираешь модель наушников и получаешь готовое выравнивание звука.
-- **Где видел.** [Psysonic](https://github.com/Psysonic/psysonic) (GPL-3.0), Rufin, KittyTune, [NeriPlayer](https://github.com/cwuom/NeriPlayer) (GPL-3.0). Исходный проект открывает файлы Equalizer APO. Готовые настройки собраны в [AutoEq](https://github.com/jaakkopasanen/AutoEq) (MIT).
+- **Где видел.** [Psysonic](https://github.com/Psysonic/psysonic) (GPL-3.0), Rufin, KittyTune, [NeriPlayer](https://github.com/cwuom/NeriPlayer) (GPL-3.0). Исходный проект открывает файлы Equalizer APO. Готовые настройки собраны в [AutoEq](https://github.com/jaakkopasanen/AutoEq) (MIT), а Limusic уже [сложил их](#новые-находки) в один файл на 6000 моделей.
 - **Как сделать здесь.** Сначала открыть файл с настройкой и перевести его в наши 10 полос. Кривая эквалайзера уже рисуется, результат сразу видно. Список моделей добавить потом.
 - **Объём.** Средний.
 - **Риск.** Десять полос передают настройку приблизительно. Об этом стоит написать рядом.
@@ -175,7 +175,7 @@
 - **Где видел.** Перевод и чтение есть в Metrolist. Чтение — в [Spicy Lyrics](https://github.com/Spikerko/spicy-lyrics) (AGPL-3.0). Перевод — в [BetterYandexMusic](https://github.com/IvanForze/BetterYandexMusic) (PolyForm Noncommercial, код брать нельзя).
 - **Как сделать здесь.** Вторая мелкая строка в окне текста и переключатель. Запрашивать только по нажатию и сохранять рядом с текстом.
 - **Объём.** Средний, если найдётся подходящий сервис.
-- **Риск.** Откуда брать перевод, я не выяснил. Сервисы бывают платными или с жёсткими ограничениями. Это решить первым.
+- **Риск.** Откуда брать перевод. Aeri спрашивает сервис Better Lyrics, а если он не знает, Google Переводчик без ключа. Второй способ неофициальный и может перестать работать в любой день.
 
 ### 19. Папки и умные плейлисты
 
@@ -196,7 +196,7 @@
 ### 21. Музыка на колонку или телевизор
 
 - **Что даёт.** Песня играет на колонке с Chromecast или DLNA, а управляете вы с компьютера.
-- **Где видел.** Самая частая просьба у похожих программ: [YTMDesktop](https://github.com/ytmdesktop/ytmdesktop/issues/29) (GPL-3.0) — 45 👍, [Spotube](https://github.com/team-spotube/spotube/issues/153) — 43 👍, [pear-desktop](https://github.com/pear-devs/pear-desktop/issues/113) — 36 👍. Уже работает в MotlySCL, Metrolist, Rufin. [Supersonic](https://github.com/supersonic-app/supersonic) (GPL-3.0) умеет только DLNA. В исходном проекте этого нет.
+- **Где видел.** Самая частая просьба у похожих программ: [YTMDesktop](https://github.com/ytmdesktop/ytmdesktop/issues/29) (GPL-3.0) — 45 👍, [Spotube](https://github.com/team-spotube/spotube/issues/153) — 43 👍, [pear-desktop](https://github.com/pear-devs/pear-desktop/issues/113) — 36 👍. Уже работает в MotlySCL, Metrolist, Rufin и [Aeri](#новые-находки). [Supersonic](https://github.com/supersonic-app/supersonic) (GPL-3.0) умеет только DLNA. В исходном проекте этого нет.
 - **Как сделать здесь.** Колонка сама забирает музыку по адресу в домашней сети. Значит, приложение должно отдавать ей файл из кэша. Начать с DLNA, потом Chromecast. Свой сервер в интернете не нужен.
 - **Объём.** Большой.
 - **Риск.** Высокий. Эквалайзер, переходы и визуализация на колонке не работают без отдельной переделки звука. Нужны настоящие устройства. Доступ из домашней сети надо закрыть одноразовым адресом.
@@ -296,7 +296,7 @@
 
 ### Рекомендация
 
-**Свой маленький сервер на Cloudflare, по одной «комнате» на компанию.** Он не останавливается от простоя, ничего не стоит на старте, работает одинаково на Windows, Linux и macOS и не раскрывает участникам адреса друг друга. Так же устроен запасной путь у Groova.
+**Свой маленький сервер на Cloudflare, по одной «комнате» на компанию.** Он не останавливается от простоя, ничего не стоит на старте, работает одинаково на Windows, Linux и macOS и не раскрывает участникам адреса друг друга. Так же устроены запасной путь у Groova и комнаты Aeri, а [код её сервера](https://github.com/grapedjuice/ytm-rs/tree/main/server) открыт (GPL-3.0).
 
 До начала работы стоит один раз спросить автора исходного проекта, можно ли пользоваться его комнатами. Если он согласится, свой сервер не понадобится, а слушать вместе можно будет и с людьми из исходного приложения.
 
@@ -363,7 +363,7 @@
 - **Общий чат и открытые комнаты** (исходный проект). Их надо модерировать каждый день. Одному это не под силу.
 - **Магазин украшений и платная подписка** (исходный проект). Продавать доступ к чужому серверу нельзя.
 - **Система дополнений и магазин тем** (pear-desktop, [Spicetify](https://github.com/spicetify/marketplace), Psysonic). Придётся годами не ломать чужие дополнения и отвечать за их безопасность.
-- **Удаление голоса для караоке** (KittyTune). Большие файлы, сильная нагрузка на компьютер, а нужно редко.
+- **Удаление голоса для караоке** (KittyTune, Limusic, Aeri). Большие файлы, сильная нагрузка на компьютер, а нужно редко.
 - **Монопольный режим звука «без изменений»** (просят в Psysonic). У SoundCloud сжатый звук, поэтому пользы почти не будет. Зато другие программы замолчат.
 - **Карта любимых и «похожее по звуку».** Приложение угадывало бы стиль и настроение по звуку, а такие догадки часто ошибаются и раздражают.
 - **Питомец и мини-игры** (KittyTune). Мило, но к музыке не относится.
@@ -453,6 +453,31 @@
 | Замки, которые переживают сбой | В звуковой части 84 места, где одна ошибка останавливает всё следующее | средний |
 | Разделить `lib/audio.ts` | 1436 строк, трудно менять. Только после тестов на загрузку, перемотку и переходы | средний |
 
+## Новые находки
+
+Дата: 26 декабря 2026. После перехода на GPL-3.0 их код можно брать, если указать автора в [NOTICE.md](../NOTICE.md).
+
+| Проект | Что взять | Для чего |
+|---|---|---|
+| [Aeri](https://github.com/grapedjuice/ytm-rs) (репозиторий ytm-rs), GPL-3.0 | Кнопки над панелью задач Windows, `src/media/thumbbar.rs`: 240 строк, медиаклавиши там на той же библиотеке, что у нас | № 10 |
+| | Колонки Chromecast и AirPlay, `src/chromecast.rs`, `src/airplay.rs`. На них слышны и эквалайзер, и переходы | № 21 |
+| | Комнаты: сервер для Cloudflare на Rust, `server/`, и клиент, `src/jam.rs` | № 20 |
+| | Перевод строк и чтение японского, `src/translate.rs`, `src/japanese.rs` | № 18 |
+| | История на диске и итоги с карточками, `src/history.rs`, `src/recap.rs` | № 13, 23 |
+| [Limusic](https://github.com/SimoHypers/limusic), GPL-3.0 | Выравнивание под 6000 наушников одним файлом и скрипт, который его собирает: `crates/core/src/equalizer.rs`, `scripts/headphones.py` | № 14 |
+| | Last.fm и ListenBrainz, `lastfm.rs`, `listenbrainz.rs` в `crates/core/src` | № 7 |
+| | Папки медиатеки, вложенные одна в другую, `folders.rs` там же | № 19 |
+| [Psysonic](https://github.com/Psysonic/psysonic), GPL-3.0 | AutoDJ: переход начинается там, где в песне кончается музыка, а не за столько-то секунд | Диджей в [плане](plan.md) |
+| [Spotifast](https://github.com/crmne/spotifast), MIT | Живые картинки MilkDrop и мини-плеер со скинами Winamp | № 26, 27 |
+| [multi-scrobbler](https://github.com/FoxxMD/multi-scrobbler), MIT | Правила, когда прослушивание считается и как чистить названия | № 7 |
+| [LRCGET](https://github.com/tranxuanthang/lrcget), MIT | Тексты сразу для всей папки со своей музыкой | № 22 |
+| [YTubic](https://github.com/NUber-dev/YTubic), GPL-3.0 | Части интерфейса: Tauri, React и Tailwind, как у нас | любое окно |
+| [sc-player](https://github.com/waterlilo/sc-player), GPL-3.0 | Клиент SoundCloud: перенос из Яндекс Музыки и VK, комнаты, обмен образами | № 20, 27 |
+
+- Начать стоит с кнопок Windows и наушников: кода мало, свой сервер не нужен.
+- Aeri выпущена ровно под GPL-3.0, без «или новее». С её кодом приложение целиком тоже останется на третьей версии.
+- Psysonic просит приложить свой `NOTICE.md` без изменений и не называть чужую функцию «Orbit».
+
 ---
 
 ## Изученные проекты
@@ -477,7 +502,7 @@
 | [ncspot](https://github.com/hrkfdn/ncspot) | BSD-2-Clause |
 | [Feishin](https://github.com/jeffvli/feishin), [Supersonic](https://github.com/supersonic-app/supersonic), [Navidrome](https://github.com/navidrome/navidrome) | GPL-3.0 |
 | [Psysonic](https://github.com/Psysonic/psysonic), [Rufin](https://github.com/rufin-app/rufin) | GPL-3.0 |
-| [Limusic](https://github.com/SimoHypers/limusic), [YTubic](https://github.com/NUber-dev/YTubic), [ytm-rs](https://github.com/grapedjuice/ytm-rs), [Sonora](https://github.com/sonorahq/sonora) | GPL-3.0 |
+| [Limusic](https://github.com/SimoHypers/limusic), [YTubic](https://github.com/NUber-dev/YTubic), [Aeri](https://github.com/grapedjuice/ytm-rs), [Sonora](https://github.com/sonorahq/sonora) | GPL-3.0 |
 | [Spotifast](https://github.com/crmne/spotifast), [LRCGET](https://github.com/tranxuanthang/lrcget), [multi-scrobbler](https://github.com/FoxxMD/multi-scrobbler) | MIT |
 | [sc-player](https://github.com/waterlilo/sc-player), [resona](https://github.com/savo-o/resona) | GPL-3.0 |
 | [Nuclear](https://github.com/nukeop/nuclear) | AGPL-3.0 |
