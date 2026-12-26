@@ -16,8 +16,10 @@ const song = (id: number) =>
   }) as Track;
 const native = {
   listeners: new Map<string, (event: { payload: unknown }) => void>(),
+  asked: [] as [command: string, args: unknown][],
   answers: {
     audio_load_file: { duration_secs: 60 },
+    track_remove_cached: true,
     track_get_cache_info: { path: '/song', bytes: 1, codec: null, source: null },
   } as Record<string, unknown>,
 };
@@ -25,7 +27,7 @@ const modules: Record<string, string> = {
   '@tauri-apps/api/event':
     'export const listen=async(name,cb)=>{t.listeners.set(name,cb);return()=>{}},emit=async()=>{}',
   './diagnostics':
-    'export const trackAsync=(_,p)=>p,logHttpFailure=()=>{},logHttpError=()=>{},trackedInvoke=async(command)=>t.answers[command]??null',
+    'export const trackAsync=(_,p)=>p,logHttpFailure=()=>{},logHttpError=()=>{},trackedInvoke=async(command,args)=>{t.asked.push([command,args]);return t.answers[command]??null}',
 };
 const storage = fileURLToPath(
   new URL('../../../tests/independent/volatile-storage.ts', import.meta.url),
@@ -33,6 +35,7 @@ const storage = fileURLToPath(
 let server: Awaited<ReturnType<typeof createServer>>;
 let player: typeof import('../../stores/player.ts').usePlayerStore;
 let seek: typeof import('../audio.ts').seek;
+let useAppStatusStore: typeof import('../../stores/app-status.ts').useAppStatusStore;
 
 before(async () => {
   Object.assign(globalThis, {
@@ -66,33 +69,63 @@ before(async () => {
     ],
   });
   ({ usePlayerStore: player } = await server.ssrLoadModule('/src/stores/player.ts'));
+  ({ useAppStatusStore } = await server.ssrLoadModule('/src/stores/app-status.ts'));
   ({ seek } = await server.ssrLoadModule('/src/lib/audio.ts'));
 });
 after(() => server?.close());
 
-/** The first of two songs plays, and the listener has just moved to its middle. */
-beforeEach(async () => {
-  player.setState(player.getInitialState(), true);
-  player.getState().play(song(1), [song(1), song(2)]);
-  while (player.getState().isBuffering) await setTimeout(5);
-  seek(30);
-});
 const ended = (broke: boolean) => native.listeners.get('audio:ended')!({ payload: broke });
 const playing = () => player.getState().currentTrack?.id;
+const loaded = async () => {
+  while (!player.getState().isBuffering) await setTimeout(5);
+  while (player.getState().isBuffering) await setTimeout(5);
+};
+
+/** The first of two new songs plays, and the listener has just moved to its middle. */
+let first = 1;
+beforeEach(async () => {
+  first += 2;
+  player.setState(player.getInitialState(), true);
+  useAppStatusStore.setState({ navigatorOnline: true });
+  player.getState().play(song(first), [song(first), song(first + 1)]);
+  await loaded();
+  seek(30);
+  native.asked.length = 0;
+});
 
 test('an end that comes too early after a seek is not believed', () => {
   ended(false);
-  assert.equal(playing(), 1);
+  assert.equal(playing(), first);
+  assert.deepEqual(native.asked, []);
 });
 
-test('a broken file is left for the next song at once', () => {
+test('a broken file is downloaded again and goes on from the same place', async () => {
   ended(true);
-  assert.equal(playing(), 2);
+  await loaded();
+  const urn = song(first).urn;
+  const steps = native.asked.filter(([command]) =>
+    ['track_remove_cached', 'audio_load_file', 'audio_seek'].includes(command),
+  );
+  assert.deepEqual(steps, [
+    ['track_remove_cached', { urn }],
+    ['audio_load_file', { path: '/song', cacheKey: urn, startPaused: false }],
+    ['audio_seek', { position: 30 }],
+  ]);
+  assert.equal(playing(), first);
+});
+
+test('a file that is broken again is left for the next song, even on repeat', async () => {
+  player.setState({ repeat: 'one' });
+  ended(true);
+  await loaded();
+  ended(true);
+  assert.equal(playing(), first + 1);
   assert.equal(player.getState().isPlaying, true);
 });
 
-test('a broken file is not repeated', () => {
-  player.setState({ repeat: 'one' });
+test('without the internet a broken file is kept and the next song plays', () => {
+  useAppStatusStore.setState({ navigatorOnline: false });
   ended(true);
-  assert.equal(playing(), 2);
+  assert.equal(playing(), first + 1);
+  assert.ok(!native.asked.some(([command]) => command === 'track_remove_cached'));
 });

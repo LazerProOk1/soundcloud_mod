@@ -1066,10 +1066,30 @@ function recheckEndedLater() {
   }, 1300);
 }
 
+/** Tracks whose broken file was thrown out. Once in a run: the source itself may be broken. */
+const takenAnew = new Set<string>();
+
+/** Downloads a broken file again and goes on from where it broke. False: there is no way to. */
+function takeFileAnew(): boolean {
+  const urn = currentUrn;
+  const { offlineBypass, navigatorOnline } = useAppStatusStore.getState();
+  if (!urn || offlineBypass || !navigatorOnline || takenAnew.has(urn)) return false;
+  takenAnew.add(urn);
+  console.warn('[Audio] The file is broken, downloading it again:', urn);
+  const gen = loadGen;
+  void removeCachedTrack(urn)
+    .catch(() => {})
+    .then(() => {
+      if (gen === loadGen) return reloadCurrentTrack();
+    });
+  return true;
+}
+
 tauriListen<boolean>('audio:ended', ({ payload: broke }) => {
   // The queue already moved on for an overlapping crossfade.
   if (handoffPending) return;
   // A broken file cannot be read any further: its end is never a spurious one.
+  if (broke && takeFileAnew()) return;
   // Suppress spurious ended events fired by Rodio during/immediately after a seek
   if (!broke && performance.now() < seekGuardUntilMs) {
     recheckEndedLater();

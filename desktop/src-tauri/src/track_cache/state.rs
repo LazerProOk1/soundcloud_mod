@@ -499,6 +499,8 @@ pub struct TrackCacheState {
     anon: Arc<AnonClient>,
     /// Tracks for which a richer copy was looked for.
     improved: Arc<StdMutex<std::collections::HashSet<String>>>,
+    /// Tracks thrown out of the protected folder as broken: a new copy goes back there.
+    back_to_liked: Arc<StdMutex<std::collections::HashSet<String>>>,
 }
 
 pub fn init(audio_dir: PathBuf, liked_dir: PathBuf) -> TrackCacheState {
@@ -538,6 +540,7 @@ pub fn init(audio_dir: PathBuf, liked_dir: PathBuf) -> TrackCacheState {
         likes_cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         storage_cooldowns: Arc::new(StdMutex::new(HashMap::new())),
         improved: Default::default(),
+        back_to_liked: Default::default(),
         anon,
     }
 }
@@ -935,7 +938,23 @@ impl TrackCacheState {
         }
     }
 
+    /// Where a new download of the track goes.
+    fn folder_for(&self, urn: &str, liked: bool) -> &PathBuf {
+        let back = || self.back_to_liked.lock().is_ok_and(|b| b.contains(urn));
+        if liked || back() {
+            &self.liked_dir
+        } else {
+            &self.audio_dir
+        }
+    }
+
+    /// Throws out a broken file; the player then downloads the track again.
     pub fn remove_cached(&self, urn: &str) -> bool {
+        if self.liked_file_path(urn).exists() {
+            if let Ok(mut back) = self.back_to_liked.lock() {
+                back.insert(urn.to_string());
+            }
+        }
         let mut removed = false;
         for path in [self.file_path(urn), self.liked_file_path(urn)] {
             if path.exists() && std::fs::remove_file(&path).is_ok() {
@@ -1055,11 +1074,7 @@ impl TrackCacheState {
             ));
         }
 
-        let target_dir = if liked {
-            &self.liked_dir
-        } else {
-            &self.audio_dir
-        };
+        let target_dir = self.folder_for(urn, liked);
 
         // Coalesce concurrent requests for the same URN
         let mut active = self.active.lock().await;
@@ -1223,7 +1238,7 @@ impl TrackCacheState {
             started.elapsed().as_millis()
         );
         let result = write_response_to_cache(
-            &self.audio_dir,
+            self.folder_for(urn, false),
             urn,
             resp,
             source,
@@ -1843,6 +1858,9 @@ impl TrackCacheState {
 
     pub fn clear_liked_cache(&self) {
         clear_audio_dir(&self.liked_dir);
+        if let Ok(mut back) = self.back_to_liked.lock() {
+            back.clear();
+        }
     }
 
     pub fn list_cached_urns(&self) -> Vec<String> {
@@ -2023,6 +2041,22 @@ mod tests {
         assert_eq!((entry.bytes, entry.source), (50_016, Some("storage")));
         let left = std::fs::read_dir(&dir.0).unwrap().count();
         assert_eq!(left, 2, "only the song and its metadata stay");
+    }
+
+    #[test]
+    fn a_new_copy_of_a_broken_file_goes_to_the_same_folder() {
+        let dir = TempDirGuard::new("broken");
+        let state = init(dir.0.join("audio"), dir.0.join("liked"));
+        std::fs::create_dir_all(&state.audio_dir).unwrap();
+        std::fs::create_dir_all(&state.liked_dir).unwrap();
+        let (kept, cached) = ("soundcloud:tracks:8", "soundcloud:tracks:9");
+        std::fs::write(state.liked_file_path(kept), b"broken").unwrap();
+        std::fs::write(state.file_path(cached), b"broken").unwrap();
+        assert!(state.remove_cached(kept) && state.remove_cached(cached));
+        assert_eq!(state.folder_for(kept, false), &state.liked_dir);
+        assert_eq!(state.folder_for(cached, false), &state.audio_dir);
+        state.clear_liked_cache();
+        assert_eq!(state.folder_for(kept, false), &state.audio_dir);
     }
 
     #[test]
