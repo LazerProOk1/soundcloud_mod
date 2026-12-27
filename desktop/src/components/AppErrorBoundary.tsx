@@ -68,29 +68,38 @@ export function PageCrash({ onRetry }: { onRetry: () => void }) {
 
 interface State {
   error: unknown;
+  resetKey: unknown;
 }
 
 interface Props {
   children: ReactNode;
-  /** Around one page instead of the whole window. */
-  page?: boolean;
+  /** What stands in the place of a part that broke; without it the whole window gives up. */
+  instead?: (retry: () => void) => ReactNode;
+  /** A change of it tries again. */
+  resetKey?: unknown;
+  onError?: () => void;
 }
 
 export class AppErrorBoundary extends Component<Props, State> {
-  state: State = { error: null };
+  state: State = { error: null, resetKey: this.props.resetKey };
 
-  static getDerivedStateFromError(error: unknown): State {
+  static getDerivedStateFromError(error: unknown): Partial<State> {
     return { error };
+  }
+
+  static getDerivedStateFromProps({ resetKey }: Props, state: State): State | null {
+    return resetKey === state.resetKey ? null : { error: null, resetKey };
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
     console.error('[UI] Render failed:', error, info.componentStack);
+    this.props.onError?.();
   }
 
   render() {
     if (!this.state.error) return this.props.children;
-    return this.props.page ? (
-      <PageCrash onRetry={() => this.setState({ error: null })} />
+    return this.props.instead ? (
+      this.props.instead(() => this.setState({ error: null }))
     ) : (
       <CrashScreen error={this.state.error} />
     );

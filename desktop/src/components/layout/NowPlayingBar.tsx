@@ -47,6 +47,7 @@ import { Sleeve } from '../ui/Sleeve';
 import { useBurst } from '../ui/useBurst';
 import { useLeaving } from '../ui/useLeaving';
 import { NowPlayingPanelButton } from './NowPlayingPanel';
+import { FloatingPanel, PanelCrash } from './PanelGuard';
 
 /* ── Download Progress Panel ────────────────────────────────── */
 
@@ -1208,6 +1209,22 @@ const TrackInfoBody = React.memo(function TrackInfoBody({
 
 /* ── NowPlayingBar ───────────────────────────────────────────── */
 
+/** The bar broke: the song can still be stopped, and left if it is the one that broke the bar. */
+export function NowPlayingBarCrash({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div data-ui="player-bar" className="z-[50]">
+      <div className="flex h-[84px] items-center gap-6 px-5">
+        <div className="flex items-center gap-1">
+          <PrevBtn />
+          <PlayPauseBtn />
+          <NextBtn />
+        </div>
+        <PanelCrash name="player bar" onRetry={onRetry} />
+      </div>
+    </div>
+  );
+}
+
 export const NowPlayingBar = React.memo(
   ({ onQueueToggle, queueOpen }: { onQueueToggle: () => void; queueOpen: boolean }) => {
     // Hydrate currentTrack if it lacks publisher_metadata.artist (e.g. from SoundWave / playlists)
@@ -1256,7 +1273,9 @@ export const NowPlayingBar = React.memo(
             </div>
           </div>
         </div>
-        <FullscreenPlayer open={fsOpen} onClose={closeFs} />
+        <FloatingPanel name="full screen" open={fsOpen} onClose={closeFs}>
+          <FullscreenPlayer open={fsOpen} onClose={closeFs} />
+        </FloatingPanel>
       </>
     );
   },

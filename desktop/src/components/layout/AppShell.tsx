@@ -21,13 +21,14 @@ import { toggleWindowFullscreen } from '../../lib/window';
 import { useLyricsStore } from '../../stores/lyrics';
 import { usePlayerStore } from '../../stores/player';
 import { useSettingsStore } from '../../stores/settings';
-import { AppErrorBoundary } from '../AppErrorBoundary';
+import { AppErrorBoundary, PageCrash } from '../AppErrorBoundary';
 import { DynamicBackground } from '../DynamicBackground/DynamicBackground';
 import { TrackContextMenu } from '../music/track-menu/TrackContextMenu';
 import { Sheet } from '../ui/Sheet';
 import { CommandPalette } from './CommandPalette';
-import { NowPlayingBar } from './NowPlayingBar';
+import { NowPlayingBar, NowPlayingBarCrash } from './NowPlayingBar';
 import { NowPlayingPanel } from './NowPlayingPanel';
+import { FloatingPanel, PanelCrash, StandingPanel } from './PanelGuard';
 import { ScrollReset } from './ScrollReset';
 import { Sidebar } from './Sidebar';
 import { Titlebar } from './Titlebar';
@@ -199,6 +200,7 @@ export const AppShell = React.memo(() => {
   const [kbOpen, setKbOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const lyricsOpen = useLyricsStore((s) => s.open);
+  const closeLyrics = useLyricsStore((s) => s.close);
   const seen = useRef({ queue: false, lyrics: false });
   seen.current.queue ||= queueOpen;
   seen.current.lyrics ||= lyricsOpen;
@@ -376,12 +378,22 @@ export const AppShell = React.memo(() => {
       className="flex flex-col h-screen relative overflow-hidden"
       style={{ isolation: 'isolate' }}
     >
-      <DynamicBackground />
-      <CustomBackground />
+      <AppErrorBoundary instead={() => null}>
+        <DynamicBackground />
+        <CustomBackground />
+      </AppErrorBoundary>
       <Titlebar />
       <TrackContextMenu />
       <div className="flex flex-1 min-h-0 relative z-10" style={{ isolation: 'isolate' }}>
-        <Sidebar />
+        <StandingPanel
+          instead={(retry) => (
+            <div data-ui="sidebar" className="flex w-[264px] shrink-0 flex-col gap-4 p-4">
+              <PanelCrash name="sidebar" onRetry={retry} />
+            </div>
+          )}
+        >
+          <Sidebar />
+        </StandingPanel>
         <main
           ref={mainRef}
           data-ui="main"
@@ -389,33 +401,56 @@ export const AppShell = React.memo(() => {
         >
           <ScrollReset target={mainRef} />
           <div key={pathname} className="page-enter min-h-full">
-            <AppErrorBoundary page>
+            <AppErrorBoundary instead={(retry) => <PageCrash onRetry={retry} />}>
               <StableOutlet />
             </AppErrorBoundary>
           </div>
         </main>
         {nowPlayingPanel && !WIDE_PAGES.includes(pathname) && (
-          <NowPlayingPanel onOpenQueue={onQueueOpen} />
+          <StandingPanel
+            instead={(retry) => (
+              <aside
+                data-ui="now-playing"
+                className="mr-2 hidden w-[290px] shrink-0 flex-col gap-4 p-4 lg:flex xl:w-[340px]"
+              >
+                <PanelCrash name="now playing" onRetry={retry} />
+              </aside>
+            )}
+          >
+            <NowPlayingPanel onOpenQueue={onQueueOpen} />
+          </StandingPanel>
         )}
       </div>
-      <NowPlayingBar onQueueToggle={onQueueToggle} queueOpen={queueOpen} />
+      <StandingPanel instead={(retry) => <NowPlayingBarCrash onRetry={retry} />}>
+        <NowPlayingBar onQueueToggle={onQueueToggle} queueOpen={queueOpen} />
+      </StandingPanel>
       {/* Loaded when first opened, then kept: a panel plays its own closing. */}
       {(queueOpen || seen.current.queue) && (
-        <Suspense fallback={null}>
-          <QueuePanel open={queueOpen} onClose={onQueueClose} />
-        </Suspense>
+        <FloatingPanel name="queue" open={queueOpen} onClose={onQueueClose}>
+          <Suspense fallback={null}>
+            <QueuePanel open={queueOpen} onClose={onQueueClose} />
+          </Suspense>
+        </FloatingPanel>
       )}
       {(lyricsOpen || seen.current.lyrics) && (
-        <Suspense fallback={null}>
-          <LyricsPanel />
-        </Suspense>
+        <FloatingPanel name="lyrics" open={lyricsOpen} onClose={closeLyrics}>
+          <Suspense fallback={null}>
+            <LyricsPanel />
+          </Suspense>
+        </FloatingPanel>
       )}
       <KeybindingsDialog open={kbOpen} onOpenChange={setKbOpen} />
-      <CommandPalette
+      <FloatingPanel
+        name="command palette"
         open={commandPaletteOpen}
-        onOpenChange={setCommandPaletteOpen}
-        onOpenQueue={onQueueOpen}
-      />
+        onClose={() => setCommandPaletteOpen(false)}
+      >
+        <CommandPalette
+          open={commandPaletteOpen}
+          onOpenChange={setCommandPaletteOpen}
+          onOpenQueue={onQueueOpen}
+        />
+      </FloatingPanel>
     </div>
   );
 });

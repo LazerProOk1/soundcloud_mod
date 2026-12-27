@@ -17,6 +17,7 @@ Run `pnpm build` in `desktop/`, then from the repository root `python <script> d
 | `desktop/tests/soundwave/check-radio-budget.py` | One radio batch from page one, one after the whole library. |
 | `scripts/check-likes-pagination.py` | A failed likes page stops the paging and can be retried. |
 | `scripts/check-playlist-append.py` | Adding a track never sends an incomplete playlist. |
+| `desktop/tests/panels/check-broken-panel.py` | A panel that breaks leaves the page and the player alone. |
 
 On macOS run them one at a time: Python's test server queues only five connections, so a parallel page load can hang
 on the loading screen.

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { type TrackMenuTarget, useTrackMenuStore } from '../../../stores/trackMenu';
+import { FloatingPanel } from '../../layout/PanelGuard';
 import { useLeaving } from '../../ui/useLeaving';
 import { AddToPlaylistDialog } from '../AddToPlaylistDialog';
 import { TrackMenuHeader } from './TrackMenuHeader';
@@ -172,11 +173,14 @@ export function TrackContextMenu() {
   return (
     <>
       {shown && (
-        <MenuPanel
+        <FloatingPanel
           key={`${shown.track.urn}:${shown.x}:${shown.y}`}
-          target={shown}
+          name="track menu"
           open={target !== null}
-        />
+          onClose={useTrackMenuStore.getState().close}
+        >
+          <MenuPanel target={shown} open={target !== null} />
+        </FloatingPanel>
       )}
       <PlaylistDialogHost />
     </>

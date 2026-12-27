@@ -1230,6 +1230,8 @@
     "crashTitle": "Something went wrong",
     "crashBody": "The screen hit an unexpected error. Reload to continue; the details are below if it happens again.",
     "pageBody": "This screen ran into an error. The music and the rest of the app keep working.",
+    "panelTitle": "This panel stopped working",
+    "panelBody": "Music and the rest of the app still work.",
     "reload": "Reload",
     "report": "Report a problem"
   },
