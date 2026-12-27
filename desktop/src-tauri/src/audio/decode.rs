@@ -396,6 +396,41 @@ fn start(
     (mixer.play(song, volume, paused), duration)
 }
 
+/// A song that can only be played on. After a jump back in a file of unknown length the decoder
+/// says that all is well and falls silent, so every jump is refused here: the engine takes the whole
+/// file for it, once that is there.
+struct Onward<S>(S);
+
+impl<S: Iterator> Iterator for Onward<S> {
+    type Item = S::Item;
+
+    fn next(&mut self) -> Option<S::Item> {
+        self.0.next()
+    }
+}
+
+impl<S: Source> Source for Onward<S> {
+    fn current_span_len(&self) -> Option<usize> {
+        self.0.current_span_len()
+    }
+
+    fn channels(&self) -> ChannelCount {
+        self.0.channels()
+    }
+
+    fn sample_rate(&self) -> SampleRate {
+        self.0.sample_rate()
+    }
+
+    fn total_duration(&self) -> Option<Duration> {
+        self.0.total_duration()
+    }
+
+    fn try_seek(&mut self, _: Duration) -> Result<(), SeekError> {
+        Err(SeekError::NotSupported { underlying_source: "a file of unknown length" })
+    }
+}
+
 /// Same chain as `create_player_from_bytes`, but over a reader (e.g. a file that is still
 /// downloading). `byte_len` (0 = unknown) makes the decoder seekable.
 pub fn create_player_from_reader<R>(
@@ -417,7 +452,7 @@ where
             OpusSource::from_reader(reader).map_err(|e| format!("Failed to decode: {e}"))?;
         return Ok(start(source, mixer, volume, gain, paused, eq, analyser));
     }
-    let mut builder = Decoder::builder().with_data(reader).with_seekable(true);
+    let mut builder = Decoder::builder().with_data(reader);
     if byte_len > 0 {
         builder = builder.with_byte_len(byte_len);
     }
@@ -427,6 +462,9 @@ where
     let source = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| builder.build()))
         .map_err(|_| "Failed to decode: stream ended during probe".to_string())?
         .map_err(|e| format!("Failed to decode: {e}"))?;
+    if byte_len == 0 {
+        return Ok(start(Onward(source), mixer, volume, gain, paused, eq, analyser));
+    }
     Ok(start(source, mixer, volume, gain, paused, eq, analyser))
 }
 
@@ -484,6 +522,115 @@ mod tests {
         }
         drop(writer);
         out.into()
+    }
+
+    fn atom(name: &[u8; 4], body: &[&[u8]]) -> Vec<u8> {
+        let body = body.concat();
+        [&(body.len() as u32 + 8).to_be_bytes()[..], name, &body].concat()
+    }
+
+    /// Silence the way SoundCloud sends most songs: an MP4 file in pieces, without a length.
+    fn pieces(count: u32) -> Vec<u8> {
+        const FRAME: &[u8] = &[0x21, 0x00, 0x49, 0x90, 0x02, 0x19, 0x00, 0x23, 0x80];
+        const FRAMES: u32 = 43;
+        let word = |n: u32| n.to_be_bytes();
+        let zeros = |n: usize| vec![0u8; n];
+        let config = [
+            &[0, 0, 0, 0, 3, 25, 0, 1, 0, 4, 17, 0x40, 0x15][..],
+            &[0; 11],
+            &[5, 2, 0x12, 0x10, 6, 1, 2],
+        ];
+        let esds = atom(b"esds", &config);
+        let sound = [&[0; 6][..], &[0, 1], &[0; 8], &[0, 2, 0, 16, 0, 0, 0, 0], &word(44_100 << 16)];
+        let mp4a = atom(b"mp4a", &[&sound.concat(), &esds]);
+        let table = atom(
+            b"stbl",
+            &[
+                &atom(b"stsd", &[&word(0), &word(1), &mp4a]),
+                &atom(b"stts", &[&zeros(8)]),
+                &atom(b"stsc", &[&zeros(8)]),
+                &atom(b"stsz", &[&zeros(12)]),
+                &atom(b"stco", &[&zeros(8)]),
+            ],
+        );
+        let media = atom(
+            b"mdia",
+            &[
+                &atom(b"mdhd", &[&zeros(12), &word(44_100), &zeros(8)]),
+                &atom(b"hdlr", &[&zeros(8), b"soun", &zeros(13)]),
+                &atom(b"minf", &[&atom(b"smhd", &[&zeros(8)]), &table]),
+            ],
+        );
+        let track = atom(b"trak", &[&atom(b"tkhd", &[&zeros(12), &word(1), &zeros(68)]), &media]);
+        let extends = atom(
+            b"mvex",
+            &[&atom(b"trex", &[&word(0), &word(1), &word(1), &word(1024), &word(9), &word(0)])],
+        );
+        let header = atom(b"mvhd", &[&zeros(12), &word(1000), &zeros(84)]);
+        let mut file = atom(b"ftyp", &[b"iso5", &word(512), b"iso5iso6mp41"]);
+        file.extend(atom(b"moov", &[&header, &track, &extends]));
+        for n in 0..count {
+            // The place of the sound is told from the beginning of the piece: 8 bytes after it.
+            let head = atom(b"mfhd", &[&word(0), &word(n + 1)]);
+            let about = atom(b"tfhd", &[&word(0x02_0000), &word(1)]);
+            let time = atom(b"tfdt", &[&word(0), &word(n * FRAMES * 1024)]);
+            let size = 8 + head.len() + 8 + about.len() + time.len() + 20;
+            let run = atom(b"trun", &[&word(1), &word(FRAMES), &word(size as u32 + 8)]);
+            file.extend(atom(b"moof", &[&head, &atom(b"traf", &[&about, &time, &run])]));
+            file.extend(atom(b"mdat", &[&FRAME.repeat(FRAMES as usize)]));
+        }
+        file
+    }
+
+    /// A download that does not go on: whoever wants more than there is waits for ever.
+    struct Unfinished(Cursor<Vec<u8>>);
+
+    impl std::io::Read for Unfinished {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            match self.0.read(buf)? {
+                0 => panic!("the song has to begin with what is there"),
+                n => Ok(n),
+            }
+        }
+    }
+
+    impl std::io::Seek for Unfinished {
+        fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+            self.0.seek(to)
+        }
+    }
+
+    /// Three songs of four come like this, and none of them began before it was whole.
+    #[test]
+    fn a_song_in_pieces_begins_before_it_is_whole() {
+        let (mixer, mut output) =
+            crate::audio::mixer::mixer(NonZero::new(2).unwrap(), NonZero::new(44_100).unwrap());
+        let (player, _) = create_player_from_reader(
+            Unfinished(Cursor::new(pieces(200))),
+            0,
+            false,
+            &mixer,
+            1.0,
+            1.0,
+            false,
+            Default::default(),
+            AnalyserBuffer::new(),
+        )
+        .expect("a player");
+        for _ in 0..44_100 * 2 * 3 {
+            output.sample();
+        }
+        assert!(!player.empty());
+    }
+
+    #[test]
+    fn a_song_of_unknown_length_refuses_to_jump() {
+        let song = Decoder::builder().with_data(Cursor::new(pieces(20))).build().expect("a song");
+        let mut song = Onward(song);
+        let second = 44_100 * 2;
+        assert_eq!(song.by_ref().take(second * 10).count(), second * 10);
+        assert!(song.try_seek(Duration::from_secs(1)).is_err());
+        assert_eq!(song.by_ref().take(second * 5).count(), second * 5);
     }
 
     /// Lyrics and the progress bar count the chosen speed, so the sound has to follow it.
