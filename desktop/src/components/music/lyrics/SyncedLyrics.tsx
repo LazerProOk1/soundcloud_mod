@@ -32,6 +32,11 @@ const GAP_LEAVE_SECS = 0.55;
 /** Auto-follow resumes this long after the user scrolled the lyrics by hand. */
 const MANUAL_SCROLL_MS = 3500;
 const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
+/** The song was wound to another place, not played on. */
+const WOUND_SECS = 2;
+/** Light runs over so many lines above and below the middle while the text stands still. */
+const LIT_ABOVE = 5;
+const LIT_BELOW = 9;
 /** Lines within this distance of the sung one take part in the wave; farther ones jump. */
 const WAVE_SPAN = 8;
 /**
@@ -233,7 +238,7 @@ export const SyncedLyrics = React.memo(function SyncedLyrics({
 }: {
   lines: LyricLine[];
   byWord: boolean;
-  /** Where the lines belong is not known yet: none lights up. */
+  /** Where the lines belong is not known yet: light runs over all of them. */
   still?: boolean;
   /** Given while the listener shows which line is being sung; a click then does not seek. */
   onPick?: (time: number) => void;
@@ -262,6 +267,8 @@ export const SyncedLyrics = React.memo(function SyncedLyrics({
     let leaving: SungLine[] = [];
     let raf = 0;
     let last = 0;
+    /** Where the song was when the text last stood still; null while it moves. */
+    let seen: number | null = null;
     let manualTimer: ReturnType<typeof setTimeout> | undefined;
     manualScrollRef.current = false;
 
@@ -385,6 +392,16 @@ export const SyncedLyrics = React.memo(function SyncedLyrics({
       if (before) wave(container, lineEls, idx, before);
     };
 
+    /** Near this line the text stands while nobody knows which one is sung. */
+    const waitAt = (idx: number) => {
+      for (const [i, line] of lineEls.entries()) {
+        const turn = i - idx + LIT_ABOVE;
+        line.toggleAttribute('data-turn', turn >= 0 && turn <= LIT_ABOVE + LIT_BELOW);
+        line.style.setProperty('--turn', String(turn));
+      }
+      if (!manualScrollRef.current) bringUp(lineEls[idx]);
+    };
+
     const sync = (jump = false) => {
       if (lineEls.length === 0) return;
       // Small lead so a line lights up as it's sung, not after the transition.
@@ -395,14 +412,13 @@ export const SyncedLyrics = React.memo(function SyncedLyrics({
       const near = items[early]?.timed || items[now]?.timed ? now : early;
       const idx = stillRef.current ? -1 : near;
       if (idx !== active || jump) setActive(idx, jump);
+      if (stillRef.current && (seen === null || Math.abs(t - seen) > WOUND_SECS))
+        waitAt(Math.max(0, near));
+      seen = stillRef.current ? t : null;
       paint(t, jump);
     };
     syncRef.current = sync;
     sync(true);
-    if (stillRef.current) {
-      const near = lineEls[itemAt(getCurrentTime())];
-      if (near) bringUp(near);
-    }
 
     // Position ticks keep it right while paused/seeking; rAF makes the light, the words
     // and the gap dots move smoothly while playing.

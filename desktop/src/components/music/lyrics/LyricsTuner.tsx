@@ -183,13 +183,22 @@ export function LyricsTuner({ track, lyrics }: { track: Track; lyrics: LyricsSta
   );
 
   useEffect(() => {
-    // A place the listener has set is not moved by a look at the panel.
-    if (!live.current.place) run(false);
+    // A place the listener has set is not moved by a look at the panel, nor are the words that were
+    // heard one by one.
+    if (!live.current.place && !live.current.found?.voice?.lines) run(false);
     return () => job.current?.abort();
   }, [run]);
 
   /** The next place of a text that was heard already, or everything from the beginning. */
   const auto = () => {
+    if (lyrics.found?.voice?.lines) {
+      stop();
+      if (lyrics.place) {
+        lyrics.remember();
+        lyrics.setPlace(undefined);
+      }
+      return setOutcome({ says: 'same' });
+    }
     const was = tried.current;
     const lines = was?.text.synced ?? [];
     const stands = { shift: lyrics.shift, pace: lyrics.pace };

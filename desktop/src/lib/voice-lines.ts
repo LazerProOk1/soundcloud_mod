@@ -9,7 +9,16 @@ export interface VoicePlace {
   /** How many times longer the text lasts here than in the recording it was timed to. */
   pace: number;
   /** Null for a line that is not in this recording. */
-  lines: ({ time: number; byText: number; words: TimedLyricWord[] } | null)[];
+  lines: (Heard | null)[];
+  /** Lines sung once more, or in another order than in the text. */
+  again: (Heard & { line: number })[];
+}
+
+interface Heard {
+  time: number;
+  /** Where the times of the text put the line. */
+  byText: number;
+  words: TimedLyricWord[];
 }
 
 /** A line as it is sung; one of an untimed text has no time. */
@@ -48,14 +57,20 @@ export function sungLines({ synced, plain }: Text): SungLine[] {
 }
 
 /** The lines where they are sung in the recording that was heard. */
-export function heardLines(sung: SungLine[], { pace, lines }: VoicePlace, text: Text): LyricLine[] {
+export function heardLines(
+  sung: SungLine[],
+  { pace, lines, again }: VoicePlace,
+  text: Text,
+): LyricLine[] {
   const out: LyricLine[] = [];
   let quietFrom = 0;
-  for (const [i, { text, words: known, singer }] of sung.entries()) {
-    const heard = lines[i];
-    if (!heard) continue;
+  const known = lines.flatMap((heard, i) => (heard ? [{ heard, ...sung[i] }] : []));
+  // The times of the text say nothing about a line that it does not have there.
+  const more = again.map((heard) => ({ heard, ...sung[heard.line], words: undefined }));
+  const all = [...known, ...more].sort((a, b) => a.heard.time - b.heard.time);
+  for (const { heard, text, words: own, singer } of all) {
     // Word times that came with the text are better than those that were heard, once in their place.
-    const words = known?.map(({ text, start, end }) => ({
+    const words = own?.map(({ text, start, end }) => ({
       text,
       start: start * pace,
       end: end === undefined ? undefined : end * pace,

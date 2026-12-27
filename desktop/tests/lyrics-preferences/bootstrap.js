@@ -27,6 +27,7 @@ mockIPC((cmd, args) => {
   if (cmd === 'audio_place_lyrics') return window.testPlaces ?? [];
   if (cmd === 'voice_files' && window.testVoice) return { state: 'ready', progress: 1, reason: null };
   if (cmd === 'voice_hear' || cmd === 'voice_place_lyrics') (window.testHeard ??= []).push([cmd, args.ahead]);
+  if (cmd === 'voice_place_lyrics' && window.testEarly) args.early.onmessage?.(window.testEarly);
   if (cmd === 'voice_place_lyrics')
     return new Promise((resolve) => setTimeout(resolve, 1500, window.testVoice));
   if (cmd === 'audio_seek') window.testSeekCount = (window.testSeekCount || 0) + 1;

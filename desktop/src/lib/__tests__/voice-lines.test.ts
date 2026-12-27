@@ -39,6 +39,7 @@ test('an untimed text gets times, breaks and the singers of its titles', () => {
     text: 0,
     pace: 1,
     lines: [placed(10, [word('first line here', 0, 2)]), placed(20, [word('second line', 0, 1)])],
+    again: [],
   };
   const lines = heardLines(sung, place, text);
   assert.deepEqual(
@@ -64,6 +65,7 @@ test('the word times of the text go before the heard ones, at the pace of the re
     text: 0,
     pace: 0.5,
     lines: [placed(5.3, [word('раз два', 0, 0.7)], 5), null, placed(7, [])],
+    again: [],
   };
   assert.deepEqual(heardLines(sungLines(text), place, text), [
     {
@@ -76,9 +78,42 @@ test('the word times of the text go before the heard ones, at the pace of the re
   ]);
 });
 
+test('a chorus sung once more stands among the lines where it is heard', () => {
+  const text = {
+    plain: null,
+    synced: [
+      { time: 1, text: 'припев', words: [word('припев', 0, 1)] },
+      { time: 3, text: 'куплет' },
+    ],
+  };
+  const again = { ...placed(8, [word('припев', 0, 2)]), line: 0 };
+  const place: VoicePlace = {
+    text: 0,
+    pace: 1,
+    lines: [placed(1), placed(20)],
+    again: [again],
+  };
+  const lines = heardLines(sungLines(text), place, text);
+  assert.deepEqual(
+    lines.map(({ time, text, words }) => [time, text, words?.[0].end]),
+    [
+      [1, 'припев', 1],
+      [2, '', undefined],
+      [8, 'припев', 2],
+      [10, '', undefined],
+      [20, 'куплет', 1],
+    ],
+  );
+});
+
 test('a mark of the listener stands when the voice is elsewhere', () => {
   const sung = [10, 20, 30].map((time) => ({ time, text: 'строка' }));
-  const place: VoicePlace = { text: 0, pace: 1, lines: [placed(13), placed(23), placed(33)] };
+  const place: VoicePlace = {
+    text: 0,
+    pace: 1,
+    lines: [placed(13), placed(23), placed(33)],
+    again: [],
+  };
   assert.equal(agrees(sung, place, { shift: 2.4, pace: 1 }), true);
   assert.equal(agrees(sung, place, { shift: 0, pace: 1 }), false);
   assert.equal(agrees(sung, { ...place, lines: [null, null, null] }, { shift: 3, pace: 1 }), false);

@@ -76,12 +76,28 @@
 .lyrics-paused .lyric-line[data-state="active"] {
   --sung: 0.85;
 }
-/* Reading ahead by hand, or before the first line is known: every line has to be legible. */
-.lyrics-scroll.is-browsed .lyric-line,
-.lyrics-scroll[data-still] .lyric-line,
+/* Reading ahead by hand, or before the first line is known: every line has to be legible. A break
+   takes no room till its turn, and its dots would lie over the next line. */
+.lyrics-scroll:is(.is-browsed, [data-still]) .lyric-line:not(.lyric-gap),
 .lyric-line:hover {
   filter: none;
   opacity: 1;
+}
+/* Light runs down the lines till it is known which one is sung. */
+.lyrics-scroll[data-still] .lyric-line[data-turn] {
+  --sung: 0.9;
+  --rest: 0.9;
+  animation: lyric-wait 2.6s calc(var(--turn) * 0.17s - 2.6s) ease-in-out infinite;
+}
+@keyframes lyric-wait {
+  0%,
+  60%,
+  100% {
+    opacity: 0.45;
+  }
+  22% {
+    opacity: 1;
+  }
 }
 .lyric-line:hover {
   --sung: 0.9;
@@ -258,7 +274,8 @@
     filter: none;
     transition: none;
   }
-  .lyric-gap .lyric-gap-dots {
+  .lyric-gap .lyric-gap-dots,
+  .lyrics-scroll[data-still] .lyric-line {
     animation: none !important;
   }
 }

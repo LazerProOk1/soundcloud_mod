@@ -3,12 +3,13 @@
  * recording. A text that is not of this song is exchanged for the one that is.
  */
 import { skipToken, useQuery } from '@tanstack/react-query';
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '@tauri-apps/api/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCachedUrnsStore } from '../stores/cached-urns';
 import { type Track, usePlayerStore } from '../stores/player';
 import { useSettingsStore } from '../stores/settings';
 import { forgetTextPlace, useTrackOverridesStore } from '../stores/track-overrides';
+import { getCurrentTime } from './audio';
 import { getCacheInfo, isOlderUpload } from './cache';
 import type { LyricsResult } from './lyrics';
 import { askByTitle, askEverywhere, lyricsQueryKey } from './lyrics-fetch';
@@ -21,13 +22,17 @@ import { useVoiceFiles } from './voice-files';
 import { agrees, heardLines, type SungLine, sungLines, type VoicePlace } from './voice-lines';
 
 /** What another model or another way of listening gave is asked for once more. */
-const VOICE = 2;
+const VOICE = 3;
+/** A place told by the beginning of the song: shown, but not kept. */
+const EARLY = 0;
 /** A mix has no text, and listening to it takes long. */
 const LONGEST_MS = 15 * 60 * 1000;
 /** So often the file of the next song is looked for, till it is there. */
 const AHEAD_MS = 4_000;
 /** So long a text stands still for the voice; on a slow computer it then goes on without it. */
-const STILL_MS = 6_000;
+const STILL_MS = 10_000;
+/** A text with timed words, made for a recording as long as this one, is nearly always in its place. */
+const SAME_LENGTH_SECS = 1;
 
 /** The place of a text the listener has chosen and aligned; undefined where the app decides. */
 function markOf(urn: string, text: LyricsResult) {
@@ -36,7 +41,12 @@ function markOf(urn: string, text: LyricsResult) {
   return text.source === 'local' ? { shift: 0, pace: 1 } : undefined;
 }
 
-type Ask = (texts: SungLine[][]) => Promise<{ place: VoicePlace | null; other: boolean }>;
+/** A place and how many seconds of the song were heard by then. */
+type Early = (told: [number, VoicePlace]) => void;
+type Ask = (
+  texts: SungLine[][],
+  early?: Early,
+) => Promise<{ place: VoicePlace | null; other: boolean }>;
 
 /** The text of the song among all that the servers have for its title. */
 async function otherText(track: Track, ask: Ask): Promise<LyricsResult | null> {
@@ -69,32 +79,45 @@ async function pathOf(track: Track): Promise<string> {
 async function listen(track: Track, shown: LyricsResult | null, ahead: boolean): Promise<null> {
   const { urn } = track;
   const path = await pathOf(track);
-  const ask: Ask = (texts) =>
+  const ask: Ask = (texts, early) =>
     invoke('voice_place_lyrics', {
       path,
       ahead,
       texts: texts.map((lines) => lines.map(({ text, time }) => ({ text, time }))),
+      early: new Channel(early),
     });
+  const key = lyricsQueryKey(track);
+  const onPage = () => queryClient.getQueryData<LyricsResult | null>(key) ?? null;
+  // A file of the listener's own is moved only next to where it stands.
+  const own = shown?.source === 'local';
   const sung = shown ? sungLines(shown) : [];
+  let last = shown;
+  const early: Early = ([secs, place]) => {
+    const plays = usePlayerStore.getState().currentTrack?.urn === urn;
+    // Told once, as soon as the part that plays was heard.
+    if (!shown || own || last !== shown || onPage() !== shown) return;
+    if (!plays || getCurrentTime() > secs) return;
+    const voice = { by: EARLY, lines: heardLines(sung, place, shown) };
+    queryClient.setQueryData(key, { ...shown, voice });
+    last = onPage();
+  };
   const { place: here, other: foreign } = sung.length
-    ? await ask([sung])
+    ? await ask([sung], early)
     : { place: null, other: false };
   const stays = here || (shown && (shown.chosen || markOf(urn, shown)));
   const other = stays ? null : await otherText(track, ask);
 
-  const key = lyricsQueryKey(track);
   // Another text came meanwhile: it is listened to on its own.
-  if ((queryClient.getQueryData(key) ?? null) !== shown) return null;
-  // A place set over the lines of an earlier listening says nothing about the text itself.
-  const mark = shown && !shown.voice?.lines && markOf(urn, shown);
-  if (other && !mark) {
+  if (onPage() !== last) return null;
+  const mark = shown && markOf(urn, shown);
+  if (other) {
     const text: LyricsResult = { ...other, search: SEARCH, askedAt: Date.now() };
     void rememberLyrics(urn, text);
     queryClient.setQueryData(key, text);
   } else if (shown) {
+    // The voice knows better than any place that was set before: by the loudness or by hand.
     const lines =
-      here && (!mark || agrees(sung, here, mark)) ? heardLines(sung, here, shown) : null;
-    // The heard lines are in their place already.
+      here && !(own && mark && !agrees(sung, here, mark)) ? heardLines(sung, here, shown) : null;
     if (lines) forgetTextPlace(urn);
     const voice = { by: VOICE, lines, other: foreign && !mark && !shown.chosen };
     void noteLyrics(urn, { voice });
@@ -132,12 +155,13 @@ function useListening(
     ],
     queryFn: () => (track ? listen(track, text ?? null, ahead) : null),
     enabled: wanted && onDisk,
-    staleTime: Number.POSITIVE_INFINITY,
-    // A song without a text is not listened to again at every play.
+    // A text chosen once more has to be heard once more, but a song without one is not listened to
+    // again at every play.
+    staleTime: text ? 0 : Number.POSITIVE_INFINITY,
     gcTime: Number.POSITIVE_INFINITY,
     retry: false,
   });
-  return { listening: isFetching, pending: wanted && isPending };
+  return { listening: isFetching, pending: wanted && (isPending || isFetching) };
 }
 
 /**
@@ -168,8 +192,13 @@ export function useVoicedLyrics(track: Track, lyrics: LyricsResult | null | unde
     const timer = setTimeout(setSlow, STILL_MS, urn);
     return () => clearTimeout(timer);
   }, [pending, urn]);
-  return { text, listening, still: pending && text === lyrics && slow !== urn };
+  const still = pending && text === lyrics && slow !== urn && !(lyrics && isMadeFor(track, lyrics));
+  return { text, listening, still };
 }
+
+const isMadeFor = ({ duration }: Track, text: LyricsResult) =>
+  !!text.synced?.some((line) => line.words?.length) &&
+  Math.abs((text.duration ?? 0) - duration / 1000) <= SAME_LENGTH_SECS;
 
 /**
  * Listens to the song that plays as soon as its file is here, and then to the next one, so that the
