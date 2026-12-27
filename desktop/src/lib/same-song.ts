@@ -36,7 +36,8 @@ export const plainTitle = (title: string) =>
     .replace(/\s+/g, ' ')
     .trim() || title;
 
-const titleKey = (title: string) => key(plainTitle(title));
+/** What two spellings of one title have in common. */
+export const titleKey = (title: string) => key(plainTitle(title));
 
 /** One title, or one inside the other: "Song" and "Song 2". */
 export function sameTitle(asked: string, found: string): boolean {
@@ -112,6 +113,19 @@ export function isWordless(
   );
   const marked = own.filter((hit) => hit.instrumental).length;
   return marked > 0 && marked >= own.length * 0.8;
+}
+
+/** The songs of several searches in one list: first the one that most of them name early. */
+export function mostNamed<T extends SongNames>(answers: T[][]): T[] {
+  const songs = new Map<string, { song: T; worth: number }>();
+  for (const answer of answers) {
+    for (const [i, song] of answer.entries()) {
+      const id = `${titleKey(song.title)}|${names(song.artist)[0]}`;
+      const known = songs.get(id) ?? { song, worth: 0 };
+      songs.set(id, { ...known, worth: known.worth + 1 / (i + 1) });
+    }
+  }
+  return [...songs.values()].sort((a, b) => b.worth - a.worth).map(({ song }) => song);
 }
 
 /** Titles this long are hardly ever shared by two songs. */

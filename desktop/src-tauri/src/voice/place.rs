@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::align::{clear, letters, spell, telling, Spelled, Word, SKIP};
 use super::helper::{Heard, ROW_SECS};
+use super::phrases::phrases;
 
 /// So near to its place a line counts as being there: people time lines by ear.
 const NEAR: f64 = 0.35;
@@ -112,12 +113,15 @@ pub struct Answer {
     pub place: Option<Place>,
     /// Other words are sung here than those of the only text.
     pub other: bool,
+    /// What is heard best, to look for the song by it. Only when the place is not known.
+    pub phrases: Vec<String>,
 }
 
 pub fn answer(heard: &Heard, texts: &[Vec<Line>]) -> Answer {
     let place = find(heard, texts);
     let other = place.is_none() && texts.len() == 1 && is_foreign(heard, &texts[0]);
-    Answer { place, other }
+    let phrases = if place.is_none() { phrases(heard) } else { vec![] };
+    Answer { place, other, phrases }
 }
 
 /// A text the voice does not confirm may still be the right one: singing is not always clear. This

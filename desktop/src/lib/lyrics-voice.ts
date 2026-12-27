@@ -3,7 +3,7 @@
  * recording. A text that is not of this song is exchanged for the one that is.
  */
 import { skipToken, useQuery } from '@tanstack/react-query';
-import { Channel, invoke } from '@tauri-apps/api/core';
+import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCachedUrnsStore } from '../stores/cached-urns';
 import { type Track, usePlayerStore } from '../stores/player';
@@ -15,14 +15,17 @@ import type { LyricsResult } from './lyrics';
 import { askByTitle, askEverywhere, lyricsQueryKey } from './lyrics-fetch';
 import { HEARING } from './lyrics-fit';
 import { SEARCH } from './lyrics-pick';
-import { MOST_NAMESAKES, soon } from './lyrics-tune';
+import { MOST_NAMESAKES } from './lyrics-tune';
 import { getOfflineLyrics, noteLyrics, rememberLyrics } from './offline-index';
 import { queryClient } from './query-client';
+import { songsByWords } from './song-by-words';
+import { soon } from './soon';
+import { askVoice, type EarlyPlace, type VoiceAnswer } from './voice-ask';
 import { useVoiceFiles } from './voice-files';
-import { agrees, heardLines, type SungLine, sungLines, type VoicePlace } from './voice-lines';
+import { agrees, heardLines, type SungLine, sungLines } from './voice-lines';
 
 /** What another model or another way of listening gave is asked for once more. */
-const VOICE = 3;
+const VOICE = 4;
 /** A place told by the beginning of the song: shown, but not kept. */
 const EARLY = 0;
 /** A mix has no text, and listening to it takes long. */
@@ -41,28 +44,40 @@ function markOf(urn: string, text: LyricsResult) {
   return text.source === 'local' ? { shift: 0, pace: 1 } : undefined;
 }
 
-/** A place and how many seconds of the song were heard by then. */
-type Early = (told: [number, VoicePlace]) => void;
-type Ask = (
-  texts: SungLine[][],
-  early?: Early,
-) => Promise<{ place: VoicePlace | null; other: boolean }>;
+/** The servers answer within a second, and the listener looks at an empty screen meanwhile. */
+const TITLE_MS = 2_500;
+/** The search by words asks one server after another. */
+const WORDS_MS = 8_000;
 
-/** The text of the song among all that the servers have for its title. */
-async function otherText(track: Track, ask: Ask): Promise<LyricsResult | null> {
+/**
+ * The text of the song among all that the servers have for its title, or for what is heard in it;
+ * `ask` lets the voice choose.
+ */
+async function otherText(
+  track: Track,
+  phrases: string[],
+  ask: (texts: SungLine[][]) => Promise<VoiceAnswer>,
+): Promise<LyricsResult | null> {
+  const choose = async (texts: LyricsResult[]) => {
+    const sung = texts.map(sungLines);
+    const place = texts.length ? (await ask(sung)).place : null;
+    if (!place) return null;
+    const text = texts[place.text];
+    return { ...text, voice: { by: VOICE, lines: heardLines(sung[place.text], place, text) } };
+  };
+  // Asked at once, so that a song with a foreign name does not wait twice.
+  const byWords = soon(songsByWords(phrases), [], WORDS_MS);
   const [byTitle, ...answers] = await Promise.all([
-    soon(askByTitle(track), null),
-    ...askEverywhere(track).map((answer) => soon(answer, [])),
+    soon(askByTitle(track), null, TITLE_MS),
+    ...askEverywhere(track).map((answer) => soon(answer, [], TITLE_MS)),
   ]);
+  const { own = [], others = [] } = byTitle ?? {};
+  const found =
+    (await choose([...answers.flat(), ...own, ...others.slice(0, MOST_NAMESAKES)])) ??
+    (await choose((await byWords).map(({ text }) => text)));
   // Asked again at the next play: silence says nothing about the song.
-  if (!byTitle) throw new Error('the server gave no answer');
-  const texts = [...answers.flat(), ...byTitle.own, ...byTitle.others.slice(0, MOST_NAMESAKES)].map(
-    (text) => ({ text, sung: sungLines(text) }),
-  );
-  const place = texts.length ? (await ask(texts.map(({ sung }) => sung))).place : null;
-  if (!place) return null;
-  const { text, sung } = texts[place.text];
-  return { ...text, voice: { by: VOICE, lines: heardLines(sung, place, text) } };
+  if (!found && !byTitle) throw new Error('the server gave no answer');
+  return found;
 }
 
 /** The file of a song; without the right one there is nothing to listen to yet. */
@@ -79,20 +94,13 @@ async function pathOf(track: Track): Promise<string> {
 async function listen(track: Track, shown: LyricsResult | null, ahead: boolean): Promise<null> {
   const { urn } = track;
   const path = await pathOf(track);
-  const ask: Ask = (texts, early) =>
-    invoke('voice_place_lyrics', {
-      path,
-      ahead,
-      texts: texts.map((lines) => lines.map(({ text, time }) => ({ text, time }))),
-      early: new Channel(early),
-    });
   const key = lyricsQueryKey(track);
   const onPage = () => queryClient.getQueryData<LyricsResult | null>(key) ?? null;
   // A file of the listener's own is moved only next to where it stands.
   const own = shown?.source === 'local';
   const sung = shown ? sungLines(shown) : [];
   let last = shown;
-  const early: Early = ([secs, place]) => {
+  const early = ([secs, place]: EarlyPlace) => {
     const plays = usePlayerStore.getState().currentTrack?.urn === urn;
     // Told once, as soon as the part that plays was heard.
     if (!shown || own || last !== shown || onPage() !== shown) return;
@@ -101,11 +109,12 @@ async function listen(track: Track, shown: LyricsResult | null, ahead: boolean):
     queryClient.setQueryData(key, { ...shown, voice });
     last = onPage();
   };
-  const { place: here, other: foreign } = sung.length
-    ? await ask([sung], early)
-    : { place: null, other: false };
+  const said = await askVoice(path, sung.length ? [sung] : [], { ahead, early });
+  const { place: here, other: foreign, phrases } = said;
   const stays = here || (shown && (shown.chosen || markOf(urn, shown)));
-  const other = stays ? null : await otherText(track, ask);
+  const other = stays
+    ? null
+    : await otherText(track, phrases, (texts) => askVoice(path, texts, { ahead }));
 
   // Another text came meanwhile: it is listened to on its own.
   if (onPage() !== last) return null;

@@ -9,10 +9,14 @@ const answers = [];
 const http = {
   fetch: ({ url }) => {
     const known = /lrclib.*\/search\?/.test(url) && url.includes('Replacement');
-    return answers.push({ url, body: JSON.stringify(known ? SONG : []) }) - 1;
+    // What a suite wants a server to answer: the first pair whose words are all in the address.
+    // One whose answer is null stays silent.
+    const asked = decodeURIComponent(url.replace(/\+/g, ' '));
+    const own = window.testServers?.find(([words]) => words.every((word) => asked.includes(word)));
+    return answers.push({ url, body: JSON.stringify(own ? own[1] : known ? SONG : []) }) - 1;
   },
-  fetch_send: ({ rid }) => ({ rid, url: answers[rid].url, status: 200, statusText: '',
-    headers: [['content-type', 'application/json']] }),
+  fetch_send: ({ rid }) => answers[rid].body === 'null' ? new Promise(() => {}) : { rid,
+    url: answers[rid].url, status: 200, statusText: '', headers: [['content-type', 'application/json']] },
   fetch_read_body: ({ rid }) => {
     const { body } = answers[rid];
     answers[rid].body = null;
@@ -28,8 +32,13 @@ mockIPC((cmd, args) => {
   if (cmd === 'voice_files' && window.testVoice) return { state: 'ready', progress: 1, reason: null };
   if (cmd === 'voice_hear' || cmd === 'voice_place_lyrics') (window.testHeard ??= []).push([cmd, args.ahead]);
   if (cmd === 'voice_place_lyrics' && window.testEarly) args.early.onmessage?.(window.testEarly);
-  if (cmd === 'voice_place_lyrics')
-    return new Promise((resolve) => setTimeout(resolve, 1500, window.testVoice));
+  if (cmd === 'voice_place_lyrics') {
+    // `testSung`: words that only the right text has.
+    const right = !window.testSung || args.texts.findIndex((lines) => lines.some(({ text }) => text.includes(window.testSung)));
+    const { place, ...said } = window.testVoice;
+    const found = right === -1 ? null : place && { ...place, text: right === true ? place.text : right };
+    return new Promise((resolve) => setTimeout(resolve, 1500, { phrases: [], ...said, place: found }));
+  }
   if (cmd === 'audio_seek') window.testSeekCount = (window.testSeekCount || 0) + 1;
   return null;
 }, { shouldMockEvents: true });

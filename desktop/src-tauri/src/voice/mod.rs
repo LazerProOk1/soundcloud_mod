@@ -7,6 +7,7 @@ mod align;
 mod commands;
 mod helper;
 mod install;
+mod phrases;
 mod place;
 mod sound;
 mod weights;

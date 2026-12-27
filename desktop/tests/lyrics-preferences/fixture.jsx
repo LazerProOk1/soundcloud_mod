@@ -37,6 +37,8 @@ for (const [i,t] of tracks.entries()) {
 if (window.testPlace) useTrackOverridesStore.getState().setOverride(tracks[0].urn, window.testPlace);
 if (window.testVoice) useSettingsStore.setState({voiceLyrics:true});
 if (window.testText) q.setQueryData(lyricsQueryKey(tracks[0]), window.testText);
+// Null: the text still has to be found.
+if (window.testText === null) q.removeQueries({queryKey: lyricsQueryKey(tracks[0])});
 usePlayerStore.getState().setQueue(tracks);
 usePlayerStore.getState().playFromQueue(0);
 window.testNativeEnded = async () => {

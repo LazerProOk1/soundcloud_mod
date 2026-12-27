@@ -45,12 +45,12 @@ with sync_playwright() as pw:
     # A place that was set before the voice was heard gives way to it, and the panel leaves it there.
     page = opened(browser, dict(place=PLACE, other=False), dict(TEXT, chosen=True), dict(lyricsOffset=-9.3))
     expect(page.locator('.lyrics-scroll .lyric-w')).to_have_count(7, timeout=8000)
-    page.get_by_role('button', name='Match to the voice').click()
+    page.get_by_role('button', name='Choose lyrics and set their time').click()
     tuner = page.locator('.lyrics-tuner')
     expect(tuner.get_by_role('group', name='Shift')).to_contain_text('0.0')
     tuner.get_by_role('button', name='Later').click()
     expect(tuner.get_by_role('group', name='Shift')).to_contain_text('+0.')
-    tuner.get_by_role('button', name='Auto').click()
+    tuner.get_by_role('button', name='By voice').click()
     expect(tuner.get_by_role('status')).to_contain_text('already follow the voice')
     expect(tuner.get_by_role('group', name='Shift')).to_contain_text('0.0')
 
@@ -76,5 +76,40 @@ with sync_playwright() as pw:
     expect(page.get_by_text('Badly heard line')).to_be_visible()
     expect(page.locator('.lyric-line')).to_have_count(0, timeout=8000)
     expect(page.get_by_text('Badly heard line')).to_be_visible()
-    print('voice: still text, early words, words in every line, stored places, a foreign text passed', flush=True)
+
+    # The name of the track leads to the wrong words; what is heard in it leads to the right ones.
+    def lrc(lines):
+        return '\n'.join('[00:%02d.00]%s' % (i * 3, line) for i, line in enumerate(lines))
+
+    def entry(id, title, artist, lines):
+        return dict(id=id, trackName=title, artistName=artist, duration=30, instrumental=False,
+                    plainLyrics=None, syncedLyrics=lrc(lines))
+
+    right = ['Engines in the harbour', 'Red lights in the water', 'Every sailor has a letter']
+    servers = [
+        [['lrclib', 'Line A'], [entry(1, 'Line A', 'Fixture Artist', ['Paper boats', 'Silver river', 'Count the bridges'])]],
+        [['yandex', 'engines in the'], dict(result=dict(tracks=dict(results=[
+            dict(title='Harbour Letters', artists=[dict(name='The Right Band')], durationMs=30000)])))],
+        [['lrclib', 'Harbour Letters'], [entry(2, 'Harbour Letters', 'The Right Band', right)]],
+    ]
+    context = browser.new_context(viewport={'width': 1200, 'height': 850}, reduced_motion='reduce')
+    context.add_init_script('window.testText = %s; window.testVoice = %s; window.testServers = %s; window.testSung = "harbour"' %
+                            tuple(json.dumps(x) for x in (
+                                TEXT, dict(place=PLACE, other=True, phrases=['engines in the harbour red lights']), servers)))
+    page = context.new_page()
+    Panel(context, page).open()
+    expect(page.locator('.lyrics-scroll').get_by_text('Every sailor has a letter')).to_be_visible(timeout=15000)
+    expect(page.get_by_text('Badly heard line')).to_have_count(0)
+
+    # No text at all, and one server never answers: the song is recognised by its words meanwhile.
+    servers = [[['binimum'], None], [['lrclib', 'Line A'], []], *servers[1:]]
+    context = browser.new_context(viewport={'width': 1200, 'height': 850}, reduced_motion='reduce')
+    context.add_init_script('window.testText = null; window.testVoice = %s; window.testServers = %s; window.testSung = "harbour"' % tuple(
+        json.dumps(x) for x in (dict(place=PLACE, other=False, phrases=['engines in the harbour red lights']), servers)))
+    page = context.new_page()
+    Panel(context, page).open()
+    expect(page.locator('.lyrics-wait')).to_be_visible(timeout=2000)
+    expect(page.locator('.lyrics-scroll').get_by_text('Every sailor has a letter')).to_be_visible(timeout=10000)
+    print('voice: still text, early words, words in every line, stored places, a foreign text, words by ear, '
+          'a silent server passed', flush=True)
     browser.close()

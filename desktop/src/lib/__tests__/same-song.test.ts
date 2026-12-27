@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isSameSong, isWordless, leadArtist, sameArtist, sameTitle } from '../same-song.ts';
+import {
+  isSameSong,
+  isWordless,
+  leadArtist,
+  mostNamed,
+  sameArtist,
+  sameTitle,
+} from '../same-song.ts';
 
 const song = (title: string, artist?: string, seconds?: number) => ({ title, artist, seconds });
 
@@ -85,4 +92,14 @@ test('an artist known abroad under another spelling', () => {
   // Two names in one script are compared letter by letter.
   assert.ok(!sameArtist('Haski', 'Husky'));
   assert.ok(isSameSong(song('Тает лёд', 'Грибы'), song('Тает лёд текст песни', 'Грибы')));
+});
+
+test('the song that most searches name goes first', () => {
+  const [river, live, other] = [
+    song('River', 'Nina Les, Ivan Poe'),
+    song('River (Live)', 'Nina Les'),
+    song('River', 'Somebody'),
+  ];
+  assert.deepEqual(mostNamed([[other, river], [live], []]), [river, other]);
+  assert.deepEqual(mostNamed([]), []);
 });

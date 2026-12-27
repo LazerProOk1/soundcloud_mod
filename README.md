@@ -152,7 +152,8 @@ pnpm tauri dev
 ## Благодарности
 
 Основано на [SoundCloud-Desktop](https://github.com/zxcloli666/SoundCloud-Desktop) (MIT). Тексты песен:
-[LRCLib](https://lrclib.net) и [Lyrics+](https://github.com/ibratabian17/lyricsplus). Кнопки и иконки:
+[LRCLib](https://lrclib.net) и [Lyrics+](https://github.com/ibratabian17/lyricsplus), песню по услышанным словам
+узнаёт поиск Яндекс Музыки и NetEase. Кнопки и иконки:
 [led-ui](https://github.com/LazerProOk1/led-ui). Проект развивает один человек в свободное время.
 
 ## English
