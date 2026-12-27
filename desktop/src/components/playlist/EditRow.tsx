@@ -2,14 +2,14 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { art, dur } from '../../lib/formatters';
+import { dur } from '../../lib/formatters';
 import { Check, GripVertical, X } from '../../lib/icons';
 import type { Place } from '../../lib/playlist-list';
 import { useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
 import { useTrackPlay } from '../../lib/useTrackPlay';
 import type { Track } from '../../stores/player';
+import { TrackCover } from '../music/TrackCover';
 import { IceIcon } from '../ui/IceIcon';
-import { Sleeve } from '../ui/Sleeve';
 
 /** One song of the list being edited: a click picks it, a drag moves it with all that are picked. */
 export const EditRow = React.memo(function EditRow({
@@ -46,7 +46,6 @@ export const EditRow = React.memo(function EditRow({
   const { isThisPlaying, togglePlay } = useTrackPlay(track, queue);
   const title = useDisplayTitle(track);
   const artist = useArtistDisplay(track).primary;
-  const cover = art(track.artwork_url, 't67x67');
   const blocked = track.access === 'blocked';
 
   return (
@@ -80,7 +79,7 @@ export const EditRow = React.memo(function EditRow({
           togglePlay();
         }}
       >
-        {cover ? <img src={cover} alt="" loading="lazy" /> : <Sleeve name={track.title} />}
+        <TrackCover track={track} size="t67x67" />
         {!blocked && (
           <span className="pl-thumb-play">
             <IceIcon name={isThisPlaying ? 'pause' : 'play'} size={18} solid />

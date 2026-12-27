@@ -7,9 +7,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { IconName } from '../../ice/index.js';
 import { getCurrentTime, getDuration, handlePrev, seek } from '../../lib/audio';
-import { art } from '../../lib/formatters';
 import { useCurrentTrackHydration } from '../../lib/hooks';
 import { SkipBack, SkipForward } from '../../lib/icons';
+import { useTrackCover } from '../../lib/track-cover';
 import { getArtistDisplay, getDisplayTitle } from '../../lib/track-display';
 import { useMiniPlayerStore } from '../../stores/mini-player';
 import { type Track, usePlayerStore } from '../../stores/player';
@@ -162,7 +162,7 @@ export const MiniPlayer = React.memo(function MiniPlayer() {
   const head = useRef<HTMLDivElement>(null);
   const volume = useVolumeWheel(head);
   useMiniKeys(exit);
-  const artwork = art(track?.artwork_url, 't300x300');
+  const artwork = useTrackCover(track, 't300x300');
   useTrackLight(artwork);
 
   const step =

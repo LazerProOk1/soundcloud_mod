@@ -11,7 +11,7 @@ import { getArtistDisplay, getDisplayTitle } from '../../../lib/track-display';
 import { openTrackMenu } from '../../../lib/useTrackContextMenu';
 import { useTrackPlay } from '../../../lib/useTrackPlay';
 import type { Track } from '../../../stores/player';
-import { Sleeve } from '../../ui/Sleeve';
+import { TrackCover } from '../TrackCover';
 import type { ClusterNeighborDto } from './types';
 
 interface Props {
@@ -31,7 +31,6 @@ export const NeighborCard = React.memo(function NeighborCard({ neighbor, track, 
     }
     togglePlayRaw();
   }, [clusterId, track.urn, togglePlayRaw]);
-  const cover = art(track.artwork_url, 't300x300');
   const avatar = art(neighbor.avatar_url, 't120x120');
 
   const openArtist = (e: React.MouseEvent) => {
@@ -47,17 +46,7 @@ export const NeighborCard = React.memo(function NeighborCard({ neighbor, track, 
       className="group relative w-full text-left p-2 rounded-xl cursor-pointer ui-icon"
     >
       <div className="relative aspect-square w-full overflow-hidden rounded-md bg-white/[0.06]">
-        {cover ? (
-          <img
-            src={cover}
-            alt={track.title}
-            loading="lazy"
-            decoding="async"
-            className="absolute inset-0 w-full h-full object-cover"
-          />
-        ) : (
-          <Sleeve name={track.title} />
-        )}
+        <TrackCover track={track} size="t300x300" />
 
         <span
           onClick={openArtist}

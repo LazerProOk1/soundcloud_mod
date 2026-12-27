@@ -15,12 +15,13 @@ import {
   subscribe,
 } from '../../lib/audio';
 import { toggleDislike, useDislikeStatus } from '../../lib/dislikes';
-import { art, formatTime } from '../../lib/formatters';
+import { formatTime } from '../../lib/formatters';
 import { invalidateAllLikesCache, useCurrentTrackHydration } from '../../lib/hooks';
 import { Heart, MicVocal, Moon, Pencil, slidersHorizontal16, ThumbsDown, X } from '../../lib/icons';
 import { setTrackDisliked } from '../../lib/like-toggle';
 import { optimisticToggleLike, setLikedUrn, useLiked } from '../../lib/likes';
 import { getSleepTimerRemaining, useSleepTimer } from '../../lib/sleep-timer';
+import { useTrackCover } from '../../lib/track-cover';
 import { getArtistDisplay, useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
 import { useWheelSeek } from '../../lib/useWheelSeek';
 import { useCachedUrnsStore } from '../../stores/cached-urns';
@@ -1039,7 +1040,7 @@ const TrackInfo = React.memo(({ onArtworkClick }: { onArtworkClick?: () => void 
   const navigate = useNavigate();
   const { t } = useTranslation();
   const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const artworkSmall = art(currentTrack?.artwork_url, 't200x200');
+  const artworkSmall = useTrackCover(currentTrack, 't200x200');
 
   if (!currentTrack) {
     return (

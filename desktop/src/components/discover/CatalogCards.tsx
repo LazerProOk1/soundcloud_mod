@@ -4,13 +4,14 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { cancelPreload, preloadTrack } from '../../lib/audio';
 import type { CatalogAlbum, CatalogArtist, SpotlightItem } from '../../lib/discover';
-import { art, fc } from '../../lib/formatters';
+import { fc } from '../../lib/formatters';
 import { ChevronRight } from '../../lib/icons';
 import { useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
 import { openTrackMenu } from '../../lib/useTrackContextMenu';
 import { useTrackPlay } from '../../lib/useTrackPlay';
 import type { Track } from '../../stores/player';
 import { LikeButton } from '../music/LikeButton';
+import { TrackCover } from '../music/TrackCover';
 import { CoverArt } from '../ui/CoverArt';
 import { HorizontalScroll } from '../ui/HorizontalScroll';
 import { IceIcon } from '../ui/IceIcon';
@@ -79,7 +80,6 @@ export const ChartRow = memo(function ChartRow({
   const { isThis, isThisPlaying, togglePlay } = useTrackPlay(track, queue);
   const title = useDisplayTitle(track);
   const artist = useArtistDisplay(track);
-  const cover = art(track.artwork_url, 't200x200');
   return (
     <div
       onDoubleClick={togglePlay}
@@ -103,11 +103,7 @@ export const ChartRow = memo(function ChartRow({
         aria-label={isThisPlaying ? t('track.pause') : t('track.play')}
         className="relative size-14 shrink-0 cursor-pointer overflow-hidden rounded-[10px] bg-white/[0.06]"
       >
-        {cover ? (
-          <img src={cover} alt="" loading="lazy" className="h-full w-full object-cover" />
-        ) : (
-          <Sleeve name={title} />
-        )}
+        <TrackCover track={track} size="t200x200" />
         <span
           className={`absolute inset-0 grid place-items-center bg-black/45 text-white transition-opacity duration-150 ${
             isThis ? '' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'

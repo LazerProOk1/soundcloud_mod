@@ -2,7 +2,6 @@ import type React from 'react';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { art } from '../../../lib/formatters';
 import { ChevronDown } from '../../../lib/icons';
 import { ClusterFeedbackProvider } from '../../../lib/recsFeedback';
 import { getArtistDisplay, getDisplayTitle } from '../../../lib/track-display';
@@ -11,12 +10,12 @@ import { type Track, usePlayerStore } from '../../../stores/player';
 import { useSettingsStore } from '../../../stores/settings';
 import { type ClusterId, useClusterWave } from '../../music/cluster';
 import { useInfiniteWave } from '../../music/soundwave/use-infinite-wave';
+import { TrackCover } from '../../music/TrackCover';
 import { Button } from '../../ui/Button';
 import { HorizontalScroll } from '../../ui/HorizontalScroll';
 import { IceIcon } from '../../ui/IceIcon';
 import { Segmented } from '../../ui/Segmented';
 import { Skeleton } from '../../ui/Skeleton';
-import { Sleeve } from '../../ui/Sleeve';
 import { useArtistTracks } from '../useArtistData';
 import './artist-wave.css';
 
@@ -201,7 +200,6 @@ export const ArtistSoundWave = memo(function ArtistSoundWave({
               {shown.map((track, i) => {
                 const title = getDisplayTitle(track);
                 const artist = getArtistDisplay(track).primary;
-                const cover = art(track.artwork_url, 't300x300');
                 const near = neighbors?.find((n) => track.urn.endsWith(`:${n.track_id}`));
                 const on = urn === track.urn;
                 return (
@@ -214,11 +212,7 @@ export const ArtistSoundWave = memo(function ArtistSoundWave({
                       onClick={() => start(track)}
                       onContextMenu={(e) => openTrackMenu(e, track)}
                     >
-                      {cover ? (
-                        <img src={cover} alt="" loading="lazy" decoding="async" />
-                      ) : (
-                        <Sleeve name={title} />
-                      )}
+                      <TrackCover track={track} size="t300x300" />
                       <span className="wave-play">
                         <IceIcon name={on && isPlaying ? 'pause' : 'play'} size={22} solid />
                       </span>

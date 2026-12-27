@@ -4,7 +4,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api } from '../../lib/api';
-import { art, dateFormatted, fc, formOf } from '../../lib/formatters';
+import { dateFormatted, fc, formOf } from '../../lib/formatters';
 import { invalidateAllLikesCache } from '../../lib/hooks';
 import {
   Check,
@@ -20,6 +20,7 @@ import { optimisticToggleLike, setLikedUrn, useLiked } from '../../lib/likes';
 import { openExternalUrl } from '../../lib/open-external';
 import { cleanPermalink } from '../../lib/permalink';
 import { saveTrackFile } from '../../lib/track-actions';
+import { useTrackCover } from '../../lib/track-cover';
 import {
   getArtistTarget,
   getParticipants,
@@ -180,7 +181,7 @@ export const TrackHero = React.memo(function TrackHero({
   const { t } = useTranslation();
   const title = useDisplayTitle(track);
   const artist = useArtistDisplay(track);
-  const cover = art(track.artwork_url, 't500x500');
+  const cover = useTrackCover(track, 't500x500');
   const kind = artist.uploadKind;
   const mine = useAuthStore((s) => s.user?.urn === track.user.urn);
 

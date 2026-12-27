@@ -24,8 +24,12 @@ export function isDirectArtworkUrl(url: string): boolean {
   }
 }
 
-/** Resize only a known SoundCloud artwork filename, never a path component or token. */
+/** Resize only a known artwork filename, never a path component or token. */
 export function resizeArtwork(url: string, size: string): string {
+  // The covers that are found for tracks without one, see `artwork-fallback.ts`.
+  const [, square] = /^t(\d+x\d+)$/.exec(size) ?? [];
+  if (square && /^https:\/\/[\w-]+\.mzstatic\.com\//.test(url))
+    return url.replace(/\d+x\d+(?=bb\.)/, square);
   if (!isDirectArtworkUrl(url)) return url;
   const target = new URL(url);
   const resized = target.pathname.replace(/-large(?=\.(?:jpe?g|png|webp)$)/i, () => `-${size}`);

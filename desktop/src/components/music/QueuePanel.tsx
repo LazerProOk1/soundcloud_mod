@@ -4,10 +4,11 @@ import { CSS } from '@dnd-kit/utilities';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/shallow';
-import { art, dur, durLong } from '../../lib/formatters';
+import { dur, durLong } from '../../lib/formatters';
 import { useInfiniteScroll } from '../../lib/hooks';
 import { GripVertical, ListMusic, ListPlus, Trash2, X } from '../../lib/icons';
 import { clearWithUndo } from '../../lib/queue-actions';
+import { useTrackCover } from '../../lib/track-cover';
 import { getArtistDisplay, useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
 import { openTrackMenu } from '../../lib/useTrackContextMenu';
 import { usePlayerStore } from '../../stores/player';
@@ -17,6 +18,7 @@ import { Sleeve } from '../ui/Sleeve';
 import { useLeaving } from '../ui/useLeaving';
 import { Nothing } from '../ui/Waiting';
 import { CacheBadge } from './CacheBadge';
+import { TrackCover } from './TrackCover';
 import { UploadKindDot } from './UploadKindDot';
 
 /* ── Now Playing (single, non-draggable) ─────────────────────────── */
@@ -28,8 +30,9 @@ const NowPlayingItem = React.memo(() => {
     })),
   );
 
+  const artwork = useTrackCover(currentTrack, 't200x200');
+
   if (!currentTrack) return null;
-  const artwork = art(currentTrack.artwork_url, 't200x200');
 
   const handleClick = () => {
     const { pause, resume } = usePlayerStore.getState();
@@ -79,7 +82,6 @@ const QueueRow = React.memo(function QueueRow({
   const queueIndex = usePlayerStore((s) => s.queueIndex);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const isCurrent = absIdx === queueIndex;
-  const artwork = art(track.artwork_url, 't200x200');
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: String(absIdx),
@@ -117,11 +119,7 @@ const QueueRow = React.memo(function QueueRow({
         className="w-11 h-11 rounded-md overflow-hidden shrink-0 relative bg-white/[0.04] cursor-pointer"
         onClick={handleClick}
       >
-        {artwork ? (
-          <img src={artwork} alt="" className="w-full h-full object-cover" decoding="async" />
-        ) : (
-          <Sleeve name={track.title} />
-        )}
+        <TrackCover track={track} size="t200x200" />
         {isCurrent && (
           <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
             <PlayingMark playing={isPlaying} />

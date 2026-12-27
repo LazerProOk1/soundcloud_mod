@@ -920,7 +920,7 @@ async function hydrateTrackMetadata(track: Track, gen: number) {
   // The upload itself mostly tells enough to find a cover, and the server can take seconds.
   let early: string | null = null;
   const search = findMissingArtwork(track).then((cover) => {
-    early = cover;
+    early = cover ?? null;
     if (cover && playing()) commitTrackMetadata({ ...track, artwork_url: cover });
   });
 

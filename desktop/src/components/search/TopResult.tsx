@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { art, fc, formOf } from '../../lib/formatters';
 import { useSearchUsers } from '../../lib/hooks';
+import { useTrackCover } from '../../lib/track-cover';
 import { getArtistTarget, useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
 import { useTrackPlay } from '../../lib/useTrackPlay';
 import type { Track } from '../../stores/player';
@@ -57,13 +58,14 @@ export function TopResult({
   const { t } = useTranslation();
   const title = useDisplayTitle(track);
   const artist = useArtistDisplay(track);
+  const cover = useTrackCover(track, 't300x300');
   const target = getArtistTarget(track);
   const { isThisPlaying, togglePlay } = useTrackPlay(track, queue);
   return (
     <section className="top-result">
       <div className="top-track group">
         <Link to={`/track/${encodeURIComponent(track.urn)}`} className="top-cover">
-          <CoverArt src={art(track.artwork_url, 't300x300')} alt={title} />
+          <CoverArt src={cover} alt={title} />
         </Link>
         <div className="min-w-0 flex-1">
           <Link

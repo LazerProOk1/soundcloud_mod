@@ -10,9 +10,9 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { handlePrev } from '../../lib/audio';
 import { landCover } from '../../lib/cover-flight';
-import { art } from '../../lib/formatters';
 import { SkipBack, SkipForward, X } from '../../lib/icons';
 import { keepTrackLight } from '../../lib/scene';
+import { useTrackCover } from '../../lib/track-cover';
 import { useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
 import { type Track, usePlayerStore } from '../../stores/player';
 import { useSettingsStore } from '../../stores/settings';
@@ -52,7 +52,7 @@ const FsContent = React.memo(({ track, visible, onClose }: FsContentProps) => {
   useEffect(() => (visible ? keepTrackLight() : undefined), [visible]);
   useEffect(() => landCover('.fs-player [data-cover-target]'), []);
 
-  const artworkLg = art(track.artwork_url, 't500x500');
+  const artworkLg = useTrackCover(track, 't500x500');
   const artistDisplay = useArtistDisplay(track);
   const displayTitle = useDisplayTitle(track);
 

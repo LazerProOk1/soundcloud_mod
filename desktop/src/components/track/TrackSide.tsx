@@ -8,10 +8,10 @@ import { useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
 import { openTrackMenu } from '../../lib/useTrackContextMenu';
 import { useTrackPlay } from '../../lib/useTrackPlay';
 import type { Track } from '../../stores/player';
+import { TrackCover } from '../music/TrackCover';
 import { IceIcon } from '../ui/IceIcon';
 import { LetterAvatar } from '../ui/LetterAvatar';
 import { NowTime, PlayingMark } from '../ui/PlayingMark';
-import { Sleeve } from '../ui/Sleeve';
 import { RowsWait } from '../ui/Waiting';
 import { FollowBtn } from '../user/FollowBtn';
 
@@ -63,7 +63,6 @@ const RelatedRow = React.memo(function RelatedRow({
   const { isThis, isThisPlaying, togglePlay } = useTrackPlay(track, queue);
   const title = useDisplayTitle(track);
   const artist = useArtistDisplay(track);
-  const cover = art(track.artwork_url, 't67x67');
   return (
     <li
       className="track-related group"
@@ -78,11 +77,7 @@ const RelatedRow = React.memo(function RelatedRow({
         aria-label={t(isThisPlaying ? 'track.pause' : 'track.play')}
         data-this={isThis || undefined}
       >
-        {cover ? (
-          <img src={cover} alt="" loading="lazy" decoding="async" />
-        ) : (
-          <Sleeve name={track.title} />
-        )}
+        <TrackCover track={track} size="t67x67" />
         <span className="track-related-play">
           {isThis ? (
             <PlayingMark playing={isThisPlaying} />

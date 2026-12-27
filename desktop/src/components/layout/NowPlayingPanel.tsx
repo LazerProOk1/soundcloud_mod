@@ -4,11 +4,13 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { art, fc } from '../../lib/formatters';
 import { useUser } from '../../lib/hooks';
 import { Ellipsis, PanelRight, X } from '../../lib/icons';
+import { useTrackCover } from '../../lib/track-cover';
 import { getArtistTarget, useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
 import { openTrackMenu } from '../../lib/useTrackContextMenu';
 import { type Track, usePlayerStore } from '../../stores/player';
 import { useSettingsStore } from '../../stores/settings';
 import { LikeButton } from '../music/LikeButton';
+import { TrackCover } from '../music/TrackCover';
 import { Sleeve } from '../ui/Sleeve';
 
 /**
@@ -23,7 +25,6 @@ const NextUp = React.memo(function NextUp({ onOpenQueue }: { onOpenQueue: () => 
   const { t } = useTranslation();
   const next = usePlayerStore((s) => s.queue[s.queueIndex + 1] as Track | undefined);
   if (!next) return null;
-  const cover = art(next.artwork_url, 't200x200');
   return (
     <section className="ui-card rounded-[12px] p-4 space-y-3">
       <div className="flex items-center justify-between">
@@ -43,11 +44,7 @@ const NextUp = React.memo(function NextUp({ onOpenQueue }: { onOpenQueue: () => 
         className="ui-icon w-full flex items-center gap-3 p-1.5 -m-1.5 rounded-xl text-left cursor-pointer"
       >
         <div className="w-11 h-11 rounded-lg overflow-hidden shrink-0 bg-white/[0.05]">
-          {cover ? (
-            <img src={cover} alt="" className="w-full h-full object-cover" />
-          ) : (
-            <Sleeve name={next.title} />
-          )}
+          <TrackCover track={next} size="t200x200" />
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-[13px] font-semibold text-white/90 truncate">{next.title}</p>
@@ -116,9 +113,9 @@ export const NowPlayingPanel = React.memo(function NowPlayingPanel({
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const title = useDisplayTitle(track ?? ({ title: '' } as Track));
   const artist = useArtistDisplay(track ?? ({} as Track));
+  const cover = useTrackCover(track, 't500x500');
 
   if (!track) return null;
-  const cover = art(track.artwork_url, 't500x500');
   const artistTarget = getArtistTarget(track);
 
   return (

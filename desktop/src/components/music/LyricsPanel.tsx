@@ -23,6 +23,7 @@ import { setTrackDisliked } from '../../lib/like-toggle';
 import type { LyricsVideo } from '../../lib/local-lyrics-video';
 import { plainVerses } from '../../lib/lyrics-pick';
 import { isMac } from '../../lib/platform';
+import { useTrackCover } from '../../lib/track-cover';
 import { useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
 import {
   clampLyricsSplit,
@@ -208,8 +209,8 @@ const ArtworkViewModal = React.memo(
 const TrackColumn = React.memo(
   ({ track, own, wide }: { track: Track; own: LyricsVideo | null; wide: boolean }) => {
     const { t } = useTranslation();
-    const artwork500 = art(track.artwork_url, 't500x500');
-    const artwork200 = art(track.artwork_url, 't200x200');
+    const artwork500 = useTrackCover(track, 't500x500');
+    const artwork200 = useTrackCover(track, 't200x200');
     const artistDisplay = useArtistDisplay(track);
     const displayTitle = useDisplayTitle(track);
     const [loaded, setLoaded] = useState(false);
@@ -217,9 +218,9 @@ const TrackColumn = React.memo(
     const [showFullArt, setShowFullArt] = useState(false);
     const switchTimerRef = useRef<number | null>(null);
 
-    const prevUrlRef = useRef(track.artwork_url);
-    if (prevUrlRef.current !== track.artwork_url) {
-      prevUrlRef.current = track.artwork_url;
+    const prevUrlRef = useRef(artwork500);
+    if (prevUrlRef.current !== artwork500) {
+      prevUrlRef.current = artwork500;
       setLoaded(false);
       setShowFullArt(false);
       if (artwork200 && artwork500 && artwork200 !== artwork500) {

@@ -1,11 +1,10 @@
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
-import { art } from '../../../lib/formatters';
 import { AudioLines } from '../../../lib/icons';
 import { openTrackMenu } from '../../../lib/useTrackContextMenu';
 import type { Track } from '../../../stores/player';
 import { IceIcon } from '../../ui/IceIcon';
-import { Sleeve } from '../../ui/Sleeve';
+import { TrackCover } from '../TrackCover';
 
 /** How many covers stand on each side. */
 const SIDE = 2;
@@ -78,7 +77,6 @@ export function CoverDeck({
       {row.map(({ track, at }) => {
         const offset = at - index;
         const main = offset === 0;
-        const cover = art(track.artwork_url, 't500x500');
         const name = `${track.user?.username ?? ''} — ${track.title}`;
         return (
           <button
@@ -94,11 +92,7 @@ export function CoverDeck({
             style={placeOf(offset)}
           >
             <span className="deck-face">
-              {cover ? (
-                <img src={cover} alt="" className="h-full w-full object-cover" decoding="async" />
-              ) : (
-                <Sleeve name={track.title} />
-              )}
+              <TrackCover track={track} size="t500x500" />
               {main && (
                 <span className={`deck-play ${playing ? '' : 'is-shown'}`}>
                   {waiting ? (

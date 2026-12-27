@@ -1,10 +1,10 @@
 import { fetch } from '@tauri-apps/plugin-http';
 import { useAppStatusStore } from '../stores/app-status';
+import { useFoundCoversStore } from '../stores/found-covers';
 import type { Track } from '../stores/player';
 import { type CatalogSong, coverOf } from './cover-pick';
 import { getArtistDisplay, getSong, isArtistKnown } from './track-display';
 
-// ponytail: in-memory only, so a missing cover is looked up again after a restart.
 const asked = new Map<string, Promise<CatalogSong[]>>();
 
 /** What the Apple Music catalogue has under these names. */
@@ -23,9 +23,16 @@ function search(term: string): Promise<CatalogSong[]> {
   return answer;
 }
 
-/** A cover from the Apple Music catalogue for a track uploaded without one, or null. */
-export async function findMissingArtwork(track: Track): Promise<string | null> {
-  if (track.artwork_url || useAppStatusStore.getState().offlineBypass) return null;
+/**
+ * A cover from the Apple Music catalogue for a track uploaded without one, or null; undefined when
+ * the catalogue could not be asked.
+ */
+export async function findMissingArtwork(track: Track): Promise<string | null | undefined> {
+  if (track.artwork_url) return null;
+  const { covers, keep } = useFoundCoversStore.getState();
+  const known = covers[track.urn];
+  if (known) return known;
+  if (useAppStatusStore.getState().offlineBypass) return undefined;
   const { artist, title } = getSong(track);
   const names = {
     title,
@@ -33,11 +40,13 @@ export async function findMissingArtwork(track: Track): Promise<string | null> {
     seconds: track.duration / 1000,
   };
   try {
-    const cover = coverOf(names, await search(`${names.artist} ${title}`));
+    let cover = coverOf(names, await search(`${names.artist} ${title}`));
     // Whoever uploaded the song may have nothing to do with it, and then nothing is found.
-    if (cover || isArtistKnown(track)) return cover;
-    return coverOf({ ...names, artist: undefined }, await search(title));
+    if (!cover && !isArtistKnown(track))
+      cover = coverOf({ ...names, artist: undefined }, await search(title));
+    keep(track.urn, cover);
+    return cover;
   } catch {
-    return null;
+    return undefined;
   }
 }
