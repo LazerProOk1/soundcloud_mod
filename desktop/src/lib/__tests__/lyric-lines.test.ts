@@ -78,6 +78,25 @@ test('word times stay with their words on both sides of a bracket', () => {
   assert.deepEqual(layOutLyrics([timed], false)[0].lead.words, []);
 });
 
+test('a text goes either by words or by lines, never by both', () => {
+  const words = [
+    { text: 'раз ', start: 0, end: 0.5 },
+    { text: 'два', start: 0.5, end: 1 },
+  ];
+  const lines = [{ ...line(0, 'раз два'), words }, line(4, 'три четыре (пять)'), line(8, 'шесть')];
+  const parts = (byWord: boolean) =>
+    layOutLyrics(lines, byWord).flatMap((item) => [item.lead, ...item.behind]);
+  assert.deepEqual(
+    parts(true).map((part) => part.words.length),
+    [2, 2, 1, 1],
+  );
+  // As fast as the line whose words are known, not till the next line.
+  const { lead } = layOutLyrics(lines, true)[1];
+  assert.ok(lead.end < 2 && lead.words[1].start > 0.4);
+  assert.ok(parts(false).every((part) => !part.words.length));
+  assert.ok(layOutLyrics(lines.slice(1), true).every((item) => !item.lead.words.length));
+});
+
 test('the first singer stands left, the others right, everyone together left', () => {
   const sides = (...texts: string[]) =>
     layOutLyrics(

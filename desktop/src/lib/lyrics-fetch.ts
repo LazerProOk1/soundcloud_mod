@@ -350,12 +350,15 @@ const searching = (urn: string, on: boolean) =>
 
 /** Puts the text with word times in place of the shown one as soon as its server answers. */
 async function awaitWords(track: Track, words: Found['words']) {
+  // The search is not over yet: when the app is closed meanwhile, the next play asks again.
+  await noteLyrics(track.urn, { askedAt: 0 });
   const late = await words;
-  // No answer is not a "no": the next play asks again.
-  if (late === undefined) return noteLyrics(track.urn, { askedAt: 0 });
+  // No answer is not a "no" either.
+  if (late === undefined) return;
   const now = late && (await storedText(track));
   if (now && !now.chosen && !isTranscribed(late, searchNames(track).searchTitle))
     offer(track, now, late);
+  else await noteLyrics(track.urn, { askedAt: Date.now() });
 }
 
 /** Looks for a better text than the stored one. */
