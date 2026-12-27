@@ -23,7 +23,16 @@ export interface TrackCacheInfo {
   bytes: number;
   codec: string | null;
   source: string | null;
+  /** Length of the sound, where the file tells it. */
+  secs: number | null;
 }
+
+/**
+ * Whether the storage gave out the sound an upload had before its artist exchanged it for a longer
+ * one. A longer file says nothing: some tracks are known by the length of their preview.
+ */
+export const isOlderUpload = (track: { duration: number }, file: TrackCacheInfo) =>
+  file.source === 'storage' && !!file.secs && file.secs < track.duration / 1000 - 3;
 
 export function getCacheInfo(urn: string): Promise<TrackCacheInfo | null> {
   return invoke<TrackCacheInfo | null>('track_get_cache_info', { urn });

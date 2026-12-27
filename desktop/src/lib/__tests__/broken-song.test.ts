@@ -20,7 +20,7 @@ const native = {
   answers: {
     audio_load_file: { duration_secs: 60 },
     track_remove_cached: true,
-    track_get_cache_info: { path: '/song', bytes: 1, codec: null, source: null },
+    track_get_cache_info: { path: '/song', bytes: 1, codec: null, source: null, secs: null },
   } as Record<string, unknown>,
 };
 const modules: Record<string, string> = {
@@ -128,4 +128,19 @@ test('without the internet a broken file is kept and the next song plays', () =>
   ended(true);
   assert.equal(playing(), first + 1);
   assert.ok(!native.asked.some(([command]) => command === 'track_remove_cached'));
+});
+
+test('the sound an artist has exchanged is downloaded anew before it plays', async () => {
+  const { answers } = native;
+  const kept = answers.track_get_cache_info as object;
+  // The storage kept forty seconds of a song that lasts a minute now.
+  answers.track_get_cache_info = { ...kept, source: 'storage', secs: 40 };
+  const other = song(first + 1);
+  player.getState().play(other, [other]);
+  await loaded();
+  answers.track_get_cache_info = kept;
+  const steps = native.asked.filter(([command]) =>
+    ['track_remove_cached', 'audio_load_file'].includes(command),
+  );
+  assert.deepEqual(steps[0], ['track_remove_cached', { urn: other.urn }]);
 });

@@ -22,6 +22,7 @@ import {
   enforceAudioCacheLimit,
   ensureTrackCached,
   getCacheInfo,
+  isOlderUpload,
   markTrackPlayed,
   removeCachedTrack,
   type TrackCacheInfo,
@@ -658,9 +659,14 @@ async function loadTrack(track: Track, leaveMs = 0) {
     const highQualityStreaming = useSettingsStore.getState().highQualityStreaming;
 
     // Strategy 1: Cache hit — instant (evict and re-download if decode fails)
-    const cached = await getCacheInfo(urn);
+    let cached = await getCacheInfo(urn);
     // Left before it began: a download now would only take the place of the chosen track.
     if (gen !== loadGen) return;
+    if (cached && isOlderUpload(track, cached) && mayTakeAnew(urn)) {
+      await removeCachedTrack(urn).catch(() => {});
+      if (gen !== loadGen) return;
+      cached = null;
+    }
     if (cached?.path) {
       useCachedUrnsStore.getState().markCached(urn);
       try {
@@ -1066,15 +1072,20 @@ function recheckEndedLater() {
   }, 1300);
 }
 
-/** Tracks whose broken file was thrown out. Once in a run: the source itself may be broken. */
+/** Tracks whose file was thrown out. Once in a run: the source itself may give nothing better. */
 const takenAnew = new Set<string>();
+
+function mayTakeAnew(urn: string): boolean {
+  const { offlineBypass, navigatorOnline } = useAppStatusStore.getState();
+  if (offlineBypass || !navigatorOnline || takenAnew.has(urn)) return false;
+  takenAnew.add(urn);
+  return true;
+}
 
 /** Downloads a broken file again and goes on from where it broke. False: there is no way to. */
 function takeFileAnew(): boolean {
   const urn = currentUrn;
-  const { offlineBypass, navigatorOnline } = useAppStatusStore.getState();
-  if (!urn || offlineBypass || !navigatorOnline || takenAnew.has(urn)) return false;
-  takenAnew.add(urn);
+  if (!urn || !mayTakeAnew(urn)) return false;
   console.warn('[Audio] The file is broken, downloading it again:', urn);
   const gen = loadGen;
   void removeCachedTrack(urn)

@@ -63,6 +63,28 @@ fn codec_of(prefix: &[u8]) -> Option<&'static str> {
     }
 }
 
+/// The length in seconds that the beginning of an MP4 file tells; None for other files, and for
+/// those that come in pieces and do not know it themselves.
+fn told_secs(beginning: &[u8]) -> Option<f64> {
+    let at = beginning.windows(4).take(256).position(|name| name == b"mvhd")? + 4;
+    let number = |from: usize| Some(u32::from_be_bytes(*beginning.get(at + from..)?.first_chunk()?));
+    let (scale, length) = match beginning.get(at)? {
+        0 => (number(12)?, u64::from(number(16)?)),
+        _ => (number(20)?, u64::from(number(24)?) << 32 | u64::from(number(28)?)),
+    };
+    (scale > 0 && length > 0).then(|| length as f64 / f64::from(scale))
+}
+
+/// Two copies of one recording differ in length by the silence an encoder adds.
+const SAME_RECORDING_SECS: f64 = 3.0;
+
+/// Whether a file is of another recording than the song. An artist may exchange the sound of an
+/// upload, and the storage goes on to give the old one.
+fn is_other_recording(beginning: &[u8], secs: Option<f64>) -> bool {
+    let apart = secs.zip(told_secs(beginning)).map(|(song, file)| (song - file).abs());
+    apart.is_some_and(|apart| apart > SAME_RECORDING_SECS)
+}
+
 /// SoundCloud's small copies are 96 kbit/s and less, the usual ones 160.
 fn is_low_bitrate(bytes: u64, duration_ms: u64) -> bool {
     duration_ms > 0 && bytes * 8 / duration_ms < 120
@@ -273,11 +295,13 @@ pub struct TrackCacheEntry {
     pub bytes: u64,
     pub codec: Option<&'static str>,
     pub source: Option<&'static str>,
+    /// Length of the sound, where the beginning of the file tells it.
+    pub secs: Option<f64>,
 }
 
 impl TrackCacheEntry {
     fn from_path_and_meta(path: &Path, meta: Option<TrackCacheMetadata>) -> Self {
-        let mut sniff = [0u8; AUDIO_SNIFF_LEN];
+        let mut sniff = [0u8; 256];
         let file = std::fs::File::open(path).ok();
         let bytes = file.as_ref().and_then(|f| f.metadata().ok());
         let read = file.and_then(|mut f| f.read(&mut sniff).ok()).unwrap_or(0);
@@ -286,6 +310,7 @@ impl TrackCacheEntry {
             bytes: bytes.map(|m| m.len()).unwrap_or(0),
             codec: codec_of(&sniff[..read]),
             source: meta.and_then(|m| m.source.map(DownloadSource::label)),
+            secs: told_secs(&sniff[..read]),
         }
     }
 }
@@ -298,7 +323,8 @@ enum DownloadError {
 /// What came of asking SoundCloud directly.
 enum Direct {
     Saved(PathBuf),
-    OnlyLow,
+    /// With the length of the song in seconds.
+    OnlyLow(Option<f64>),
     Failed(Option<String>),
 }
 
@@ -645,6 +671,7 @@ async fn write_response_to_cache(
     urn: &str,
     response: reqwest::Response,
     source: DownloadSource,
+    secs: Option<f64>,
     app_handle: Option<&tauri::AppHandle>,
 ) -> Result<DownloadResult, DownloadError> {
     let final_path = target_dir.join(urn_to_filename(urn));
@@ -670,6 +697,11 @@ async fn write_response_to_cache(
             }
         };
 
+        // Before the player hears of the first bytes.
+        if total_size == 0 && is_other_recording(&chunk, secs) {
+            cleanup_temp_file(&temp_path).await;
+            return Err(DownloadError::Fatal("a copy of another length".into()));
+        }
         total_size += chunk.len() as u64;
         if sniff.len() < AUDIO_SNIFF_LEN {
             let copy_len = (AUDIO_SNIFF_LEN - sniff.len()).min(chunk.len());
@@ -842,6 +874,7 @@ async fn download_api(
             urn,
             response,
             DownloadSource::Api,
+            None,
             app_handle,
         )
         .await;
@@ -1017,7 +1050,8 @@ impl TrackCacheState {
                 Ok(data) => {
                     let sniff = &data[..AUDIO_SNIFF_LEN.min(data.len())];
                     let richer = data.len() as u64 > size * 5 / 4;
-                    if richer && is_valid_audio(sniff, data.len() as u64) {
+                    let same = !is_other_recording(&data, Some(duration_ms as f64 / 1000.0));
+                    if richer && same && is_valid_audio(sniff, data.len() as u64) {
                         self.replace_cached(&path, urn, &data).await;
                     }
                     return;
@@ -1242,6 +1276,7 @@ impl TrackCacheState {
             urn,
             resp,
             source,
+            None,
             self.app_handle.as_ref(),
         )
         .await
@@ -1319,12 +1354,12 @@ impl TrackCacheState {
                     }
                 }
             }
-            Ok(AnonStream::OnlyLow) => {
+            Ok(AnonStream::OnlyLow(secs)) => {
                 say(
                     "INFO",
                     format!("[TrackCache] anon: only a low copy of {urn}"),
                 );
-                Direct::OnlyLow
+                Direct::OnlyLow(secs)
             }
             Ok(AnonStream::Nothing) => {
                 say(
@@ -1340,12 +1375,14 @@ impl TrackCacheState {
         }
     }
 
-    /// The storage server's own stream, the first host that has the track.
+    /// The storage server's own stream, the first host that has the track. `secs`: length of the
+    /// song, where it is known.
     async fn ask_storage(
         &self,
         target_dir: &Path,
         urn: &str,
         storage_urls: &[&String],
+        secs: Option<f64>,
         wait_ms: u64,
     ) -> Option<PathBuf> {
         let start = std::time::Instant::now();
@@ -1372,6 +1409,7 @@ impl TrackCacheState {
                         urn,
                         resp,
                         DownloadSource::Storage,
+                        secs,
                         self.app_handle.as_ref(),
                     )
                     .await
@@ -1387,7 +1425,8 @@ impl TrackCacheState {
                             return Some(result.path);
                         }
                         Err(DownloadError::Fatal(e)) => {
-                            eprintln!("[TrackCache] storage write failed for {urn}: {e}");
+                            let line = format!("[TrackCache] storage write failed for {urn}: {e}");
+                            self.diag("WARN", line);
                         }
                         Err(DownloadError::Retryable(e)) => {
                             eprintln!("[TrackCache] storage download failed for {urn}: {e}");
@@ -1448,8 +1487,11 @@ impl TrackCacheState {
         //    all of those twice as rich, so it is asked before the low copy is taken.
         let taste = if best { Taste::Good } else { Taste::Light };
         let mut direct = self.ask_soundcloud(target_dir, urn, taste).await;
-        if matches!(direct, Direct::OnlyLow) {
-            let richer = self.ask_storage(target_dir, urn, &sorted, RICHER_HEADERS_TIMEOUT_MS);
+        let mut secs = None;
+        if let Direct::OnlyLow(known) = direct {
+            secs = known;
+            let wait_ms = RICHER_HEADERS_TIMEOUT_MS;
+            let richer = self.ask_storage(target_dir, urn, &sorted, secs, wait_ms);
             if let Some(path) = richer.await {
                 return Ok(path);
             }
@@ -1458,7 +1500,7 @@ impl TrackCacheState {
         match direct {
             Direct::Saved(path) => return Ok(path),
             Direct::Failed(Some(e)) => last_err = e,
-            Direct::Failed(None) | Direct::OnlyLow => {}
+            Direct::Failed(None) | Direct::OnlyLow(_) => {}
         }
         // Without API URLs only SoundCloud was meant.
         if urls.is_empty() {
@@ -1496,6 +1538,7 @@ impl TrackCacheState {
                         urn,
                         resp,
                         DownloadSource::Storage,
+                        secs,
                         self.app_handle.as_ref(),
                     )
                     .await
@@ -1535,7 +1578,7 @@ impl TrackCacheState {
 
         // 3. Storage stream fallback — proxies S3 bytes through the storage server.
         //    Used when the user cannot reach S3 directly (e.g. region-blocked).
-        let stored = self.ask_storage(target_dir, urn, &sorted, STORAGE_HEADERS_TIMEOUT_MS);
+        let stored = self.ask_storage(target_dir, urn, &sorted, secs, STORAGE_HEADERS_TIMEOUT_MS);
         if let Some(path) = stored.await {
             return Ok(path);
         }
@@ -2019,6 +2062,22 @@ mod tests {
         assert_eq!(codec_of(b"ID3\x04"), Some("MP3"));
         assert_eq!(codec_of(b"OggS\0\x02"), Some("Opus"));
         assert_eq!(codec_of(b"<html>"), None);
+    }
+
+    #[test]
+    fn an_older_upload_is_known_by_its_length() {
+        let file = |scale: u32, length: u32| {
+            let head = b"\0\0\0\x1cftypM4A \0\0\x02\0M4A isomiso2\0\0\x54\x6cmoov\0\0\0\x6cmvhd".as_slice();
+            [head, &[0; 12], &scale.to_be_bytes(), &length.to_be_bytes()].concat()
+        };
+        let cut = file(44_100, 5_307_390);
+        assert_eq!(told_secs(&cut).map(f64::round), Some(120.0));
+        assert!(is_other_recording(&cut, Some(173.4)));
+        assert!(!is_other_recording(&cut, Some(120.4)));
+        assert!(!is_other_recording(&cut, None));
+        // A file in pieces does not know its length, a short beginning does not tell it.
+        assert_eq!(told_secs(&file(1000, 0)), None);
+        assert_eq!(told_secs(&cut[..50]), None);
     }
 
     #[test]
