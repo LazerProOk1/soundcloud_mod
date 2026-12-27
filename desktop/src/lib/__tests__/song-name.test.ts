@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readSong, severalSing } from '../song-name.ts';
+import { bareTitle, gluedNames, readSong, severalSing } from '../song-name.ts';
 
 const song = (title: string, ...names: string[]) => {
   const { artist, title: name } = readSong(title, names, names.length > 1);
@@ -77,4 +77,35 @@ test('counts the performers', () => {
   assert.ok(severalSing('Aarne & FEDUK'));
   assert.ok(severalSing('GSPD х Lida'));
   assert.ok(!severalSing('Toxi$'));
+});
+
+test('bareTitle leaves the name by which a server knows the song', () => {
+  for (const [upload, song] of [
+    ['Animals <grave + speed\u2618\ufe0f\ud83d\udd1d>', 'Animals'],
+    ['Тёплые коты [speed up] \ud83d\udc08', 'Тёплые коты'],
+    ['Пьяный | Пьяный, такой красивый | speed up + Reverb', 'Пьяный'],
+    ['BLAH! (Remix)┃Aura Phonk┃Viral Banger', 'BLAH!'],
+    ['Gone Angels 《 Library of Ruina 》', 'Gone Angels'],
+    ['Better Off Unlocked「Nightcore」', 'Better Off Unlocked'],
+    ['Noite perfeita Speed up + grave', 'Noite perfeita'],
+    ['Come As You Are (Remastered 2021) [HD]', 'Come As You Are'],
+    ['(Keep Feeling) Fascination', '(Keep Feeling) Fascination'],
+    // What is left has to be a name.
+    ['\ud83e\udd42\ud83e\udd42', '\ud83e\udd42\ud83e\udd42'],
+    ['Grave Digger', 'Grave Digger'],
+    ['All About That Bass', 'All About That Bass'],
+    ['Speed', 'Speed'],
+  ])
+    assert.equal(bareTitle(upload), song);
+});
+
+test('gluedNames reads a dash without spaces as another name of the song', () => {
+  const names = (title: string) => {
+    const found = gluedNames(title);
+    return found && [found.artist, found.title];
+  };
+  assert.deepEqual(names("MSI-You're no fun anymore"), ['MSI', "You're no fun anymore"]);
+  assert.deepEqual(names('Пошлая Молли-Контракт'), ['Пошлая Молли', 'Контракт']);
+  for (const title of ['Ту-лу-ла', 'ECHO', 'F-16', '777-666', 'Crusher-P'])
+    assert.equal(names(title), null);
 });

@@ -1,4 +1,3 @@
-import { fetch } from '@tauri-apps/plugin-http';
 import { fetchWithTimeout } from './api-client';
 import { type LyricLine, type LyricsResult, parseLRC, WORDLESS } from './lyrics';
 import { usualLength, type Version } from './lyrics-agree';
@@ -16,6 +15,13 @@ import type { Wanted } from './song-hits';
 import { isRepaced } from './track-variants';
 
 const BASE = 'https://lrclib.net/api';
+
+const get = (path: string) =>
+  fetchWithTimeout(
+    `${BASE}/${path}`,
+    { headers: { 'Lrclib-Client': 'SoundCloud-Mod/1.3' }, connectTimeout: 5000 },
+    12_000,
+  );
 
 interface LrclibTrack {
   id: number;
@@ -53,11 +59,7 @@ export async function lrclibGet(
     if (durationSec != null && durationSec > 0) {
       params.set('duration', String(Math.round(durationSec)));
     }
-    const res = await fetch(`${BASE}/get?${params}`, {
-      method: 'GET',
-      headers: { 'Lrclib-Client': 'SoundCloud-Mod/1.3' },
-      connectTimeout: 5000,
-    });
+    const res = await get(`get?${params}`);
     if (!res.ok) return null;
     const data = (await res.json()) as LrclibTrack;
     // One entry can be marked by mistake: the others of the song have the last word.
@@ -70,11 +72,7 @@ export async function lrclibGet(
 
 /** Rejects when the server gives no answer: that says nothing about the song. */
 async function request(params: Record<string, string>): Promise<LrclibTrack[]> {
-  const res = await fetchWithTimeout(
-    `${BASE}/search?${new URLSearchParams(params)}`,
-    { headers: { 'Lrclib-Client': 'SoundCloud-Mod/1.3' }, connectTimeout: 5000 },
-    12_000,
-  );
+  const res = await get(`search?${new URLSearchParams(params)}`);
   if (!res.ok) throw new Error(`lrclib answered ${res.status}`);
   // Anyone can add a text there: one entry without names must not end the whole search.
   return ((await res.json()) as LrclibTrack[]).filter((hit) => hit.trackName && hit.artistName);

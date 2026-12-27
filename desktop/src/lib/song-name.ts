@@ -3,6 +3,8 @@
  * "Song - Artist SLOWED", name everybody who sings, and add "(Official Video)" for the search.
  */
 
+import { withoutPace } from './track-variants.ts';
+
 export interface SongName {
   title: string;
   /** Who sings according to the title; null when the title does not say. */
@@ -142,6 +144,35 @@ export function readSong(raw: string, names: string[], sure: boolean): SongName 
       return { title: title.slice(at + 1).trim(), artist: title.slice(0, at).trim() };
   }
   return { title, artist };
+}
+
+/**
+ * A title without what uploads add to it and no server knows: "(2000 лет войны)", "[Radio Edit]",
+ * "<grave + speed>", "| Viral Phonk", little pictures, "slowed + reverb". Brackets at the beginning
+ * belong to the song: "(Keep Feeling) Fascination".
+ */
+export function bareTitle(title: string): string {
+  let bare = title
+    .split(/\s[|┃]+\s|┃/)[0]
+    .replace(/[\p{Extended_Pictographic}\p{So}\p{Cf}\p{Co}]|\u20e3|\ufe0e|\ufe0f/gu, ' ')
+    .replace(/<[^<>]*>|\{[^{}]*\}|「[^「」]*」|《[^《》]*》/g, ' ');
+  for (let i = 0; i < 3; i++) {
+    const less = bare.replace(/\s*[([（【][^)\]）】]{0,60}[)\]）】]\s*$/, '').trim();
+    if (!less) break;
+    bare = less;
+  }
+  bare = withoutPace(bare.trim()).replace(/\s+/g, ' ');
+  return /[\p{L}\p{N}]/u.test(bare) ? bare : title.trim();
+}
+
+/**
+ * "Artist-Song" with nothing around the dash. It may be one word as well ("Blink-182"), so this is
+ * only another name to look the song up by.
+ */
+export function gluedNames(title: string): { artist: string; title: string } | null {
+  const [artist, song, ...more] = title.split(GLUED).map((part) => part.trim());
+  const isName = (part = '') => (part.match(/\p{L}/gu)?.length ?? 0) > 1;
+  return isName(artist) && isName(song) && !more.length ? { artist, title: song } : null;
 }
 
 /** Several performers are named: a single known name would hide the others. */
