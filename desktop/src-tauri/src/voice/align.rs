@@ -92,6 +92,10 @@ impl Spelled {
         self.words.len()
     }
 
+    pub fn letters(&self) -> usize {
+        self.words.iter().map(|word| word.signs.len()).sum()
+    }
+
     /// Whether a state may follow the one before the previous: two different signs need no blank
     /// between them.
     fn may_skip(&self, state: usize) -> bool {
@@ -110,6 +114,16 @@ impl Spelled {
     /// The likeliest way through the whole text, line by line. A line that was left out, for the
     /// price of `skip`, has no words.
     pub fn align(&self, heard: &Heard, skip: f32) -> Vec<Vec<Word>> {
+        self.align_near(heard, skip, &[])
+    }
+
+    /// The same for lines whose places are known: `near` has the rows each one may be sung in.
+    pub fn align_near(
+        &self,
+        heard: &Heard,
+        skip: f32,
+        near: &[Range<usize>],
+    ) -> Vec<Vec<Word>> {
         let rows = self.words.last().map_or(0, |word| word.line + 1);
         let mut lines = vec![Vec::new(); rows];
         if heard.len() == 0 || rows == 0 {
@@ -121,6 +135,12 @@ impl Spelled {
         // Where a line begins, and the end: here noise may sound, and from here lines may be left out.
         let gates: Vec<usize> = self.begins.iter().map(|&b| 2 * b).chain([count - 1]).collect();
         let skips: Vec<bool> = (0..count).map(|s| self.may_skip(s)).collect();
+        let mut rooms = vec![0..usize::MAX; count];
+        for word in &self.words {
+            if let Some(room) = near.get(word.line) {
+                rooms[2 * word.signs.start + 1..2 * word.signs.end].fill(room.clone());
+            }
+        }
         // The step that led to every state in every row, and for jumps the gate they began at.
         let mut steps = vec![0u8; heard.len() * count];
         let mut jumps = vec![0u16; heard.len() * gates.len()];
@@ -157,8 +177,8 @@ impl Spelled {
                 std::mem::swap(&mut best, &mut next);
             }
             let noise = row.iter().copied().fold(NEVER, f32::max) - NOISE;
-            for (value, &state) in best.iter_mut().zip(&states) {
-                *value += row[state as usize];
+            for ((value, &state), room) in best.iter_mut().zip(&states).zip(&rooms) {
+                *value += if room.contains(&t) { row[state as usize] } else { NEVER };
             }
             for &gate in &gates {
                 best[gate] += noise.max(row[BLANK as usize]) - row[BLANK as usize];
@@ -212,8 +232,10 @@ impl Spelled {
                     best[s] = top;
                 }
             }
+            // Between two lines, and around them, the model hears a space.
+            let quiet = row[BLANK as usize].max(row[SPACE as usize]);
             for (value, &state) in best.iter_mut().zip(&states) {
-                *value += row[state as usize];
+                *value += if state == BLANK { quiet } else { row[state as usize] };
             }
         }
         best.into_iter().fold(f32::NEG_INFINITY, f32::max)
@@ -227,7 +249,7 @@ impl Spelled {
     }
 }
 
-fn likeliest(row: &[f32]) -> (usize, f32) {
+pub fn likeliest(row: &[f32]) -> (usize, f32) {
     let better = |a: (usize, f32), b: (usize, f32)| if b.1 > a.1 { b } else { a };
     row.iter().copied().enumerate().fold((0, NEVER), better)
 }
@@ -236,8 +258,16 @@ fn free(piece: &Heard) -> f32 {
     piece.rows().map(|row| likeliest(row).1).sum()
 }
 
+/// How sure the model is of what it hears in a piece, from 0 to 1. A language it does not know
+/// sounds like a mumble.
+pub fn clear(piece: &Heard) -> f32 {
+    let sung = piece.rows().map(|row| likeliest(row)).filter(|(sign, _)| *sign != BLANK as usize);
+    let (sum, count) = sung.fold((0.0, 0.0), |(sum, count), (_, p)| (sum + p.exp(), count + 1.0));
+    sum / f32::max(count, 1.0)
+}
+
 /// How many letters are heard in a piece without any text.
-fn letters(piece: &Heard) -> usize {
+pub fn letters(piece: &Heard) -> usize {
     let mut before = usize::MAX;
     let mut count = 0;
     for row in piece.rows() {

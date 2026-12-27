@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::align::{spell, telling, Spelled, Word, SKIP};
+use super::align::{clear, letters, spell, telling, Spelled, Word, SKIP};
 use super::helper::{Heard, ROW_SECS};
 
 /// So near to its place a line counts as being there: people time lines by ear.
@@ -16,7 +16,7 @@ const FEW: usize = 8;
 /// Above this cost the song has other words.
 const FOREIGN: f32 = 3.5;
 /// Above this cost a text whose lines are not found either is of another recording.
-const OTHER: f32 = 3.0;
+const OTHER: f32 = 2.25;
 /// Letters a text needs to be compared with others.
 const SHORT: usize = 60;
 /// The model hears where a letter begins; the last one of a word still sounds for about so long.
@@ -29,12 +29,29 @@ const EARLY: f64 = 0.6;
 const LONGEST: f64 = 12.0;
 /// Around its own place a line is hardly ever left out: this is the price.
 const CLOSE_SKIP: f32 = 40.0;
+/// A line is sung no farther from its place than this.
+const ASIDE: f64 = 1.0;
 /// A line that ends this near to the end of what was heard so far may go on after it.
 const CUT_OFF: f64 = 1.0;
 /// A recording hardly ever begins later in the text than this.
 const LATE_START: f64 = 30.0;
 /// Above this a line is sung for sure, wherever it stands in the text.
 const CLEAR: f32 = 0.45;
+/// Above this cost other words are sung in the place of a line, not its own.
+const OTHER_LINE: f32 = 2.8;
+/// Fewer letters than this say nothing about whose words they are.
+const TELLS: usize = 10;
+/// Below this the model does not know the language, or hears nothing distinct.
+const CLEAR_VOICE: f32 = 0.8;
+/// The same for a whole song.
+const CLEAR_SONG: f32 = 0.85;
+/// How much it tells against a line that nobody is heard in its place, and against an echo.
+const QUIET: f32 = 0.5;
+const NO_ECHO: f32 = 0.7;
+/// What it costs to begin or to end leaving out lines: this makes it at least three or four.
+const TURN: f32 = 1.4;
+/// A line that looks like a name and costs more than this only tells who sings next.
+const NAME: f32 = 3.2;
 /// A break at least this long is listened to once more for lines that the text does not have there.
 const SILENCE: f64 = 5.0;
 /// Nothing of the line may be left out.
@@ -170,6 +187,8 @@ fn place(heard: &Heard, lines: &[Line], whole: bool) -> Option<(f64, Vec<Option<
             words.clear();
         }
         let (pace, mut placed) = by_times(lines, &found, secs, whole)?;
+        leave_out(heard, lines, &mut placed);
+        settle(heard, lines, &mut placed);
         listen_closer(heard, lines, &mut placed, whole);
         Some((pace, placed))
     } else if !whole {
@@ -185,6 +204,129 @@ fn place(heard: &Heard, lines: &[Line], whole: bool) -> Option<(f64, Vec<Option<
 fn has_beginning(line: &Line, words: &[Word]) -> bool {
     let before = words.first().map_or("", |word| &line.text[..word.text.start]);
     before.starts_with('(') || !before.chars().any(char::is_alphabetic)
+}
+
+/// Takes out the lines that are not sung in this recording: other words are heard in their places,
+/// or nobody sings there. One line may be sung badly, so only several in a row tell.
+fn leave_out(heard: &Heard, lines: &[Line], placed: &mut [Option<Placed>]) {
+    let mut on: Vec<(usize, f64)> =
+        placed.iter().enumerate().filter_map(|(i, p)| Some((i, p.as_ref()?.by_text))).collect();
+    let row = |secs: f64| (secs / ROW_SECS) as usize;
+    // A voice that is hardly heard anywhere in the song may be singing in the quiet places too, and
+    // so may one in a language that the model does not know.
+    let known = |c: char| !c.is_alphabetic() || c.is_ascii() || is_cyrillic(c);
+    let known =
+        clear(heard) > CLEAR_SONG && on.iter().all(|&(i, _)| lines[i].text.chars().all(known));
+    if known {
+        for (k, &(i, from)) in on.iter().enumerate() {
+            let next = on.get(k + 1).map_or(f64::INFINITY, |next| next.1);
+            let piece = heard.part(row(from), row(next.min(from + LONGEST) - from));
+            if is_name(&lines[i].text) && !is_heard(&lines[i].text, piece) {
+                placed[i] = None;
+            }
+        }
+        on.retain(|&(i, _)| placed[i].is_some());
+    }
+    let text = |k: usize| on.get(k).map_or("", |&(i, _)| lines[i].text.as_str());
+    let quiet = if known { QUIET } else { 0.0 };
+    // For every line: how much better it is out than in.
+    let out: Vec<f32> = on
+        .iter()
+        .enumerate()
+        .map(|(k, &(i, from))| {
+            let next = on.get(k + 1).map_or(f64::INFINITY, |next| next.1);
+            let piece = heard.part(row(from), row(next.min(from + LONGEST) - from));
+            let own = spell([text(k)]);
+            let (sung, written) = (letters(&piece), own.letters());
+            if written == 0 || piece.len() == 0 {
+                return 0.0;
+            }
+            let piece = [piece];
+            if sung * 5 < written {
+                let has_words = placed[i].as_ref().is_some_and(|p| !p.words.is_empty());
+                return match text(k).starts_with('(') {
+                    _ if has_words => -1.0,
+                    true => NO_ECHO,
+                    false => quiet,
+                };
+            }
+            // People are not exact: a neighbour may be sung here in part.
+            let near = spell([k.checked_sub(1).map_or("", text), text(k), text(k + 1)]);
+            let off = (near.cost(&piece) - OTHER_LINE).clamp(-1.0, 1.0);
+            // A number is heard as words.
+            let tells = sung >= TELLS && !text(k).contains(|c: char| c.is_ascii_digit());
+            if off > 0.0 && !(tells && clear(&piece[0]) > CLEAR_VOICE) { 0.0 } else { off }
+        })
+        .collect();
+    // The likeliest way through the two states, in and out.
+    let mut best = [0.0f32, -TURN];
+    let mut from = Vec::with_capacity(out.len());
+    for gain in &out {
+        let stay = [best[0] >= best[1] - TURN, best[1] >= best[0] - TURN];
+        let turned = [best[1] - TURN, best[0] - TURN];
+        best = [
+            if stay[0] { best[0] } else { turned[0] },
+            if stay[1] { best[1] } else { turned[1] } + gain,
+        ];
+        from.push(stay);
+    }
+    let mut state = usize::from(best[1] - TURN > best[0]);
+    for (k, stay) in from.iter().enumerate().rev() {
+        if state == 1 {
+            placed[on[k].0] = None;
+        }
+        if !stay[state] {
+            state = 1 - state;
+        }
+    }
+}
+
+/// Whether a name is among the sounds of its place.
+fn is_heard(name: &str, piece: Heard) -> bool {
+    let own = spell([name]);
+    let is_silent = letters(&piece) * 5 < own.letters();
+    let is_clear = clear(&piece) > CLEAR_VOICE;
+    !is_silent && !(is_clear && own.cost(&[piece]) > NAME)
+}
+
+/// "Travie McCoy": some texts name the singer in a line of its own, as if it were sung.
+fn is_name(line: &str) -> bool {
+    let words: Vec<&str> = line.split_whitespace().collect();
+    (2..=4).contains(&words.len())
+        && words.iter().all(|word| {
+            word.starts_with(char::is_uppercase)
+                && word.chars().all(|c| c.is_alphabetic() || "'’.-".contains(c))
+        })
+}
+
+fn is_cyrillic(c: char) -> bool {
+    ('\u{400}'..='\u{4ff}').contains(&c)
+}
+
+/// Finds the words of all lines anew, each only around its place: far from it the same words are
+/// sung in another line.
+fn settle(heard: &Heard, lines: &[Line], placed: &mut [Option<Placed>]) {
+    let on: Vec<(usize, f64)> =
+        placed.iter().enumerate().filter_map(|(i, p)| Some((i, p.as_ref()?.by_text))).collect();
+    let row = |secs: f64| (secs.max(0.0) / ROW_SECS) as usize;
+    let near: Vec<_> = on
+        .iter()
+        .enumerate()
+        .map(|(k, &(_, at))| {
+            let next = on.get(k + 1).map_or(f64::INFINITY, |next| next.1);
+            row(at - ASIDE)..row(next.min(at + LONGEST) + ASIDE)
+        })
+        .collect();
+    let text = spell(on.iter().map(|&(i, _)| lines[i].text.as_str()));
+    let found = text.align_near(heard, CLOSE_SKIP, &near);
+    for (&(i, by_text), words) in on.iter().zip(found) {
+        let words = if has_beginning(&lines[i], &words) { words } else { vec![] };
+        placed[i] = Some(if words.is_empty() {
+            Placed { time: by_text, by_text, words: vec![] }
+        } else {
+            Placed { by_text, ..heard_line(&lines[i], &words) }
+        });
+    }
 }
 
 /// Looks once more for the lines that were not heard, now that their places are known: there is no
@@ -571,6 +713,49 @@ mod tests {
         assert_eq!(find(&heard, &texts).map(|place| place.text), Some(1));
         assert!(find(&heard, &texts[..1]).is_none());
         assert!(find(&song(&foreign, 0), &texts[1..]).is_none());
+    }
+
+    /// Which lines are shown when those after `from` are sung as `heard`.
+    fn lines_on(from: usize, heard: &[&str]) -> Vec<bool> {
+        let long: Vec<&str> = TEXT.iter().cycle().take(36).copied().collect();
+        let mut other = long.clone();
+        other[from..from + heard.len()].copy_from_slice(heard);
+        let place = find(&song(&other, 25), &[timed(&long, 1.0, 0.0)]).unwrap();
+        place.lines.iter().map(Option::is_some).collect()
+    }
+
+    #[test]
+    fn a_verse_that_is_not_in_this_recording_is_left_out() {
+        let foreign = [
+            "корабли уходят в море",
+            "чайки кричат им вслед",
+            "якорь лежит на дне",
+            "волны шумят всю ночь",
+            "парус белеет вдали",
+        ];
+        let on = lines_on(12, &foreign);
+        assert_eq!(on, (0..36).map(|i| !(12..17).contains(&i)).collect::<Vec<_>>());
+        // Nobody sings there at all.
+        assert_eq!(lines_on(12, &[""; 6]).iter().filter(|on| !**on).count(), 6);
+        // One line may be sung or heard badly.
+        assert!(lines_on(12, &foreign[..1]).iter().all(|on| *on));
+        assert!(lines_on(12, &[""]).iter().all(|on| *on));
+    }
+
+    #[test]
+    fn the_name_of_a_singer_is_not_a_line() {
+        // One stands where the next line is sung, the other in silence, the third is sung.
+        let mut text: Vec<&str> = TEXT.iter().cycle().take(24).copied().collect();
+        text[8] = "Нина Лесная";
+        text[15] = "Иван Дубов";
+        text[20] = "Анна Речная";
+        let mut heard = text.clone();
+        heard[8] = "корабли уходят в море";
+        heard[15] = "";
+        heard[20] = "анна речная";
+        let place = find(&song(&heard, 25), &[timed(&text, 1.0, 0.0)]).unwrap();
+        let out: Vec<usize> = (0..24).filter(|&i| place.lines[i].is_none()).collect();
+        assert_eq!(out, [8, 15]);
     }
 
     #[test]
