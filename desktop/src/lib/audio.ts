@@ -914,17 +914,24 @@ function afterLoad(track: Track, gen: number, rises: boolean, goOnFrom: number) 
 }
 
 async function hydrateTrackMetadata(track: Track, gen: number) {
+  const playing = () => gen === loadGen && currentUrn === track.urn;
+  // The upload itself mostly tells enough to find a cover, and the server can take seconds.
+  let early: string | null = null;
+  const search = findMissingArtwork(track).then((cover) => {
+    early = cover;
+    if (cover && playing()) commitTrackMetadata({ ...track, artwork_url: cover });
+  });
+
   let nextTrack = await fetchFreshTrackMetadata(track);
-  if (gen !== loadGen || currentUrn !== track.urn) return;
+  if (!playing()) return;
 
   nextTrack = await resolveTrackMetadata(nextTrack);
-  if (gen !== loadGen || currentUrn !== track.urn) return;
-  commitTrackMetadata(nextTrack);
-
-  const cover = await findMissingArtwork(nextTrack);
-  if (cover && gen === loadGen && currentUrn === track.urn) {
+  if (!playing()) return;
+  commitTrackMetadata({ ...nextTrack, artwork_url: nextTrack.artwork_url ?? early });
+  await search;
+  const cover = early ?? (await findMissingArtwork(nextTrack));
+  if (cover && !nextTrack.artwork_url && playing())
     commitTrackMetadata({ ...nextTrack, artwork_url: cover });
-  }
 }
 
 function handleTrackEnd(broke = false) {
@@ -1441,6 +1448,8 @@ export function preloadQueue() {
   }
 
   if (upcomingTracks.length > 0) {
+    // Asked again when they play, and then the answer is here.
+    for (const track of upcomingTracks) void findMissingArtwork(track);
     invoke('track_preload', { entries: upcomingTracks.map(preloadEntry) })
       .then(() => {
         // Refresh reactive cache badge set after preloading upcoming queue entries.

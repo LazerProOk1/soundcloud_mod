@@ -1,38 +1,42 @@
 import { fetch } from '@tauri-apps/plugin-http';
 import { useAppStatusStore } from '../stores/app-status';
 import type { Track } from '../stores/player';
-import { pickByDuration } from './lyrics-pick';
-import { getArtistDisplay, getSong } from './track-display';
-
-interface ItunesSong {
-  trackTimeMillis?: number;
-  artworkUrl100?: string;
-}
+import { type CatalogSong, coverOf } from './cover-pick';
+import { getArtistDisplay, getSong, isArtistKnown } from './track-display';
 
 // ponytail: in-memory only, so a missing cover is looked up again after a restart.
-const found = new Map<string, string | null>();
+const asked = new Map<string, Promise<CatalogSong[]>>();
 
-/** A cover from the Apple Music catalogue for a track uploaded without one, or null.
- *  Only a song whose length is within 10 s counts, so a different song is not shown. */
+/** What the Apple Music catalogue has under these names. */
+function search(term: string): Promise<CatalogSong[]> {
+  const known = asked.get(term);
+  if (known) return known;
+  const answer = fetch(
+    `https://itunes.apple.com/search?entity=song&limit=10&term=${encodeURIComponent(term)}`,
+    { method: 'GET', connectTimeout: 5000 },
+  ).then(async (res) => {
+    if (!res.ok) throw new Error(`the catalogue answered ${res.status}`);
+    return ((await res.json()) as { results: CatalogSong[] }).results;
+  });
+  asked.set(term, answer);
+  answer.catch(() => asked.delete(term));
+  return answer;
+}
+
+/** A cover from the Apple Music catalogue for a track uploaded without one, or null. */
 export async function findMissingArtwork(track: Track): Promise<string | null> {
   if (track.artwork_url || useAppStatusStore.getState().offlineBypass) return null;
-  if (found.has(track.urn)) return found.get(track.urn) ?? null;
   const { artist, title } = getSong(track);
-  const term = `${artist ?? getArtistDisplay(track).primary} ${title}`;
+  const names = {
+    title,
+    artist: artist ?? getArtistDisplay(track).primary,
+    seconds: track.duration / 1000,
+  };
   try {
-    const res = await fetch(
-      `https://itunes.apple.com/search?entity=song&limit=10&term=${encodeURIComponent(term)}`,
-      { method: 'GET', connectTimeout: 5000 },
-    );
-    if (!res.ok) return null;
-    const { results } = (await res.json()) as { results: ItunesSong[] };
-    const songs = results
-      .filter((r) => r.artworkUrl100)
-      .map((r) => ({ ...r, duration: (r.trackTimeMillis ?? 0) / 1000, syncedLyrics: '' }));
-    const hit = pickByDuration(songs, track.duration / 1000, 10, false);
-    const url = hit?.artworkUrl100?.replace('100x100bb', '600x600bb') ?? null;
-    found.set(track.urn, url);
-    return url;
+    const cover = coverOf(names, await search(`${names.artist} ${title}`));
+    // Whoever uploaded the song may have nothing to do with it, and then nothing is found.
+    if (cover || isArtistKnown(track)) return cover;
+    return coverOf({ ...names, artist: undefined }, await search(title));
   } catch {
     return null;
   }

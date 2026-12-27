@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { coverOf } from '../cover-pick.ts';
+
+const song = (artistName: string, trackName: string, seconds: number) => ({
+  artistName,
+  trackName,
+  trackTimeMillis: seconds * 1000,
+  artworkUrl100: `${artistName}/${trackName}/100x100bb.jpg`,
+});
+
+test('a cut of a song has the cover of the song', () => {
+  const found = [
+    song('Music Flow', 'Dai Dai - Shakira', 170),
+    song('Shakira & Burna', 'Dai Dai', 223),
+  ];
+  const asked = { artist: 'Shakira', title: 'DAI DAI', seconds: 139.7 };
+  assert.equal(coverOf(asked, found), 'Shakira & Burna/Dai Dai/600x600bb.jpg');
+  assert.equal(coverOf({ ...asked, artist: 'Somebody' }, found), null);
+});
+
+test('a song nobody knows the artist of is told by its title and its length', () => {
+  const found = [
+    song('Arsenium', 'Porque Te Amo', 198),
+    song('Sati Kazanova & Arsenium', 'До рассвета', 197),
+  ];
+  const asked = { title: 'Сати Казанова И Arsenium До Рассвета', seconds: 198.3 };
+  assert.equal(coverOf(asked, found), 'Sati Kazanova & Arsenium/До рассвета/600x600bb.jpg');
+  assert.equal(coverOf(asked, found.slice(0, 1)), null);
+});
