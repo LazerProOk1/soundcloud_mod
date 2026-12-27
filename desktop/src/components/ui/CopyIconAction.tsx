@@ -1,56 +1,49 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, LinkIcon } from '../../lib/icons';
 import { cleanPermalink } from '../../lib/permalink';
+import { IceIcon } from './IceIcon';
+import { useBurst } from './useBurst';
 
-const VARIANT = {
-  /** Action rail: rounded square with a soft hover. */
-  rail: {
-    base: 'inline-flex items-center justify-center w-10 h-10 rounded-xl transition-all duration-200 ease-[var(--ease-apple)] cursor-pointer',
-    copied: 'text-emerald-400 bg-emerald-500/12',
-    idle: 'ui-icon text-white/60 hover:text-white/95',
-  },
-  /** Round icon in a row of other round buttons (same 22 px icons as its neighbours). */
-  round: {
-    base: 'w-10 h-10 rounded-full flex items-center justify-center cursor-pointer transition-colors',
-    copied: 'text-emerald-400',
-    idle: 'text-white/60 hover:text-white',
-  },
-} as const;
+const COPIED_MS = 1600;
+
+/** The size of the icon is that of its neighbours: large ones in the head of a page, or small ones. */
+const SIZE = { round: 22, quiet: 18 };
 
 /** "Copy link" icon (link without utm tags). Hidden when there is no link. */
 export const CopyIconAction = React.memo(function CopyIconAction({
   url,
-  variant = 'rail',
+  variant,
 }: {
   url: string | undefined;
-  variant?: keyof typeof VARIANT;
+  variant: keyof typeof SIZE;
 }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
-
-  const handleCopy = () => {
-    if (!url) return;
-    navigator.clipboard.writeText(cleanPermalink(url));
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1600);
-  };
+  const button = useRef<HTMLButtonElement>(null);
+  useBurst(button, copied);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(setCopied, COPIED_MS, false);
+    return () => clearTimeout(timer);
+  }, [copied]);
 
   if (!url) return null;
 
-  const v = VARIANT[variant];
-  const iconSize = variant === 'round' ? 22 : 16;
   const label = copied ? t('auth.copied') : t('auth.copyLink');
-
   return (
     <button
+      ref={button}
       type="button"
-      onClick={handleCopy}
+      onClick={() => {
+        void navigator.clipboard.writeText(cleanPermalink(url)).then(() => setCopied(true));
+      }}
       title={label}
       aria-label={label}
-      className={`${v.base} ${copied ? v.copied : v.idle}`}
+      className={`ui-icon flex h-10 w-10 items-center justify-center rounded-full cursor-pointer ${
+        copied ? 'text-white' : 'text-white/60 hover:text-white'
+      }`}
     >
-      {copied ? <Check size={iconSize} /> : <LinkIcon size={iconSize} />}
+      <IceIcon name={copied ? 'check' : 'link'} size={SIZE[variant]} />
     </button>
   );
 });

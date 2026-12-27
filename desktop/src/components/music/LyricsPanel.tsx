@@ -46,6 +46,7 @@ import {
   VolumeSlider,
 } from '../layout/NowPlayingBar';
 import { Button } from '../ui/Button';
+import { CopyIconAction } from '../ui/CopyIconAction';
 import { IceIcon } from '../ui/IceIcon';
 import { Segmented } from '../ui/Segmented';
 import { Sleeve } from '../ui/Sleeve';
@@ -129,6 +130,7 @@ const QuietRow = React.memo(({ track }: { track: Track }) => {
       >
         <ExternalLink size={18} />
       </button>
+      <CopyIconAction key={track.urn} url={track.permalink_url} variant="quiet" />
       <TuningBtn />
       <span className="flex-1" />
       <ControlVolumeBtn size="sm" />
