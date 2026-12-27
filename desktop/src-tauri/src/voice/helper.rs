@@ -29,10 +29,58 @@ const AROUND: usize = CORE / 8;
 const LEAST: usize = 800;
 const TIMEOUT: Duration = Duration::from_secs(300);
 
+/// The model writes an English word among Russian ones in Russian letters, or in both at once
+/// ("runнin", "hurт"): letters of the two that sound alike.
+const ALIKE: [(char, &str); 25] = [
+    ('a', "аэ"),
+    ('b', "б"),
+    ('c', "ксц"),
+    ('d', "д"),
+    ('e', "еэи"),
+    ('f', "ф"),
+    ('g', "гж"),
+    ('h', "х"),
+    ('i', "ийа"),
+    ('j', "жд"),
+    ('k', "к"),
+    ('l', "л"),
+    ('m', "м"),
+    ('n', "н"),
+    ('o', "оа"),
+    ('p', "п"),
+    ('q', "к"),
+    ('r', "р"),
+    ('s', "сз"),
+    ('t', "т"),
+    ('u', "уаю"),
+    ('v', "в"),
+    ('w', "ву"),
+    ('y', "йиу"),
+    ('z', "з"),
+];
+/// What it costs to read a letter as one of the other alphabet.
+const ACCENT: f32 = 0.3;
+
 /// How likely every sign is in every row, as logarithms.
 pub struct Heard(Vec<f32>);
 
 impl Heard {
+    fn new(mut rows: Vec<f32>) -> Self {
+        let place = |c: char| LETTERS.chars().position(|l| l == c);
+        let alike: Vec<(usize, usize)> = ALIKE
+            .iter()
+            .flat_map(|(a, others)| others.chars().filter_map(|b| Some((place(*a)?, place(b)?))))
+            .collect();
+        for row in rows.as_chunks_mut::<SIGNS>().0 {
+            let own = *row;
+            for &(a, b) in &alike {
+                row[a] = row[a].max(own[b] - ACCENT);
+                row[b] = row[b].max(own[a] - ACCENT);
+            }
+        }
+        Heard(rows)
+    }
+
     pub fn rows(&self) -> std::slice::Iter<'_, [f32; SIGNS]> {
         self.0.as_chunks().0.iter()
     }
@@ -48,8 +96,8 @@ impl Heard {
     }
 
     #[cfg(test)]
-    pub fn new(rows: Vec<f32>) -> Self {
-        Heard(rows)
+    pub fn from_rows(rows: Vec<f32>) -> Self {
+        Heard::new(rows)
     }
 }
 
@@ -110,10 +158,10 @@ fn listen(dir: &Path, song: Option<&Path>) -> Result<Vec<f32>, String> {
 }
 
 fn load(env: &ort::environment::Environment, model: &Path) -> ort::Result<Session> {
-    // A computer with few cores keeps half of them for the player.
+    // Half of the cores stay for the player and everything else.
     let cores = std::thread::available_parallelism().map_or(1, |n| n.get() / 2);
     Session::builder(env)?
-        .with_intra_threads(cores.clamp(1, 2))?
+        .with_intra_threads(cores.clamp(1, 4))?
         // Each of these gives up a little speed for a lot of memory.
         .with_memory_pattern(false)?
         .with_config_entry("session.disable_prepacking", "1")?
@@ -166,7 +214,7 @@ fn read_answer(bytes: &[u8]) -> Option<Heard> {
     if rows.len() != u32::from_le_bytes(*size) as usize || rows.is_empty() {
         return None;
     }
-    Some(Heard(rows.as_chunks().0.iter().map(|&number| f32::from_le_bytes(number)).collect()))
+    Some(Heard::new(rows.as_chunks().0.iter().map(|&number| f32::from_le_bytes(number)).collect()))
 }
 
 #[cfg(test)]

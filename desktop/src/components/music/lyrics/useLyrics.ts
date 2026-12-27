@@ -88,7 +88,7 @@ export function useLyrics(track: Track) {
     retry: 1,
   });
 
-  const { text: data, listening } = useVoicedLyrics(track, found);
+  const { text: data, listening, still } = useVoicedLyrics(track, found);
   const { lines: synced, shift, pace } = useFittedLyrics(track, data);
   const source: LyricsSource = data?.source ?? 'none';
   const setPlace = (place: LyricsFit | undefined) => {
@@ -184,6 +184,8 @@ export function useLyrics(track: Track) {
     loading: isLoading,
     /** A text with better times is still being looked for. */
     improving: improving || listening,
+    /** Where the lines belong is not known yet, but will be in a moment. */
+    still,
     synced,
     plain,
     source,

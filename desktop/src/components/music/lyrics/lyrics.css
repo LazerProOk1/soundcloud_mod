@@ -76,8 +76,9 @@
 .lyrics-paused .lyric-line[data-state="active"] {
   --sung: 0.85;
 }
-/* Reading ahead by hand: every line has to be legible. */
+/* Reading ahead by hand, or before the first line is known: every line has to be legible. */
 .lyrics-scroll.is-browsed .lyric-line,
+.lyrics-scroll[data-still] .lyric-line,
 .lyric-line:hover {
   filter: none;
   opacity: 1;

@@ -86,7 +86,7 @@ const Words = React.memo(function Words({ track, whole }: { track: Track; whole:
   if (lyrics.synced)
     return (
       <div className={whole ? 'mini-text' : 'mini-line'}>
-        <SyncedLyrics lines={lyrics.synced} byWord />
+        <SyncedLyrics lines={lyrics.synced} byWord still={lyrics.still} />
       </div>
     );
   if (whole && lyrics.plain)

@@ -14,6 +14,7 @@ import { getCurrentTime, getDuration, handlePrev, seek } from '../../lib/audio';
 import { getWallpaperUrl } from '../../lib/cache';
 import { landCover, watchCovers } from '../../lib/cover-flight';
 import { tiltCovers } from '../../lib/cover-tilt';
+import { useVoiceAhead } from '../../lib/lyrics-voice';
 import { enterPage } from '../../lib/page-motion';
 import { isMac } from '../../lib/platform';
 import { useLyricsPrefetch } from '../../lib/useLyricsPrefetch';
@@ -195,6 +196,7 @@ const WIDE_PAGES = ['/home', '/settings'];
 export const AppShell = React.memo(() => {
   const mainRef = useRef<HTMLElement>(null);
   useLyricsPrefetch();
+  useVoiceAhead();
 
   const [queueOpen, setQueueOpen] = useState(false);
   const [kbOpen, setKbOpen] = useState(false);

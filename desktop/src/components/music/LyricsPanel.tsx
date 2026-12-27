@@ -487,6 +487,7 @@ const LyricsPane = React.memo(({ track, lyrics }: { track: Track; lyrics: Lyrics
           <SyncedLyrics
             lines={lyrics.synced}
             byWord={wordMode}
+            still={lyrics.still}
             onPick={lyrics.marks ? lyrics.markShown : undefined}
             next={lyrics.nextAt}
           />

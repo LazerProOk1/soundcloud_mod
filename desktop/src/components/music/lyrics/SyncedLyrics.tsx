@@ -199,14 +199,11 @@ class SungLine {
 const Part = ({ part }: { part: LyricPart }) =>
   part.words.length ? (
     <span className="lyric-part">
-      {part.words.map((word) => (
-        <React.Fragment key={word.start}>
+      {part.words.map((word, w) => (
+        <React.Fragment key={w}>
           <span className="lyric-w">
-            {word.cells.map((cell) => (
-              <span
-                key={cell.start}
-                className={word.held ? 'lyric-segment lyric-letter' : 'lyric-segment'}
-              >
+            {word.cells.map((cell, i) => (
+              <span key={i} className={word.held ? 'lyric-segment lyric-letter' : 'lyric-segment'}>
                 {cell.text}
               </span>
             ))}
@@ -230,11 +227,14 @@ const LYRIC_SCALE: Record<LyricsSize, number> = { s: 0.8, m: 1, l: 1.22 };
 export const SyncedLyrics = React.memo(function SyncedLyrics({
   lines,
   byWord,
+  still = false,
   onPick,
   next,
 }: {
   lines: LyricLine[];
   byWord: boolean;
+  /** Where the lines belong is not known yet: none lights up. */
+  still?: boolean;
   /** Given while the listener shows which line is being sung; a click then does not seek. */
   onPick?: (time: number) => void;
   /** When the line they wait for comes. */
@@ -245,6 +245,8 @@ export const SyncedLyrics = React.memo(function SyncedLyrics({
   const picking = !!onPick;
   const pickingRef = useRef(picking);
   pickingRef.current = picking;
+  const stillRef = useRef(still);
+  stillRef.current = still;
   const containerRef = useRef<HTMLDivElement>(null);
   const manualScrollRef = useRef(false);
   const syncRef = useRef<((jump?: boolean) => void) | null>(null);
@@ -390,12 +392,17 @@ export const SyncedLyrics = React.memo(function SyncedLyrics({
       const early = itemAt(t + LEAD_SECS);
       // Do not anticipate a source-timed syllable or cut off the end of one.
       const now = itemAt(t);
-      const idx = items[early]?.timed || items[now]?.timed ? now : early;
+      const near = items[early]?.timed || items[now]?.timed ? now : early;
+      const idx = stillRef.current ? -1 : near;
       if (idx !== active || jump) setActive(idx, jump);
       paint(t, jump);
     };
     syncRef.current = sync;
     sync(true);
+    if (stillRef.current) {
+      const near = lineEls[itemAt(getCurrentTime())];
+      if (near) bringUp(near);
+    }
 
     // Position ticks keep it right while paused/seeking; rAF makes the light, the words
     // and the gap dots move smoothly while playing.
@@ -451,6 +458,9 @@ export const SyncedLyrics = React.memo(function SyncedLyrics({
     if (!picking) syncRef.current?.(true);
   }, [picking]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the voice said nothing about the lines
+  useEffect(() => syncRef.current?.(), [still]);
+
   // The line to wait for stands where the sung one would.
   const awaited = items.find((item) => next !== undefined && Math.abs(item.time - next) < 0.01);
   useEffect(() => {
@@ -479,6 +489,7 @@ export const SyncedLyrics = React.memo(function SyncedLyrics({
       data-sharp={soft ? undefined : ''}
       data-duet={duet || undefined}
       data-picking={picking || undefined}
+      data-still={still || undefined}
     >
       {items.map((item) =>
         item.gap ? (

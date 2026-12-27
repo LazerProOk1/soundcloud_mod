@@ -279,6 +279,7 @@ pub fn run() {
             voice::voice_files,
             voice::voice_install,
             voice::voice_remove,
+            voice::voice_hear,
             voice::voice_place_lyrics,
             audio::audio_set_analyser,
             audio::audio_set_playback_rate,

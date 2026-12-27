@@ -12,7 +12,7 @@ const BLANK: u8 = SIGNS as u8 - 1;
 /// the words would be left for noise.
 const NOISE: f32 = 1.5;
 /// A line nobody sings may be left out, for this price.
-const SKIP: f32 = 10.0;
+pub const SKIP: f32 = 10.0;
 const NEVER: f32 = -1e9;
 
 /// A word of the text and where it was heard.
@@ -32,7 +32,7 @@ pub struct Word {
 pub struct Spelled {
     signs: Vec<u8>,
     words: Vec<Spelling>,
-    /// Where lines begin, in signs.
+    /// Where the parts that may be left out begin, in signs: lines, and what is in brackets.
     begins: Vec<usize>,
 }
 
@@ -56,6 +56,10 @@ pub fn spell<'a>(lines: impl IntoIterator<Item = &'a str>) -> Spelled {
     for (row, line) in lines.into_iter().enumerate() {
         let mut begun = false;
         for part in line.split_whitespace() {
+            // An echo or a shout behind the line is often too quiet to be heard.
+            if part.starts_with('(') {
+                begun = false;
+            }
             let signs: Vec<u8> =
                 part.chars().flat_map(char::to_lowercase).filter_map(sign).collect();
             // Quotation marks around a word are not sung.
@@ -75,6 +79,9 @@ pub fn spell<'a>(lines: impl IntoIterator<Item = &'a str>) -> Spelled {
                 text: from..from + part.len(),
                 signs: start..text.signs.len(),
             });
+            if part.ends_with(')') {
+                begun = false;
+            }
         }
     }
     text
@@ -100,8 +107,9 @@ impl Spelled {
         states
     }
 
-    /// The likeliest way through the whole text, line by line. A line that was left out has no words.
-    pub fn align(&self, heard: &Heard) -> Vec<Vec<Word>> {
+    /// The likeliest way through the whole text, line by line. A line that was left out, for the
+    /// price of `skip`, has no words.
+    pub fn align(&self, heard: &Heard, skip: f32) -> Vec<Vec<Word>> {
         let rows = self.words.last().map_or(0, |word| word.line + 1);
         let mut lines = vec![Vec::new(); rows];
         if heard.len() == 0 || rows == 0 {
@@ -119,7 +127,7 @@ impl Spelled {
         let mut best = vec![NEVER; count];
         let mut next = vec![NEVER; count];
         for (i, &gate) in gates.iter().enumerate() {
-            best[gate] = if i == 0 { 0.0 } else { -SKIP };
+            best[gate] = if i == 0 { 0.0 } else { -skip };
         }
         for (t, row) in heard.rows().enumerate() {
             let steps = &mut steps[t * count..][..count];
@@ -137,8 +145,8 @@ impl Spelled {
                 let mut top = (NEVER, 0);
                 for (i, &gate) in gates.iter().enumerate() {
                     let own = next[gate];
-                    if top.0 - SKIP > own {
-                        next[gate] = top.0 - SKIP;
+                    if top.0 - skip > own {
+                        next[gate] = top.0 - skip;
                         steps[gate] = JUMP;
                         jumps[t * gates.len() + i] = top.1;
                     }
@@ -157,7 +165,7 @@ impl Spelled {
             }
         }
         let last = gates.len() - 1;
-        let end = |i: usize| best[gates[i]] - if i == last { 0.0 } else { SKIP };
+        let end = |i: usize| best[gates[i]] - if i == last { 0.0 } else { skip };
         let mut state = gates[(0..=last).max_by(|&a, &b| end(a).total_cmp(&end(b))).unwrap_or(last)];
         // The first and the last row of every sign, and how likely it is at its best.
         let mut spans: Vec<Option<(usize, usize, f32)>> = vec![None; self.signs.len()];
@@ -278,7 +286,7 @@ pub mod tests {
                 c => row(sign(c).unwrap() as usize),
             }
         }
-        Heard::new(rows)
+        Heard::from_rows(rows)
     }
 
     fn starts(lines: &[Vec<Word>]) -> Vec<Vec<usize>> {
@@ -289,7 +297,7 @@ pub mod tests {
     #[test]
     fn words_are_found_where_they_sound() {
         let text = spell(["Тёплый дом", "", "it's Late"]);
-        let found = text.align(&sung("...теплый.. дом......it's...late.."));
+        let found = text.align(&sung("...теплый.. дом......it's...late.."), SKIP);
         assert_eq!(starts(&found), [vec![3, 12], vec![], vec![21, 28]]);
         assert_eq!((found[2][1].text.clone(), found[2][0].text.clone()), (5..9, 0..4));
         assert!((found[0][0].end - 9.0 * ROW_SECS).abs() < 1e-9);
@@ -299,14 +307,28 @@ pub mod tests {
     #[test]
     fn a_line_nobody_sings_is_left_out() {
         let text = spell(["тихо падает снег", "никто не поет эту строку", "белый на крыше"]);
-        let found = text.align(&sung("..тихо падает снег...белый на крыше.."));
+        let found = text.align(&sung("..тихо падает снег...белый на крыше.."), SKIP);
         assert_eq!(found.iter().map(Vec::len).collect::<Vec<_>>(), [3, 0, 3]);
         assert_eq!(starts(&found)[2], [21, 27, 30]);
     }
 
     #[test]
+    fn an_echo_nobody_hears_does_not_take_its_line_away() {
+        let text = spell(["(эй, да) тихо падает", "снег (он падает, ай) идет"]);
+        let found = text.align(&sung("..тихо падает...снег..идет.."), SKIP);
+        assert_eq!(starts(&found), [[2, 7], [16, 22]]);
+    }
+
+    #[test]
+    fn a_word_is_known_in_the_letters_of_the_other_alphabet() {
+        let found = spell(["Ridin' это party"]).align(&sung("..риdiн.это..парти."), SKIP);
+        assert_eq!(starts(&found), [[2, 8, 13]]);
+        assert!(found[0].iter().all(|word| word.sure > 0.6));
+    }
+
+    #[test]
     fn twice_the_same_letter_needs_a_pause() {
-        let found = spell(["анна"]).align(&sung(".ан.на."));
+        let found = spell(["анна"]).align(&sung(".ан.на."), SKIP);
         assert_eq!(starts(&found), [[1]]);
         assert!(found[0][0].sure > 0.9);
     }
@@ -324,6 +346,6 @@ pub mod tests {
     fn a_text_without_letters_of_the_model_has_no_words() {
         let text = spell(["東京", "♪ — !"]);
         assert_eq!(text.words(), 0);
-        assert!(text.align(&sung("....")).is_empty());
+        assert!(text.align(&sung("...."), SKIP).is_empty());
     }
 }

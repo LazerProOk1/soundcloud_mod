@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::align::{spell, telling, Word};
+use super::align::{spell, telling, Word, SKIP};
 use super::helper::{Heard, ROW_SECS};
 
 /// So near to its place a line counts as being there: people time lines by ear.
@@ -15,12 +15,24 @@ const CUT: u32 = 4;
 const FEW: usize = 8;
 /// Above this cost the song has other words.
 const FOREIGN: f32 = 3.5;
+/// Above this cost a text whose lines are not found either is of another recording.
+const OTHER: f32 = 3.0;
 /// Letters a text needs to be compared with others.
 const SHORT: usize = 60;
 /// The model hears where a letter begins; the last one of a word still sounds for about so long.
 const RINGS: f64 = 0.25;
 /// Seconds a line nobody heard stands before the first or after the last one.
 const PAUSE: f64 = 3.0;
+/// A line that was not heard may begin this much before the time it should have.
+const EARLY: f64 = 0.6;
+/// No line lasts longer.
+const LONGEST: f64 = 12.0;
+/// Around its own place a line is hardly ever left out: this is the price.
+const CLOSE_SKIP: f32 = 40.0;
+/// Nothing of the line may be left out.
+const WHOLE: f32 = 1e6;
+/// Below this the words of such a line are noise.
+const CLOSE_SURE: f32 = 0.1;
 
 #[derive(Deserialize)]
 pub struct Line {
@@ -58,6 +70,29 @@ pub struct Place {
     pub lines: Vec<Option<Placed>>,
 }
 
+/// What the voice says about the texts it was asked about.
+#[derive(Serialize, Debug)]
+pub struct Answer {
+    /// None when it does not tell.
+    pub place: Option<Place>,
+    /// Other words are sung here than those of the only text.
+    pub other: bool,
+}
+
+pub fn answer(heard: &Heard, texts: &[Vec<Line>]) -> Answer {
+    let place = find(heard, texts);
+    let other = place.is_none() && texts.len() == 1 && is_foreign(heard, &texts[0]);
+    Answer { place, other }
+}
+
+/// A text the voice does not confirm may still be the right one: singing is not always clear. This
+/// one has almost nothing in common with what is clear.
+fn is_foreign(heard: &Heard, lines: &[Line]) -> bool {
+    let pieces = telling(heard);
+    let text = spell(lines.iter().map(|l| l.text.as_str()));
+    !pieces.is_empty() && text.words() >= FEW && text.cost(&pieces) > OTHER
+}
+
 /// The text of the song among several, or the only one, if the voice confirms it.
 pub fn find(heard: &Heard, texts: &[Vec<Line>]) -> Option<Place> {
     let place = |text: usize| {
@@ -87,14 +122,59 @@ fn place(heard: &Heard, lines: &[Line]) -> Option<(f64, Vec<Option<Placed>>)> {
     if text.words() < FEW {
         return None;
     }
-    let mut found = text.align(heard);
+    let mut found = text.align(heard, SKIP);
     found.resize(lines.len(), Vec::new());
+    for (line, words) in lines.iter().zip(&mut found) {
+        if !has_beginning(line, words) {
+            words.clear();
+        }
+    }
     let secs = heard.len() as f64 * ROW_SECS;
     if lines.iter().all(|l| l.time.is_some()) {
-        by_times(lines, &found, secs)
+        let (pace, mut placed) = by_times(lines, &found, secs)?;
+        listen_closer(heard, lines, &mut placed);
+        Some((pace, placed))
     } else {
         let sure = found.iter().flatten().filter(|w| w.sure > 0.5).count();
         (sure * 2 >= text.words()).then(|| (1.0, by_neighbours(lines, &found, secs)))
+    }
+}
+
+/// Whether the words are more than an echo of the line: only what is in brackets may be missing
+/// before them.
+fn has_beginning(line: &Line, words: &[Word]) -> bool {
+    let before = words.first().map_or("", |word| &line.text[..word.text.start]);
+    before.starts_with('(') || !before.chars().any(char::is_alphabetic)
+}
+
+/// Looks once more for the lines that were not heard, now that their places are known: there is no
+/// other text to take the sound for.
+fn listen_closer(heard: &Heard, lines: &[Line], placed: &mut [Option<Placed>]) {
+    let secs = heard.len() as f64 * ROW_SECS;
+    for i in 0..lines.len() {
+        let Some(line) = placed[i].as_ref().filter(|p| p.words.is_empty()) else { continue };
+        let (time, by_text) = (line.time, line.by_text);
+        let before = placed[..i].iter().flatten().next_back();
+        let sung = before.and_then(|p| Some(p.time + p.words.last()?.end - RINGS));
+        let next = placed[i + 1..].iter().flatten().next().map_or(secs, |p| p.time);
+        let from = ((time - EARLY).max(sung.unwrap_or(0.0)).max(0.0) / ROW_SECS) as usize;
+        let to = (next.min(time + LONGEST) / ROW_SECS) as usize;
+        let part = heard.part(from, to.saturating_sub(from));
+        let text = spell([lines[i].text.as_str()]);
+        // An echo may still be left out, but not what the line begins with.
+        let mut words = text.align(&part, CLOSE_SKIP).pop().unwrap_or_default();
+        if words.is_empty() || !has_beginning(&lines[i], &words) {
+            words = text.align(&part, WHOLE).pop().unwrap_or_default();
+        }
+        let sure = words.iter().map(|w| w.sure).sum::<f32>() / words.len() as f32;
+        if words.is_empty() || sure < CLOSE_SURE {
+            continue;
+        }
+        for word in &mut words {
+            word.start += from as f64 * ROW_SECS;
+            word.end += from as f64 * ROW_SECS;
+        }
+        placed[i] = Some(Placed { by_text, ..heard_line(&lines[i], &words) });
     }
 }
 
@@ -124,8 +204,15 @@ fn by_times(lines: &[Line], found: &[Vec<Word>], secs: f64) -> Option<(f64, Vec<
     let (pace, shifts) = course(&points)?;
     let off = |k: usize| (points[k].1 - pace * points[k].0 - shifts[k]).abs();
     let on = (0..points.len()).filter(|&k| off(k) < 0.5).count();
-    let written = lines.iter().filter(|l| l.text.chars().any(char::is_alphabetic)).count();
-    if on < FEW || on * 10 < heard.len() * 6 || heard.len() * 10 < written * 3 {
+    // An upload is often only a part of the song: the other lines cannot be heard.
+    let written = (0..lines.len())
+        .filter(|&i| lines[i].text.chars().any(char::is_alphabetic))
+        .filter(|&i| {
+            let near = heard.partition_point(|&k| k < i).min(heard.len() - 1);
+            (0.0..secs).contains(&(pace * times[i] + shifts[near]))
+        })
+        .count();
+    if on < FEW || on * 10 < heard.len() * 4 || heard.len() * 10 < written * 3 {
         return None;
     }
     // Lines that were heard where they belong, and the shift there.
@@ -215,10 +302,19 @@ fn course(points: &[(f64, f64)]) -> Option<(f64, Vec<f64>)> {
             }
         }
     }
-    if best.0 < CUT as usize {
-        return None;
-    }
-    let mut pace = best.1;
+    // Two lines on both sides of a cut say nothing about the pace, and it is hardly ever changed.
+    let ways = [refine(points, best.1), refine(points, 1.0)];
+    let on = |(pace, shifts): &(f64, Vec<f64>)| {
+        points.iter().zip(shifts).filter(|(p, s)| (p.1 - pace * p.0 - **s).abs() < NEAR).count()
+            as i32
+            - CUT as i32 * shifts.windows(2).filter(|w| w[0] != w[1]).count() as i32
+    };
+    let [found, same] = ways;
+    let best = if on(&same) > on(&found) { same } else { found };
+    (on(&best) >= CUT as i32).then_some(best)
+}
+
+fn refine(points: &[(f64, f64)], mut pace: f64) -> (f64, Vec<f64>) {
     let mut shifts = Vec::new();
     for _ in 0..4 {
         let rests: Vec<f64> = points.iter().map(|p| p.1 - pace * p.0).collect();
@@ -245,7 +341,7 @@ fn course(points: &[(f64, f64)]) -> Option<(f64, Vec<f64>)> {
             pace = up / down;
         }
     }
-    Some((pace, shifts))
+    (pace, shifts)
 }
 
 /// The shift each line has, given what is left of its time: the fewest changes that put the most
@@ -375,5 +471,61 @@ mod tests {
         assert_eq!(find(&heard, &texts).map(|place| place.text), Some(1));
         assert!(find(&heard, &texts[..1]).is_none());
         assert!(find(&song(&foreign, 0), &texts[1..]).is_none());
+    }
+
+    #[test]
+    fn a_line_heard_badly_gets_its_words_in_its_own_place() {
+        let mut heard = TEXT;
+        heard[5] = "ночь ну вокжала";
+        let place = find(&song(&heard, 25), &[timed(&TEXT, 1.0, 0.0)]).unwrap();
+        let line = place.lines[5].as_ref().unwrap();
+        assert_eq!(line.words.iter().map(|w| w.text.as_str()).collect::<String>(), TEXT[5]);
+        assert!((line.time - 6.0).abs() < 0.1, "{}", line.time);
+    }
+
+    #[test]
+    fn the_beginning_of_a_song_is_enough() {
+        let whole: Vec<&str> = TEXT.iter().cycle().take(60).copied().collect();
+        let place = find(&song(&TEXT, 0), &[timed(&whole, 1.0, 0.0)]).unwrap();
+        assert_eq!(place.lines.iter().flatten().count(), TEXT.len());
+    }
+
+    #[test]
+    fn a_line_heard_as_noise_still_gets_words_where_it_belongs() {
+        let mut heard = TEXT;
+        heard[5] = "но на вокзал";
+        let place = find(&song(&heard, 25), &[timed(&TEXT, 1.0, 0.0)]).unwrap();
+        assert!(place.lines.iter().flatten().all(|line| !line.words.is_empty()));
+    }
+
+    #[test]
+    fn a_long_cut_does_not_look_like_another_pace() {
+        // Forty seconds of music were put into the middle: the text lasts much longer here.
+        let mut points: Vec<(f64, f64)> = (0..24).map(|i| (i as f64 * 4.0, i as f64 * 4.0)).collect();
+        for point in &mut points[12..] {
+            point.1 += 40.0;
+        }
+        let (pace, shifts) = course(&points).unwrap();
+        assert_eq!((pace * 1000.0).round(), 1000.0);
+        assert_eq!((shifts[0].round(), shifts[23].round()), (0.0, 40.0));
+    }
+
+    #[test]
+    fn a_text_with_other_words_is_told_from_one_that_is_hard_to_hear() {
+        let long: Vec<&str> = TEXT.iter().cycle().take(60).copied().collect();
+        let foreign: Vec<&str> = [
+            "корабли уходят в море",
+            "чайки кричат им вслед",
+            "якорь лежит на дне",
+            "волны шумят всю ночь",
+        ]
+        .repeat(4);
+        let heard = song(&long, 0);
+        let said = answer(&heard, &[timed(&foreign, 1.0, 0.0)]);
+        assert!(said.place.is_none() && said.other);
+        // A hum tells nothing about the words.
+        let said = answer(&sung(&".".repeat(1500)), &[timed(&TEXT, 1.0, 0.0)]);
+        assert!(said.place.is_none() && !said.other);
+        assert!(!answer(&heard, &[timed(&long, 1.0, 3.0)]).other);
     }
 }
