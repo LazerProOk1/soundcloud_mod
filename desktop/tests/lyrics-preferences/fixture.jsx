@@ -8,6 +8,7 @@ import {LyricsPanel} from '../../src/components/music/LyricsPanel';
 import {NowPlayingBar} from '../../src/components/layout/NowPlayingBar';
 import {usePlayerStore} from '../../src/stores/player';
 import {useSettingsStore} from '../../src/stores/settings';
+import {useTrackOverridesStore} from '../../src/stores/track-overrides';
 import {queryClient} from '../../src/lib/query-client';
 import {lyricsQueryKey} from '../../src/lib/lyrics-fetch';
 import {parseLRC} from '../../src/lib/lyric-timing';
@@ -33,6 +34,7 @@ for (const [i,t] of tracks.entries()) {
   q.setQueryData(lyricsQueryKey(t), i===2 ? null : i===3 ? {source:'lrclib',plain:'Plain lyrics',synced:null}
     : {source:'lrclib',plain:null,synced:parseLRC(lines)});
 }
+if (window.testPlace) useTrackOverridesStore.getState().setOverride(tracks[0].urn, window.testPlace);
 if (window.testVoice) useSettingsStore.setState({voiceLyrics:true});
 if (window.testText) q.setQueryData(lyricsQueryKey(tracks[0]), window.testText);
 usePlayerStore.getState().setQueue(tracks);

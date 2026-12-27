@@ -10,9 +10,10 @@ PLACE = dict(text=0, pace=1, lines=[
     dict(time=0.2, byText=0.2, words=WORDS), dict(time=2, byText=2, words=[]), dict(time=20, byText=20, words=[])])
 
 
-def opened(browser, voice):
+def opened(browser, voice, text=TEXT, place=None):
     context = browser.new_context(viewport={'width': 1200, 'height': 850}, reduced_motion='reduce')
-    context.add_init_script('window.testText = %s; window.testVoice = %s' % (json.dumps(TEXT), json.dumps(voice)))
+    context.add_init_script('window.testText = %s; window.testVoice = %s; window.testPlace = %s' %
+                            (json.dumps(text), json.dumps(voice), json.dumps(place)))
     page = context.new_page()
     panel = Panel(context, page)
     panel.open()
@@ -31,6 +32,11 @@ with sync_playwright() as pw:
     expect(text.locator('.lyric-whole')).to_have_count(0)
     expect(text).not_to_have_attribute('data-still', 'true')
     expect(text.locator('.lyric-line[data-state="active"]')).to_have_count(1)
+
+    # Moved by hand over the lines of an earlier listening: the new ones take their place.
+    old = dict(TEXT, voice=dict(by=1, lines=[dict(time=9, text='First line')]))
+    page = opened(browser, dict(place=PLACE, other=False), old, dict(lyricsOffset=6))
+    expect(page.locator('.lyrics-scroll .lyric-w')).to_have_count(7, timeout=8000)
 
     # The voice says nothing: the lines go as the text has them.
     page = opened(browser, dict(place=None, other=False))

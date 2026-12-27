@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCachedUrnsStore } from '../stores/cached-urns';
 import { type Track, usePlayerStore } from '../stores/player';
 import { useSettingsStore } from '../stores/settings';
-import { useTrackOverridesStore } from '../stores/track-overrides';
+import { forgetTextPlace, useTrackOverridesStore } from '../stores/track-overrides';
 import { getCacheInfo, isOlderUpload } from './cache';
 import type { LyricsResult } from './lyrics';
 import { askByTitle, askEverywhere, lyricsQueryKey } from './lyrics-fetch';
@@ -85,7 +85,8 @@ async function listen(track: Track, shown: LyricsResult | null, ahead: boolean):
   const key = lyricsQueryKey(track);
   // Another text came meanwhile: it is listened to on its own.
   if ((queryClient.getQueryData(key) ?? null) !== shown) return null;
-  const mark = shown && markOf(urn, shown);
+  // A place set over the lines of an earlier listening says nothing about the text itself.
+  const mark = shown && !shown.voice?.lines && markOf(urn, shown);
   if (other && !mark) {
     const text: LyricsResult = { ...other, search: SEARCH, askedAt: Date.now() };
     void rememberLyrics(urn, text);
@@ -94,10 +95,7 @@ async function listen(track: Track, shown: LyricsResult | null, ahead: boolean):
     const lines =
       here && (!mark || agrees(sung, here, mark)) ? heardLines(sung, here, shown) : null;
     // The heard lines are in their place already.
-    if (mark && lines) {
-      const { setOverride } = useTrackOverridesStore.getState();
-      setOverride(urn, { lyricsOffset: undefined, lyricsPace: undefined });
-    }
+    if (lines) forgetTextPlace(urn);
     const voice = { by: VOICE, lines, other: foreign && !mark && !shown.chosen };
     void noteLyrics(urn, { voice });
     queryClient.setQueryData(key, { ...shown, voice });
@@ -113,16 +111,19 @@ const useVoiceOn = () => {
   return useVoiceFiles()?.state === 'ready' && on;
 };
 
-/** Whether the voice is being listened to; what it says comes with the text itself. */
+/**
+ * Whether the voice is being listened to, or will be when the file is here; what it says comes with
+ * the text itself.
+ */
 function useListening(
   track: Track | undefined,
   text: LyricsResult | null | undefined,
   ahead = false,
 ) {
-  const on = useVoiceOn();
+  const wanted = useVoiceOn() && !!track && text !== undefined && isWanted(track, text);
   // The whole file is needed; it is there soon after a track starts.
   const onDisk = useCachedUrnsStore((s) => !!track && s.urns.has(track.urn));
-  return useQuery({
+  const { isFetching, isPending } = useQuery({
     queryKey: [
       'lyrics',
       'voice',
@@ -130,12 +131,13 @@ function useListening(
       text?.synced?.map((line) => line.time) ?? text?.plain,
     ],
     queryFn: () => (track ? listen(track, text ?? null, ahead) : null),
-    enabled: on && onDisk && !!track && text !== undefined && isWanted(track, text),
+    enabled: wanted && onDisk,
     staleTime: Number.POSITIVE_INFINITY,
     // A song without a text is not listened to again at every play.
     gcTime: Number.POSITIVE_INFINITY,
     retry: false,
-  }).isFetching;
+  });
+  return { listening: isFetching, pending: wanted && isPending };
 }
 
 /**
@@ -145,7 +147,7 @@ function useListening(
 export function useVoicedLyrics(track: Track, lyrics: LyricsResult | null | undefined) {
   const { urn } = track;
   const on = useSettingsStore((s) => s.voiceLyrics);
-  const listening = useListening(track, lyrics);
+  const { listening, pending } = useListening(track, lyrics);
   const voice = on ? lyrics?.voice : null;
   const placed = useMemo(() => {
     if (!lyrics || !voice) return null;
@@ -162,11 +164,11 @@ export function useVoicedLyrics(track: Track, lyrics: LyricsResult | null | unde
 
   const [slow, setSlow] = useState('');
   useEffect(() => {
-    if (!listening) return;
+    if (!pending) return;
     const timer = setTimeout(setSlow, STILL_MS, urn);
     return () => clearTimeout(timer);
-  }, [listening, urn]);
-  return { text, listening, still: listening && text === lyrics && slow !== urn };
+  }, [pending, urn]);
+  return { text, listening, still: pending && text === lyrics && slow !== urn };
 }
 
 /**
@@ -193,7 +195,7 @@ export function useVoiceAhead() {
     return () => clearInterval(timer);
   }, [on, current?.urn, next?.urn]);
 
-  const listening = useListening(current, useFoundText(current));
+  const { listening } = useListening(current, useFoundText(current));
   useListening(listening ? undefined : next, useFoundText(next), true);
 }
 

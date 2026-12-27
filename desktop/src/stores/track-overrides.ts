@@ -58,3 +58,9 @@ export function resolveTrackMeta(
     artist: ov?.artist || fallbackArtist,
   };
 }
+
+/** Forgets where the listener has put the text of a track; the names stay. */
+export function forgetTextPlace(urn: string) {
+  const { overrides, setOverride } = useTrackOverridesStore.getState();
+  if (overrides[urn]) setOverride(urn, { lyricsOffset: undefined, lyricsPace: undefined });
+}

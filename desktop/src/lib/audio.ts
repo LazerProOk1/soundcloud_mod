@@ -7,6 +7,7 @@ import { useLibraryLocalStore } from '../stores/library-local';
 import type { Track } from '../stores/player';
 import { usePlayerStore } from '../stores/player';
 import { type CrossfadeCurve, useSettingsStore } from '../stores/settings';
+import { forgetTextPlace } from '../stores/track-overrides';
 import { useWaveTasteStore } from '../stores/wave-taste';
 import {
   api,
@@ -664,6 +665,7 @@ async function loadTrack(track: Track, leaveMs = 0) {
     if (gen !== loadGen) return;
     if (cached && isOlderUpload(track, cached) && mayTakeAnew(urn)) {
       await removeCachedTrack(urn).catch(() => {});
+      forgetTextPlace(urn);
       if (gen !== loadGen) return;
       cached = null;
     }
