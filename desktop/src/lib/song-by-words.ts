@@ -16,8 +16,15 @@ const TEXT_MS = 2_500;
 const MOST_HITS = 5;
 const MOST_SONGS = 3;
 
+/**
+ * These servers know apps, not web pages: Yandex Music refuses a request that names the page it
+ * comes from, and NetEase finds nothing for one that brings back the cookie it has set itself.
+ */
+const AS_APP = { Origin: '', Cookie: '' };
+
 async function ask<T>(url: string): Promise<T> {
-  const res = await fetchWithTimeout(url, { connectTimeout: WAIT_MS }, WAIT_MS);
+  const options = { connectTimeout: WAIT_MS, headers: AS_APP };
+  const res = await fetchWithTimeout(url, options, WAIT_MS);
   if (!res.ok) throw new Error(`the search by words answered ${res.status}`);
   return (await res.json()) as T;
 }
