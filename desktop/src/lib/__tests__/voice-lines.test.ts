@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { layOutLyrics } from '../lyric-lines.ts';
+import { parseLRC } from '../lyric-timing.ts';
 import { agrees, heardLines, sungLines, type VoicePlace } from '../voice-lines.ts';
 
 const word = (text: string, start: number, end: number) => ({ text, start, end });
@@ -117,4 +119,21 @@ test('a mark of the listener stands when the voice is elsewhere', () => {
   assert.equal(agrees(sung, place, { shift: 2.4, pace: 1 }), true);
   assert.equal(agrees(sung, place, { shift: 0, pace: 1 }), false);
   assert.equal(agrees(sung, { ...place, lines: [null, null, null] }, { shift: 3, pace: 1 }), false);
+});
+
+test('words the model cannot read sound along with the line when they are in brackets', () => {
+  const text = { plain: null, synced: parseLRC('[00:05.00]раз два（空を 見上げ）') };
+  const place: VoicePlace = {
+    text: 0,
+    pace: 1,
+    lines: [placed(5, [word('раз ', 0, 0.5), word('два (空を 見上げ)', 0.5, 1)])],
+    again: [],
+  };
+  const lines = heardLines(sungLines(text), place, text);
+  const [line] = layOutLyrics(lines, true).filter((item) => !item.gap);
+  assert.deepEqual([line.lead.text, line.lead.start, line.lead.end], ['раз два', 0, 1]);
+  assert.deepEqual(
+    line.behind.map(({ text, start, end }) => [text, start, end]),
+    [['空を 見上げ', 0, 1]],
+  );
 });

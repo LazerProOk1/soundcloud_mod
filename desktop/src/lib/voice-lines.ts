@@ -56,6 +56,20 @@ export function sungLines({ synced, plain }: Text): SungLine[] {
   return sung;
 }
 
+/**
+ * Words the model cannot read, such as Japanese ones, come glued to the one before them. Those in
+ * brackets are another voice, which sings along with the line.
+ */
+function readApart(words: TimedLyricWord[]): TimedLyricWord[] {
+  const end = words[words.length - 1]?.end;
+  return words.flatMap((word) => {
+    const at = word.text.indexOf('(');
+    if (!word.text.slice(0, Math.max(at, 0)).trim()) return [word];
+    const behind = { text: word.text.slice(at), start: 0, end };
+    return [{ ...word, text: word.text.slice(0, at) }, behind];
+  });
+}
+
 /** The lines where they are sung in the recording that was heard. */
 export function heardLines(
   sung: SungLine[],
@@ -76,7 +90,7 @@ export function heardLines(
       end: end === undefined ? undefined : end * pace,
     }));
     const line: LyricLine = { time: words ? heard.byText : heard.time, text, singer };
-    if (words ?? heard.words.length) line.words = words ?? heard.words;
+    if (words ?? heard.words.length) line.words = words ?? readApart(heard.words);
     if (out.length && line.time - quietFrom >= BREAK_SECS) out.push({ time: quietFrom, text: '' });
     out.push(line);
     const last = line.words?.[line.words.length - 1];

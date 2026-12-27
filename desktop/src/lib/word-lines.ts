@@ -1,5 +1,5 @@
 /** Reads the answer of the Lyrics+ server: the time of every syllable, who sings, what is behind. */
-import type { LyricLine, TimedLyricWord } from './lyric-timing.ts';
+import { type LyricLine, plainBrackets, type TimedLyricWord } from './lyric-timing.ts';
 
 interface Syllable {
   /** Milliseconds from the start of the recording. */
@@ -42,16 +42,16 @@ function markBehind(syllables: Syllable[]): Syllable[] {
   });
 }
 
-/** Some songs come with every apostrophe written twice: "don''t". */
-const singleQuotes = (text: string) => text.replace(/''/g, "'");
+/** Some songs come with every apostrophe written twice, "don''t", or with wide brackets. */
+const plainSigns = (text: string) => plainBrackets(text.replace(/''/g, "'"));
 
 /** The same for a text that was stored before this was known. */
-export const withSingleQuotes = (lines: LyricLine[]): LyricLine[] =>
-  lines.some((line) => line.text.includes("''"))
+export const withPlainSigns = (lines: LyricLine[]): LyricLine[] =>
+  lines.some((line) => /''|（/.test(line.text))
     ? lines.map((line) => ({
         ...line,
-        text: singleQuotes(line.text),
-        words: line.words?.map((word) => ({ ...word, text: singleQuotes(word.text) })),
+        text: plainSigns(line.text),
+        words: line.words?.map((word) => ({ ...word, text: plainSigns(word.text) })),
       }))
     : lines;
 
@@ -61,9 +61,9 @@ export function readWordLyrics({ lyrics = [], metadata }: WordLyricsAnswer): Lyr
   for (const row of lyrics) {
     if (!Number.isFinite(row.time)) continue;
     const syllables = markBehind(
-      (row.syllabus ?? []).filter((s) => s.text).map((s) => ({ ...s, text: singleQuotes(s.text) })),
+      (row.syllabus ?? []).filter((s) => s.text).map((s) => ({ ...s, text: plainSigns(s.text) })),
     );
-    const text = (syllables.length ? syllables.map((s) => s.text).join('') : singleQuotes(row.text))
+    const text = (syllables.length ? syllables.map((s) => s.text).join('') : plainSigns(row.text))
       .replace(/\s+/g, ' ')
       .trim();
     if (!text) continue;

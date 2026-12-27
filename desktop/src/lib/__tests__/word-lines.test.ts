@@ -3,12 +3,10 @@ import test from 'node:test';
 import { layOutLyrics } from '../lyric-lines.ts';
 import {
   addTap,
-  bestFirst,
   canImprove,
   fitsBetter,
   isTranscribed,
   lineToMark,
-  looksLike,
   placedAfter,
   plainVerses,
   richness,
@@ -18,9 +16,10 @@ import {
   type Trust,
   throughTaps,
   timedLines,
+  withoutCredits,
   withoutPreface,
 } from '../lyrics-pick.ts';
-import { readWordLyrics, withSingleQuotes } from '../word-lines.ts';
+import { readWordLyrics, withPlainSigns } from '../word-lines.ts';
 
 const syl = (time: number, duration: number, text: string, isBackground?: boolean) => ({
   time,
@@ -89,7 +88,7 @@ test('tells a text of another song and one in the wrong letters', () => {
 
 test('writes a doubled apostrophe once', () => {
   const words = [{ text: "it''s", start: 0 }];
-  const [line] = withSingleQuotes([{ time: 0, text: "it''s", words }]);
+  const [line] = withPlainSigns([{ time: 0, text: "it''s", words }]);
   assert.equal(line.text, "it's");
   assert.equal(line.words?.[0].text, "it's");
   const [read] = readWordLyrics({
@@ -140,46 +139,6 @@ test('places timed words after the same lines that are already placed', () => {
   assert.equal(placed?.trust, 'likely');
   const guess = { ...place, trust: 'guess' as const };
   assert.equal(placedAfter({ text, place: guess }, { plain: null, synced: words }), null);
-});
-
-test('does not offer what looks like a text that was shown', () => {
-  const lines = verses((i) => 10 + i * 4);
-  const text = { plain: null, synced: lines };
-  const place = (shift: number, pace = 1) => ({ shift, pace, score: 3, trust: 'likely' as const });
-  const shown = { text, place: place(2) };
-  const later = { plain: null, synced: verses((i) => 13 + i * 4) };
-  // Another source timed the lines three seconds later, and the voice puts them back.
-  assert.ok(looksLike(shown, { text: later, place: place(-1) }));
-  assert.ok(!looksLike(shown, { text: later, place: place(2) }));
-  assert.ok(!looksLike(shown, { text: later, place: place(-1, 1.05) }));
-  const other = {
-    plain: null,
-    synced: verses((i) => 10 + i * 4).map((l) => ({ ...l, text: 'la' })),
-  };
-  assert.ok(!looksLike(shown, { text: other, place: place(2) }));
-  // The same words without times say nothing new, those with the time of each word do.
-  const plain = lines.map((line) => line.text).join('\n');
-  assert.ok(looksLike(shown, { text: { plain, synced: null }, place: null }));
-  const timed = lines.map((line) => ({ ...line, words: [{ text: line.text, start: 0 }] }));
-  assert.ok(!looksLike(shown, { text: { plain: null, synced: timed }, place: place(2) }));
-  const untimed = { text: { plain, synced: null }, place: null };
-  assert.ok(looksLike(untimed, { text: { plain: `${plain}!`, synced: null }, place: null }));
-  assert.ok(!looksLike(untimed, { text, place: null }));
-});
-
-test('offers a text of this song before one of its namesakes', () => {
-  const lines = { plain: null, synced: [{ time: 1, text: 'one two' }] };
-  const plain = { plain: 'one two', synced: null };
-  const at = (trust: Trust) => ({ shift: 0, pace: 1, score: 3, trust });
-  const offers = [
-    { text: lines, own: false, place: at('likely') },
-    { text: plain, own: true, place: null },
-    { text: lines, own: false, place: at('sure') },
-    { text: lines, own: true, place: at('guess') },
-    { text: lines, own: true, place: at('likely') },
-  ];
-  const order = offers.toSorted(bestFirst).map((offer) => offers.indexOf(offer));
-  assert.deepEqual(order, [4, 2, 3, 1, 0]);
 });
 
 test('leaves only the words of an untimed text', () => {
@@ -245,4 +204,48 @@ test('the line to wait for leaves time to get ready and is far from the marked o
   assert.equal(lineToMark(lines, here, 9, []), 18);
   assert.equal(lineToMark(lines, here, 9, [[17, 19]]), 40);
   assert.equal(lineToMark(lines, here, 45, []), undefined);
+});
+
+const sungLines = (...all: string[]) => all.map((text, time) => ({ time, text }));
+
+test('withoutCredits leaves only what is sung', () => {
+  const sung = ['Quiet rooms, open doors', 'Nobody is home'];
+  const rest = (title: string, ...top: string[]) =>
+    withoutCredits(sungLines(...top, ...sung), title).map(({ text }) => text);
+  assert.deepEqual(rest('River', 'River (Bonus Track) - Nina Les (Nina Lesnaya)'), sung);
+  assert.deepEqual(rest('River', 'River - Nina Les/Ivan Poe', 'Nina Les/Ivan Poe/Kid Oak'), sung);
+  assert.deepEqual(rest('River', 'Lyrics by：Нина Лес', 'Composed by：Нина Лес', ''), sung);
+  assert.deepEqual(rest('River', 'Lyrics by Ava'), sung);
+  assert.deepEqual(rest('River', '作词 : Nina Les', '曲：Nina Les'), sung);
+  assert.deepEqual(rest('River', 'Nina Les/Ivan Poe'), sung);
+});
+
+test('withoutCredits keeps lines that only look like credits', () => {
+  for (const line of [
+    '24/7 on the road',
+    'Love/hate',
+    'Lyrics by the river',
+    'Я говорю: иди',
+    'Lake - my only friend',
+    '',
+  ])
+    assert.equal(withoutCredits(sungLines(line, 'Nobody is home'), 'River').length, 2, line);
+  // Nothing would be left.
+  assert.equal(withoutCredits(sungLines('Nina Les/Ivan Poe'), 'River').length, 1);
+});
+
+test('timedLines does not believe words that last for seconds', () => {
+  const line = (time: number, lasts: number) => ({
+    time,
+    words: [0, 1, 2, 3].map((i) => ({ start: i * lasts, end: (i + 1) * lasts })),
+  });
+  assert.ok(timedLines([line(0, 0.3), line(3, 0.4), line(9, 5)]));
+  assert.equal(timedLines([line(0, 2.5), line(17, 3), line(36, 3.5)]), null);
+});
+
+test('timedLines does not believe long lines put one upon another', () => {
+  const line = (time: number) => ({ time, text: 'Долгая строка на несколько секунд' });
+  assert.equal(timedLines([10, 13, 16, 16.2, 16.2, 16.4, 16.7, 17].map(line)), null);
+  assert.ok(timedLines([10, 13, 16, 16.2, 19, 22, 25].map(line)));
+  assert.ok(timedLines([1, 1.1, 1.2, 1.3].map((time) => ({ time, text: 'Эй!' }))));
 });

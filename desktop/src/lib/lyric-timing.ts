@@ -36,13 +36,17 @@ function readBody(body: string) {
   return { text, syllables };
 }
 
+/** Texts typed on an Asian keyboard have wide brackets: "（" is not "(". */
+export const plainBrackets = (text: string) =>
+  text.replace(/\s*（\s*/g, ' (').replace(/\s*）/g, ')');
+
 /** Both backend LRC and direct LRCLIB search use the same decoder.
  * Untimed text, including literal angle brackets, is never interpreted as markup. */
 export function parseLRC(lrc: string, maxRows = Infinity): LyricLine[] {
   const rows: { at: number; body: ReturnType<typeof readBody> }[] = [];
   let offset = 0;
   const stamp = /\[(\d+):(\d{2})(?:\.(\d{1,3}))?\]/y;
-  for (const raw of lrc.split(/\r?\n/)) {
+  for (const raw of plainBrackets(lrc).split(/\r?\n/)) {
     const adjustment = /^\[offset:\s*([+-]?\d+)\s*\]\s*$/i.exec(raw);
     if (adjustment) {
       const ms = Number(adjustment[1]);
