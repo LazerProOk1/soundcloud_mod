@@ -2,6 +2,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { useSettingsStore } from '../stores/settings';
 import { queryClient } from './query-client';
 
 export interface VoiceFiles {
@@ -21,6 +22,11 @@ export const useVoiceFiles = (): VoiceFiles | undefined =>
     queryFn: () => invoke<VoiceFiles>('voice_files'),
     staleTime: Number.POSITIVE_INFINITY,
   }).data;
+
+/** Whether the model is here and the listener wants it. */
+export const isVoiceOn = () =>
+  useSettingsStore.getState().voiceLyrics &&
+  queryClient.getQueryData<VoiceFiles>(KEY)?.state === 'ready';
 
 /** Downloads the files; how it goes is told by `useVoiceFiles`. */
 export const installVoice = () => invoke<void>('voice_install');

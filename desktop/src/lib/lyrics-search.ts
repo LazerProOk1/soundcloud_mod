@@ -1,5 +1,6 @@
 /** The listener's own search for a text: a title is enough, and the voice helps to choose. */
 import type { Track } from '../stores/player';
+import { getCacheInfo } from './cache';
 import { lrclibSongs } from './lrclib';
 import { type LyricsResult, searchLyricsManual } from './lyrics';
 import { searchNames } from './lyrics-fetch';
@@ -7,8 +8,11 @@ import { richness } from './lyrics-pick';
 import { MOST_NAMESAKES, placeOf } from './lyrics-tune';
 import { findWordLyrics } from './lyricsplus';
 import { queryClient } from './query-client';
+import { songsByWords } from './song-by-words';
 import { inOrder, type Song, songsOf, type Wanted, withText } from './song-hits';
 import { isRepaced } from './track-variants';
+import { askVoice } from './voice-ask';
+import { isVoiceOn } from './voice-files';
 
 export type FoundSong = Song<LyricsResult>;
 
@@ -34,15 +38,31 @@ export async function wordsOf(song: Omit<FoundSong, 'text'>): Promise<FoundSong 
   return text?.synced ? { ...song, text } : null;
 }
 
+/** The songs whose words are heard in the track, for a listener who has the model. */
+const songsByEar = (track: Track) =>
+  queryClient.fetchQuery({
+    queryKey: ['lyrics', 'by-ear', track.urn],
+    queryFn: async () => {
+      const file = isVoiceOn() ? await getCacheInfo(track.urn) : null;
+      if (!file) throw new Error('there is nothing to listen to');
+      return songsByWords((await askVoice(file.path, [])).phrases);
+    },
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 30 * 60 * 1000,
+    retry: false,
+  });
+
 /**
- * Looks for the typed words. `found` hears about the songs of the quickest server, and again when the
- * voice was listened to or another server has answered. Rejects when no server gives an answer.
+ * Looks for the typed words, and with `byEar` for those that are heard in the track. `found` hears
+ * about the songs of the quickest server, and again when the voice was listened to or another server
+ * has answered. Rejects when no server gives an answer.
  */
 export async function searchSongs(
   track: Track,
   typed: { title: string; artist: string },
   found: (songs: FoundSong[]) => void,
   signal: AbortSignal,
+  byEar = false,
 ): Promise<void> {
   const { searchArtist, sure } = searchNames(track);
   const { title } = typed;
@@ -102,6 +122,13 @@ export async function searchSongs(
         ),
       ]
     : [];
-  await Promise.all([listen(), ...[...known, ...others].map(add)]);
+  const heard = byEar ? songsByEar(track).catch(() => []) : Promise.resolve([]);
+  const addHeard = async () => {
+    const found = (await heard).map((song, i) => ({ ...song, id: `heard-${i}`, own: true }));
+    if (!found.length) return;
+    tell(found.reduce<FoundSong[]>(withText, songs));
+    await listen();
+  };
+  await Promise.all([listen(), addHeard(), ...[...known, ...others].map(add)]);
   if (silent && !songs.length) throw new Error('no text server gives an answer');
 }

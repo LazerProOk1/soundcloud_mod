@@ -389,6 +389,24 @@
   border-radius: 22px;
   animation: lyrics-tuner-in 0.42s cubic-bezier(0.2, 1, 0.3, 1);
 }
+/* The songs of the search, lower: one line of each, and three of them at once. */
+.lyrics-tuner .find-scroll {
+  flex: none;
+  max-height: min(262px, 34vh);
+  margin: 0 -6px;
+  padding: 6px 0 14px;
+  -webkit-mask-image: linear-gradient(transparent, #000 6px, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(transparent, #000 6px, #000 calc(100% - 22px), transparent);
+}
+.lyrics-tuner .find-song {
+  --line: 25px;
+  gap: 2px 18px;
+  padding: 10px 12px;
+}
+.lyrics-tuner .find-live {
+  height: var(--line);
+  font-size: 17px;
+}
 /* Never by opacity: the glass would lose its blur until the end. */
 @keyframes lyrics-tuner-in {
   from {

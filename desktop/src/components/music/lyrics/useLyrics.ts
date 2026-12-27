@@ -105,7 +105,10 @@ export function useLyrics(track: Track) {
     void rememberLyrics(urn, text);
     qc.setQueryData(lyricsQueryKey(track), text);
   };
-  /** Shows the text of a song the listener has picked; what was there can be brought back. */
+  /**
+   * Shows the text of a song the listener has picked. What was there can be brought back: by the
+   * panel, or by a message where the panel is not open.
+   */
   const take = async (song: FoundSong) => {
     reading.current++;
     // A guess is left to the app, which puts a new text where it can.
@@ -115,7 +118,7 @@ export function useLyrics(track: Track) {
     setPlace(heard);
     show(text);
     change({ searching: false, marks: null, marked: false });
-    if (data && !data.wordless) {
+    if (data && !data.wordless && !mine.tuning) {
       toast(t('track.find.taken'), {
         action: {
           label: t('common.bringBack'),
@@ -181,7 +184,8 @@ export function useLyrics(track: Track) {
   };
 
   return {
-    loading: isLoading,
+    /** Nothing is here yet; without a text the voice may still tell which song it is. */
+    loading: isLoading || (!data && (still || listening)),
     /** A text with better times is still being looked for. */
     improving: improving || listening,
     /** Where the lines belong is not known yet, but will be in a moment. */
