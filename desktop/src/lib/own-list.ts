@@ -13,8 +13,11 @@ export interface KnownList<T> {
   kept: T[];
   /** Items of `kept` that came from the site and that the server did not have. */
   onlySite: string[];
-  /** An old item that only the site has was removed in the app, and SoundCloud never heard of it. */
-  dropsForgotten?: boolean;
+  /**
+   * The server hears of every change made in the app, and SoundCloud may never: the order is the
+   * server's, and an old item that only the site has was removed in the app.
+   */
+  serverLeads?: boolean;
 }
 
 /** The server gives no more of a list than this. */
@@ -65,7 +68,7 @@ export function joinOwnList<T extends Item>({
   site,
   kept,
   onlySite,
-  dropsForgotten,
+  serverLeads,
 }: KnownList<T>) {
   const given = new Map<string, T>();
   for (const item of server) if (!given.has(item.urn)) given.set(item.urn, item);
@@ -79,10 +82,18 @@ export function joinOwnList<T extends Item>({
   const listed = weave([...known, ...old], stays);
 
   const sure = whole ? known : listed;
-  const shown = dropsForgotten
-    ? site && withoutForgotten(site, new Map(sure.map((item) => [item.urn, item])))
-    : site;
-  const items = shown ? weave(shown, sure) : listed;
+  let items = listed;
+  if (site && serverLeads) {
+    const shown = withoutForgotten(site, new Map(sure.map((item) => [item.urn, item])));
+    const onSite = new Set(shown.map((item) => item.urn));
+    const base = whole ? listed.filter(({ urn }) => given.has(urn) || onSite.has(urn)) : listed;
+    const met = new Set(base.map((item) => item.urn));
+    const first = shown.findIndex((item) => met.has(item.urn));
+    const news = first < 0 ? shown : shown.slice(0, first);
+    items = [...news, ...weave(base, shown.slice(news.length))];
+  } else if (site) {
+    items = weave(site, sure);
+  }
   // Until the server is done, what the copy had from it is still its own.
   const its = new Set(whole ? [] : old.map((item) => item.urn));
   return {

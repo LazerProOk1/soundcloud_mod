@@ -359,7 +359,7 @@ function useOwnList<T extends { urn: string }>(
       site: fromSite.length > 0 ? fromSite : null,
       kept: flattenCollectionPages(kept?.pages),
       onlySite: kept?.onlySite ?? [],
-      dropsForgotten: list === 'likes',
+      serverLeads: list === 'likes',
     });
   }, [loaded, kept, whole, site.data, list]);
 

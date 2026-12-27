@@ -18,7 +18,7 @@ const join = (known: Partial<Parameters<typeof joinOwnList>[0]>) => {
 
 test('new likes of the site are added, ones the server has forgotten do not come back', () => {
   // "c" and "e" were unliked in the app, and SoundCloud never heard of it.
-  const likes = { site: songs('abcde'), dropsForgotten: true };
+  const likes = { site: songs('abcde'), serverLeads: true };
   assert.deepEqual(join({ ...likes, server: songs('bd') }), ['abd', 'a']);
   assert.deepEqual(join(likes), ['abcde', 'abcde']);
   // The server knows little of playlists: whatever the site has is shown.
@@ -28,7 +28,7 @@ test('new likes of the site are added, ones the server has forgotten do not come
 test('the end of a long list, which the server leaves out, comes from the site', () => {
   const site = Array.from({ length: 1400 }, (_, i) => ({ urn: `${i}`, from: 'site' }));
   const read = (server: typeof site) =>
-    joinOwnList({ server, whole: true, site, kept: [], onlySite: [], dropsForgotten: true });
+    joinOwnList({ server, whole: true, site, kept: [], onlySite: [], serverLeads: true });
   assert.equal(read(site.slice(3, 1003)).items.length, 1400);
   // The list of the server is one shorter right after an unlike.
   const { items, onlySite } = read(site.slice(3, 1003).filter((song) => song.urn !== '500'));
@@ -53,6 +53,20 @@ test('a long list read from the site once stays whole where the site is closed',
   // A short list has no such end: what the server has no more was removed on another device.
   const short = { server: songs('ab'), kept: songs('abc') };
   assert.deepEqual(join(short), ['ab', '']);
+});
+
+test('a new like stands first although SoundCloud never hears of it', () => {
+  const likes = { site: songs('abcd'), serverLeads: true };
+  // "c" was liked anew in the app: it must not take "x" and "y" down to its old place.
+  assert.deepEqual(join({ ...likes, server: songs('xyczabd') }), ['xyczabd', '']);
+  // Likes made on the site are news, and stay where they were shown when others come after them.
+  const news = { ...likes, site: songs('nabcd') };
+  assert.deepEqual(join({ ...news, server: songs('xcabd') }), ['nxcabd', 'n']);
+  const kept = songs('nxcabd');
+  assert.deepEqual(join({ ...news, server: songs('yxcabd'), kept, onlySite: ['n'] }), [
+    'ynxcabd',
+    'n',
+  ]);
 });
 
 test('a like made in the app stays while the site does not know it', () => {
