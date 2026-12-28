@@ -3,6 +3,7 @@ import { after, before, beforeEach, test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
+import type { ImportJob } from '../../stores/imports.ts';
 
 const user = 'soundcloud:users:42';
 const urn = (id: number) => `soundcloud:tracks:${id}`;
@@ -157,6 +158,32 @@ test('an import left in the middle waits until the account is known', async () =
   while (job().status === 'running') await setTimeout(5);
   assert.equal(job().status, 'done');
   assert.deepEqual(cloud.writes, ['POST 2']);
+});
+
+test('a song removed from the playlist by hand does not come back', async () => {
+  const id = add([1, 2, 3]);
+  cloud.refuse = (_method, path) => (path.endsWith('3') ? 404 : null);
+  await runImport(id);
+  assert.deepEqual(states(), ['found', 'found', 'missing']);
+  cloud.playlists.set('soundcloud:playlists:1', [urn(1)]);
+  cloud.refuse = () => null;
+  store.getState().requeueMissing(id);
+  await runImport(id);
+  assert.deepEqual(cloud.playlists.get('soundcloud:playlists:1'), [1, 3].map(urn));
+  // Once more, with nothing new to add.
+  await runImport(id);
+  assert.deepEqual(cloud.playlists.get('soundcloud:playlists:1'), [1, 3].map(urn));
+});
+
+test('an import of an earlier version knows what it had saved', () => {
+  const rows = [1, 2].map((key) => ({ key, state: 'found', track: { urn: urn(key) } }));
+  const old = (status: string, playlistUrn?: string) => ({ status, playlistUrn, rows });
+  const jobs = [old('done', 'soundcloud:playlists:1'), old('done'), old('paused', 'x')];
+  const read = store.persist.getOptions().migrate?.({ jobs }, 1) as { jobs: ImportJob[] };
+  assert.deepEqual(
+    read.jobs.map((it) => it.savedUrns),
+    [[1, 2].map(urn), undefined, undefined],
+  );
 });
 
 test('found tracks fill the room in the playlists first', async () => {

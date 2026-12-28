@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
 import i18n from '../i18n';
 import { useAuthStore } from '../stores/auth';
-import { importCounts, useImportsStore } from '../stores/imports';
+import { foundUrns, importCounts, useImportsStore } from '../stores/imports';
 import type { Track } from '../stores/player';
 import { ApiError, api } from './api';
 import { type ImportItem, matchScore } from './import-match';
@@ -99,36 +99,43 @@ async function createPlaylist(title: string, urns: string[]): Promise<string | n
 /**
  * Saves the found tracks into the import's private playlists: "Title", then "Title (2)",
  * "Title (3)"… since SoundCloud holds 500 tracks per playlist. On a repeat run the playlists are
- * read first and only missing tracks are added (filling free room, then new playlists), so
- * tracks removed by hand don't come back. Every new playlist is told to `keep` at once: a run that
- * breaks off goes on with it and does not make it a second time.
+ * read first and only missing tracks are added (filling free room, then new playlists). A track
+ * that was `saved` before and is not there now was removed by hand: it does not come back. Every
+ * step is told to `keep` at once: a run that breaks off goes on from there and does not make a
+ * playlist a second time.
  */
 async function saveToPlaylists(
   title: string,
   owned: string[],
   urns: string[],
-  keep: (playlists: string[]) => void,
+  saved: string[],
+  keep: (playlists: string[], saved: string[]) => void,
 ): Promise<void> {
   const contents = await Promise.all(owned.map(readOwnedTracks));
   const have = new Set(contents.flat());
-  let left = urns.filter((u) => !have.has(u));
+  const done = new Set([...saved, ...urns.filter((u) => have.has(u))]);
+  const result = [...owned];
+  const note = (part: string[]) => {
+    for (const urn of part) done.add(urn);
+    if (result.length > 0) keep(result, [...done]);
+  };
+  note([]);
+  let left = urns.filter((u) => !done.has(u));
   for (const [i, urn] of owned.entries()) {
     const part = left.slice(0, Math.max(0, PLAYLIST_LIMIT - contents[i].length));
     if (part.length === 0) continue;
     await appendToOwnedPlaylist(urn, part);
+    note(part);
     left = left.slice(part.length);
     queryClient.invalidateQueries({ queryKey: ['playlist', urn] }).catch(() => undefined);
   }
-  const result = [...owned];
   while (left.length > 0) {
     const n = result.length;
-    const created = await createPlaylist(
-      n === 0 ? title : `${title} (${n + 1})`,
-      left.slice(0, PLAYLIST_LIMIT),
-    );
+    const part = left.slice(0, PLAYLIST_LIMIT);
+    const created = await createPlaylist(n === 0 ? title : `${title} (${n + 1})`, part);
     if (created) {
       result.push(created);
-      keep(result);
+      note(part);
     }
     left = left.slice(PLAYLIST_LIMIT);
   }
@@ -187,14 +194,19 @@ export async function runImport(id: string): Promise<void> {
 
     const job = store().jobs.find((j) => j.id === id);
     if (!job) return;
-    const urns = [...new Set(job.rows.flatMap((r) => (r.track ? [r.track.urn] : [])))];
+    const urns = foundUrns(job);
     // A search run again on a saved import adds to its playlists instead of making new ones.
     const owned = [job.playlistUrn, ...(job.extraPlaylistUrns ?? [])].filter(
       (u): u is string => !!u,
     );
     if (urns.length > 0) {
-      await saveToPlaylists(job.title, owned, urns, ([playlistUrn, ...extraPlaylistUrns]) =>
-        store().update(id, { playlistUrn, extraPlaylistUrns }),
+      await saveToPlaylists(
+        job.title,
+        owned,
+        urns,
+        job.savedUrns ?? [],
+        ([playlistUrn, ...extraPlaylistUrns], savedUrns) =>
+          store().update(id, { playlistUrn, extraPlaylistUrns, savedUrns }),
       );
     }
     store().update(id, { status: 'done' });
