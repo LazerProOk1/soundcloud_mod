@@ -40,6 +40,8 @@ cargo clippy --all-targets
 - [desktop/tests/README.md](desktop/tests/README.md) — the browser regression suites and how to run them.
 - [docs/macos.md](docs/macos.md) — building and running on macOS.
 - [docs/plan.md](docs/plan.md) and [docs/ideas.md](docs/ideas.md) — the public plan and ideas. Keep them short, without private notes.
+- [docs/research/](docs/research/take-report.md) — code, libraries and APIs of other projects that may be reused, with
+  files and licenses. Check the license again at the source revision before copying.
 - `PLAN.md` and `NOTES.md` (repo root, local only — excluded via `.git/info/exclude`) — personal backlog and working
   notes, if present. Never commit them: shared work is tracked in GitHub issues and pull requests.
 
