@@ -65,13 +65,19 @@ const PLAYLIST_LIMIT = 500;
 const SEARCH_GAP_MS = 1000;
 const running = new Set<string>();
 
+/** Answers that speak of one track: it is closed or gone. Any other failure passes with time. */
+const NO_SUCH_TRACK = [400, 403, 404, 410];
+
 async function findOnSoundCloud(item: ImportItem): Promise<Track | null> {
-  if (item.urn) {
-    return api<Track>(`/tracks/${encodeURIComponent(item.urn)}`, { silent: true }).catch(
-      () => null,
-    );
+  if (!item.urn) return matchOnSoundCloud(item, { throwOnError: true });
+  try {
+    return await api<Track>(`/tracks/${encodeURIComponent(item.urn)}`, { silent: true });
+  } catch (e) {
+    if (!(e instanceof ApiError && NO_SUCH_TRACK.includes(e.status))) throw e;
+    // A 403 closes this one track or everything: the search, refused as well, tells which.
+    if (e.status === 403) await matchOnSoundCloud(item, { throwOnError: true });
+    return null;
   }
-  return matchOnSoundCloud(item, { throwOnError: true });
 }
 
 async function createPlaylist(title: string, urns: string[]): Promise<string | null> {

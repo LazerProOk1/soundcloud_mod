@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict';
+import { after, before, beforeEach, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+
+const user = 'soundcloud:users:42';
+const urn = (id: number) => `soundcloud:tracks:${id}`;
+
+/** SoundCloud as the import sees it: its playlists, and what it refuses. */
+const cloud = {
+  user: user as string | null,
+  signedIn: () => {},
+  playlists: new Map<string, string[]>(),
+  /** Tracks of a playlist the server has read so far; all of them when not set. */
+  known: null as number | null,
+  /** Asked before every request; a number is the status to refuse it with. */
+  refuse: (_method: string, _path: string): number | null => null,
+  writes: [] as string[],
+  answer(path: string, init?: RequestInit): unknown {
+    const { pathname } = new URL(path, 'https://fixture.invalid');
+    const [, kind, id, part] = pathname.split('/').map(decodeURIComponent);
+    if (kind === 'tracks' && !id) return { collection: [] };
+    if (kind === 'tracks') return { urn: id, title: id, user: { urn: user } };
+    const sent = init?.body ? JSON.parse(String(init.body)).playlist : null;
+    const tracks = sent?.tracks.map((track: { urn: string }) => track.urn);
+    if (init?.method) cloud.writes.push(`${init.method} ${tracks.length}`);
+    if (init?.method === 'POST') {
+      const made = `soundcloud:playlists:${cloud.playlists.size + 1}`;
+      cloud.playlists.set(made, tracks);
+      return { urn: made };
+    }
+    if (init?.method === 'PUT') return cloud.playlists.set(id, tracks);
+    const list = cloud.playlists.get(id) ?? [];
+    if (!part)
+      return { urn: id, user: { urn: user }, track_count: list.length, last_modified: 'x' };
+    const page = Number(new URL(path, 'https://fixture.invalid').searchParams.get('page'));
+    const seen = list.slice(0, cloud.known ?? list.length);
+    return {
+      collection: seen.slice(page * 200, (page + 1) * 200).map((it) => ({ urn: it })),
+      page,
+      has_more: (page + 1) * 200 < seen.length,
+      sync: cloud.known === null ? null : { status: 'refreshing', lastCompletedAt: null },
+    };
+  },
+};
+
+const modules: Record<string, string> = {
+  sonner: 'export const toast={success:()=>{},error:()=>{}}',
+  '../i18n': 'export default {t:(key)=>key}',
+  './query-client': 'export const queryClient={invalidateQueries:async()=>{}}',
+  './live-session': "export const getSessionRevision=()=>1, getSessionId=()=>'fixture'",
+  '../stores/auth': `const now=()=>({sessionId:'fixture',user:t.user&&{urn:t.user}});
+     export const useAuthStore={getState:now,subscribe:(cb)=>{t.signedIn=()=>cb(now());return()=>{t.signedIn=()=>{}}}}`,
+  './api': `
+    export class ApiError extends Error { constructor(status) { super('API ' + status); this.status = status; } }
+    export const api = async (path, init) => {
+      const status = t.refuse(init?.method ?? 'GET', path);
+      if (status) throw new ApiError(status);
+      return t.answer(path, init);
+    };`,
+};
+const storage = fileURLToPath(
+  new URL('../../../tests/independent/volatile-storage.ts', import.meta.url),
+);
+let server: Awaited<ReturnType<typeof createServer>>;
+let runImport: typeof import('../link-import.ts').runImport;
+let store: typeof import('../../stores/imports.ts').useImportsStore;
+
+before(async () => {
+  Object.assign(globalThis, { __importFixture: cloud });
+  server = await createServer({
+    configFile: false,
+    logLevel: 'silent',
+    appType: 'custom',
+    ssr: { noExternal: ['sonner', /^@tauri-apps/] },
+    server: { middlewareMode: true, watch: null, hmr: false },
+    optimizeDeps: { noDiscovery: true },
+    plugins: [
+      {
+        name: 'soundcloud-side',
+        enforce: 'pre',
+        resolveId: (id) =>
+          id.endsWith('/tauri-storage')
+            ? storage
+            : Object.hasOwn(modules, id)
+              ? `\0import:${id}`
+              : null,
+        load: (id) =>
+          id.startsWith('\0import:')
+            ? `const t=globalThis.__importFixture;\n${modules[id.slice(8)]}`
+            : null,
+      },
+    ],
+  });
+  ({ runImport } = await server.ssrLoadModule('/src/lib/link-import.ts'));
+  ({ useImportsStore: store } = await server.ssrLoadModule('/src/stores/imports.ts'));
+});
+after(() => server?.close());
+beforeEach(() => {
+  cloud.playlists.clear();
+  cloud.known = null;
+  cloud.refuse = () => null;
+  cloud.writes.length = 0;
+  store.setState({ jobs: [] });
+});
+
+const add = (ids: number[]) =>
+  store.getState().add(
+    'Mix',
+    ids.map((id) => ({ urn: urn(id), artist: 'Artist', title: `Song ${id}` }) as never),
+  );
+const job = () => store.getState().jobs[0];
+const states = () => job().rows.map((row) => row.state);
+
+test('an import stops when SoundCloud refuses everything, not one track', async () => {
+  const id = add([1, 2]);
+  cloud.refuse = () => 403;
+  await runImport(id);
+  assert.equal(job().status, 'paused');
+  assert.deepEqual(states(), ['pending', 'pending']);
+});
+
+test('too many requests stop the import, a closed track is only left out', async () => {
+  const id = add([1, 2, 3]);
+  cloud.refuse = (_method, path) => (path.endsWith('3') ? 429 : path.endsWith('2') ? 403 : null);
+  await runImport(id);
+  assert.equal(job().status, 'paused');
+  assert.deepEqual(states(), ['found', 'missing', 'pending']);
+  assert.deepEqual(cloud.writes, []);
+  cloud.refuse = () => null;
+  await runImport(id);
+  assert.equal(job().status, 'done');
+  assert.deepEqual(states(), ['found', 'missing', 'found']);
+  assert.deepEqual(cloud.playlists.get('soundcloud:playlists:1'), [urn(1), urn(3)]);
+});
