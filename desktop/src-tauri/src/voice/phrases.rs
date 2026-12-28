@@ -52,7 +52,7 @@ fn words(heard: &Heard) -> Vec<Word> {
 
 /// A word in the letters of two alphabets was not understood.
 fn is_plain(word: &str) -> bool {
-    word.chars().all(|c| c.is_ascii()) || word.chars().all(|c| !c.is_ascii_alphabetic())
+    word.is_ascii() || word.chars().all(|c| !c.is_ascii_alphabetic())
 }
 
 /// The clearest phrases of a song, far from each other; none when nothing is clear.
