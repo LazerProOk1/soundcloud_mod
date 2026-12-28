@@ -320,6 +320,25 @@ enum DownloadError {
     Retryable(String),
 }
 
+/// A song did not fit on the disk. `cache_likes` clears it at the start and stops when it is set.
+static DISK_FULL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The window looks for these words in the error (`offline-download.ts`).
+const DISK_FULL_TEXT: &str = "the disk is full";
+
+fn is_disk_full(err: &std::io::Error) -> bool {
+    use std::io::ErrorKind;
+    matches!(err.kind(), ErrorKind::StorageFull | ErrorKind::QuotaExceeded)
+}
+
+/// The error of a song that could not be written to the cache.
+fn write_failed(step: &str, err: &std::io::Error) -> DownloadError {
+    if is_disk_full(err) {
+        DISK_FULL.store(true, Ordering::Relaxed);
+        return DownloadError::Fatal(format!("Cache {step} failed: {DISK_FULL_TEXT} ({err})"));
+    }
+    DownloadError::Fatal(format!("Cache {step} failed: {err}"))
+}
+
 /// What came of asking SoundCloud directly.
 enum Direct {
     Saved(PathBuf),
@@ -678,7 +697,7 @@ async fn write_response_to_cache(
     let temp_path = temp_file_path(target_dir, urn);
     let file = File::create(&temp_path)
         .await
-        .map_err(|err| DownloadError::Fatal(format!("Cache create failed: {err}")))?;
+        .map_err(|err| write_failed("create", &err))?;
     let mut writer = BufWriter::with_capacity(STREAM_WRITE_BUFFER_SIZE, file);
     let content_length = response.content_length().unwrap_or(0);
     // Lets the audio engine start playing from the .part file while it's still downloading.
@@ -710,12 +729,12 @@ async fn write_response_to_cache(
 
         if let Err(err) = writer.write_all(&chunk).await {
             cleanup_temp_file(&temp_path).await;
-            return Err(DownloadError::Fatal(format!("Cache write failed: {err}")));
+            return Err(write_failed("write", &err));
         }
         // Flush so a streaming reader can see these bytes right away.
         if let Err(err) = writer.flush().await {
             cleanup_temp_file(&temp_path).await;
-            return Err(DownloadError::Fatal(format!("Cache flush failed: {err}")));
+            return Err(write_failed("flush", &err));
         }
         live.live.add(chunk.len() as u64);
 
@@ -741,7 +760,7 @@ async fn write_response_to_cache(
 
     if let Err(err) = writer.flush().await {
         cleanup_temp_file(&temp_path).await;
-        return Err(DownloadError::Fatal(format!("Cache flush failed: {err}")));
+        return Err(write_failed("flush", &err));
     }
     drop(writer);
 
@@ -834,15 +853,15 @@ async fn write_bytes_to_cache(
 
     let file = File::create(&temp_path)
         .await
-        .map_err(|err| DownloadError::Fatal(format!("Cache create failed: {err}")))?;
+        .map_err(|err| write_failed("create", &err))?;
     let mut writer = BufWriter::with_capacity(STREAM_WRITE_BUFFER_SIZE, file);
     if let Err(err) = writer.write_all(data).await {
         cleanup_temp_file(&temp_path).await;
-        return Err(DownloadError::Fatal(format!("Cache write failed: {err}")));
+        return Err(write_failed("write", &err));
     }
     if let Err(err) = writer.flush().await {
         cleanup_temp_file(&temp_path).await;
-        return Err(DownloadError::Fatal(format!("Cache flush failed: {err}")));
+        return Err(write_failed("flush", &err));
     }
     drop(writer);
 
@@ -1730,15 +1749,21 @@ impl TrackCacheState {
         self.likes_cancel.store(true, Ordering::Relaxed);
     }
 
+    /// Cancelled, or no song fits on the disk any more: each next one would be downloaded in vain.
+    fn likes_must_stop(&self) -> bool {
+        self.likes_cancel.load(Ordering::Relaxed) || DISK_FULL.load(Ordering::Relaxed)
+    }
+
     /// Bulk cache liked tracks to the protected `liked_dir`, respecting a
     /// per-instance concurrency limit. Emits progress events and short-circuits
-    /// when `cancel_cache_likes` is called. The op is idempotent — already
-    /// cached URNs are skipped without emitting a slot.
+    /// when `cancel_cache_likes` is called or the disk is full. The op is
+    /// idempotent — already cached URNs are skipped without emitting a slot.
     pub async fn cache_likes(&self, entries: Vec<LikeCacheEntry>) -> Result<(), String> {
         if self.likes_running.swap(true, Ordering::Relaxed) {
             return Err("cache_likes already running".into());
         }
         self.likes_cancel.store(false, Ordering::Relaxed);
+        DISK_FULL.store(false, Ordering::Relaxed);
 
         let total = entries.len() as u32;
         let done = Arc::new(std::sync::atomic::AtomicU32::new(0));
@@ -1758,7 +1783,7 @@ impl TrackCacheState {
         let mut handles = Vec::with_capacity(entries.len());
 
         for entry in entries {
-            if self.likes_cancel.load(Ordering::Relaxed) {
+            if self.likes_must_stop() {
                 break;
             }
 
@@ -1793,7 +1818,7 @@ impl TrackCacheState {
             let Ok(permit) = self.likes_limiter.clone().acquire_owned().await else {
                 break;
             };
-            if self.likes_cancel.load(Ordering::Relaxed) {
+            if self.likes_must_stop() {
                 break;
             }
 
@@ -1804,7 +1829,7 @@ impl TrackCacheState {
 
             let handle = tokio::spawn(async move {
                 let _permit = permit;
-                if state.likes_cancel.load(Ordering::Relaxed) {
+                if state.likes_must_stop() {
                     return;
                 }
                 let LikeCacheEntry {
@@ -1847,9 +1872,18 @@ impl TrackCacheState {
         let final_done = done.load(Ordering::Relaxed);
         let final_failed = failed.load(Ordering::Relaxed);
         let final_skipped = skipped.load(Ordering::Relaxed);
+        // Another download may have met the full disk after this run had saved everything.
+        let full = DISK_FULL.load(Ordering::Relaxed) && (final_done < total || final_failed > 0);
+        let phase = if cancelled {
+            "cancelled"
+        } else if full {
+            "full"
+        } else {
+            "done"
+        };
 
         self.emit_likes_progress(
-            if cancelled { "cancelled" } else { "done" },
+            phase,
             total,
             final_done,
             final_failed,
@@ -1859,7 +1893,7 @@ impl TrackCacheState {
 
         println!(
             "[TrackCache] cache_likes {} — done={}/{} failed={} skipped={} in {}ms",
-            if cancelled { "cancelled" } else { "finished" },
+            phase,
             final_done,
             total,
             final_failed,
@@ -2116,6 +2150,32 @@ mod tests {
         assert_eq!(state.folder_for(cached, false), &state.audio_dir);
         state.clear_liked_cache();
         assert_eq!(state.folder_for(kept, false), &state.audio_dir);
+    }
+
+    #[test]
+    fn a_full_disk_is_told_from_other_failures() {
+        use std::io::{Error, ErrorKind};
+        let text = |err: Error| match write_failed("write", &err) {
+            DownloadError::Fatal(text) | DownloadError::Retryable(text) => text,
+        };
+        let code = if cfg!(windows) { 112 } else { 28 };
+        assert!(text(Error::from_raw_os_error(code)).contains(DISK_FULL_TEXT));
+        // This is all that is left of the error when the write went on in the background.
+        assert!(text(Error::from(ErrorKind::StorageFull)).contains(DISK_FULL_TEXT));
+        assert!(!text(Error::from(ErrorKind::PermissionDenied)).contains(DISK_FULL_TEXT));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_song_that_does_not_fit_says_so() {
+        // This device takes no byte: "no space left".
+        let file = OpenOptions::new().write(true).open("/dev/full").unwrap();
+        let mut writer = BufWriter::new(File::from_std(file));
+        let err = match writer.write_all(&[1; 20_000]).await {
+            Err(err) => err,
+            Ok(()) => writer.flush().await.unwrap_err(),
+        };
+        assert!(is_disk_full(&err), "{err:?}");
     }
 
     #[test]

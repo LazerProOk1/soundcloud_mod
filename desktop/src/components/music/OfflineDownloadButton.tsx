@@ -7,6 +7,7 @@ import {
   type CacheLikesProgress,
   countNotProtected,
   getLastRunFailed,
+  isRunOver,
   useCacheKindsVersion,
 } from '../../lib/cache-kind';
 import { CheckCircle2, Download, X } from '../../lib/icons';
@@ -46,9 +47,9 @@ export function OfflineDownloadButton({ tracks, rest }: { tracks: Track[]; rest?
       .then((r) => r && setProgress({ done: 0, total: 0 }))
       .catch(() => {});
     const off = listen<CacheLikesProgress>('track:cache-likes-progress', ({ payload: p }) => {
-      if (p.phase === 'done' || p.phase === 'cancelled') {
+      if (isRunOver(p)) {
         setProgress(null);
-        if (p.phase === 'cancelled') setWanted(false);
+        if (p.phase !== 'done') setWanted(false);
       } else setProgress({ done: p.done, total: p.total });
     });
     return () => {
