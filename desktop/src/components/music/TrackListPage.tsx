@@ -1,7 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { art, durLong } from '../../lib/formatters';
 import { Clock, Music, Search, Shuffle, WifiOff } from '../../lib/icons';
+import { listSearch } from '../../lib/list-search';
+import { getArtistDisplay } from '../../lib/track-display';
 import { type Track, usePlayerStore } from '../../stores/player';
 import { Button } from '../ui/Button';
 import { PILL_BTN } from '../ui/buttonClass';
@@ -86,13 +88,13 @@ export const TrackListPage = React.memo(function TrackListPage({
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
 
+  // A list of thousands takes longer to search than a letter to type.
+  const wanted = useDeferredValue(query);
   const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return tracks;
-    return tracks.filter(
-      (tr) => tr.title.toLowerCase().includes(q) || tr.user?.username?.toLowerCase().includes(q),
-    );
-  }, [tracks, query]);
+    if (!wanted.trim()) return tracks;
+    const found = listSearch(wanted);
+    return tracks.filter((tr) => found(tr.title, getArtistDisplay(tr).primary, tr.user?.username));
+  }, [tracks, wanted]);
   const totalMs = useMemo(() => tracks.reduce((sum, tr) => sum + (tr.duration || 0), 0), [tracks]);
   const waiting = !!isLoading && tracks.length === 0;
   // "0 tracks" would be a lie before the list is here; the blank keeps the line's place.
