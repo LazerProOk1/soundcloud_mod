@@ -698,15 +698,15 @@ async function loadTrack(track: Track, leaveMs = 0) {
         return;
       } catch (cacheLoadErr) {
         if (gen !== loadGen) return;
-        console.warn('[Audio] Cached file decode failed, evicting & re-downloading:', cacheLoadErr);
-        await removeCachedTrack(urn).catch(() => {});
+        console.warn('[Audio] Cached file did not open:', cacheLoadErr);
+        await dropUnreadable(urn);
       }
     }
 
     // Offline mode chosen by hand: nothing is fetched, a track that isn't on disk is skipped
     // (one shared notice, so a run of missing tracks doesn't stack toasts).
     if (useAppStatusStore.getState().offlineBypass) {
-      toast(i18n.t('offline.skipNotCached'), { id: 'offline-skip' });
+      toast(i18n.t(cached ? 'track.loadError' : 'offline.skipNotCached'), { id: 'offline-skip' });
       const { queue, queueIndex, next, pause } = usePlayerStore.getState();
       if (queueIndex < queue.length - 1) next();
       else pause();
@@ -835,7 +835,7 @@ async function loadTrack(track: Track, leaveMs = 0) {
         startPaused: !usePlayerStore.getState().isPlaying,
       });
     } catch (decodeErr) {
-      await removeCachedTrack(urn).catch(() => {});
+      await dropUnreadable(urn);
       throw decodeErr;
     }
     if (loadResult?.duration_secs) {
@@ -1095,9 +1095,21 @@ function recheckEndedLater() {
 /** Tracks whose file was thrown out. Once in a run: the source itself may give nothing better. */
 const takenAnew = new Set<string>();
 
-function mayTakeAnew(urn: string): boolean {
+function canDownload(): boolean {
   const { offlineBypass, navigatorOnline } = useAppStatusStore.getState();
-  if (offlineBypass || !navigatorOnline || takenAnew.has(urn)) return false;
+  return !offlineBypass && navigatorOnline;
+}
+
+/**
+ * Throws out a file that did not open, to be downloaded again. Without a network it stays: there is
+ * nothing to put in its place, and the disk may only have failed to read it this once.
+ */
+async function dropUnreadable(urn: string) {
+  if (canDownload()) await removeCachedTrack(urn).catch(() => {});
+}
+
+function mayTakeAnew(urn: string): boolean {
+  if (!canDownload() || takenAnew.has(urn)) return false;
   takenAnew.add(urn);
   return true;
 }

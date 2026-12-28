@@ -138,6 +138,25 @@ test('without the internet a broken file is kept and the next song plays', () =>
   assert.ok(!native.asked.some(([command]) => command === 'track_remove_cached'));
 });
 
+for (const [name, status] of [
+  ['in the offline mode', { offlineBypass: true }],
+  ['without the internet', { navigatorOnline: false }],
+] as const) {
+  test(`a file that did not open ${name} stays on the disk, and the next song plays`, async () => {
+    const { answers } = native;
+    const opens = answers.audio_load_file;
+    useAppStatusStore.setState(status);
+    answers.audio_load_file = Error('Failed to read /song: Input/output error');
+    const [bad, good] = [song(900), song(901)];
+    player.getState().play(bad, [bad, good]);
+    while (playing() !== good.id) await setTimeout(5);
+    answers.audio_load_file = opens;
+    await loaded();
+    assert.ok(!native.asked.some(([command]) => command === 'track_remove_cached'));
+    useAppStatusStore.setState({ offlineBypass: false, navigatorOnline: true });
+  });
+}
+
 for (const own of [null, 'https://covers.invalid/own.jpg']) {
   test(`a cover found late leaves the newer title and length, ${own ? 'and the own cover' : 'and is shown'}`, async () => {
     const found = 'https://covers.invalid/found.jpg';
