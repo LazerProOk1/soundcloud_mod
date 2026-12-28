@@ -2,12 +2,18 @@ import {
   closestCenter,
   DndContext,
   type DragEndEvent,
+  KeyboardCode,
   KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
 } from '@dnd-kit/core';
-import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -106,6 +112,13 @@ const PlaylistLikeBtn = React.memo(
 );
 
 /* ── Sortable row for own playlists (drag anywhere on the row) ── */
+
+/** Enter does not lift a row: it presses the button of the row that has the focus. */
+const LIFT_KEYS = {
+  start: [KeyboardCode.Space],
+  cancel: [KeyboardCode.Esc],
+  end: [KeyboardCode.Space, KeyboardCode.Enter, KeyboardCode.Tab],
+};
 
 const SortableRow = React.memo(function SortableRow({
   track,
@@ -260,7 +273,10 @@ export const PlaylistPage = React.memo(() => {
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(KeyboardSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+      keyboardCodes: LIFT_KEYS,
+    }),
   );
 
   const handleDragEnd = (event: DragEndEvent) => {
