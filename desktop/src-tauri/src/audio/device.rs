@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{FromSample, SizedSample};
+use cpal::{FromSample, SizedSample, SupportedBufferSize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::app::diagnostics;
@@ -49,10 +49,16 @@ impl OutputSink {
             .or(NonZeroU16::new(default.channels()))
             .ok_or("the output has no channels")?;
         let rate = NonZeroU32::new(default.sample_rate()).ok_or("the output has no sample rate")?;
+        // Windows names its own period here, not a limit, and takes a longer buffer.
+        let limits = if cfg!(windows) {
+            SupportedBufferSize::Unknown
+        } else {
+            *default.buffer_size()
+        };
         let config = cpal::StreamConfig {
             channels: channels.get(),
             sample_rate: rate.get(),
-            buffer_size: cpal::BufferSize::Fixed(buffer_frames(rate.get())),
+            buffer_size: cpal::BufferSize::Fixed(buffer_frames(rate.get(), limits)),
         };
         let (mixer, source) = mixer(channels, rate);
         let stream = match default.sample_format() {
@@ -77,14 +83,19 @@ impl OutputSink {
     }
 }
 
-/// About 50 ms of sound, in a power of two.
-fn buffer_frames(rate: u32) -> u32 {
+/// About 50 ms of sound, in a power of two, or as near to it as the output goes. Bluetooth headphones
+/// on a Mac take 20 ms at most, and an output asked for more does not open at all.
+fn buffer_frames(rate: u32, limits: SupportedBufferSize) -> u32 {
     let frames = rate / 20;
     let above = frames.next_power_of_two();
-    if above - frames < frames - above / 2 {
+    let wanted = if above - frames < frames - above / 2 {
         above
     } else {
         above / 2
+    };
+    match limits {
+        SupportedBufferSize::Range { min, max } => wanted.min(max).max(min),
+        SupportedBufferSize::Unknown => wanted,
     }
 }
 
@@ -482,10 +493,24 @@ mod tests {
 
     #[test]
     fn the_buffer_holds_about_fifty_milliseconds() {
-        assert_eq!(buffer_frames(44_100), 2048);
-        assert_eq!(buffer_frames(48_000), 2048);
-        assert_eq!(buffer_frames(96_000), 4096);
-        assert_eq!(buffer_frames(8_000), 512);
+        let any = SupportedBufferSize::Unknown;
+        assert_eq!(buffer_frames(44_100, any), 2048);
+        assert_eq!(buffer_frames(48_000, any), 2048);
+        assert_eq!(buffer_frames(96_000, any), 4096);
+        assert_eq!(buffer_frames(8_000, any), 512);
+    }
+
+    #[test]
+    fn the_buffer_keeps_to_the_limits_of_the_output() {
+        let headphones = SupportedBufferSize::Range { min: 15, max: 960 };
+        assert_eq!(buffer_frames(48_000, headphones), 960);
+        let speakers = SupportedBufferSize::Range { min: 15, max: 4096 };
+        assert_eq!(buffer_frames(48_000, speakers), 2048);
+        let slow = SupportedBufferSize::Range {
+            min: 4096,
+            max: 8192,
+        };
+        assert_eq!(buffer_frames(48_000, slow), 4096);
     }
 
     #[test]
