@@ -56,17 +56,43 @@ export function sungLines({ synced, plain }: Text): SungLine[] {
   return sung;
 }
 
+/** A word that was not heard takes at most this long, and at least that: so they do in timed texts. */
+const UNHEARD_SECS = 0.3;
+const HASTY_SECS = 0.15;
+const READABLE = /[a-zа-яё]/iu;
+
 /**
- * Words the model cannot read, such as Japanese ones, come glued to the one before them. Those in
- * brackets are another voice, which sings along with the line.
+ * Words that were not heard come glued to the one before them. They are sung after it one by one,
+ * till the next heard word or, at the end, over the beginning of the next line, which is `until`.
+ * Those the model cannot read at all, such as Japanese ones, stay glued; in brackets they are
+ * another voice, which sings along with the line.
  */
-function readApart(words: TimedLyricWord[]): TimedLyricWord[] {
+function readApart(words: TimedLyricWord[], until: number): TimedLyricWord[] {
   const end = words[words.length - 1]?.end;
-  return words.flatMap((word) => {
-    const at = word.text.indexOf('(');
-    if (!word.text.slice(0, Math.max(at, 0)).trim()) return [word];
-    const behind = { text: word.text.slice(at), start: 0, end };
-    return [{ ...word, text: word.text.slice(0, at) }, behind];
+  return words.flatMap((word, i) => {
+    const [first, ...rest] = word.text.match(/\S+\s*/g) ?? [word.text];
+    const unheard = rest.filter((part) => READABLE.test(part));
+    if (!unheard.length) {
+      const at = word.text.indexOf('(');
+      if (!word.text.slice(0, Math.max(at, 0)).trim()) return [word];
+      const behind = { text: word.text.slice(at), start: 0, end };
+      return [{ ...word, text: word.text.slice(0, at) }, behind];
+    }
+    const out = [{ ...word, text: first }];
+    const from = word.end ?? word.start;
+    const next = words[i + 1]?.start;
+    const room = ((next ?? until) - from) / unheard.length;
+    const step = Math.min(UNHEARD_SECS, Math.max(next === undefined ? HASTY_SECS : 0, room));
+    for (const part of rest) {
+      const last = out[out.length - 1];
+      // A number or a dash goes with the word before it.
+      if (!READABLE.test(part)) last.text += part;
+      else {
+        const start = out.length === 1 ? from : (last.end ?? from);
+        out.push({ text: part, start, end: start + step });
+      }
+    }
+    return out;
   });
 }
 
@@ -82,7 +108,7 @@ export function heardLines(
   // The times of the text say nothing about a line that it does not have there.
   const more = again.map((heard) => ({ heard, ...sung[heard.line], words: undefined }));
   const all = [...known, ...more].sort((a, b) => a.heard.time - b.heard.time);
-  for (const { heard, text, words: own, singer } of all) {
+  for (const [i, { heard, text, words: own, singer }] of all.entries()) {
     // Word times that came with the text are better than those that were heard, once in their place.
     const words = own?.map(({ text, start, end }) => ({
       text,
@@ -90,7 +116,8 @@ export function heardLines(
       end: end === undefined ? undefined : end * pace,
     }));
     const line: LyricLine = { time: words ? heard.byText : heard.time, text, singer };
-    if (words ?? heard.words.length) line.words = words ?? readApart(heard.words);
+    const until = (all[i + 1]?.heard.time ?? Number.POSITIVE_INFINITY) - heard.time;
+    if (words ?? heard.words.length) line.words = words ?? readApart(heard.words, until);
     if (out.length && line.time - quietFrom >= BREAK_SECS) out.push({ time: quietFrom, text: '' });
     out.push(line);
     const last = line.words?.[line.words.length - 1];

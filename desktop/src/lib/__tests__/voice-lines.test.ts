@@ -40,7 +40,10 @@ test('an untimed text gets times, breaks and the singers of its titles', () => {
   const place: VoicePlace = {
     text: 0,
     pace: 1,
-    lines: [placed(10, [word('first line here', 0, 2)]), placed(20, [word('second line', 0, 1)])],
+    lines: [
+      placed(10, [word('first ', 0, 1), word('line ', 1, 1.5), word('here', 1.5, 2)]),
+      placed(20, [word('second ', 0, 0.5), word('line', 0.5, 1)]),
+    ],
     again: [],
   };
   const lines = heardLines(sung, place, text);
@@ -136,4 +139,33 @@ test('words the model cannot read sound along with the line when they are in bra
     line.behind.map(({ text, start, end }) => [text, start, end]),
     [['空を 見上げ', 0, 1]],
   );
+});
+
+test('small words nobody heard are sung one by one after the word before them', () => {
+  const behind = (words: ReturnType<typeof word>[]) => {
+    const text = { plain: null, synced: [5, 8].map((time) => ({ time, text: 'строка' })) };
+    const place = { text: 0, pace: 1, lines: [placed(5, words), placed(8)], again: [] };
+    const [line] = heardLines(sungLines(text), place, text);
+    const at = (secs = 0) => Number(secs.toFixed(2));
+    return line.words?.map(({ text, start, end }) => [text, at(start), at(end)]);
+  };
+  assert.deepEqual(behind([word('раз ', 0, 1), word("два (тс-с) (don't stop)", 1, 2)]), [
+    ['раз ', 0, 1],
+    ['два ', 1, 2],
+    ['(тс-с) ', 2, 2.3],
+    ["(don't ", 2.3, 2.6],
+    ['stop)', 2.6, 2.9],
+  ]);
+  // Before a word that was heard there is less room, and what follows the brackets is not small.
+  assert.deepEqual(behind([word('раз (эй, эй), на-на ', 0, 1), word('два', 1.6, 2)]), [
+    ['раз ', 0, 1],
+    ['(эй, ', 1, 1.2],
+    ['эй), ', 1.2, 1.4],
+    ['на-на ', 1.4, 1.6],
+    ['два', 1.6, 2],
+  ]);
+  assert.deepEqual(behind([word('дай 100 — ', 0, 1), word('сто', 1, 2)]), [
+    ['дай 100 — ', 0, 1],
+    ['сто', 1, 2],
+  ]);
 });
