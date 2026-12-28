@@ -5,12 +5,13 @@ import { toast } from 'sonner';
 import { downloadProfileBackup, restoreProfileBackupFromText } from '../../lib/backup';
 import { fc, formOf } from '../../lib/formatters';
 import { Download, Upload } from '../../lib/icons';
-import { useSendAgain, useSyncQueue } from '../../lib/sync-queue';
+import { useSyncQueue } from '../../lib/sync-queue';
 import { syncState } from '../../lib/sync-state';
 import { useAuthStore } from '../../stores/auth';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { PILL_BTN } from '../ui/buttonClass';
+import { SendAgainButton } from '../ui/SendAgainButton';
 import { SettingRow, SettingsGroup, SettingsSection } from './SettingsKit';
 
 function BackupRow() {
@@ -69,7 +70,6 @@ function BackupRow() {
 function SyncRow() {
   const { t } = useTranslation();
   const queue = useSyncQueue();
-  const again = useSendAgain();
   if (!queue) return null;
   const state = syncState(queue);
   return (
@@ -77,16 +77,7 @@ function SyncRow() {
       title={t('settings.sync')}
       desc={t(`settings.syncState.${state.kind}`, { ...state })}
     >
-      {state.kind === 'refused' && (
-        <button
-          type="button"
-          disabled={again.isPending}
-          onClick={() => again.mutate(undefined, { onError: () => toast.error(t('common.error')) })}
-          className={PILL_BTN}
-        >
-          {t('settings.syncAgain')}
-        </button>
-      )}
+      {state.kind === 'refused' && <SendAgainButton />}
     </SettingRow>
   );
 }
