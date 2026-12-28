@@ -516,7 +516,8 @@ function mergeTrackMetadata(base: Track, patch: TrackMetadataPatch): Track {
   };
 }
 
-function commitTrackMetadata(track: Track) {
+/** Shows what is known of the track now and keeps it for the lists on the disk. */
+function keepTrackMetadata(track: Track) {
   usePlayerStore.getState().replaceTrackMetadata(track);
   void rememberTracks([track]);
 
@@ -532,7 +533,10 @@ function commitTrackMetadata(track: Track) {
       }
     }
   }
+}
 
+function commitTrackMetadata(track: Track) {
+  keepTrackMetadata(track);
   if (currentUrn !== track.urn) return;
 
   if (track.duration <= 0) {
@@ -917,11 +921,19 @@ function afterLoad(track: Track, gen: number, rises: boolean, goOnFrom: number) 
 
 async function hydrateTrackMetadata(track: Track, gen: number) {
   const playing = () => gen === loadGen && currentUrn === track.urn;
+  // The title and the length may have come before the cover: only the cover is added to them.
+  const showCover = (cover: string) => {
+    const shown = usePlayerStore.getState().currentTrack;
+    if (!playing() || shown?.urn !== track.urn || shown.artwork_url) return;
+    const covered = { ...shown, artwork_url: cover };
+    keepTrackMetadata(covered);
+    updateMetadata(covered, cachedDuration || undefined);
+  };
   // The upload itself mostly tells enough to find a cover, and the server can take seconds.
   let early: string | null = null;
   const search = findMissingArtwork(track).then((cover) => {
     early = cover ?? null;
-    if (cover && playing()) commitTrackMetadata({ ...track, artwork_url: cover });
+    if (cover) showCover(cover);
   });
 
   let nextTrack = await fetchFreshTrackMetadata(track);
@@ -932,8 +944,7 @@ async function hydrateTrackMetadata(track: Track, gen: number) {
   commitTrackMetadata({ ...nextTrack, artwork_url: nextTrack.artwork_url ?? early });
   await search;
   const cover = early ?? (await findMissingArtwork(nextTrack));
-  if (cover && !nextTrack.artwork_url && playing())
-    commitTrackMetadata({ ...nextTrack, artwork_url: cover });
+  if (cover) showCover(cover);
 }
 
 function handleTrackEnd(broke = false) {
