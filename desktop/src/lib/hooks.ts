@@ -606,8 +606,9 @@ export function useLikedTracks() {
 }
 
 /**
- * Fetch ALL liked tracks. Page-based pagination, shared promise.
- * Optional onPage callback fires per page during the fetch.
+ * Fetch ALL liked tracks. Page-based pagination; callers share a fetch that is under way, and the
+ * next one asks anew. While the server has not read the list to its end, the copy on the device
+ * stands in for the rest. Optional onPage callback fires per page during the fetch.
  *
  * Fixes:
  * - Hard page cap (MAX_PAGES=50) prevents an infinite loop if `has_more` is always true
@@ -638,14 +639,17 @@ export function fetchAllLikedTracks(
   }
   const promise = (async () => {
     const all: Track[] = [];
-    for (let page = 0; page < ALL_LIKES_MAX_PAGES; page++) {
+    let ended = false;
+    let partial = false;
+    for (let page = 0; page < ALL_LIKES_MAX_PAGES && !ended; page++) {
       checkScope();
       const data = await api<TrackPage>(pagedUrl('/me/likes/tracks', page, pageSize));
       checkScope();
       for (const t of data.collection) all.push(t);
       void rememberTracks(data.collection);
       onPage?.(data.collection);
-      if (!data.has_more) break;
+      partial ||= isListPartial(data.sync);
+      ended = !data.has_more;
     }
     checkScope();
     _allLikesFailCount = 0;
@@ -654,7 +658,7 @@ export function fetchAllLikedTracks(
     checkScope();
     const { items, onlySite } = joinOwnList({
       server: all,
-      whole: true,
+      whole: ended && !partial,
       site: null,
       kept: kept.items,
       onlySite: kept.onlySite,
@@ -665,13 +669,16 @@ export function fetchAllLikedTracks(
 
   if (!onPage) {
     _allLikesPromise = promise;
-    promise.catch(() => {
+    const forget = () => {
+      if (_allLikesPromise === promise) _allLikesPromise = null;
+    };
+    promise.then(forget, () => {
       if (_allLikesPromise !== promise) return;
       // Exponential backoff: don't allow a retry for at least 30s after failure,
       // doubling up to 5min. This prevents a retry storm when the network is down.
       const backoffMs = Math.min(30_000 * 2 ** Math.min(_allLikesFailCount++, 4), 300_000);
       _allLikesRetryAt = Date.now() + backoffMs;
-      _allLikesPromise = null;
+      forget();
     });
   }
 

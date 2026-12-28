@@ -266,11 +266,39 @@ test('bulk likes isolate cached promises, delayed responses and offline snapshot
   state.fetch = async () => response('track:C');
   const fresh = fetchAllLikedTracks();
   assert.notEqual(old, fresh);
+  assert.equal(fetchAllLikedTracks(), fresh, 'a fetch under way is shared');
   assert.equal((await fresh)[0].urn, 'track:C');
   delayed.resolve(response('track:B'));
   await assert.rejects(old, { name: 'AbortError' });
   assert.equal((await offline.getOfflineLikedTracks())[0].urn, 'track:C');
-  assert.equal(fetchAllLikedTracks(), fresh);
+});
+
+test('a part of the likes does not take the place of the whole list on the disk', async () => {
+  const { fetchAllLikedTracks } = await load('hooks');
+  const { setSessionId } = await load('api-client');
+  const { keptLikes } = await load('site-lists');
+  const songs = (n: number) => Array.from({ length: n }, (_, i) => ({ urn: `t:${i}`, user: {} }));
+  const answer = (known: number, sync: unknown = null) => {
+    state.fetch = async (url) => {
+      const page = Number(new URL(url).searchParams.get('page'));
+      const collection = songs(known).slice(page * 200, (page + 1) * 200);
+      return Response.json({ collection, has_more: (page + 1) * 200 < known, sync });
+    };
+  };
+  const kept = async () => (await keptLikes.read()).items.length;
+  state.owner = 'user:part';
+  setSessionId('user:part');
+  keptLikes.write(songs(800), []);
+  answer(200, { status: 'refreshing', lastCompletedAt: null });
+  assert.equal((await fetchAllLikedTracks()).length, 800);
+  assert.equal(await kept(), 800);
+  answer(300);
+  assert.equal((await fetchAllLikedTracks()).length, 300, 'the server has read them all by now');
+  assert.equal(await kept(), 300);
+  keptLikes.write(songs(10_001), []);
+  answer(10_001);
+  assert.equal((await fetchAllLikedTracks()).length, 10_001, 'more than one fetch goes through');
+  assert.equal(await kept(), 10_001);
 });
 
 test('likes that only the site had outlive a new answer of the server', async () => {
