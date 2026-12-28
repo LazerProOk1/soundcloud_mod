@@ -1169,6 +1169,7 @@
     "downloading": "Downloading…",
     "downloaded": "Everything is downloaded",
     "cancelDownload": "Cancel download",
+    "downloadWaits": "Waiting for the rest of the list. Click to cancel",
     "emptyDesc": "Play something or like it, and the music will show up here."
   },
   "window": {

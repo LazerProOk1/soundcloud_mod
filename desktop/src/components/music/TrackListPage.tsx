@@ -11,7 +11,7 @@ import { PlayFab } from '../ui/PlayFab';
 import { SearchField } from '../ui/SearchField';
 import { VirtualList } from '../ui/VirtualList';
 import { BusyNote, Nothing, RowsWait } from '../ui/Waiting';
-import { OfflineDownloadButton } from './OfflineDownloadButton';
+import { type ListRest, OfflineDownloadButton } from './OfflineDownloadButton';
 import { TRACK_GRID, TRACK_GRID_NO_ALBUM, TrackTableRow, trackAlbum } from './TrackTableRow';
 
 /**
@@ -33,6 +33,7 @@ export const TrackListPage = React.memo(function TrackListPage({
   onRetryMore,
   footer,
   downloadable,
+  rest,
   subtitle,
   description,
   actions,
@@ -62,8 +63,13 @@ export const TrackListPage = React.memo(function TrackListPage({
   onRetryMore?: () => void;
   /** e.g. an infinite-scroll sentinel */
   footer?: React.ReactNode;
-  /** Shows a "save for offline" button for these tracks (kept in the protected likes folder). */
-  downloadable?: boolean;
+  /**
+   * Shows a "save for offline" button for these tracks (kept in the protected likes folder). Names
+   * the list: a page that goes over to another one must not save it for a click on the first.
+   */
+  downloadable?: string;
+  /** What of the list is still to come, for the button above. */
+  rest?: ListRest;
   /** Line under the title (e.g. the owner). */
   subtitle?: React.ReactNode;
   description?: string;
@@ -179,7 +185,9 @@ export const TrackListPage = React.memo(function TrackListPage({
             </>
           )}
           {actions}
-          {downloadable && !bare && <OfflineDownloadButton tracks={tracks} />}
+          {downloadable && !bare && (
+            <OfflineDownloadButton key={downloadable} tracks={tracks} rest={rest} />
+          )}
           <div className="flex-1" />
           {bare ? null : searchOpen || !tile ? (
             <SearchField

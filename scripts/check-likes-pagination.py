@@ -27,7 +27,7 @@ class Frontend(http.server.SimpleHTTPRequestHandler):
 
 FIXTURE = r"""
 // `site`: what SoundCloud itself answers; null where it does not open.
-const fixture = { requested: [], recover: false, pages: 2, site: null, siteAsked: 0, sync: null, reading: 0, probes: 0, ...window.fixtureOptions };
+const fixture = { requested: [], recover: false, pages: 2, site: null, siteAsked: 0, sync: null, reading: 0, probes: 0, hold: false, saved: [], ...window.fixtureOptions };
 window.paginationFixture = fixture;
 localStorage.setItem('__sc_store_sc-auth', JSON.stringify({
   state: {sessionId: 'fixture-only', ownerUrn: 'soundcloud:users:42'}, version: 0,
@@ -63,6 +63,7 @@ window.__TAURI_INTERNALS__ = {
         created_at: at(0), last_modified: at(0), sharing: 'public', user: {...owner, id: 42},
       }}];
     }
+    if (cmd === 'track_cache_likes') fixture.saved.push(input.entries.length);
     if (cmd === 'track_list_cached' || cmd === 'audio_list_devices') return [];
     if (cmd === 'plugin:http|fetch') {
       const url = new URL(JSON.parse(decodeURIComponent(options.headers['client-config'])).url);
@@ -93,6 +94,8 @@ window.__TAURI_INTERNALS__ = {
     }
     if (cmd === 'plugin:http|fetch_send') {
       const {rid, url, status, statusText} = requests.get(input.rid);
+      // `hold`: the second page of the likes does not come until it is let go.
+      while (fixture.hold && url.includes('limit=200&page=1')) await new Promise(resolve => setTimeout(resolve, 50));
       // Allow React to commit the in-progress state before an asynchronous response.
       if (new URL(url).pathname === '/me/likes/tracks') await new Promise(resolve => setTimeout(resolve, 120));
       return {rid, url, status, statusText, headers: [['content-type','application/json']]};
@@ -216,6 +219,29 @@ def check_wait(browser, origin):
     print("PASS: a list the server is still reading comes by itself.")
 
 
+def check_download(browser, origin):
+    """A click on "Download" while the list loads saves the whole list, not its beginning."""
+    saved = "window.paginationFixture.saved"
+    for leaves in (False, True):
+        page, likes = open_app(browser, origin, {"pages": 6, "recover": True, "hold": True})
+        likes.click()
+        page.get_by_role("button", name="Download for offline", exact=True).click()
+        expect(page.get_by_role("button", name="Waiting for the rest of the list")).to_be_visible()
+        page.wait_for_timeout(500)
+        assert page.evaluate(saved) == [], "the rest of the list is waited for"
+        if leaves:
+            page.locator('a[href="/home"]').first.click()
+        else:
+            page.evaluate("window.paginationFixture.hold = false")
+        page.wait_for_function(f"() => {saved}.length > 0", timeout=10000)
+        page.wait_for_timeout(500)
+        runs = page.evaluate(saved)
+        print("Saved after leaving the page:" if leaves else "Saved:", json.dumps(runs), flush=True)
+        assert runs == ([1] if leaves else [6])
+        page.close()
+    print("PASS: the download takes the whole list.")
+
+
 def run(root):
     server = http.server.ThreadingHTTPServer(
         ("127.0.0.1", 0), functools.partial(Frontend, directory=root)
@@ -231,6 +257,7 @@ def run(root):
             check_window_focus(browser, origin)
             check_site(browser, origin)
             check_wait(browser, origin)
+            check_download(browser, origin)
         finally:
             browser.close()
             server.shutdown()

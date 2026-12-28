@@ -247,6 +247,14 @@ export const PlaylistPage = React.memo(() => {
   );
 
   const tracks = isOwner ? localTracks : serverTracks;
+  const pagesCome =
+    playlistLoading ||
+    tracksLoading ||
+    (hasNextPage && !isFetchNextPageError) ||
+    // The local order takes the new pages a moment later.
+    tracks.length < serverTracks.length;
+  const rest =
+    pagesCome && (onlineReady || !saved) ? 'soon' : pagesCome || partial ? 'later' : undefined;
   // Reorder/remove submits the entire list; partial results must remain read-only.
   const canEditTracks = isOwner && onlineReady && tracksReady && !hasNextPage && !partial;
 
@@ -374,7 +382,8 @@ export const PlaylistPage = React.memo(() => {
               ? () => void fetchNextPage({ cancelRefetch: false })
               : undefined
           }
-          downloadable
+          downloadable={playlist.urn}
+          rest={rest}
           actions={
             <>
               <PlaylistLikeBtn playlistUrn={playlist.urn} count={playlist.likes_count} />

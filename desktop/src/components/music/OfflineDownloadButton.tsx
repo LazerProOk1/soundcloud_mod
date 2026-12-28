@@ -1,5 +1,5 @@
 import { listen } from '@tauri-apps/api/event';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { cancelCacheLikes, isCacheLikesRunning } from '../../lib/cache';
@@ -14,17 +14,31 @@ import { downloadTracksForOffline } from '../../lib/offline-download';
 import type { Track } from '../../stores/player';
 
 /**
+ * What of the list is still to come. soon: its next pages, in seconds. later: what the server or an
+ * import has not found yet, which can take minutes.
+ */
+export type ListRest = 'soon' | 'later';
+
+/**
  * "Save for offline" for a list. States: something to download, downloading (progress ring;
  * a click cancels) and done. "Done" means every track is saved with the likes, previews
  * included (SoundCloud often streams them in full, and the run falls back to other sources).
  * Tracks the last run could not fetch keep the download button (its tooltip says how many),
  * and a click tries them again.
+ *
+ * The whole list is saved, not the part that is here at the click: pages on their way are waited
+ * for, and a list that fills slowly is saved now and once more when it is whole.
  */
-export function OfflineDownloadButton({ tracks }: { tracks: Track[] }) {
+export function OfflineDownloadButton({ tracks, rest }: { tracks: Track[]; rest?: ListRest }) {
   const { t } = useTranslation();
   const kindsVersion = useCacheKindsVersion();
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [missing, setMissing] = useState<number | null>(null);
+  /** A click asked for the whole list, and it is not here yet. */
+  const [wanted, setWanted] = useState(false);
+  /** Length of the list at the last run for this click. */
+  const saved = useRef(0);
+  const [saving, setSaving] = useState(false);
   const running = progress !== null;
 
   useEffect(() => {
@@ -34,6 +48,7 @@ export function OfflineDownloadButton({ tracks }: { tracks: Track[] }) {
     const off = listen<CacheLikesProgress>('track:cache-likes-progress', ({ payload: p }) => {
       if (p.phase === 'done' || p.phase === 'cancelled') {
         setProgress(null);
+        if (p.phase === 'cancelled') setWanted(false);
       } else setProgress({ done: p.done, total: p.total });
     });
     return () => {
@@ -52,30 +67,61 @@ export function OfflineDownloadButton({ tracks }: { tracks: Track[] }) {
     };
   }, [tracks, kindsVersion]);
 
-  const lastFailed = getLastRunFailed();
-  const done = !running && missing === 0 && tracks.length > 0;
-  const partly = !running && !!missing && lastFailed > 0 && missing <= lastFailed;
-  const start = () => {
-    if (running) {
-      void cancelCacheLikes().catch(() => {});
-      return;
-    }
-    if (done) return;
+  const save = async () => {
+    saved.current = tracks.length;
+    setSaving(true);
     setProgress({ done: 0, total: 0 });
-    toast.success(t('trackList.downloadQueued', { count: missing ?? tracks.length }));
-    void downloadTracksForOffline(tracks).catch((e) => {
+    try {
+      const count = await countNotProtected(tracks.map((tr) => tr.urn));
+      if (count > 0) {
+        toast.success(t('trackList.downloadQueued', { count }));
+        await downloadTracksForOffline(tracks);
+      } else setProgress(null);
+    } catch (e) {
       setProgress(null);
       toast.error(String(e));
-    });
+    }
+    setSaving(false);
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `save` is new at every render
+  useEffect(() => {
+    if (!wanted || running || saving || rest === 'soon') return;
+    if (!rest) setWanted(false);
+    // Nothing found yet: the first track starts the run.
+    if (rest && (saved.current > 0 || tracks.length === 0)) return;
+    if (saved.current !== tracks.length) void save();
+  }, [wanted, running, saving, rest, tracks]);
+
+  // Leaving before the list is whole: what has come by then is saved.
+  const leave = useRef(() => {});
+  leave.current = () => {
+    if (wanted && saved.current === 0) void save();
+  };
+  useEffect(() => () => leave.current(), []);
+
+  const waiting = wanted && !running;
+  const lastFailed = getLastRunFailed();
+  const done = !running && !wanted && rest !== 'soon' && missing === 0 && tracks.length > 0;
+  const partly = !running && !!missing && lastFailed > 0 && missing <= lastFailed;
+  const start = () => {
+    if (running) void cancelCacheLikes().catch(() => {});
+    if (running || waiting) {
+      setWanted(false);
+      return;
+    }
+    saved.current = 0;
+    setWanted(true);
   };
 
   const label = running
     ? t('trackList.cancelDownload')
-    : done
-      ? t('trackList.downloaded')
-      : partly
-        ? t('trackList.downloadedExcept', { count: missing })
-        : t('trackList.download');
+    : waiting
+      ? t('trackList.downloadWaits')
+      : done
+        ? t('trackList.downloaded')
+        : partly
+          ? t('trackList.downloadedExcept', { count: missing })
+          : t('trackList.download');
   const pct = progress && progress.total > 0 ? progress.done / progress.total : 0;
 
   return (
@@ -86,12 +132,16 @@ export function OfflineDownloadButton({ tracks }: { tracks: Track[] }) {
       title={label}
       aria-label={label}
       className={`group ui-icon press relative flex h-10 w-10 items-center justify-center rounded-full cursor-pointer disabled:cursor-default ${
-        done ? 'text-emerald-400' : running ? 'text-white' : 'text-white/60 hover:text-white'
+        done
+          ? 'text-emerald-400'
+          : running || waiting
+            ? 'text-white'
+            : 'text-white/60 hover:text-white'
       }`}
     >
       {done ? (
         <CheckCircle2 size={24} />
-      ) : running ? (
+      ) : running || waiting ? (
         // Progress ring: a faint track and an accent arc that fills as tracks land.
         <>
           <X size={14} className="absolute opacity-0 group-hover:opacity-100 transition-opacity" />
