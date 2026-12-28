@@ -11,6 +11,9 @@ const BLANK: u8 = SIGNS as u8 - 1;
 /// Between two lines anything may sound. That costs this much more than the likeliest letter, or
 /// the words would be left for noise.
 const NOISE: f32 = 1.5;
+/// Letters this far behind the others, if hardly heard at all, are taken from what sounds next.
+const APART: usize = (0.5 / ROW_SECS) as usize;
+const FAINT: f32 = 0.3;
 /// A line nobody sings may be left out, for this price.
 pub const SKIP: f32 = 10.0;
 const NEVER: f32 = -1e9;
@@ -204,7 +207,12 @@ impl Spelled {
             state -= step as usize;
         }
         for word in &self.words {
-            let sung: Vec<_> = spans[word.signs.clone()].iter().flatten().collect();
+            let mut sung: Vec<_> = spans[word.signs.clone()].iter().flatten().collect();
+            let faint = |rest: &[&(usize, usize, f32)]| {
+                rest.iter().map(|s| s.2).sum::<f32>() < FAINT * rest.len() as f32
+            };
+            let stray = (1..sung.len()).find(|&i| sung[i].0 > sung[i - 1].1 + APART && faint(&sung[i..]));
+            sung.truncate(stray.unwrap_or(sung.len()));
             let (Some(from), Some(to)) = (sung.first(), sung.last()) else { continue };
             lines[word.line].push(Word {
                 text: word.text.clone(),
@@ -347,6 +355,20 @@ pub mod tests {
         let text = spell(["(эй, да) тихо падает", "снег (он падает, ай) идет"]);
         let found = text.align(&sung("..тихо падает...снег..идет.."), SKIP);
         assert_eq!(starts(&found), [[2, 7], [16, 22]]);
+    }
+
+    #[test]
+    fn a_word_does_not_reach_for_letters_far_behind_it() {
+        // The end of the word was not heard; something like it sounds in the next line.
+        let mut rows: Vec<f32> = sung(".карт..................").rows().flatten().copied().collect();
+        let mut faint = [-7.0; SIGNS];
+        faint[BLANK as usize] = -0.2;
+        faint[sign('о').unwrap() as usize] = -2.0;
+        rows.extend(faint);
+        let mut heard = Heard::from_rows(rows);
+        heard.add(&sung(".."));
+        let found = spell(["картон"]).align(&heard, SKIP);
+        assert!((found[0][0].end - 5.0 * ROW_SECS).abs() < 1e-9, "{}", found[0][0].end);
     }
 
     #[test]
