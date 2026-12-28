@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { art, durLong } from '../../lib/formatters';
 import { Clock, Music, Search, Shuffle, WifiOff } from '../../lib/icons';
 import { listSearch } from '../../lib/list-search';
+import { numbered } from '../../lib/playlist-list';
 import { getArtistDisplay } from '../../lib/track-display';
 import { type Track, usePlayerStore } from '../../stores/player';
 import { Button } from '../ui/Button';
@@ -95,6 +96,8 @@ export const TrackListPage = React.memo(function TrackListPage({
     const found = listSearch(wanted);
     return tracks.filter((tr) => found(tr.title, getArtistDisplay(tr).primary, tr.user?.username));
   }, [tracks, wanted]);
+  // A song may stand in a list twice. With one key for both a row that is gone would stay there.
+  const keys = useMemo(() => numbered(shown.map((tr) => tr.urn)), [shown]);
   const totalMs = useMemo(() => tracks.reduce((sum, tr) => sum + (tr.duration || 0), 0), [tracks]);
   const waiting = !!isLoading && tracks.length === 0;
   // "0 tracks" would be a lie before the list is here; the blank keeps the line's place.
@@ -276,7 +279,7 @@ export const TrackListPage = React.memo(function TrackListPage({
           <VirtualList
             items={shown}
             rowHeight={56}
-            getItemKey={(track) => track.urn}
+            getItemKey={(_, index) => keys[index]}
             renderItem={(track, index) => (
               <TrackTableRow track={track} index={index} queue={shown} noAlbum={!showAlbum} />
             )}
