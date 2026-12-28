@@ -282,6 +282,9 @@ export const AppShell = React.memo(() => {
       }
 
       if (inInput) return;
+      // A menu or a song that is being moved has taken it. The volume slider leaves its keys to us.
+      const onSlider = e.target instanceof Element && e.target.closest('[role="slider"]');
+      if (e.defaultPrevented && !onSlider) return;
 
       const player = usePlayerStore.getState();
 

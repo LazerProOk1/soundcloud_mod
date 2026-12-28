@@ -1,12 +1,14 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TrackListPage } from '../components/music/TrackListPage';
 import { Segmented } from '../components/ui/Segmented';
-import { ApiError, api } from '../lib/api';
+import { SendAgainButton } from '../components/ui/SendAgainButton';
 import { listCachedUrns } from '../lib/cache';
 import { fetchAllLikedTracks } from '../lib/hooks';
-import { Clock, RefreshCw, RotateCcw } from '../lib/icons';
+import { RotateCcw } from '../lib/icons';
 import { getOfflineLikedTracks, getOfflineTracksByUrns } from '../lib/offline-index';
+import { useSyncQueue } from '../lib/sync-queue';
+import { syncState } from '../lib/sync-state';
 import { useAppStatusStore } from '../stores/app-status';
 import type { Track } from '../stores/player';
 
@@ -16,11 +18,6 @@ interface OfflineLibraryState {
   cachedUrns: Set<string>;
 }
 
-interface PendingStats {
-  pending: number;
-  failed: number;
-}
-
 type OfflineSectionKey = 'likes' | 'cached';
 
 const EMPTY_STATE: OfflineLibraryState = {
@@ -28,11 +25,6 @@ const EMPTY_STATE: OfflineLibraryState = {
   likedTracks: [],
   cachedUrns: new Set(),
 };
-
-const EMPTY_STATS: PendingStats = { pending: 0, failed: 0 };
-
-/** Servers without the pending actions endpoint answer 404: do not keep asking every 30 s. */
-let statsEndpointMissing = false;
 
 function buildPlayableQueue(tracks: Track[], cachedUrns: Set<string>) {
   return tracks.filter((track) => cachedUrns.has(track.urn));
@@ -56,42 +48,19 @@ const StatusBadge = React.memo(function StatusBadge() {
   );
 });
 
-const PendingBadge = React.memo(function PendingBadge({
-  stats,
-  syncing,
-  onSync,
-}: {
-  stats: PendingStats;
-  syncing: boolean;
-  onSync: () => void;
-}) {
+/** What was changed in the app and has not reached SoundCloud yet; nothing once all of it has. */
+function NotSent() {
   const { t } = useTranslation();
-
-  if (stats.pending === 0 && stats.failed === 0) return null;
-
+  const queue = useSyncQueue();
+  const state = queue && syncState(queue);
+  if (!state || state.kind === 'done') return null;
   return (
-    <div className="inline-flex flex-wrap items-center gap-2">
-      <div className="inline-flex items-center gap-1.5 rounded-full bar-control px-3 py-1.5 text-[11px] font-semibold text-white/78">
-        <Clock size={11} />
-        {t('offline.pendingCount', { count: stats.pending })}
-        {stats.failed > 0 && (
-          <span className="ml-1 text-rose-300/80">
-            ({t('offline.failedCount', { count: stats.failed })})
-          </span>
-        )}
-      </div>
-      <button
-        type="button"
-        onClick={onSync}
-        disabled={syncing}
-        className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bar-control px-3 py-1.5 text-[11px] font-semibold text-white/78 transition-all disabled:opacity-50"
-      >
-        <RefreshCw size={11} className={syncing ? 'animate-spin' : ''} />
-        {t('offline.syncNow')}
-      </button>
+    <div className="flex basis-full flex-wrap items-center gap-3 text-[13px] text-white/70">
+      <span>{t(`settings.syncState.${state.kind}`, { ...state })}</span>
+      {state.kind === 'refused' && <SendAgainButton />}
     </div>
   );
-});
+}
 
 export const OfflinePage = React.memo(() => {
   const { t } = useTranslation();
@@ -100,8 +69,6 @@ export const OfflinePage = React.memo(() => {
   );
   const [state, setState] = useState<OfflineLibraryState>(EMPTY_STATE);
   const [loading, setLoading] = useState(true);
-  const [pendingStats, setPendingStats] = useState<PendingStats>(EMPTY_STATS);
-  const [syncing, setSyncing] = useState(false);
   const [activeSection, setActiveSection] = useState<OfflineSectionKey>('likes');
   const bgFetchDone = useRef(false);
 
@@ -169,40 +136,6 @@ export const OfflinePage = React.memo(() => {
   }, [appMode]);
 
   useEffect(() => {
-    if (appMode !== 'online') {
-      setSyncing(false);
-      setPendingStats(EMPTY_STATS);
-      return;
-    }
-
-    let cancelled = false;
-
-    const loadStats = () => {
-      api<PendingStats>('/pending-actions/stats', { silent: true })
-        .then((stats) => {
-          if (!cancelled) {
-            setPendingStats(stats);
-          }
-        })
-        .catch((error) => {
-          // Some servers answer 404 for this endpoint: polling it every 30 s only fills the log.
-          if (error instanceof ApiError && error.status === 404) {
-            statsEndpointMissing = true;
-          }
-        });
-    };
-
-    loadStats();
-    const interval = setInterval(() => {
-      if (!statsEndpointMissing) loadStats();
-    }, 30000);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, [appMode]);
-
-  useEffect(() => {
     if (
       activeSection === 'likes' &&
       state.likedTracks.length === 0 &&
@@ -220,23 +153,6 @@ export const OfflinePage = React.memo(() => {
     }
   }, [activeSection, state.cachedTracks.length, state.likedTracks.length]);
 
-  const handleSync = useCallback(() => {
-    if (appMode !== 'online') return;
-
-    setSyncing(true);
-    api<{ synced: number; failed: number }>('/pending-actions/sync', {
-      method: 'POST',
-      silent: true,
-    })
-      .then(() => {
-        api<PendingStats>('/pending-actions/stats', { silent: true })
-          .then(setPendingStats)
-          .catch(() => {});
-      })
-      .catch(() => {})
-      .finally(() => setSyncing(false));
-  }, [appMode]);
-
   const likedPlayable = useMemo(
     () => buildPlayableQueue(state.likedTracks, state.cachedUrns),
     [state.likedTracks, state.cachedUrns],
@@ -249,7 +165,6 @@ export const OfflinePage = React.memo(() => {
       subtitle={
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge />
-          <PendingBadge stats={pendingStats} syncing={syncing} onSync={handleSync} />
           {appMode === 'offline' && (
             <button
               type="button"
@@ -270,6 +185,7 @@ export const OfflinePage = React.memo(() => {
               {t('offline.goOffline')}
             </button>
           )}
+          {appMode === 'online' && <NotSent />}
         </div>
       }
       tracks={tracks}

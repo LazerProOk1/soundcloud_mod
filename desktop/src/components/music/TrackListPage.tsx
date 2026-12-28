@@ -1,7 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { art, durLong } from '../../lib/formatters';
 import { Clock, Music, Search, Shuffle, WifiOff } from '../../lib/icons';
+import { listSearch } from '../../lib/list-search';
+import { numbered } from '../../lib/playlist-list';
+import { getArtistDisplay } from '../../lib/track-display';
 import { type Track, usePlayerStore } from '../../stores/player';
 import { Button } from '../ui/Button';
 import { PILL_BTN } from '../ui/buttonClass';
@@ -11,7 +14,7 @@ import { PlayFab } from '../ui/PlayFab';
 import { SearchField } from '../ui/SearchField';
 import { VirtualList } from '../ui/VirtualList';
 import { BusyNote, Nothing, RowsWait } from '../ui/Waiting';
-import { OfflineDownloadButton } from './OfflineDownloadButton';
+import { type ListRest, OfflineDownloadButton } from './OfflineDownloadButton';
 import { TRACK_GRID, TRACK_GRID_NO_ALBUM, TrackTableRow, trackAlbum } from './TrackTableRow';
 
 /**
@@ -33,6 +36,7 @@ export const TrackListPage = React.memo(function TrackListPage({
   onRetryMore,
   footer,
   downloadable,
+  rest,
   subtitle,
   description,
   actions,
@@ -62,8 +66,13 @@ export const TrackListPage = React.memo(function TrackListPage({
   onRetryMore?: () => void;
   /** e.g. an infinite-scroll sentinel */
   footer?: React.ReactNode;
-  /** Shows a "save for offline" button for these tracks (kept in the protected likes folder). */
-  downloadable?: boolean;
+  /**
+   * Shows a "save for offline" button for these tracks (kept in the protected likes folder). Names
+   * the list: a page that goes over to another one must not save it for a click on the first.
+   */
+  downloadable?: string;
+  /** What of the list is still to come, for the button above. */
+  rest?: ListRest;
   /** Line under the title (e.g. the owner). */
   subtitle?: React.ReactNode;
   description?: string;
@@ -80,13 +89,15 @@ export const TrackListPage = React.memo(function TrackListPage({
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
 
+  // A list of thousands takes longer to search than a letter to type.
+  const wanted = useDeferredValue(query);
   const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return tracks;
-    return tracks.filter(
-      (tr) => tr.title.toLowerCase().includes(q) || tr.user?.username?.toLowerCase().includes(q),
-    );
-  }, [tracks, query]);
+    if (!wanted.trim()) return tracks;
+    const found = listSearch(wanted);
+    return tracks.filter((tr) => found(tr.title, getArtistDisplay(tr).primary, tr.user?.username));
+  }, [tracks, wanted]);
+  // A song may stand in a list twice. With one key for both a row that is gone would stay there.
+  const keys = useMemo(() => numbered(shown.map((tr) => tr.urn)), [shown]);
   const totalMs = useMemo(() => tracks.reduce((sum, tr) => sum + (tr.duration || 0), 0), [tracks]);
   const waiting = !!isLoading && tracks.length === 0;
   // "0 tracks" would be a lie before the list is here; the blank keeps the line's place.
@@ -179,7 +190,9 @@ export const TrackListPage = React.memo(function TrackListPage({
             </>
           )}
           {actions}
-          {downloadable && !bare && <OfflineDownloadButton tracks={tracks} />}
+          {downloadable && !bare && (
+            <OfflineDownloadButton key={downloadable} tracks={tracks} rest={rest} />
+          )}
           <div className="flex-1" />
           {bare ? null : searchOpen || !tile ? (
             <SearchField
@@ -266,7 +279,7 @@ export const TrackListPage = React.memo(function TrackListPage({
           <VirtualList
             items={shown}
             rowHeight={56}
-            getItemKey={(track) => track.urn}
+            getItemKey={(_, index) => keys[index]}
             renderItem={(track, index) => (
               <TrackTableRow track={track} index={index} queue={shown} noAlbum={!showAlbum} />
             )}

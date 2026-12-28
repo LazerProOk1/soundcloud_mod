@@ -41,6 +41,9 @@ const MAX_SCORE = 6;
 /** Artists at or below this score are left out of the wave. */
 export const ARTIST_BLOCK_SCORE = -4;
 
+/** So many songs of others stand between two of the same artist. */
+const ARTIST_GAP = 4;
+
 export function artistKey(track: RankableTrack): string {
   return (track.user?.urn || track.user?.username || '').toLowerCase();
 }
@@ -93,7 +96,7 @@ export function onPlayed(taste: Taste, track: RankableTrack, now = Date.now()): 
 /**
  * Orders the wave by taste: drops "Not this" tracks and disliked artists, lets recently
  * played tracks rest (unless the pool would get too small), moves liked artists forward
- * and never plays the same artist twice in a row when it can be avoided.
+ * and keeps the songs of one artist as far apart as `ARTIST_GAP` asks and the pool allows.
  */
 export function rankWave<T extends RankableTrack>(
   tracks: readonly T[],
@@ -119,13 +122,26 @@ export function rankWave<T extends RankableTrack>(
     .sort((a, b) => a.key - b.key)
     .map((x) => x.t);
 
-  // Same artist back to back → pull the next different artist forward.
+  return spread(ordered);
+}
+
+/** Pulls forward the next artist who has not been heard for a while, else the longest ago. */
+function spread<T extends RankableTrack>(tracks: readonly T[]): T[] {
   const out: T[] = [];
-  const rest = [...ordered];
+  const rest = [...tracks];
+  const heardAt = new Map<string, number>();
   while (rest.length > 0) {
-    const last = out.length > 0 ? artistKey(out[out.length - 1]) : null;
-    const idx = rest.findIndex((t) => !last || artistKey(t) !== last);
-    out.push(rest.splice(idx === -1 ? 0 : idx, 1)[0]);
+    let next = 0;
+    let longest = -1;
+    for (let i = 0; i < rest.length && longest < ARTIST_GAP; i++) {
+      const at = heardAt.get(artistKey(rest[i]));
+      const ago = at === undefined ? ARTIST_GAP : out.length - 1 - at;
+      if (ago > longest) [next, longest] = [i, ago];
+    }
+    const [track] = rest.splice(next, 1);
+    // Without a name nobody knows whether it is the same artist.
+    if (artistKey(track)) heardAt.set(artistKey(track), out.length);
+    out.push(track);
   }
   return out;
 }

@@ -76,7 +76,8 @@ export function ImportPage() {
       }
       tracks={tracks}
       totalCount={tracks.length}
-      downloadable
+      downloadable={job.id}
+      rest={job.status === 'running' ? 'later' : undefined}
       rowsWhenEmpty
       actions={
         <>

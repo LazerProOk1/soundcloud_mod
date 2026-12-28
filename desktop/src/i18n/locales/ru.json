@@ -564,13 +564,6 @@
     "tryOnline": "Попробовать онлайн",
     "likesTitle": "Лайки",
     "cachedTitle": "Кэш",
-    "pendingCount_one": "{{count}} ожидает",
-    "pendingCount_few": "{{count}} ожидают",
-    "pendingCount_many": "{{count}} ожидают",
-    "failedCount_one": "{{count}} ошибка",
-    "failedCount_few": "{{count}} ошибки",
-    "failedCount_many": "{{count}} ошибок",
-    "syncNow": "Синхронизировать",
     "cachedBadge": "Сохранён с лайками — останется на диске",
     "tempCachedBadge": "В кэше: играет без сети, пока кэш не очищен",
     "skipNotCached": "Офлайн-режим: трека нет на диске, пропускаю",
@@ -1235,6 +1228,8 @@
     "downloading": "Скачивается…",
     "downloaded": "Всё скачано",
     "cancelDownload": "Отменить скачивание",
+    "diskFull": "На диске закончилось место: скачались не все треки",
+    "downloadWaits": "Ждём остальные треки. Нажми, чтобы отменить",
     "emptyDesc": "Послушай что-нибудь или поставь лайк, и музыка появится здесь."
   },
   "window": {

@@ -10,13 +10,17 @@ const kinds = new Map<string, Promise<CacheKind | null>>();
 useCachedUrnsStore.subscribe(() => kinds.clear());
 
 export interface CacheLikesProgress {
-  phase: 'start' | 'progress' | 'done' | 'cancelled';
+  /** full: stopped, because there is no room left on the disk. */
+  phase: 'start' | 'progress' | 'done' | 'cancelled' | 'full';
   total: number;
   done: number;
   failed: number;
   skipped: number;
   urn?: string | null;
 }
+
+export const isRunOver = ({ phase }: CacheLikesProgress) =>
+  phase !== 'start' && phase !== 'progress';
 
 // While saving to the protected folder, re-read what is really on disk (at most once a
 // second, and at the end) and forget folder lookups: files may have just moved there.
@@ -49,7 +53,7 @@ async function resyncOnDisk() {
 if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
   void import('@tauri-apps/api/event').then(({ listen }) =>
     listen<CacheLikesProgress>('track:cache-likes-progress', ({ payload }) => {
-      if (payload.phase === 'done' || payload.phase === 'cancelled') {
+      if (isRunOver(payload)) {
         lastRunFailed = payload.failed;
         if (resyncTimer) clearTimeout(resyncTimer);
         resyncTimer = null;

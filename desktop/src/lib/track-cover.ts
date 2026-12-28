@@ -5,8 +5,8 @@ import type { Track } from '../stores/player';
 import { findMissingArtwork } from './artwork-fallback';
 import { art } from './formatters';
 
-/** The catalogue answers some twenty questions a minute. */
-const PAUSE_MS = 3_000;
+/** The catalogue did not answer: it may have had enough questions for this minute. */
+const REFUSED_MS = 60_000;
 
 /** Tracks on the page whose cover is looked for, one after another. */
 const waiting = new Map<string, Track>();
@@ -18,9 +18,13 @@ async function work() {
   if (working) return;
   working = true;
   for (const [urn, track] of waiting) {
-    waiting.delete(urn);
-    if ((await findMissingArtwork(track)) !== undefined) asked.add(urn);
-    await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
+    const answered = (await findMissingArtwork(track, true)) !== undefined;
+    if (answered) asked.add(urn);
+    // Gone from the page while it was looked for.
+    if (!waiting.delete(urn) || answered) continue;
+    // Still on the page: it goes last and gets another try.
+    waiting.set(urn, track);
+    await new Promise((resolve) => setTimeout(resolve, REFUSED_MS));
   }
   working = false;
 }

@@ -9,9 +9,9 @@ import { useInfiniteScroll } from '../../lib/hooks';
 import { GripVertical, ListMusic, ListPlus, Trash2, X } from '../../lib/icons';
 import { clearWithUndo } from '../../lib/queue-actions';
 import { useTrackCover } from '../../lib/track-cover';
-import { getArtistDisplay, useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
+import { useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
 import { openTrackMenu } from '../../lib/useTrackContextMenu';
-import { usePlayerStore } from '../../stores/player';
+import { type Track, usePlayerStore } from '../../stores/player';
 import { NewPlaylist } from '../playlist/NewPlaylist';
 import { NowLight, PlayingMark } from '../ui/PlayingMark';
 import { Sleeve } from '../ui/Sleeve';
@@ -22,17 +22,11 @@ import { TrackCover } from './TrackCover';
 import { UploadKindDot } from './UploadKindDot';
 
 /* ── Now Playing (single, non-draggable) ─────────────────────────── */
-const NowPlayingItem = React.memo(() => {
-  const { currentTrack, isPlaying } = usePlayerStore(
-    useShallow((s) => ({
-      currentTrack: s.currentTrack,
-      isPlaying: s.isPlaying,
-    })),
-  );
-
-  const artwork = useTrackCover(currentTrack, 't200x200');
-
-  if (!currentTrack) return null;
+const NowPlayingItem = React.memo(({ track }: { track: Track }) => {
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const artwork = useTrackCover(track, 't200x200');
+  const title = useDisplayTitle(track);
+  const artist = useArtistDisplay(track).primary;
 
   const handleClick = () => {
     const { pause, resume } = usePlayerStore.getState();
@@ -49,23 +43,17 @@ const NowPlayingItem = React.memo(() => {
         {artwork ? (
           <img src={artwork} alt="" className="w-full h-full object-cover" decoding="async" />
         ) : (
-          <Sleeve name={currentTrack.title} />
+          <Sleeve name={track.title} />
         )}
         <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
           <PlayingMark playing={isPlaying} />
         </div>
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-[15px] font-bold text-white truncate leading-snug">
-          {currentTrack.title}
-        </p>
-        <p className="text-[13px] text-white/55 truncate mt-0.5">
-          {getArtistDisplay(currentTrack).primary}
-        </p>
+        <p className="text-[15px] font-bold text-white truncate leading-snug">{title}</p>
+        <p className="text-[13px] text-white/55 truncate mt-0.5">{artist}</p>
       </div>
-      <span className="text-[12px] text-white/55 tabular-nums shrink-0">
-        {dur(currentTrack.duration)}
-      </span>
+      <span className="text-[12px] text-white/55 tabular-nums shrink-0">{dur(track.duration)}</span>
     </div>
   );
 });
@@ -154,7 +142,7 @@ const QueueTrackRowBody = React.memo(function QueueTrackRowBody({
   isCurrent,
   onClick,
 }: {
-  track: import('../../stores/player').Track;
+  track: Track;
   isCurrent: boolean;
   onClick: () => void;
 }) {
@@ -293,7 +281,7 @@ export const QueuePanel = React.memo(
               <p className="text-[14px] text-white font-bold mb-1.5 px-2">
                 {t('player.nowPlaying')}
               </p>
-              <NowPlayingItem />
+              <NowPlayingItem track={currentTrack} />
             </div>
           )}
 

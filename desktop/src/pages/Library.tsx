@@ -45,6 +45,7 @@ import {
   ThumbsDown,
   X,
 } from '../lib/icons';
+import { listSearch } from '../lib/list-search';
 import { useAuthStore } from '../stores/auth';
 import { useCachedUrnsStore } from '../stores/cached-urns';
 import { importCounts, useImportsStore } from '../stores/imports';
@@ -102,7 +103,7 @@ function Collection() {
     }
   });
   const [query, setQuery] = useState('');
-  const q = useDeferredValue(query).trim().toLowerCase();
+  const q = useDeferredValue(query).trim();
 
   const own = useMyPlaylists();
   const liked = useMyLikedPlaylists();
@@ -175,9 +176,8 @@ function Collection() {
   const shown = useMemo(() => {
     let list = filter === 'all' ? items : items.filter((i) => i.kind === filter);
     if (q) {
-      list = list.filter(
-        (i) => i.title.toLowerCase().includes(q) || i.subtitle.toLowerCase().includes(q),
-      );
+      const found = listSearch(q);
+      list = list.filter((i) => found(i.title, i.subtitle));
     }
     if (sort === 'az') list = [...list].sort((a, b) => a.title.localeCompare(b.title));
     return list;

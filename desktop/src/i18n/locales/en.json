@@ -524,9 +524,6 @@
     "tryOnline": "Try online again",
     "likesTitle": "Likes",
     "cachedTitle": "Cache",
-    "pendingCount": "{{count}} pending",
-    "failedCount": "{{count}} failed",
-    "syncNow": "Sync now",
     "cachedBadge": "Saved with likes — stays on disk",
     "tempCachedBadge": "In the cache: plays without the network until the cache is cleaned",
     "skipNotCached": "Offline mode: track is not on disk, skipping",
@@ -1167,6 +1164,8 @@
     "downloading": "Downloading…",
     "downloaded": "Everything is downloaded",
     "cancelDownload": "Cancel download",
+    "diskFull": "The disk is full: not all tracks were downloaded",
+    "downloadWaits": "Waiting for the rest of the list. Click to cancel",
     "emptyDesc": "Play something or like it, and the music will show up here."
   },
   "window": {

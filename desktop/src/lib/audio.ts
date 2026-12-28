@@ -516,7 +516,8 @@ function mergeTrackMetadata(base: Track, patch: TrackMetadataPatch): Track {
   };
 }
 
-function commitTrackMetadata(track: Track) {
+/** Shows what is known of the track now and keeps it for the lists on the disk. */
+function keepTrackMetadata(track: Track) {
   usePlayerStore.getState().replaceTrackMetadata(track);
   void rememberTracks([track]);
 
@@ -532,7 +533,10 @@ function commitTrackMetadata(track: Track) {
       }
     }
   }
+}
 
+function commitTrackMetadata(track: Track) {
+  keepTrackMetadata(track);
   if (currentUrn !== track.urn) return;
 
   if (track.duration <= 0) {
@@ -694,15 +698,15 @@ async function loadTrack(track: Track, leaveMs = 0) {
         return;
       } catch (cacheLoadErr) {
         if (gen !== loadGen) return;
-        console.warn('[Audio] Cached file decode failed, evicting & re-downloading:', cacheLoadErr);
-        await removeCachedTrack(urn).catch(() => {});
+        console.warn('[Audio] Cached file did not open:', cacheLoadErr);
+        await dropUnreadable(urn);
       }
     }
 
     // Offline mode chosen by hand: nothing is fetched, a track that isn't on disk is skipped
     // (one shared notice, so a run of missing tracks doesn't stack toasts).
     if (useAppStatusStore.getState().offlineBypass) {
-      toast(i18n.t('offline.skipNotCached'), { id: 'offline-skip' });
+      toast(i18n.t(cached ? 'track.loadError' : 'offline.skipNotCached'), { id: 'offline-skip' });
       const { queue, queueIndex, next, pause } = usePlayerStore.getState();
       if (queueIndex < queue.length - 1) next();
       else pause();
@@ -831,7 +835,7 @@ async function loadTrack(track: Track, leaveMs = 0) {
         startPaused: !usePlayerStore.getState().isPlaying,
       });
     } catch (decodeErr) {
-      await removeCachedTrack(urn).catch(() => {});
+      await dropUnreadable(urn);
       throw decodeErr;
     }
     if (loadResult?.duration_secs) {
@@ -917,11 +921,19 @@ function afterLoad(track: Track, gen: number, rises: boolean, goOnFrom: number) 
 
 async function hydrateTrackMetadata(track: Track, gen: number) {
   const playing = () => gen === loadGen && currentUrn === track.urn;
+  // The title and the length may have come before the cover: only the cover is added to them.
+  const showCover = (cover: string) => {
+    const shown = usePlayerStore.getState().currentTrack;
+    if (!playing() || shown?.urn !== track.urn || shown.artwork_url) return;
+    const covered = { ...shown, artwork_url: cover };
+    keepTrackMetadata(covered);
+    updateMetadata(covered, cachedDuration || undefined);
+  };
   // The upload itself mostly tells enough to find a cover, and the server can take seconds.
   let early: string | null = null;
   const search = findMissingArtwork(track).then((cover) => {
     early = cover ?? null;
-    if (cover && playing()) commitTrackMetadata({ ...track, artwork_url: cover });
+    if (cover) showCover(cover);
   });
 
   let nextTrack = await fetchFreshTrackMetadata(track);
@@ -932,8 +944,7 @@ async function hydrateTrackMetadata(track: Track, gen: number) {
   commitTrackMetadata({ ...nextTrack, artwork_url: nextTrack.artwork_url ?? early });
   await search;
   const cover = early ?? (await findMissingArtwork(nextTrack));
-  if (cover && !nextTrack.artwork_url && playing())
-    commitTrackMetadata({ ...nextTrack, artwork_url: cover });
+  if (cover) showCover(cover);
 }
 
 function handleTrackEnd(broke = false) {
@@ -1084,9 +1095,21 @@ function recheckEndedLater() {
 /** Tracks whose file was thrown out. Once in a run: the source itself may give nothing better. */
 const takenAnew = new Set<string>();
 
-function mayTakeAnew(urn: string): boolean {
+function canDownload(): boolean {
   const { offlineBypass, navigatorOnline } = useAppStatusStore.getState();
-  if (offlineBypass || !navigatorOnline || takenAnew.has(urn)) return false;
+  return !offlineBypass && navigatorOnline;
+}
+
+/**
+ * Throws out a file that did not open, to be downloaded again. Without a network it stays: there is
+ * nothing to put in its place, and the disk may only have failed to read it this once.
+ */
+async function dropUnreadable(urn: string) {
+  if (canDownload()) await removeCachedTrack(urn).catch(() => {});
+}
+
+function mayTakeAnew(urn: string): boolean {
+  if (!canDownload() || takenAnew.has(urn)) return false;
   takenAnew.add(urn);
   return true;
 }
