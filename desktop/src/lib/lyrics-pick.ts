@@ -212,10 +212,17 @@ export const SEARCH = 5;
 
 /** Whether a stored text is worth another search. One the listener chose or aligned stays. */
 export function canImprove(
-  text: Timed & { chosen?: boolean; askedAt?: number; search?: number },
+  text: Timed & {
+    chosen?: boolean;
+    askedAt?: number;
+    search?: number;
+    wordless?: boolean;
+    voice?: object;
+  },
   now = Date.now(),
 ): boolean {
-  if (text.chosen) return false;
+  // Where no voice was heard, no server knows better.
+  if (text.chosen || (text.wordless && text.voice)) return false;
   if (text.search !== SEARCH) return true;
   return richness(text) < 3 && now - (text.askedAt ?? 0) > LOOK_AGAIN_MS;
 }

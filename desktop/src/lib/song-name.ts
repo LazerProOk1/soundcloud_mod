@@ -146,6 +146,9 @@ export function readSong(raw: string, names: string[], sure: boolean): SongName 
   return { title, artist };
 }
 
+/** "-english ver.-", "- Japanese Version". */
+const VERSION_TAIL = /\s+[-–—~]\s*(?:\p{L}+\s+){1,2}ver(?:sion|\.)?\s*[-–—~]?\s*$/iu;
+
 /**
  * A title without what uploads add to it and no server knows: "(2000 лет войны)", "[Radio Edit]",
  * "<grave + speed>", "| Viral Phonk", little pictures, "slowed + reverb". Brackets at the beginning
@@ -161,7 +164,7 @@ export function bareTitle(title: string): string {
     if (!less) break;
     bare = less;
   }
-  bare = withoutPace(bare.trim()).replace(/\s+/g, ' ');
+  bare = withoutPace(bare.trim()).replace(VERSION_TAIL, '').replace(/\s+/g, ' ');
   return /[\p{L}\p{N}]/u.test(bare) ? bare : title.trim();
 }
 

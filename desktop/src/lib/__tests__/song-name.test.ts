@@ -90,6 +90,9 @@ test('bareTitle leaves the name by which a server knows the song', () => {
     ['Noite perfeita Speed up + grave', 'Noite perfeita'],
     ['Come As You Are (Remastered 2021) [HD]', 'Come As You Are'],
     ['(Keep Feeling) Fascination', '(Keep Feeling) Fascination'],
+    ['drop pop candy -english ver.- (JubyPhonic + rachie)', 'drop pop candy'],
+    ['Quiet Rooms - Japanese Version', 'Quiet Rooms'],
+    ['Taylor - My Forever', 'Taylor - My Forever'],
     // What is left has to be a name.
     ['\ud83e\udd42\ud83e\udd42', '\ud83e\udd42\ud83e\udd42'],
     ['Grave Digger', 'Grave Digger'],

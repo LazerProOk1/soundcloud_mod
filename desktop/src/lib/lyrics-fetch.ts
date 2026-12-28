@@ -162,6 +162,9 @@ interface Found {
 
 /** The richest text the network has. `words` false leaves the word server alone. */
 async function findLyrics(track: Track, words: boolean): Promise<Found> {
+  const wordless: Found = { text: WORDLESS, words: Promise.resolve(null) };
+  // The servers would give it the text of the song it was made of.
+  if (isCalledWordless(track)) return wordless;
   const { searchArtist, searchTitle, cleanTitle, sure, glued } = searchNames(track);
   const durationSec = track.duration > 0 ? track.duration / 1000 : undefined;
   const titleCleaned = cleanTitle !== searchTitle; // did stripping change anything?
@@ -203,7 +206,6 @@ async function findLyrics(track: Track, words: boolean): Promise<Found> {
     const known = found && (await soon(firstSynced(lrclib), null, WORDS_WAIT_MS));
     return known?.wordless ? known : found;
   };
-  const wordless: Found = { text: WORDLESS, words: Promise.resolve(null) };
   const synced1 = await first([urnP], [lrcP, lrcCleanP], exactEnd);
   if (synced1?.wordless) return wordless;
   if (synced1) {
@@ -236,7 +238,7 @@ async function findLyrics(track: Track, words: boolean): Promise<Found> {
     all.find((found) => found?.plain && readable(found)) ??
     all.find((found) => found?.synced?.length) ??
     all.find((found) => found?.plain) ??
-    (isCalledWordless(track) ? WORDLESS : null);
+    null;
   if (text) return { text, words: wordsP };
   return { text, words: firstSynced(answers, readable).then((late) => late ?? wordsP) };
 }

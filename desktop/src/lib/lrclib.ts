@@ -34,6 +34,10 @@ interface LrclibTrack {
   syncedLyrics: string | null;
 }
 
+/** Some write it down instead of setting the mark: "[Instrumental Only]". */
+const isMarked = ({ instrumental, plainLyrics }: LrclibTrack) =>
+  instrumental || /^\W*instrumental(\s\w+)?\W*$/i.test(plainLyrics ?? '');
+
 function toResult(track: LrclibTrack | null): LyricsResult | null {
   if (!track) return null;
   return {
@@ -63,7 +67,7 @@ export async function lrclibGet(
     if (!res.ok) return null;
     const data = (await res.json()) as LrclibTrack;
     // One entry can be marked by mistake: the others of the song have the last word.
-    if (data.instrumental) return lrclibSearch({ artist, title, seconds: durationSec, sure: true });
+    if (isMarked(data)) return lrclibSearch({ artist, title, seconds: durationSec, sure: true });
     return toResult(data);
   } catch {
     return null;
@@ -93,7 +97,7 @@ const namesOf = (hit: LrclibTrack) => ({
   title: hit.trackName,
   artist: hit.artistName,
   seconds: hit.duration,
-  instrumental: hit.instrumental,
+  instrumental: isMarked(hit),
 });
 
 /** Fuzzy search: the synced hit closest in length to the track, or null.

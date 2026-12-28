@@ -156,31 +156,38 @@ const sungSecs = (load: number, slot: number, rate?: number) =>
 const loadOf = (text: string) => text.split(/\s+/).reduce((sum, word) => sum + weight(word), 0);
 
 /**
- * Only the start of the line is known. The words in brackets are another voice: they are sung over
- * the line from the place where they stand in it, and those at its end over its last words, not
- * after it.
+ * Only the start of the line is known. The words in brackets are another voice, which sings when the
+ * words before them are over: so it is in nearly every text with word times.
  */
 function partsOfText(
   pieces: Piece[],
   slot: number,
   rate?: number,
 ): { lead: LyricPart; behind: LyricPart[] } {
-  const lead = pieces.filter((piece) => !piece.behind);
-  const text = lead.map((piece) => piece.text).join(' ');
-  const total = loadOf(text);
+  const loads = pieces.map((piece) => loadOf(piece.text));
+  const total = loads.reduce((sum, load) => sum + load, 0);
   const secs = sungSecs(total, slot, rate);
+  const byWord = rate !== undefined;
   const behind: LyricPart[] = [];
-  let before = 0;
-  for (const piece of pieces) {
-    if (!piece.behind) {
-      before += loadOf(piece.text);
-      continue;
-    }
-    const length = Math.min(secs, sungSecs(loadOf(piece.text), slot, rate));
-    const start = Math.min((before / total) * secs, secs - length);
-    behind.push(partOfLine(piece.text, start, start + length, rate !== undefined));
+  const own: LyricPart[] = [];
+  let at = 0;
+  for (const [i, piece] of pieces.entries()) {
+    const end = at + (loads[i] / total) * secs;
+    (piece.behind ? behind : own).push(partOfLine(piece.text, at, end, byWord));
+    at = end;
   }
-  return { lead: partOfLine(text, 0, secs, rate !== undefined), behind };
+  const lead: LyricPart = {
+    text: own.map((part) => part.text).join(' '),
+    start: own[0].start,
+    end: own[own.length - 1].end,
+    words: own.flatMap((part, i) => {
+      const last = part.words.length - 1;
+      const spaced = (word: LyricWord, n: number) =>
+        n === last && i < own.length - 1 ? { ...word, space: true } : word;
+      return part.words.map(spaced);
+    }),
+  };
+  return { lead, behind };
 }
 
 /** A part of which only the time as a whole is known; its words share it by their length. */
