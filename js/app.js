@@ -167,7 +167,7 @@ const layout = () => {
   const sign = narrow ? { x: 0, foot: -0.02, w: 0.2, h: 0.2, yaw: -0.3, corner: 0.044, pic: 'icon' } : { x: wide * 0.29, foot: clamp(standing(at.download.top), -0.2, 0.05), w: 0.4, h: 0.4, yaw: -0.4, corner: 0.088, room: 0.8, pic: 'icon' };
   stops = [
     v('hero', 0, { ...hero, pic: 0 }), v('hero', 0.12, { ...hero, pic: 0 }),
-    v('stage', 0.05, { ...app, pic: 'wine' }), v('stage', 4.3, { ...app, pic: 'violet' }),
+    v('stage', 0.05, { ...app, pic: 'violet' }), v('stage', 4.3, { ...app, pic: 'pink' }),
     v('stage', 5.2, { ...wave, pic: 'mood' }), v('stage', 7.1, { ...wave, pic: 'mood' }),
     v('sound', -0.05, { ...columns, pic: 8 }), v('sound', 1.12, { ...columns, pic: 8 }),
     v('lyrics', 0, { ...side, pic: 17 }), s('lyrics', 0.5, { ...side, pic: 23 }), s('lyrics', 1, { ...side, pic: 0 }),
@@ -193,7 +193,7 @@ const stopAt = (y) => {
 };
 const show = (node, o, y = 0) => { node.style.opacity = o.toFixed(3); node.style.visibility = o < 0.01 ? 'hidden' : 'visible'; if (y !== null) node.style.translate = `0 ${y.toFixed(1)}px`; };
 
-const TOUR = ['wine', 'emerald', 'blue', 'violet'];
+const TOUR = ['violet', 'emerald', 'blue', 'pink'];
 function stageScene(y) {
   const t = (y - at.stage.top) / vp.h; // in screens
   if (t < -1.1 || t > 8.9) return;
