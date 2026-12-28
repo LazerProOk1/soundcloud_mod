@@ -129,6 +129,23 @@ test('a playlist the server has not read to its end is not written over', async 
   assert.deepEqual(cloud.playlists.get('soundcloud:playlists:1'), [1, 2, 3, 4, 9].map(urn));
 });
 
+test('an import that broke off goes on with the playlists it has made', async () => {
+  const id = add(numbers(1001));
+  let posts = 0;
+  cloud.refuse = (method) => (method === 'POST' && ++posts === 3 ? 503 : null);
+  await runImport(id);
+  assert.equal(job().status, 'paused');
+  assert.equal(job().playlistUrn, 'soundcloud:playlists:1');
+  await runImport(id);
+  assert.equal(job().status, 'done');
+  assert.deepEqual(
+    [...cloud.playlists.values()].map((tracks) => tracks.length),
+    [500, 500, 1],
+  );
+  assert.equal(new Set([...cloud.playlists.values()].flat()).size, 1001);
+  assert.deepEqual(job().extraPlaylistUrns, ['soundcloud:playlists:2', 'soundcloud:playlists:3']);
+});
+
 test('an import left in the middle waits until the account is known', async () => {
   add([1, 2]);
   cloud.user = null;

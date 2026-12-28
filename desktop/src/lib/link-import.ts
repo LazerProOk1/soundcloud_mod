@@ -100,9 +100,15 @@ async function createPlaylist(title: string, urns: string[]): Promise<string | n
  * Saves the found tracks into the import's private playlists: "Title", then "Title (2)",
  * "Title (3)"… since SoundCloud holds 500 tracks per playlist. On a repeat run the playlists are
  * read first and only missing tracks are added (filling free room, then new playlists), so
- * tracks removed by hand don't come back.
+ * tracks removed by hand don't come back. Every new playlist is told to `keep` at once: a run that
+ * breaks off goes on with it and does not make it a second time.
  */
-async function saveToPlaylists(title: string, owned: string[], urns: string[]): Promise<string[]> {
+async function saveToPlaylists(
+  title: string,
+  owned: string[],
+  urns: string[],
+  keep: (playlists: string[]) => void,
+): Promise<void> {
   const contents = await Promise.all(owned.map(readOwnedTracks));
   const have = new Set(contents.flat());
   let left = urns.filter((u) => !have.has(u));
@@ -120,11 +126,13 @@ async function saveToPlaylists(title: string, owned: string[], urns: string[]): 
       n === 0 ? title : `${title} (${n + 1})`,
       left.slice(0, PLAYLIST_LIMIT),
     );
-    if (created) result.push(created);
+    if (created) {
+      result.push(created);
+      keep(result);
+    }
     left = left.slice(PLAYLIST_LIMIT);
   }
   queryClient.invalidateQueries({ queryKey: ['me', 'playlists'] }).catch(() => undefined);
-  return result;
 }
 
 /**
@@ -184,12 +192,12 @@ export async function runImport(id: string): Promise<void> {
     const owned = [job.playlistUrn, ...(job.extraPlaylistUrns ?? [])].filter(
       (u): u is string => !!u,
     );
-    const saved = urns.length > 0 ? await saveToPlaylists(job.title, owned, urns) : owned;
-    store().update(id, {
-      status: 'done',
-      playlistUrn: saved[0] ?? null,
-      extraPlaylistUrns: saved.slice(1),
-    });
+    if (urns.length > 0) {
+      await saveToPlaylists(job.title, owned, urns, ([playlistUrn, ...extraPlaylistUrns]) =>
+        store().update(id, { playlistUrn, extraPlaylistUrns }),
+      );
+    }
+    store().update(id, { status: 'done' });
     const { found, total } = importCounts(job);
     toast.success(i18n.t('import.done', { found, total, title: job.title }));
   } catch (e) {
