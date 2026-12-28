@@ -9,6 +9,8 @@ export interface VoiceAnswer {
   place: VoicePlace | null;
   /** Other words are sung than those of the only text. */
   other: boolean;
+  /** Nobody sings in the song. */
+  silent: boolean;
   /** What is heard best; empty when the place is known. */
   phrases: string[];
 }

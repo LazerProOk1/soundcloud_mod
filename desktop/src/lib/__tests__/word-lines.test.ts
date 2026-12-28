@@ -64,6 +64,9 @@ test('searches again for a text without words, but never exchanges a chosen one'
   assert.ok(canImprove(plain, now));
   assert.ok(!canImprove({ ...plain, askedAt: now - 1000 }, now));
   assert.ok(!canImprove({ ...plain, chosen: true }, now));
+  const wordless = { plain: null, synced: null, wordless: true };
+  assert.ok(canImprove(wordless, now));
+  assert.ok(!canImprove({ ...wordless, voice: {} }, now), 'nobody was heard there');
   const words = [{ time: 0, text: 'la', words: [{ text: 'la', start: 0 }] }];
   assert.ok(!canImprove({ plain: null, synced: words, search: SEARCH }, now));
   // What the earlier search took for the song is looked at once more, chosen texts are not.

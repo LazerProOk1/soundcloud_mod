@@ -57,6 +57,8 @@ const NAME: f32 = 3.2;
 const SILENCE: f64 = 5.0;
 /// Nothing of the line may be left out.
 const WHOLE: f32 = 1e6;
+/// With fewer letters a second than this nobody sings in the whole song.
+const SILENT: f64 = 0.08;
 /// Below this the words of such a line are noise.
 const CLOSE_SURE: f32 = 0.1;
 
@@ -116,6 +118,8 @@ pub struct Answer {
     pub place: Option<Place>,
     /// Other words are sung here than those of the only text.
     pub other: bool,
+    /// Nobody sings in the song.
+    pub silent: bool,
     /// What is heard best, to look for the song by it. Only when the place is not known.
     pub phrases: Vec<String>,
 }
@@ -124,7 +128,8 @@ pub fn answer(heard: &Heard, texts: &[Vec<Line>]) -> Answer {
     let place = find(heard, texts);
     let other = place.is_none() && texts.len() == 1 && is_foreign(heard, &texts[0]);
     let phrases = if place.is_none() { phrases(heard) } else { vec![] };
-    Answer { place, other, phrases }
+    let silent = (letters(heard) as f64) < SILENT * heard.len() as f64 * ROW_SECS;
+    Answer { place, other, silent, phrases }
 }
 
 /// A text the voice does not confirm may still be the right one: singing is not always clear. This
@@ -932,7 +937,8 @@ mod tests {
         assert!(said.place.is_none() && said.other);
         // A hum tells nothing about the words.
         let said = answer(&sung(&".".repeat(1500)), &[timed(&TEXT, 1.0, 0.0)]);
-        assert!(said.place.is_none() && !said.other);
+        assert!(said.place.is_none() && !said.other && said.silent);
+        assert!(!answer(&heard, &[]).silent);
         assert!(!answer(&heard, &[timed(&long, 1.0, 3.0)]).other);
     }
 }

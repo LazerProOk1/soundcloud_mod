@@ -11,7 +11,7 @@ import { useSettingsStore } from '../stores/settings';
 import { forgetTextPlace, useTrackOverridesStore } from '../stores/track-overrides';
 import { getCurrentTime } from './audio';
 import { getCacheInfo, isOlderUpload } from './cache';
-import type { LyricsResult } from './lyrics';
+import { type LyricsResult, WORDLESS } from './lyrics';
 import { askByTitle, askEverywhere, lyricsQueryKey } from './lyrics-fetch';
 import { HEARING } from './lyrics-fit';
 import { SEARCH } from './lyrics-pick';
@@ -25,7 +25,7 @@ import { useVoiceFiles } from './voice-files';
 import { agrees, heardLines, type SungLine, sungLines } from './voice-lines';
 
 /** What another model or another way of listening gave is asked for once more. */
-const VOICE = 4;
+const VOICE = 5;
 /** A place told by the beginning of the song: shown, but not kept. */
 const EARLY = 0;
 /** A mix has no text, and listening to it takes long. */
@@ -110,11 +110,12 @@ async function listen(track: Track, shown: LyricsResult | null, ahead: boolean):
     last = onPage();
   };
   const said = await askVoice(path, sung.length ? [sung] : [], { ahead, early });
-  const { place: here, other: foreign, phrases } = said;
+  const { place: here, other: foreign, silent, phrases } = said;
   const stays = here || (shown && (shown.chosen || markOf(urn, shown)));
-  const other = stays
-    ? null
-    : await otherText(track, phrases, (texts) => askVoice(path, texts, { ahead }));
+  const findOther = () => otherText(track, phrases, (texts) => askVoice(path, texts, { ahead }));
+  // Servers give an instrumental the text of the song it was made of.
+  const wordless = { ...WORDLESS, voice: { by: VOICE, lines: null } };
+  const other = stays ? null : silent ? wordless : await findOther();
 
   // Another text came meanwhile: it is listened to on its own.
   if (onPage() !== last) return null;
