@@ -41,7 +41,7 @@ export const TrackTableRow = React.memo(function TrackTableRow({
   noAlbum?: boolean;
 }) {
   const { t } = useTranslation();
-  const { isThis, isThisPlaying, togglePlay } = useTrackPlay(track, queue);
+  const { isThis, isThisPlaying, togglePlay } = useTrackPlay(track, queue, index);
   const title = useDisplayTitle(track);
   const artist = useArtistDisplay(track);
   const cover = useTrackCover(track, 't67x67');

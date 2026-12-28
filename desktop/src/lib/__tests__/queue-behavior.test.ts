@@ -17,6 +17,23 @@ test('Play next keeps the chosen order and resumes the original queue afterwards
   assert.equal(player.getState().isPlaying, false);
 });
 
+test('the second copy of a song in a list starts from its own place', () => {
+  const again = { ...a };
+  player.getState().play(again, [a, b, again, c]);
+  assert.equal(player.getState().queueIndex, 2);
+  player.getState().next();
+  assert.equal(player.getState().currentTrack?.urn, c.urn);
+  // A list kept on disk holds one object for both copies: there the row tells.
+  player.getState().play(a, [a, b, a, c], 2);
+  assert.equal(player.getState().queueIndex, 2);
+  // The number of a row that is not its place in the queue changes nothing.
+  player.getState().play(b, [a, b, c], 2);
+  assert.equal(player.getState().queueIndex, 1);
+  // Loaded anew, the song is no longer the same object.
+  player.getState().play({ ...b }, [a, b, c]);
+  assert.equal(player.getState().queueIndex, 1);
+});
+
 test('moving an upcoming song to the front of Up Next does not interrupt playback', () => {
   player.getState().play(b, [a, b, c, d]);
   player.getState().moveInQueue(3, 2);

@@ -6,8 +6,9 @@ import { rememberTracks } from './offline-index';
 /**
  * Optimized hook for track play/pause.
  * Only re-renders when THIS track's play state changes, not on every global isPlaying toggle.
+ * `at`: place of the row in the queue, where one song may stand twice.
  */
-export function useTrackPlay(track: Track, queue?: Track[]) {
+export function useTrackPlay(track: Track, queue?: Track[], at?: number) {
   const isThis = usePlayerStore((s) => s.currentTrack?.urn === track.urn);
   const isThisPlaying = usePlayerStore((s) => s.currentTrack?.urn === track.urn && s.isPlaying);
 
@@ -24,8 +25,8 @@ export function useTrackPlay(track: Track, queue?: Track[]) {
     const { play, pause, resume } = usePlayerStore.getState();
     if (isThisPlaying) pause();
     else if (isThis) resume();
-    else play(trackRef.current, queueRef.current ?? [trackRef.current]);
-  }, [isThis, isThisPlaying]);
+    else play(trackRef.current, queueRef.current ?? [trackRef.current], at);
+  }, [isThis, isThisPlaying, at]);
 
   return { isThis, isThisPlaying, togglePlay };
 }

@@ -43,7 +43,7 @@ export const EditRow = React.memo(function EditRow({
     transition,
     isDragging,
   } = useSortable({ id: place.id });
-  const { isThisPlaying, togglePlay } = useTrackPlay(track, queue);
+  const { isThisPlaying, togglePlay } = useTrackPlay(track, queue, index);
   const title = useDisplayTitle(track);
   const artist = useArtistDisplay(track).primary;
   const blocked = track.access === 'blocked';
