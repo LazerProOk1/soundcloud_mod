@@ -109,6 +109,14 @@ async function readAllTracks(path: string, count: number, session: Session): Pro
   throw new PlaylistAppendError('unverified');
 }
 
+/** Every track of an own playlist; throws while the server does not know them all. */
+export async function readOwnedTracks(playlistUrn: string): Promise<string[]> {
+  const session = requireSession();
+  const path = `/playlists/${encodeURIComponent(playlistUrn)}`;
+  const { track_count } = await readStamp(path, playlistUrn, session);
+  return readAllTracks(path, track_count, session);
+}
+
 /**
  * Replaces the tracks of an own playlist with what `next` makes of its complete current list
  * (null leaves it alone). SoundCloud drops every track that the request does not name, so nothing

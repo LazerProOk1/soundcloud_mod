@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 
 const user = 'soundcloud:users:42';
 const urn = (id: number) => `soundcloud:tracks:${id}`;
+const numbers = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
 
 /** SoundCloud as the import sees it: its playlists, and what it refuses. */
 const cloud = {
@@ -64,6 +66,7 @@ const storage = fileURLToPath(
 );
 let server: Awaited<ReturnType<typeof createServer>>;
 let runImport: typeof import('../link-import.ts').runImport;
+let resumeImports: typeof import('../link-import.ts').resumeImports;
 let store: typeof import('../../stores/imports.ts').useImportsStore;
 
 before(async () => {
@@ -92,7 +95,7 @@ before(async () => {
       },
     ],
   });
-  ({ runImport } = await server.ssrLoadModule('/src/lib/link-import.ts'));
+  ({ runImport, resumeImports } = await server.ssrLoadModule('/src/lib/link-import.ts'));
   ({ useImportsStore: store } = await server.ssrLoadModule('/src/stores/imports.ts'));
 });
 after(() => server?.close());
@@ -111,6 +114,41 @@ const add = (ids: number[]) =>
   );
 const job = () => store.getState().jobs[0];
 const states = () => job().rows.map((row) => row.state);
+
+test('a playlist the server has not read to its end is not written over', async () => {
+  const id = add([1, 2, 9]);
+  cloud.playlists.set('soundcloud:playlists:1', [1, 2, 3, 4].map(urn));
+  store.getState().update(id, { playlistUrn: 'soundcloud:playlists:1' });
+  cloud.known = 1;
+  await runImport(id);
+  assert.deepEqual(cloud.writes, []);
+  assert.equal(job().status, 'paused');
+  cloud.known = null;
+  await runImport(id);
+  assert.equal(job().status, 'done');
+  assert.deepEqual(cloud.playlists.get('soundcloud:playlists:1'), [1, 2, 3, 4, 9].map(urn));
+});
+
+test('an import left in the middle waits until the account is known', async () => {
+  add([1, 2]);
+  cloud.user = null;
+  resumeImports();
+  await setTimeout(20);
+  assert.deepEqual(states(), ['pending', 'pending']);
+  cloud.user = user;
+  cloud.signedIn();
+  while (job().status === 'running') await setTimeout(5);
+  assert.equal(job().status, 'done');
+  assert.deepEqual(cloud.writes, ['POST 2']);
+});
+
+test('found tracks fill the room in the playlists first', async () => {
+  const id = add(numbers(502));
+  cloud.playlists.set('soundcloud:playlists:1', numbers(499).map(urn));
+  store.getState().update(id, { playlistUrn: 'soundcloud:playlists:1' });
+  await runImport(id);
+  assert.deepEqual(cloud.writes, ['PUT 500', 'POST 2']);
+});
 
 test('an import stops when SoundCloud refuses everything, not one track', async () => {
   const id = add([1, 2]);

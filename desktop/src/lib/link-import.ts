@@ -1,10 +1,17 @@
 import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
 import i18n from '../i18n';
+import { useAuthStore } from '../stores/auth';
 import { importCounts, useImportsStore } from '../stores/imports';
 import type { Track } from '../stores/player';
 import { ApiError, api } from './api';
 import { type ImportItem, matchScore } from './import-match';
+import {
+  appendToOwnedPlaylist,
+  PLAYLIST_LIMIT,
+  PlaylistAppendError,
+  readOwnedTracks,
+} from './playlist-append';
 import { queryClient } from './query-client';
 import { isBusy } from './server-busy';
 
@@ -60,7 +67,6 @@ export function isRefusal(e: unknown): boolean {
   return e instanceof ApiError && (e.status === 429 || e.status === 403);
 }
 
-const PLAYLIST_LIMIT = 500;
 /** Pause between searches so a big import does not look like a bot to SoundCloud. */
 const SEARCH_GAP_MS = 1000;
 const running = new Set<string>();
@@ -90,18 +96,6 @@ async function createPlaylist(title: string, urns: string[]): Promise<string | n
   return created?.urn ?? null;
 }
 
-async function playlistTrackUrns(playlistUrn: string): Promise<string[]> {
-  const urns: string[] = [];
-  for (let page = 0; ; page++) {
-    const res = await api<{ collection?: Track[]; has_more?: boolean }>(
-      `/playlists/${encodeURIComponent(playlistUrn)}/tracks?page=${page}&limit=200&access=playable,preview,blocked`,
-      { silent: true },
-    );
-    urns.push(...(res.collection ?? []).map((t) => t.urn));
-    if (!res.has_more) return urns;
-  }
-}
-
 /**
  * Saves the found tracks into the import's private playlists: "Title", then "Title (2)",
  * "Title (3)"… since SoundCloud holds 500 tracks per playlist. On a repeat run the playlists are
@@ -109,19 +103,14 @@ async function playlistTrackUrns(playlistUrn: string): Promise<string[]> {
  * tracks removed by hand don't come back.
  */
 async function saveToPlaylists(title: string, owned: string[], urns: string[]): Promise<string[]> {
-  const contents = await Promise.all(owned.map(playlistTrackUrns));
+  const contents = await Promise.all(owned.map(readOwnedTracks));
   const have = new Set(contents.flat());
   let left = urns.filter((u) => !have.has(u));
   for (const [i, urn] of owned.entries()) {
-    const room = PLAYLIST_LIMIT - contents[i].length;
-    if (left.length === 0 || room <= 0) continue;
-    await api(`/playlists/${encodeURIComponent(urn)}`, {
-      method: 'PUT',
-      body: JSON.stringify({
-        playlist: { tracks: [...contents[i], ...left.slice(0, room)].map((u) => ({ urn: u })) },
-      }),
-    });
-    left = left.slice(room);
+    const part = left.slice(0, Math.max(0, PLAYLIST_LIMIT - contents[i].length));
+    if (part.length === 0) continue;
+    await appendToOwnedPlaylist(urn, part);
+    left = left.slice(part.length);
     queryClient.invalidateQueries({ queryKey: ['playlist', urn] }).catch(() => undefined);
   }
   const result = [...owned];
@@ -206,17 +195,31 @@ export async function runImport(id: string): Promise<void> {
   } catch (e) {
     // Saving the playlist failed: keep the found tracks, let the user retry.
     store().update(id, { status: 'paused' });
-    toast.error(isRefusal(e) ? i18n.t('import.refused') : String(e));
+    toast.error(
+      isRefusal(e)
+        ? i18n.t('import.refused')
+        : e instanceof PlaylistAppendError
+          ? i18n.t('playlist.appendUnverified')
+          : String(e),
+    );
   } finally {
     running.delete(id);
   }
 }
 
-/** Picks up imports that were still searching when the app was closed. */
+/** Picks up imports the app was closed in the middle of, once it is known whose they are. */
 export function resumeImports() {
-  const go = () => {
+  const run = () => {
     for (const j of useImportsStore.getState().jobs)
       if (j.status === 'running') void runImport(j.id);
+  };
+  const go = () => {
+    if (useAuthStore.getState().user) return run();
+    const off = useAuthStore.subscribe(({ user }) => {
+      if (!user) return;
+      off();
+      run();
+    });
   };
   if (useImportsStore.persist.hasHydrated()) go();
   else useImportsStore.persist.onFinishHydration(go);
