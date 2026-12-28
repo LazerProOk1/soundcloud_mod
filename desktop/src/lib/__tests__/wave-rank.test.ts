@@ -50,6 +50,25 @@ test('liked artists move forward, same artist is never back to back', () => {
   }
 });
 
+test('two artists do not take turns while there are others', () => {
+  // Two artists have most of the songs, and the first places.
+  const names = 'a a a a b b b b c d e f a b g h'.split(' ');
+  const out = rankWave(
+    names.map((name, i) => t(String(i), name)),
+    EMPTY_TASTE,
+  ).map((x) => x.user.urn);
+  assert.equal(out.join(' '), 'a b c d e a b f g h a b a b a b');
+  assert.equal(
+    rankWave(
+      [...'aabbcc'].map((name, i) => t(String(i), name)),
+      EMPTY_TASTE,
+    )
+      .map((x) => x.user.urn)
+      .join(''),
+    'abcabc',
+  );
+});
+
 test('recently played tracks rest only when there is enough else', () => {
   let taste = EMPTY_TASTE;
   for (const u of ['1', '2']) taste = onPlayed(taste, t(u, 'z'));
