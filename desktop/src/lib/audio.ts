@@ -226,6 +226,8 @@ export function subscribe(listener: () => void): () => void {
  *  Rust tick events so the value is smooth at any frame rate and correct
  *  at any playback speed. */
 export function getCurrentTime(): number {
+  // A song that still loads does not go on: the lyrics would run ahead of the silence.
+  if (!hasTrack || pendingSeek != null) return cachedTime;
   const elapsedMs = performance.now() - cachedTimeWallMs;
   return cachedTime + (elapsedMs / 1000) * cachedPlaybackRate;
 }
@@ -885,6 +887,7 @@ function afterLoad(track: Track, gen: number, rises: boolean, goOnFrom: number) 
     return;
   }
   hasTrack = true;
+  cachedTimeWallMs = performance.now();
 
   const historyTrack =
     usePlayerStore.getState().currentTrack?.urn === track.urn

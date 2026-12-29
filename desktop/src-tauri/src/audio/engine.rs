@@ -500,7 +500,9 @@ pub async fn load_stream(
             };
             let reader =
                 live::GrowingReader::open(live).map_err(|e| format!("stream open: {e}"))?;
-            let (player, duration) = create_player_from_reader(
+            let skims = reader.skims();
+            skims.store(&head[4..8] == b"ftyp", Ordering::Relaxed);
+            let built = create_player_from_reader(
                 reader,
                 total,
                 opus,
@@ -510,7 +512,9 @@ pub async fn load_stream(
                 start_paused,
                 eq,
                 analyser,
-            )?;
+            );
+            skims.store(false, Ordering::Relaxed);
+            let (player, duration) = built?;
             Ok((player, duration, gain))
         },
     )
