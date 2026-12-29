@@ -1,7 +1,7 @@
 # SoundCloud Mod: product and acceptance criteria
 
-This is a desktop music player for Windows and Linux, with preview builds for macOS. It is not a backend
-or a browser extension. A feature-branch mockup, a closed PR or a proposal is not evidence that a feature
+This is a desktop music player for Windows, macOS and Linux. It is not a backend or a browser
+extension. A feature-branch mockup, a closed PR or a proposal is not evidence that a feature
 shipped: see [CHANGELOG.md](CHANGELOG.md) and the releases page.
 
 | Area | Where to start | Existing behavior to preserve |

@@ -36,6 +36,8 @@
   <img src="docs/screenshots/tune.webp" alt="Приложение слушает песню и ставит строки по голосу" width="100%" />
 </picture>
 
+<img src="docs/releases/v2.1.0-lyrics.webp" alt="Из 160 случайных песен с моделью слова загораются по одному у 146, без неё у 60" width="100%" />
+
 ## Что внутри
 
 <table>
@@ -109,7 +111,7 @@
 | Linux | `x86_64.AppImage` | `chmod +x` и запустить. Обновляется сам. |
 | Ubuntu, Debian | `amd64.deb` | `sudo apt install ./soundcloud-mod-*.deb` |
 | Fedora, openSUSE | `x86_64.rpm` | `sudo dnf install ./soundcloud-mod-*.rpm` |
-| macOS, проба | `macos-arm64.dmg`, `macos-x86_64.dmg` | Первый запуск нужно разрешить вручную: [как это сделать](docs/macos.md). |
+| macOS 13 и новее | `macos-arm64.dmg` (M1 и новее), `macos-x86_64.dmg` (Intel) | Обновляется сам. Первый запуск нужно разрешить: [как это сделать](docs/macos.md). |
 
 Предупреждения при первом запуске появляются из-за того, что у приложения нет платной подписи. Проверить, что файл
 скачался целым, можно по `SHA256SUMS.txt` на странице релиза.
@@ -159,10 +161,10 @@ pnpm tauri dev
 
 ## English
 
-SoundCloud Mod is an unofficial SoundCloud desktop client for Windows and Linux, with preview builds for macOS. No ads,
-offline downloads, word-by-word lyrics that can align themselves to the voice, a 10-band equalizer, smooth transitions,
-listening history, a mini player, Discord status and a personal endless "My Wave". It is built with Tauri instead of
-Electron, so the Windows installer is under ten megabytes. Get it from the
+SoundCloud Mod is an unofficial SoundCloud desktop client for Windows, macOS and Linux. No ads, offline downloads,
+word-by-word lyrics that can align themselves to the voice, a 10-band equalizer, smooth transitions, listening
+history, a mini player, Discord status and a personal endless "My Wave". It is built with Tauri instead of Electron,
+so the Windows installer is under ten megabytes. Get it from the
 [latest release](https://github.com/LazerProOk1/soundcloud_mod/releases/latest). The app speaks English and Russian.
 
 ## Лицензия
