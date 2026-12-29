@@ -13,7 +13,7 @@ uniform float uEye;`;
 const VS = `${COMMON}
 layout(location=0) in vec4 a; layout(location=1) in vec4 b;
 uniform float uRound, uBevel, uCap, uAspect, uMirror, uGround;
-out vec3 vP, vN, vL;
+centroid out vec3 vP, vN, vL; // centroid: no sparks along the edges
 void main(){
   vec3 p, n;
   if (uKind == 0) { // a.xy: the corner, a.zw: the way out of it, b: the slope of the edge
@@ -25,13 +25,12 @@ void main(){
     p = mix(e, c, uCap); n = normalize(mix(normalize(a.xyz/uHalf), a.xyz, uCap));
   } else { p = a.xyz*uHalf; n = normalize(b.xyz/uHalf); }
   vL = p; vP = uR*p+uT; vN = uR*n;
-  if (uMirror > .5) { vP.y = 2.*uGround-vP.y; vN.y = -vN.y; }
-  float w = uEye-vP.z;
-  gl_Position = vec4(vP.x*uEye*2./uAspect, vP.y*uEye*2., (w*1.02-.5), w);
+  float w = uEye-vP.z, y = uMirror > .5 ? 2.*uGround-vP.y : vP.y;
+  gl_Position = vec4(vP.x*uEye*2./uAspect, y*uEye*2., (w*1.02-.5), w);
 }`;
 
 const FS = `${COMMON}
-in vec3 vP, vN, vL; out vec4 o;
+centroid in vec3 vP, vN, vL; out vec4 o;
 uniform float uRound, uPillow, uOpen, uFace, uTime, uMirror, uGround, uFit, uDim, uPlaneOn, uInk;
 uniform vec4 uSlots; uniform vec2 uSlot; // the slots of the equalizer: first middle, step, floor, height; half width, how deep
 uniform vec2 uHeart;          // where the cover sits in the picture of the window
@@ -42,12 +41,13 @@ const vec3 KEY = vec3(-.42, .62, .66);
 float soft(vec3 d, vec3 n, vec3 u, vec2 s, float r){
   float c = dot(d, n); if (c <= 0.) return 0.;
   vec3 h = d/c-n, v = cross(n, u); vec2 q = abs(vec2(dot(h,u), dot(h,v)))/s;
-  return smoothstep(1.+r*1.6, 1.-r*1.6, max(q.x, q.y));
+  q *= q; q *= q; // a lamp with round corners: a sharp one leaves a tooth on the tile
+  return smoothstep(1.+r*1.6, 1.-r*1.6, sqrt(sqrt(q.x+q.y)));
 }
 /** The studio around the icon: a big lamp above, two tall ones at the sides. */
 vec3 studio(vec3 d, float r){
   vec3 c = mix(vec3(.02,.016,.022)+uRoom*.10, vec3(.17,.155,.17)+uRoom*.22, smoothstep(-.35, .95, d.y));
-  c += vec3(1., .97, .93)*2.6*soft(d, normalize(vec3(-.30, 1., .62)), normalize(vec3(1., .30, 0.)), vec2(.78, .40), r);
+  c += vec3(1., .97, .93)*2.6*soft(d, normalize(vec3(-.30, 1., .62)), normalize(vec3(1., .30, 0.)), vec2(.58, .40), r);
   c += vec3(1., .86, .74)*1.5*soft(d, normalize(vec3(-1., .22, .86)), vec3(0., 1., 0.)-vec3(-1.,.22,.86)*.22/1.79, vec2(.72, .20), r);
   c += (vec3(1., .62, .72)*.9+uRoom*.9)*soft(d, normalize(vec3(1., .10, .55)), vec3(0., 1., 0.)-vec3(1.,.10,.55)*.10/1.31, vec2(.95, .26), r);
   return c;
@@ -58,35 +58,37 @@ vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }
 
 /** The shadow of the bars and of the cloud on the face of the tile: the higher they hang, the softer. */
 float shade(vec2 p, vec3 L){
-  float s = 1.; vec2 way = -L.xy/max(L.z, .3);
+  float s = 1., day = smoothstep(.0, .3, L.z); vec2 way = -L.xy/max(L.z, .3);
   for (int i = 0; i < uMarks; i++) {
     float up = max(uMark[i].z, 0.); vec2 q = p-uMark[i].xy-way*up; q = vec2(dot(q, vec2(uMarkB[i].y, -uMarkB[i].x)), dot(q, uMarkB[i].xy));
     vec2 b = uMarkB[i].wz; float k = length(q/b), e = k*(k-1.)/max(length(q/(b*b)), 1e-4), c = length(vec2(q.x, q.y-clamp(q.y, -max(b.y-b.x,0.), max(b.y-b.x,0.))))-b.x;
     float d = mix(e, c, uMarkCap[i]), pen = b.x*.42+up*.62;
-    s *= 1.-(.74*smoothstep(pen, -pen*.8, d))/(1.+up*6.);
-    s *= 1.-.34*exp(-max(d, 0.)/(b.x*.55+1e-4))*exp(-up/(b.x+1e-4));
+    float on = smoothstep(-.06, -.015, uMark[i].z); // what is behind the face throws nothing on it
+    s *= 1.-on*day*(.74*smoothstep(pen, -pen*.8, d))/(1.+up*6.);
+    s *= 1.-on*.34*exp(-max(d, 0.)/(b.x*.55+1e-4))*exp(-up/(b.x+1e-4));
   }
   if (uCloud.w > .001) {
     float up = max(uCloud.z, 0.); vec2 q = p-uCloud.xy-way*(up+.022*uCloud.w/.46); q = vec2(dot(q, uCloudTurn), dot(q, vec2(-uCloudTurn.y, uCloudTurn.x)))/uCloud.w;
     vec2 at = q/.8+.5; float d = (texture(uShape, clamp(at, 0., 1.)).r-.5)*.8+length(max(abs(q)-.4, 0.));
     d *= uCloud.w; float pen = .014*uCloud.w/.46+up*.62;
-    s *= 1.-(.74*smoothstep(pen, -pen*.8, d))/(1.+up*4.);
-    s *= 1.-.30*exp(-max(d, 0.)/.012)*exp(-up/.02);
+    float on = smoothstep(-.06, -.015, uCloud.z);
+    s *= 1.-on*day*(.74*smoothstep(pen, -pen*.8, d))/(1.+up*4.);
+    s *= 1.-on*.30*exp(-max(d, 0.)/.012)*exp(-up/.02);
   }
   return s;
 }
 void main(){
-  if (uMirror > .5 && vP.y > uGround) discard; // what lies under the floor has no reflection
-  vec3 V = normalize(vec3(0., 0., uEye)-vP), N = normalize(vN), col;
+  if (uMirror > .5 && vP.y < uGround) discard; // what lies under the floor has no reflection
+  vec3 V = normalize(vec3(0., uMirror > .5 ? 2.*uGround : 0., uEye)-vP), N = normalize(vN), col;
   if (uKind == 0) {
-    vec3 nl = transpose(uR)*N; bool face = nl.z > .0;
+    vec3 nl = transpose(uR)*N; float front = smoothstep(.3, .9, nl.z); bool face = front > 0.; // the sides take no shadow
     vec2 at = vL.xy/uHalf.xy; nl = normalize(nl+vec3(at*uPillow, 0.)*max(nl.z, 0.)); 
-    if (uMirror < .5) N = uR*nl;
+    N = uR*nl;
     float NV = max(dot(N, V), 0.);
     vec2 uv = at*vec2(.5, -.5)+.5; float g = clamp(dot(uv, vec2(.6, 1.))/1.36, 0., 1.);
     vec3 base = lin(mix(vec3(1., .49, .02), vec3(1., .235, .0), g)); base += vec3(.10,.10,.03)*(1.-smoothstep(0., .7, length(uv-vec2(.3,.22))));
     base = mix(base, vec3(.02, .017, .02), uInk);
-    float s = 1.; if (face && uPlaneOn > .5) s = shade(vL.xy, normalize(transpose(uR)*KEY));
+    float s = 1.; if (face && uPlaneOn > .5) s = mix(1., shade(vL.xy, normalize(transpose(uR)*KEY)), front);
     if (face && uSlot.y > .001) {
       float i = clamp(floor((vP.x-uSlots.x)/uSlots.y+.5), 0., 9.); vec2 q = vec2(vP.x-uSlots.x-i*uSlots.y, vP.y-uSlots.z-uSlot.x); q.y -= clamp(q.y, 0., uSlots.w-2.*uSlot.x);
       float d = length(q)-uSlot.x, in_ = smoothstep(.0016, -.0016, d), top = smoothstep(-.022, .0, d)*clamp(.5+.5*dot(normalize(q+1e-5), vec2(-.55, .83)), 0., 1.);
@@ -118,7 +120,7 @@ void main(){
     col += studio(reflect(-V, N), .24)*(.045+.75*pow(1.-NV, 5.));
   }
   col = mix(col, col/(1.+max(col-.93, 0.)*.8), 1.)*uDim;
-  float a = 1.; if (uMirror > .5) a = exp(-(uGround-vP.y)*3.4);
+  float a = 1.; if (uMirror > .5) { float up = vP.y-uGround; a = exp(-up*5.)*mix(.3, 1., smoothstep(0., .022, up)); } // little light gets between the tile and the floor
   o = vec4(pow(max(col, 0.), vec3(1./2.2))+(hash(gl_FragCoord.xy+fract(uTime)*61.)-.5)*.010, 1.)*a;
 }`;
 
@@ -137,11 +139,14 @@ void main(){
   // The wall behind takes the light of the tile, the floor takes a pool of it.
   float wall = .085*exp(-d*9.)+.036*exp(-d*3.2)+.005*exp(-d*1.); col += uGlow*wall*uPower*(1.-on*.62);
   vec2 pool = vec2((p.x-uLamp.x)/(uLamp.z+.34), below/.24); col += uGlow*on*uPower*.05*exp(-dot(pool, pool)*1.3);
-  if (uFloor > .001 && below > -.02) {
-    float lod = clamp(1.+below*17., 1., 5.2), grain = hash(floor(gl_FragCoord.xy*vec2(.5, .12)));
-    vec3 seen = vec3(0.); float s = exp2(lod)*.35;
-    for (int i = -2; i <= 2; i++) seen += textureLod(uSeen, uv+vec2(float(i)*s*1.3, 0.)/uSize*2.2, lod).rgb;
-    seen /= 5.; col += pow(seen, vec3(2.2))*.72*uFloor*(.94+.12*grain);
+  if (uFloor > .001 && below > -.02) { // sharp where the tile stands, softer the further down
+    float far = max(below, 0.), wide = min(.0007+.085*far+.42*far*far, .075), lod = max(log2(wide*float(textureSize(uSeen, 0).y)*.62), 0.);
+    vec3 seen = vec3(0.); float all = 0.;
+    for (int i = 0; i < 20; i++) { // a round brush: the points lie on a sunflower, so no direction shows
+      float k = sqrt((float(i)+.5)/20.), t = float(i)*2.39996, g = exp(-2.*k*k); vec2 at = uv+vec2(cos(t), sin(t))*k*wide*vec2(uSize.y/uSize.x, 1.);
+      seen += pow(textureLod(uSeen, at, lod).rgb, vec3(2.2))*g; all += g;
+    }
+    col += seen/all*.66*uFloor;
   }
   col = 1.-exp(-col*1.6);
   o = vec4(pow(col, vec3(1./2.2))+(hash(gl_FragCoord.xy+fract(uTime)*61.)-.5)*.014, 1.);
@@ -248,14 +253,15 @@ export function createIcon(canvas) {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, map.N, map.N, 0, gl.RED, gl.UNSIGNED_BYTE, map.out); setup(gl.LINEAR);
 
   // What the polished floor sees: the same things upside down, small and blurred.
-  const seen = gl.createTexture(), below = gl.createFramebuffer(), depth = gl.createRenderbuffer();
+  const seen = gl.createTexture(), below = gl.createFramebuffer(), flat = gl.createFramebuffer(), paint = gl.createRenderbuffer(), depth = gl.createRenderbuffer(), smooth = Math.min(4, gl.getParameter(gl.MAX_SAMPLES));
   let sw = 1, sh = 1, scale = Math.min(2, devicePixelRatio || 1), size = [1, 1];
   const fit = () => {
     canvas.width = Math.round(size[0] * scale); canvas.height = Math.round(size[1] * scale);
-    sw = Math.max(2, Math.round(canvas.width / 3)); sh = Math.max(2, Math.round(canvas.height / 3));
+    sw = Math.max(2, Math.round(canvas.width / 2)); sh = Math.max(2, Math.round(canvas.height / 2));
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, seen); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, sw, sh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); setup(gl.LINEAR_MIPMAP_LINEAR);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, below); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, seen, 0);
-    gl.bindRenderbuffer(gl.RENDERBUFFER, depth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, sw, sh); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, flat); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, seen, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, below); // drawn with smooth edges, then copied to the texture
+    for (const [b, format, to] of [[paint, gl.RGBA8, gl.COLOR_ATTACHMENT0], [depth, gl.DEPTH_COMPONENT16, gl.DEPTH_ATTACHMENT]]) { gl.bindRenderbuffer(gl.RENDERBUFFER, b); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, smooth, format, sw, sh); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, to, gl.RENDERBUFFER, b); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   };
   const pictures = new Map(), sharp = gl.getExtension('EXT_texture_filter_anisotropic');
@@ -304,6 +310,7 @@ export function createIcon(canvas) {
       if (s.floor > 0.001) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, below); gl.viewport(0, 0, sw, sh); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.useProgram(things.p); things_(s, true);
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, below); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, flat); gl.blitFramebuffer(0, 0, sw, sh, 0, 0, sw, sh, gl.COLOR_BUFFER_BIT, gl.NEAREST);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, seen); gl.generateMipmap(gl.TEXTURE_2D);
       }
       gl.viewport(0, 0, canvas.width, canvas.height); gl.clear(gl.DEPTH_BUFFER_BIT);

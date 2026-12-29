@@ -276,7 +276,9 @@ function pose(T, playing) {
     cloud.tint = [mix(0.93, 0.36, grey), mix(0.925, 0.40, grey), mix(0.92, 0.47, grey)];
   }
 
-  const ground = tp[1] - half[1] - 0.002, lamp = [tp[0], tp[1], half[0] * Math.abs(Math.cos(yaw)) + half[2] * Math.abs(Math.sin(yaw)), half[1]];
+  // The floor touches the lowest point of the tile, however it is turned.
+  const [ux, uy, uz] = [tm[1], tm[4], tm[7]].map(Math.abs), edge = t.bevel * size, corner = Math.max(t.round * size, edge);
+  const ground = tp[1] - (ux * (half[0] - corner) + uy * (half[1] - corner) + Math.hypot(ux, uy) * (corner - edge) + uz * (half[2] - edge) + edge) - 0.0015, lamp = [tp[0], tp[1], half[0] * Math.abs(Math.cos(yaw)) + half[2] * Math.abs(Math.sin(yaw)), half[1]];
   icon.draw({ time: T % 600, ground, floor: ground > -0.53 && ground < 1.2 ? 1 : 0, room: colour.map((v) => v * glows), glow: colour, power: come * mix(0.95, 1.15, glows), lamp,
     tile: { p: tp, q: tq, half, round: t.round * size, bevel: t.bevel * size, pillow: t.pillow, open, face, old: shot(from), new: shot(to_), heart: small.matches ? [0.661, 0.378] : [0.592, 0.329] }, marks, cloud,
     slots: [P.eq.x + P.eq.step / 2, P.eq.step, P.eq.foot + drift('sound', raw), P.eq.tall], slot: [P.eq.r, second ? 0 : ease(part(ts, -0.75, -0.35)) * (1 - ease(part(to, -0.98, -0.8)))] });
