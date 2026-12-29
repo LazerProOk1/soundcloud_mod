@@ -32,6 +32,11 @@ const GAP_LEAVE_SECS = 0.55;
 /** Auto-follow resumes this long after the user scrolled the lyrics by hand. */
 const MANUAL_SCROLL_MS = 3500;
 const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
+/** The song was wound to another place, not played on. */
+const WOUND_SECS = 2;
+/** Light runs over so many lines above and below the middle while the text stands still. */
+const LIT_ABOVE = 5;
+const LIT_BELOW = 9;
 /** Lines within this distance of the sung one take part in the wave; farther ones jump. */
 const WAVE_SPAN = 8;
 /**
@@ -199,14 +204,11 @@ class SungLine {
 const Part = ({ part }: { part: LyricPart }) =>
   part.words.length ? (
     <span className="lyric-part">
-      {part.words.map((word) => (
-        <React.Fragment key={word.start}>
+      {part.words.map((word, w) => (
+        <React.Fragment key={w}>
           <span className="lyric-w">
-            {word.cells.map((cell) => (
-              <span
-                key={cell.start}
-                className={word.held ? 'lyric-segment lyric-letter' : 'lyric-segment'}
-              >
+            {word.cells.map((cell, i) => (
+              <span key={i} className={word.held ? 'lyric-segment lyric-letter' : 'lyric-segment'}>
                 {cell.text}
               </span>
             ))}
@@ -230,11 +232,14 @@ const LYRIC_SCALE: Record<LyricsSize, number> = { s: 0.8, m: 1, l: 1.22 };
 export const SyncedLyrics = React.memo(function SyncedLyrics({
   lines,
   byWord,
+  still = false,
   onPick,
   next,
 }: {
   lines: LyricLine[];
   byWord: boolean;
+  /** Where the lines belong is not known yet: light runs over all of them. */
+  still?: boolean;
   /** Given while the listener shows which line is being sung; a click then does not seek. */
   onPick?: (time: number) => void;
   /** When the line they wait for comes. */
@@ -245,6 +250,8 @@ export const SyncedLyrics = React.memo(function SyncedLyrics({
   const picking = !!onPick;
   const pickingRef = useRef(picking);
   pickingRef.current = picking;
+  const stillRef = useRef(still);
+  stillRef.current = still;
   const containerRef = useRef<HTMLDivElement>(null);
   const manualScrollRef = useRef(false);
   const syncRef = useRef<((jump?: boolean) => void) | null>(null);
@@ -260,6 +267,8 @@ export const SyncedLyrics = React.memo(function SyncedLyrics({
     let leaving: SungLine[] = [];
     let raf = 0;
     let last = 0;
+    /** Where the song was when the text last stood still; null while it moves. */
+    let seen: number | null = null;
     let manualTimer: ReturnType<typeof setTimeout> | undefined;
     manualScrollRef.current = false;
 
@@ -383,6 +392,16 @@ export const SyncedLyrics = React.memo(function SyncedLyrics({
       if (before) wave(container, lineEls, idx, before);
     };
 
+    /** Near this line the text stands while nobody knows which one is sung. */
+    const waitAt = (idx: number) => {
+      for (const [i, line] of lineEls.entries()) {
+        const turn = i - idx + LIT_ABOVE;
+        line.toggleAttribute('data-turn', turn >= 0 && turn <= LIT_ABOVE + LIT_BELOW);
+        line.style.setProperty('--turn', String(turn));
+      }
+      if (!manualScrollRef.current) bringUp(lineEls[idx]);
+    };
+
     const sync = (jump = false) => {
       if (lineEls.length === 0) return;
       // Small lead so a line lights up as it's sung, not after the transition.
@@ -390,8 +409,12 @@ export const SyncedLyrics = React.memo(function SyncedLyrics({
       const early = itemAt(t + LEAD_SECS);
       // Do not anticipate a source-timed syllable or cut off the end of one.
       const now = itemAt(t);
-      const idx = items[early]?.timed || items[now]?.timed ? now : early;
+      const near = items[early]?.timed || items[now]?.timed ? now : early;
+      const idx = stillRef.current ? -1 : near;
       if (idx !== active || jump) setActive(idx, jump);
+      if (stillRef.current && (seen === null || Math.abs(t - seen) > WOUND_SECS))
+        waitAt(Math.max(0, near));
+      seen = stillRef.current ? t : null;
       paint(t, jump);
     };
     syncRef.current = sync;
@@ -451,6 +474,9 @@ export const SyncedLyrics = React.memo(function SyncedLyrics({
     if (!picking) syncRef.current?.(true);
   }, [picking]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the voice said nothing about the lines
+  useEffect(() => syncRef.current?.(), [still]);
+
   // The line to wait for stands where the sung one would.
   const awaited = items.find((item) => next !== undefined && Math.abs(item.time - next) < 0.01);
   useEffect(() => {
@@ -479,6 +505,7 @@ export const SyncedLyrics = React.memo(function SyncedLyrics({
       data-sharp={soft ? undefined : ''}
       data-duet={duet || undefined}
       data-picking={picking || undefined}
+      data-still={still || undefined}
     >
       {items.map((item) =>
         item.gap ? (

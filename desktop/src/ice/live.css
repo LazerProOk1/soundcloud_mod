@@ -9,7 +9,7 @@
 /* Tooltip: an inverted plate, so it never blends with the panel under it. */
 .ice-tip {
   position: fixed; inset: 0 auto auto 0; z-index: 120; margin: 0; padding: 0; border: 0; overflow: clip; pointer-events: none; will-change: translate, scale, opacity;
-  border-radius: 9px; background: var(--ink); color: var(--panel); box-shadow: 0 6px 20px -8px #0000004d; font-family: inherit;
+  border-radius: 9px; background: var(--ice-ink, var(--ink)); color: var(--ice-panel, var(--panel)); box-shadow: 0 6px 20px -8px #0000004d; font-family: inherit;
 }
 .ice-tip[hidden] { display: none }
 .ice-tip > span { position: absolute; inset: 50% auto auto 50%; translate: -50% -50%; display: flex; align-items: center; gap: 8px; width: max-content; max-width: 240px; box-sizing: border-box; padding: 6px 10px; font-size: var(--ice-small); font-weight: 500; line-height: 1.35; letter-spacing: -.003em }
@@ -25,7 +25,7 @@
 [data-ice-beam] > .ice-beam { position: absolute; inset: 0; z-index: 2; border-radius: inherit; padding: 1.5px; pointer-events: none;
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0) }
 .ice-beam > i { position: absolute; width: var(--ice-beam-size, 90px); aspect-ratio: 1; offset-path: rect(0 auto auto 0 round var(--ice-beam-size, 90px)); offset-distance: 0%;
-  background: linear-gradient(to left, var(--mark, var(--accent)), color-mix(in oklab, var(--accent), var(--panel) 30%), transparent); animation: ice-beam 4s linear infinite }
+  background: linear-gradient(to left, var(--ice-mark, var(--mark, var(--ice-accent, var(--accent)))), color-mix(in oklab, var(--ice-accent, var(--accent)), var(--ice-panel, var(--panel)) 30%), transparent); animation: ice-beam 4s linear infinite }
 @keyframes ice-beam { to { offset-distance: 100% } }
 :not([data-ice-beam]) > .ice-beam { display: none }
 
@@ -34,22 +34,22 @@
 [aria-pressed=true] > [data-ice-icon]:is([data-ice-icon=heart], [data-ice-icon=star], [data-ice-icon=bookmark], [data-ice-icon=thumb]) > svg { fill-opacity: 1 }
 [aria-pressed=true] > [data-ice-icon=heart] { color: var(--ice-heart, #F0506E) }
 [data-ice-burst] { position: relative }
-.ice-burst { position: absolute; width: 0; height: 0; pointer-events: none; color: var(--ice-spark, var(--mark, var(--accent))) }
+.ice-burst { position: absolute; width: 0; height: 0; pointer-events: none; color: var(--ice-spark, var(--ice-mark, var(--mark, var(--ice-accent, var(--accent))))) }
 [data-ice-burst]:has([data-ice-icon=heart]) { --ice-spark: var(--ice-heart, #F0506E) }
 .ice-burst > i { position: absolute; left: -2.5px; top: -2.5px; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: 0 }
 
-.ice-digits { display: inline-flex; font-variant-numeric: tabular-nums; line-height: 1.1 }
-.ice-digit { position: relative; display: inline-block; width: 1ch; overflow-y: clip; text-align: center }
+.ice-digits { display: inline-flex; line-height: 1.1 }
+.ice-digit { position: relative; display: inline-block; overflow-y: clip; text-align: center }
 .ice-digit > b { visibility: hidden; font-weight: inherit }
-.ice-digit > i { position: absolute; inset: 0; font-style: normal }
+.ice-digit > i { position: absolute; inset: 0; display: flex; justify-content: center; font-style: normal }
 
 /* Waiting: Animated Shiny Text for a line that is being prepared, .ice-skeleton for a block. */
-.ice-shine { color: transparent; -webkit-background-clip: text; background-clip: text; background-image: linear-gradient(100deg, var(--faint) 40%, var(--ink) 50%, var(--faint) 60%); background-size: 260% 100%; animation: ice-shine 2.2s linear infinite }
-.ice-skeleton { border-radius: var(--ice-r, 8px); min-height: 1em; background: linear-gradient(100deg, color-mix(in srgb, var(--ink) 7%, transparent) 40%, color-mix(in srgb, var(--ink) 13%, transparent) 50%, color-mix(in srgb, var(--ink) 7%, transparent) 60%) 0 / 260% 100%; animation: ice-shine 2.2s linear infinite }
+.ice-shine { color: transparent; -webkit-background-clip: text; background-clip: text; background-image: linear-gradient(100deg, var(--ice-faint, var(--faint)) 40%, var(--ice-ink, var(--ink)) 50%, var(--ice-faint, var(--faint)) 60%); background-size: 260% 100%; animation: ice-shine 2.2s linear infinite }
+.ice-skeleton { border-radius: var(--ice-r, 8px); min-height: 1em; background: linear-gradient(100deg, color-mix(in srgb, var(--ice-ink, var(--ink)) 7%, transparent) 40%, color-mix(in srgb, var(--ice-ink, var(--ink)) 13%, transparent) 50%, color-mix(in srgb, var(--ice-ink, var(--ink)) 7%, transparent) 60%) 0 / 260% 100%; animation: ice-shine 2.2s linear infinite }
 @keyframes ice-shine { from { background-position: 130% 0 } to { background-position: -30% 0 } }
 
 .ice-aside[data-closing] { pointer-events: none }
 .ice-ghost { pointer-events: none }
 .still :is(.ice-beam > i, .ice-shine, .ice-skeleton) { animation: none }
-@media (prefers-reduced-motion: reduce) { .ice-beam > i { display: none } .ice-shine { animation: none; color: var(--faint); background: none } .ice-skeleton { animation: none } }
+@media (prefers-reduced-motion: reduce) { .ice-beam > i { display: none } .ice-shine { animation: none; color: var(--ice-faint, var(--faint)); background: none } .ice-skeleton { animation: none } }
 @media (forced-colors: active) { .ice-tip { border: 1px solid CanvasText } .ice-shine { color: CanvasText; background: none } }

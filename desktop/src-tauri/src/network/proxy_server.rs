@@ -1,13 +1,10 @@
-use std::net::SocketAddr;
-
-use warp::hyper::Body;
-use warp::Filter;
+use warp::{Filter, Reply};
 
 use crate::network::image_cache;
 use crate::network::proxy::{cache_control_for, proxy_request};
-use crate::network::server::cors;
 
-pub async fn start() -> u16 {
+pub fn routes(
+) -> impl Filter<Extract = (impl Reply,), Error = warp::Rejection> + Clone + Send + Sync + 'static {
     let proxy_route = warp::path("p")
         .and(warp::path::tail())
         .and_then(|tail: warp::path::Tail| async move {
@@ -19,7 +16,7 @@ pub async fn start() -> u16 {
                     .header("Content-Type", &result.content_type)
                     .header("Cache-Control", cache_control_for(result.status))
                     .header("Access-Control-Allow-Origin", "*")
-                    .body(Body::from(result.data))
+                    .body(result.data)
                     .unwrap(),
             )
         });
@@ -35,17 +32,10 @@ pub async fn start() -> u16 {
                     .header("Content-Type", &result.content_type)
                     .header("Cache-Control", cache_control_for(result.status))
                     .header("Access-Control-Allow-Origin", "*")
-                    .body(Body::from(result.data))
+                    .body(result.data)
                     .unwrap(),
             )
         });
 
-    let routes = image_route.or(proxy_route).with(cors());
-
-    let addr: SocketAddr = ([127, 0, 0, 1], 0).into();
-    let (addr, server) = warp::serve(routes).bind_ephemeral(addr);
-    tokio::spawn(server);
-
-    println!("[ProxyServer] http://127.0.0.1:{}", addr.port());
-    addr.port()
+    image_route.or(proxy_route)
 }

@@ -78,7 +78,7 @@ for mode in ["healthy", "stalledPort", "malformedState"] {
     window.__TAURI_INTERNALS__ = {
       metadata:{currentWindow:{label:'main'},currentWebview:{label:'main'}},
       transformCallback:()=>1, unregisterCallback:()=>{}, invoke:async cmd=>{
-        if (cmd==='get_server_ports') return '\(mode)'==='stalledPort' ? new Promise(()=>{}) : [1,2];
+        if (cmd==='get_server_ports') return '\(mode)'==='stalledPort' ? new Promise(()=>{}) : [1,2,'k1'];
         if (cmd==='plugin:window|scale_factor') return new Promise(()=>{});
         if (cmd==='plugin:fs|exists') return false;
         if (cmd==='plugin:event|listen') return 42;
@@ -133,11 +133,11 @@ if CommandLine.arguments.count == 3 {
     }));
     probe.audioStarts = [];
     const fixtureInvoke = window.__TAURI_INTERNALS__.invoke;
-    window.__TAURI_INTERNALS__.invoke = (command, args) => {
+    window.__TAURI_INTERNALS__.invoke = (command, args, options) => {
         if (['audio_play', 'audio_load_file', 'audio_load_stream'].includes(command)) {
             probe.audioStarts.push(command);
         }
-        return fixtureInvoke(command, args);
+        return fixtureInvoke(command, args, options);
     };
     """
     let config = WKWebViewConfiguration()

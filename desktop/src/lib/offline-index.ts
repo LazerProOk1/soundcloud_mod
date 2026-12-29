@@ -31,9 +31,11 @@ export interface CachedLyrics {
   duration?: number;
   fit?: LyricsFit | null;
   hearing?: number;
+  voice?: LyricsResult['voice'];
   chosen?: boolean;
   askedAt?: number;
   search?: number;
+  wordless?: boolean;
   cachedAt: number;
 }
 
@@ -267,12 +269,16 @@ export async function getOfflineLikedTracks() {
 }
 
 /** Keeps one of the listener's own lists; call it once every page of it is in. */
-export async function rememberList(name: string, items: unknown[]) {
+export const rememberList = <T>(name: string, items: T[]) => changeList<T>(name, () => items);
+
+export async function changeList<T>(name: string, change: (kept: T[]) => T[]) {
   const { ownerUrn } = useAuthStore.getState();
   if (!ownerUrn) return;
   const revision = getSessionRevision();
   const index = await loadIndex();
   if (revision !== getSessionRevision()) return;
+  const kept = index.listsByName[name];
+  const items = change(kept?.ownerUrn === ownerUrn ? (kept.items as T[]) : []);
   index.listsByName[name] = { ownerUrn, items };
   schedulePersist();
 }
@@ -356,7 +362,7 @@ export async function getRecentlyPlayed() {
 
 /** Save lyrics for a track URN. Pass the full LyricsResult. */
 export async function rememberLyrics(trackUrn: string, result: LyricsResult): Promise<void> {
-  if (!trackUrn || (!result.synced?.length && !result.plain)) return;
+  if (!trackUrn || (!result.synced?.length && !result.plain && !result.wordless)) return;
   const index = await loadIndex();
   index.lyricsByUrn[trackUrn] = {
     lines: result.synced ?? null,
@@ -365,9 +371,11 @@ export async function rememberLyrics(trackUrn: string, result: LyricsResult): Pr
     duration: result.duration,
     fit: result.fit,
     hearing: result.hearing,
+    voice: result.voice,
     chosen: result.chosen,
     askedAt: result.askedAt,
     search: result.search,
+    wordless: result.wordless,
     cachedAt: Date.now(),
   };
   // Evict oldest entries if over limit
@@ -385,7 +393,7 @@ export async function rememberLyrics(trackUrn: string, result: LyricsResult): Pr
 export async function noteLyrics(
   trackUrn: string,
   note: Partial<
-    Pick<CachedLyrics, 'duration' | 'fit' | 'hearing' | 'chosen' | 'askedAt' | 'search'>
+    Pick<CachedLyrics, 'duration' | 'fit' | 'hearing' | 'voice' | 'chosen' | 'askedAt' | 'search'>
   >,
 ): Promise<void> {
   const text = (await loadIndex()).lyricsByUrn[trackUrn];
@@ -420,8 +428,10 @@ export async function getOfflineLyrics(trackUrn: string): Promise<LyricsResult |
     duration: cached.duration,
     fit: cached.fit,
     hearing: cached.hearing,
+    voice: cached.voice,
     chosen: cached.chosen,
     askedAt: cached.askedAt,
     search: cached.search,
+    wordless: cached.wordless,
   };
 }

@@ -1,17 +1,17 @@
 import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { art, dur } from '../../lib/formatters';
+import { dur } from '../../lib/formatters';
 import { useLikedTracks, useRelatedTracks, useSearchTracks } from '../../lib/hooks';
 import { Check, Plus } from '../../lib/icons';
 import type { Place } from '../../lib/playlist-list';
 import { useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
 import { useTrackPlay } from '../../lib/useTrackPlay';
 import type { Track } from '../../stores/player';
+import { TrackCover } from '../music/TrackCover';
 import { Button } from '../ui/Button';
 import { IceIcon } from '../ui/IceIcon';
 import { SearchField } from '../ui/SearchField';
 import { Segmented } from '../ui/Segmented';
-import { Sleeve } from '../ui/Sleeve';
 import { RowsWait } from '../ui/Waiting';
 
 const STEP = 12;
@@ -33,7 +33,6 @@ const Offer = React.memo(function Offer({
   const { isThisPlaying, togglePlay } = useTrackPlay(track, queue);
   const title = useDisplayTitle(track);
   const artist = useArtistDisplay(track).primary;
-  const cover = art(track.artwork_url, 't67x67');
   return (
     <div className="pl-offer">
       <button
@@ -42,7 +41,7 @@ const Offer = React.memo(function Offer({
         aria-label={t(isThisPlaying ? 'track.pause' : 'track.play')}
         onClick={togglePlay}
       >
-        {cover ? <img src={cover} alt="" loading="lazy" /> : <Sleeve name={track.title} />}
+        <TrackCover track={track} size="t67x67" />
         <span className="pl-thumb-play">
           <IceIcon name={isThisPlaying ? 'pause' : 'play'} size={18} solid />
         </span>

@@ -131,6 +131,13 @@ function shuffleArray<T>(arr: T[]): void {
   }
 }
 
+/** The place of a song in a list, of the very copy that was clicked where it can be told. */
+function placeOf(list: Track[], track: Track, at = -1): number {
+  if (list[at] === track) return at;
+  const same = list.indexOf(track);
+  return same >= 0 ? same : list.findIndex((t) => t.urn === track.urn);
+}
+
 interface PlayerState {
   currentTrack: Track | null;
   queue: Track[];
@@ -148,7 +155,8 @@ interface PlayerState {
   /** The format of the file that plays; null until it is known. */
   stream: StreamFormat | null;
 
-  play: (track: Track, queue?: Track[]) => void;
+  /** `at`: the row that was clicked, for a list where one song stands twice. */
+  play: (track: Track, queue?: Track[], at?: number) => void;
   playFromQueue: (index: number) => void;
   pause: () => void;
   resume: () => void;
@@ -198,11 +206,10 @@ export const usePlayerStore = create<PlayerState>()(
       pitchSemitones: 0,
       pitchControlMode: 'auto',
 
-      play: (track, queue) => {
+      play: (track, queue, at) => {
         if (queue) {
           const { shuffle } = get();
-          const idx = queue.findIndex((t) => t.urn === track.urn);
-          const realIdx = idx >= 0 ? idx : 0;
+          const realIdx = Math.max(0, placeOf(queue, track, at));
 
           if (shuffle) {
             const original = [...queue];

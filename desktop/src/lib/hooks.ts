@@ -19,19 +19,22 @@ import { useSettingsStore } from '../stores/settings';
 import { api } from './api';
 import { isTrackBlocked } from './blocked-artists';
 import { initLikedUrns } from './likes';
+import { hasListMoved, isListComing, isListPartial, type ListSync, listPause } from './list-sync';
 import { getSessionRevision, subscribeSession } from './live-session';
-import {
-  getOfflineLikedTracks,
-  getOfflineList,
-  rememberFollowingTracks,
-  rememberLikedTracks,
-  rememberList,
-  rememberTracks,
-} from './offline-index';
+import { rememberFollowingTracks, rememberTracks } from './offline-index';
+import { joinOwnList } from './own-list';
 import { appendToOwnedPlaylist, saveOwnedOrder } from './playlist-append';
 import type { PlaylistDraft } from './playlist-list';
 import { savePlaylist } from './playlist-save';
 import { isBusy, untilFree } from './server-busy';
+import {
+  type KeptCopy,
+  keptLikes,
+  keptList,
+  noteTakenBack,
+  readSiteList,
+  type SiteList,
+} from './site-lists';
 import { tracksByUrn } from './tracks-by-urn';
 
 /* ── Types ─────────────────────────────────────────────────────── */
@@ -53,6 +56,7 @@ export interface PagedResponse<T> {
   page: number;
   page_size: number;
   has_more: boolean;
+  sync?: ListSync | null;
 }
 
 type TrackPage = PagedResponse<Track>;
@@ -188,12 +192,50 @@ interface PagedQueryOptions<T> {
 type PagedQueryResult<T> = UseInfiniteQueryResult<
   InfiniteData<PagedResponse<T>, number>,
   DefaultError
-> & { items: T[] };
+> & {
+  items: T[];
+  /** The server has not read the list from SoundCloud to its end yet. */
+  partial: boolean;
+};
 
 // A partial failure marks the cache stale. Mount/reconnect must not replace the
 // failed next-page state with a background refetch just before the user can retry.
 function canAutoRefreshPages({ state }: { state: Pick<QueryState, 'status' | 'fetchMeta'> }) {
   return state.status !== 'error' || state.fetchMeta?.fetchMore?.direction !== 'forward';
+}
+
+/** For this long an empty list that the server is still reading is shown as one that loads. */
+const FIRST_READ_MS = 90_000;
+
+/**
+ * The server answers with what it has while it reads the list from SoundCloud anew. It is asked for
+ * one item from time to time, and once that says something new, for the list again.
+ */
+function useListWait(
+  queryKey: QueryKey,
+  url: string,
+  list: { sync: ListSync | null | undefined; readAt: number; reload: () => unknown },
+) {
+  const { sync, readAt, reload } = list;
+  const coming = isListComing(sync);
+  const { data, dataUpdatedAt, errorUpdatedAt } = useQuery({
+    queryKey: ['list-wait', ...queryKey, sync],
+    queryFn: async ({ signal }) =>
+      (await api<PagedResponse<unknown>>(url, { signal, silent: true })).sync ?? null,
+    initialData: sync,
+    initialDataUpdatedAt: readAt,
+    enabled: coming,
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+    refetchInterval: ({ state }) => listPause(state.dataUpdateCount + state.errorUpdateCount, sync),
+  });
+  const moved = coming && !!sync && dataUpdatedAt > readAt && hasListMoved(data ?? null, sync);
+  const reloadRef = useRef(reload);
+  reloadRef.current = reload;
+  useEffect(() => {
+    if (moved) void reloadRef.current();
+  }, [moved]);
+  return { partial: isListPartial(sync), waited: Math.max(dataUpdatedAt, errorUpdatedAt) - readAt };
 }
 
 /**
@@ -245,29 +287,32 @@ function usePagedQuery<T>(opts: PagedQueryOptions<T>): PagedQueryResult<T> {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query.data]);
 
-  return Object.assign(query, { items }) as PagedQueryResult<T>;
+  const { partial, waited } = useListWait(opts.queryKey, opts.url(0, 1), {
+    sync: query.data?.pages[0]?.sync,
+    readAt: query.dataUpdatedAt,
+    reload: () => !isFetchNextPageError && query.refetch({ cancelRefetch: false }),
+  });
+  const firstRead = partial && items.length === 0 && waited < FIRST_READ_MS;
+
+  return {
+    ...query,
+    items,
+    partial,
+    isLoading: query.isLoading || firstRead,
+  } as PagedQueryResult<T>;
 }
 
 /** The server has turned the request away more than once and is being asked again. */
 const askedAgain = (query: { failureCount: number; failureReason: unknown }) =>
   query.failureCount > 1 && isBusy(query.failureReason);
 
-/** Where the device keeps a list of the listener. */
-interface KeptCopy<T> {
-  read: () => Promise<T[]>;
-  write: (items: T[]) => void;
-}
-
-const keptList = <T>(name: string): KeptCopy<T> => ({
-  read: () => getOfflineList<T>(name),
-  write: (items) => void rememberList(name, items),
-});
-
 /**
  * A list of the listener's own. The server can be busy for minutes: it is asked until it answers, and
- * the copy on the device stands in for the pages that have not come yet.
+ * the copy on the device stands in for the pages that have not come yet. The list is also read from
+ * SoundCloud itself, where it opens, and what the server does not have is added.
  */
 function useOwnList<T extends { urn: string }>(
+  list: SiteList,
   path: string,
   key: string[],
   copy: KeptCopy<T>,
@@ -283,36 +328,59 @@ function useOwnList<T extends { urn: string }>(
     retry: untilFree,
   });
   const loaded = query.items;
-  const whole = !!query.data && !query.hasNextPage;
-  const { data: kept } = useQuery({
-    // Under the key of the list and in its shape: a like that is taken back leaves the copy too.
+  const ended = !!query.data && !query.hasNextPage;
+  const whole = ended && !query.partial;
+  // The two below are under the key of the list and in its shape: a like that is taken back leaves
+  // them too.
+  const { data: kept, isFetched: keptRead } = useQuery({
     queryKey: [...queryKey, 'kept', owner],
-    queryFn: async () => ({ pages: [{ collection: await copy.read() }] }),
-    enabled: !!owner && !whole,
+    queryFn: async () => {
+      const { items, onlySite } = await copy.read();
+      return { pages: [{ collection: items }], onlySite };
+    },
+    enabled: !!owner,
     staleTime: Number.POSITIVE_INFINITY,
     networkMode: 'always',
   });
-  const items = useMemo(() => {
-    const rest = whole ? [] : flattenCollectionPages(kept?.pages);
-    return rest.length > 0 ? dedupeByKey([...loaded, ...rest], (item) => item.urn) : loaded;
-  }, [loaded, kept, whole]);
+  const site = useQuery({
+    queryKey: [...queryKey, 'site', owner],
+    queryFn: async () => ({ pages: [{ collection: await readSiteList<T>(list, owner!) }] }),
+    enabled: !!owner,
+    staleTime: opts.staleTime,
+    // Where the site is blocked, every page that opens would wait for it again.
+    retry: false,
+    retryOnMount: false,
+  });
+  const { items, onlySite } = useMemo(() => {
+    const fromSite = flattenCollectionPages(site.data?.pages);
+    return joinOwnList({
+      server: loaded,
+      whole,
+      site: fromSite.length > 0 ? fromSite : null,
+      kept: flattenCollectionPages(kept?.pages),
+      onlySite: kept?.onlySite ?? [],
+      serverLeads: list === 'likes',
+    });
+  }, [loaded, kept, whole, site.data, list]);
 
-  // A partial or failed load must not replace a whole copy.
-  const complete = whole && query.isSuccess && !query.isFetching;
+  // A load that failed or goes on must not replace a whole copy. What the server has not read to
+  // the end yet may: nothing of the copy is dropped then.
+  const settled = ended && query.isSuccess && !query.isFetching && keptRead;
   useEffect(() => {
-    if (owner && complete && revision === getSessionRevision()) copy.write(loaded);
-  }, [owner, complete, revision, copy, loaded]);
+    if (owner && settled && revision === getSessionRevision()) copy.write(items, onlySite);
+  }, [owner, settled, revision, copy, items, onlySite]);
 
   const empty = items.length === 0;
   return {
     ...query,
     items,
-    complete,
+    complete: settled && whole,
     /** Every item is known: the server gave them all, or the copy has them. */
     full: whole || items.length > loaded.length,
     busy: askedAgain(query),
     isLoading: query.isLoading && empty,
     isPending: query.isPending && empty,
+    site,
   };
 }
 
@@ -504,17 +572,12 @@ export function useCurrentTrackHydration() {
 
 /* ── Liked tracks ──────────────────────────────────────────────── */
 
-const LIKES_COPY: KeptCopy<Track> = {
-  read: getOfflineLikedTracks,
-  write: (tracks) => void rememberLikedTracks(tracks),
-};
-
 /**
  * Every liked track, newest first. All pages are fetched right away in the background, so shuffle
  * covers the whole list and scrolling never waits. Every screen shares this one request.
  */
 export function useLikedTracks() {
-  const query = useOwnList('/me/likes/tracks', ['me', 'likes', 'tracks'], LIKES_COPY, {
+  const query = useOwnList('likes', '/me/likes/tracks', ['me', 'likes', 'tracks'], keptLikes, {
     limit: 200,
     staleTime: SHORT_CACHE_MS,
     autoFetchAll: true,
@@ -526,22 +589,26 @@ export function useLikedTracks() {
   }, [tracks, complete]);
 
   // Likes change in other apps too: coming back to the window re-reads a stale list.
+  // Every screen with likes hears of it, so a load that has begun goes on: a new one in its place
+  // starts from the first page, and a long list never came to its end.
   const { refetch, isStale, isFetchNextPageError } = query;
+  const { refetch: refetchSite, isStale: isSiteStale } = query.site;
   useEffect(() => {
-    if (isFetchNextPageError) return;
     const onFocus = () => {
-      if (isStale) void refetch();
+      if (isStale && !isFetchNextPageError) void refetch({ cancelRefetch: false });
+      if (isSiteStale) void refetchSite({ cancelRefetch: false });
     };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, [isStale, isFetchNextPageError, refetch]);
+  }, [isStale, isFetchNextPageError, refetch, isSiteStale, refetchSite]);
 
   return { tracks, ...query };
 }
 
 /**
- * Fetch ALL liked tracks. Page-based pagination, shared promise.
- * Optional onPage callback fires per page during the fetch.
+ * Fetch ALL liked tracks. Page-based pagination; callers share a fetch that is under way, and the
+ * next one asks anew. While the server has not read the list to its end, the copy on the device
+ * stands in for the rest. Optional onPage callback fires per page during the fetch.
  *
  * Fixes:
  * - Hard page cap (MAX_PAGES=50) prevents an infinite loop if `has_more` is always true
@@ -572,31 +639,46 @@ export function fetchAllLikedTracks(
   }
   const promise = (async () => {
     const all: Track[] = [];
-    for (let page = 0; page < ALL_LIKES_MAX_PAGES; page++) {
+    let ended = false;
+    let partial = false;
+    for (let page = 0; page < ALL_LIKES_MAX_PAGES && !ended; page++) {
       checkScope();
       const data = await api<TrackPage>(pagedUrl('/me/likes/tracks', page, pageSize));
       checkScope();
       for (const t of data.collection) all.push(t);
       void rememberTracks(data.collection);
       onPage?.(data.collection);
-      if (!data.has_more) break;
+      partial ||= isListPartial(data.sync);
+      ended = !data.has_more;
     }
     checkScope();
     _allLikesFailCount = 0;
     _allLikesRetryAt = 0;
-    void rememberLikedTracks(all);
-    return all;
+    const kept = await keptLikes.read();
+    checkScope();
+    const { items, onlySite } = joinOwnList({
+      server: all,
+      whole: ended && !partial,
+      site: null,
+      kept: kept.items,
+      onlySite: kept.onlySite,
+    });
+    keptLikes.write(items, onlySite);
+    return items;
   })();
 
   if (!onPage) {
     _allLikesPromise = promise;
-    promise.catch(() => {
+    const forget = () => {
+      if (_allLikesPromise === promise) _allLikesPromise = null;
+    };
+    promise.then(forget, () => {
       if (_allLikesPromise !== promise) return;
       // Exponential backoff: don't allow a retry for at least 30s after failure,
       // doubling up to 5min. This prevents a retry storm when the network is down.
       const backoffMs = Math.min(30_000 * 2 ** Math.min(_allLikesFailCount++, 4), 300_000);
       _allLikesRetryAt = Date.now() + backoffMs;
-      _allLikesPromise = null;
+      forget();
     });
   }
 
@@ -892,12 +974,15 @@ const LIKED_PLAYLISTS_COPY = keptList<Playlist>('liked-playlists');
 const PLAYLISTS_COPY = keptList<Playlist>('playlists');
 
 export function useMyFollowings() {
-  const query = useOwnList('/me/followings', ['me', 'followings'], FOLLOWINGS_COPY, { limit: 50 });
+  const query = useOwnList('followings', '/me/followings', ['me', 'followings'], FOLLOWINGS_COPY, {
+    limit: 50,
+  });
   return { users: query.items, ...query };
 }
 
 export function useMyLikedPlaylists() {
   const query = useOwnList(
+    'liked-playlists',
     '/me/likes/playlists',
     ['me', 'likes', 'playlists'],
     LIKED_PLAYLISTS_COPY,
@@ -907,7 +992,9 @@ export function useMyLikedPlaylists() {
 }
 
 export function useMyPlaylists() {
-  const query = useOwnList('/me/playlists', ['me', 'playlists'], PLAYLISTS_COPY, { limit: 50 });
+  const query = useOwnList('playlists', '/me/playlists', ['me', 'playlists'], PLAYLISTS_COPY, {
+    limit: 50,
+  });
   return { playlists: query.items, ...query };
 }
 
@@ -1037,7 +1124,8 @@ export function useDeletePlaylist() {
   return useMutation({
     mutationFn: (playlistUrn: string) =>
       api(`/playlists/${encodeURIComponent(playlistUrn)}`, { method: 'DELETE' }),
-    onSuccess: () => {
+    onSuccess: (_, playlistUrn) => {
+      noteTakenBack('playlists', playlistUrn, true);
       qc.invalidateQueries({ queryKey: ['me', 'playlists'] });
     },
   });

@@ -3,7 +3,7 @@ import { motionAllowed, springTo } from './spring.js'
 import { words } from './words.js'
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
-const rays = Array.from({length:12}, (_, n) => `<line x1="12" y1="2.6" x2="12" y2="6.4" transform="rotate(${n * 30} 12 12)" style="--n:${n}"/>`).join('')
+const rays = /* @__PURE__ */ (() => Array.from({length:12}, (_, n) => `<line x1="12" y1="2.6" x2="12" y2="6.4" transform="rotate(${n * 30} 12 12)" style="--ice-ray:${n}"/>`).join(''))()
 const layer = `<svg class="rays" viewBox="0 0 24 24">${rays}</svg><svg class="tick" viewBox="0 0 24 24"><path pathLength="1" d="m5 12.5 4.5 4.5L19 7.5"/></svg><svg class="cross" viewBox="0 0 24 24"><path d="M12 6v7.5m0 4v.01"/></svg>`
 
 /** What a button is busy with. @type {WeakMap<HTMLElement, {promise:Promise<any>, clear:()=>void}>} */

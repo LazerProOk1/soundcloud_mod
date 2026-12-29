@@ -7,6 +7,7 @@ import { useLibraryLocalStore } from '../stores/library-local';
 import type { Track } from '../stores/player';
 import { usePlayerStore } from '../stores/player';
 import { type CrossfadeCurve, useSettingsStore } from '../stores/settings';
+import { forgetTextPlace } from '../stores/track-overrides';
 import { useWaveTasteStore } from '../stores/wave-taste';
 import {
   api,
@@ -22,6 +23,7 @@ import {
   enforceAudioCacheLimit,
   ensureTrackCached,
   getCacheInfo,
+  isOlderUpload,
   markTrackPlayed,
   removeCachedTrack,
   type TrackCacheInfo,
@@ -115,6 +117,8 @@ interface TrackAnalysis {
 let currentAnalysis: TrackAnalysis | null = null;
 /** Load generation whose quiet intro was already handled (skip silence). */
 let silenceIntroGen = -1;
+/** Second this play began at: later than 0 when the silence before the music was left out. */
+let musicFrom = 0;
 /** Disliked tracks skipped in a row (see the player subscription). */
 let dislikedSkips = 0;
 /** The upcoming track's analysis was already requested for this current track. */
@@ -222,6 +226,8 @@ export function subscribe(listener: () => void): () => void {
  *  Rust tick events so the value is smooth at any frame rate and correct
  *  at any playback speed. */
 export function getCurrentTime(): number {
+  // A song that still loads does not go on: the lyrics would run ahead of the silence.
+  if (!hasTrack || pendingSeek != null) return cachedTime;
   const elapsedMs = performance.now() - cachedTimeWallMs;
   return cachedTime + (elapsedMs / 1000) * cachedPlaybackRate;
 }
@@ -337,8 +343,8 @@ export function seek(seconds: number) {
 }
 
 export function handlePrev() {
-  if (getCurrentTime() > 3) {
-    seek(0);
+  if (getCurrentTime() - musicFrom > 3) {
+    seek(musicFrom);
   } else {
     usePlayerStore.getState().prev();
   }
@@ -512,7 +518,8 @@ function mergeTrackMetadata(base: Track, patch: TrackMetadataPatch): Track {
   };
 }
 
-function commitTrackMetadata(track: Track) {
+/** Shows what is known of the track now and keeps it for the lists on the disk. */
+function keepTrackMetadata(track: Track) {
   usePlayerStore.getState().replaceTrackMetadata(track);
   void rememberTracks([track]);
 
@@ -528,7 +535,10 @@ function commitTrackMetadata(track: Track) {
       }
     }
   }
+}
 
+function commitTrackMetadata(track: Track) {
+  keepTrackMetadata(track);
   if (currentUrn !== track.urn) return;
 
   if (track.duration <= 0) {
@@ -604,6 +614,7 @@ async function loadTrack(track: Track, leaveMs = 0) {
   resumeAfterPendingSeek = false;
   seekNeedsFullFile = false;
   currentAnalysis = null;
+  musicFrom = 0;
   upcomingAnalyzedFor = null;
   currentUrn = track.urn;
   const urn = track.urn;
@@ -655,9 +666,15 @@ async function loadTrack(track: Track, leaveMs = 0) {
     const highQualityStreaming = useSettingsStore.getState().highQualityStreaming;
 
     // Strategy 1: Cache hit — instant (evict and re-download if decode fails)
-    const cached = await getCacheInfo(urn);
+    let cached = await getCacheInfo(urn);
     // Left before it began: a download now would only take the place of the chosen track.
     if (gen !== loadGen) return;
+    if (cached && isOlderUpload(track, cached) && mayTakeAnew(urn)) {
+      await removeCachedTrack(urn).catch(() => {});
+      forgetTextPlace(urn);
+      if (gen !== loadGen) return;
+      cached = null;
+    }
     if (cached?.path) {
       useCachedUrnsStore.getState().markCached(urn);
       try {
@@ -683,15 +700,15 @@ async function loadTrack(track: Track, leaveMs = 0) {
         return;
       } catch (cacheLoadErr) {
         if (gen !== loadGen) return;
-        console.warn('[Audio] Cached file decode failed, evicting & re-downloading:', cacheLoadErr);
-        await removeCachedTrack(urn).catch(() => {});
+        console.warn('[Audio] Cached file did not open:', cacheLoadErr);
+        await dropUnreadable(urn);
       }
     }
 
     // Offline mode chosen by hand: nothing is fetched, a track that isn't on disk is skipped
     // (one shared notice, so a run of missing tracks doesn't stack toasts).
     if (useAppStatusStore.getState().offlineBypass) {
-      toast(i18n.t('offline.skipNotCached'), { id: 'offline-skip' });
+      toast(i18n.t(cached ? 'track.loadError' : 'offline.skipNotCached'), { id: 'offline-skip' });
       const { queue, queueIndex, next, pause } = usePlayerStore.getState();
       if (queueIndex < queue.length - 1) next();
       else pause();
@@ -820,7 +837,7 @@ async function loadTrack(track: Track, leaveMs = 0) {
         startPaused: !usePlayerStore.getState().isPlaying,
       });
     } catch (decodeErr) {
-      await removeCachedTrack(urn).catch(() => {});
+      await dropUnreadable(urn);
       throw decodeErr;
     }
     if (loadResult?.duration_secs) {
@@ -870,6 +887,7 @@ function afterLoad(track: Track, gen: number, rises: boolean, goOnFrom: number) 
     return;
   }
   hasTrack = true;
+  cachedTimeWallMs = performance.now();
 
   const historyTrack =
     usePlayerStore.getState().currentTrack?.urn === track.urn
@@ -889,6 +907,7 @@ function afterLoad(track: Track, gen: number, rises: boolean, goOnFrom: number) 
       ? startOfMusic(currentAnalysis)
       : 0;
   if (from > 0) {
+    musicFrom = from;
     cachedTime = from;
     cachedTimeWallMs = performance.now();
     lastSeekPosition = from;
@@ -904,23 +923,37 @@ function afterLoad(track: Track, gen: number, rises: boolean, goOnFrom: number) 
 }
 
 async function hydrateTrackMetadata(track: Track, gen: number) {
+  const playing = () => gen === loadGen && currentUrn === track.urn;
+  // The title and the length may have come before the cover: only the cover is added to them.
+  const showCover = (cover: string) => {
+    const shown = usePlayerStore.getState().currentTrack;
+    if (!playing() || shown?.urn !== track.urn || shown.artwork_url) return;
+    const covered = { ...shown, artwork_url: cover };
+    keepTrackMetadata(covered);
+    updateMetadata(covered, cachedDuration || undefined);
+  };
+  // The upload itself mostly tells enough to find a cover, and the server can take seconds.
+  let early: string | null = null;
+  const search = findMissingArtwork(track).then((cover) => {
+    early = cover ?? null;
+    if (cover) showCover(cover);
+  });
+
   let nextTrack = await fetchFreshTrackMetadata(track);
-  if (gen !== loadGen || currentUrn !== track.urn) return;
+  if (!playing()) return;
 
   nextTrack = await resolveTrackMetadata(nextTrack);
-  if (gen !== loadGen || currentUrn !== track.urn) return;
-  commitTrackMetadata(nextTrack);
-
-  const cover = await findMissingArtwork(nextTrack);
-  if (cover && gen === loadGen && currentUrn === track.urn) {
-    commitTrackMetadata({ ...nextTrack, artwork_url: cover });
-  }
+  if (!playing()) return;
+  commitTrackMetadata({ ...nextTrack, artwork_url: nextTrack.artwork_url ?? early });
+  await search;
+  const cover = early ?? (await findMissingArtwork(nextTrack));
+  if (cover) showCover(cover);
 }
 
-function handleTrackEnd() {
+function handleTrackEnd(broke = false) {
   const state = usePlayerStore.getState();
   if (!state.isPlaying || pauseAfterTrack()) return;
-  if (state.repeat === 'one') {
+  if (state.repeat === 'one' && !broke) {
     // rodio sink is empty after track ends — must reload
     if (state.currentTrack) void loadTrack(state.currentTrack);
   } else {
@@ -978,7 +1011,8 @@ tauriListen<number>('audio:tick', (event) => {
   if (sa && silenceIntroGen !== loadGen) {
     silenceIntroGen = loadGen;
     if (sa.musicStartSecs > 1 && cachedTime < sa.musicStartSecs - 0.5) {
-      seek(sa.musicStartSecs);
+      musicFrom = sa.musicStartSecs;
+      seek(musicFrom);
       return;
     }
   }
@@ -1061,11 +1095,49 @@ function recheckEndedLater() {
   }, 1300);
 }
 
-tauriListen<void>('audio:ended', () => {
+/** Tracks whose file was thrown out. Once in a run: the source itself may give nothing better. */
+const takenAnew = new Set<string>();
+
+function canDownload(): boolean {
+  const { offlineBypass, navigatorOnline } = useAppStatusStore.getState();
+  return !offlineBypass && navigatorOnline;
+}
+
+/**
+ * Throws out a file that did not open, to be downloaded again. Without a network it stays: there is
+ * nothing to put in its place, and the disk may only have failed to read it this once.
+ */
+async function dropUnreadable(urn: string) {
+  if (canDownload()) await removeCachedTrack(urn).catch(() => {});
+}
+
+function mayTakeAnew(urn: string): boolean {
+  if (!canDownload() || takenAnew.has(urn)) return false;
+  takenAnew.add(urn);
+  return true;
+}
+
+/** Downloads a broken file again and goes on from where it broke. False: there is no way to. */
+function takeFileAnew(): boolean {
+  const urn = currentUrn;
+  if (!urn || !mayTakeAnew(urn)) return false;
+  console.warn('[Audio] The file is broken, downloading it again:', urn);
+  const gen = loadGen;
+  void removeCachedTrack(urn)
+    .catch(() => {})
+    .then(() => {
+      if (gen === loadGen) return reloadCurrentTrack();
+    });
+  return true;
+}
+
+tauriListen<boolean>('audio:ended', ({ payload: broke }) => {
   // The queue already moved on for an overlapping crossfade.
   if (handoffPending) return;
+  // A broken file cannot be read any further: its end is never a spurious one.
+  if (broke && takeFileAnew()) return;
   // Suppress spurious ended events fired by Rodio during/immediately after a seek
-  if (performance.now() < seekGuardUntilMs) {
+  if (!broke && performance.now() < seekGuardUntilMs) {
     recheckEndedLater();
     return;
   }
@@ -1073,7 +1145,7 @@ tauriListen<void>('audio:ended', () => {
   // Extended seek guard: block audio:ended if it fires significantly earlier than
   // the expected remaining playtime. E.g. seeking to 5s before end → guard 4s.
   // This catches Rodio emitting ended 1-2s after seek instead of waiting.
-  if (lastSeekWallMs > 0 && cachedDuration > 0) {
+  if (!broke && lastSeekWallMs > 0 && cachedDuration > 0) {
     const expectedRemainingMs =
       ((cachedDuration - lastSeekPosition) / Math.max(1, cachedPlaybackRate)) * 1000;
     const elapsedSinceSeekMs = performance.now() - lastSeekWallMs;
@@ -1086,7 +1158,7 @@ tauriListen<void>('audio:ended', () => {
 
   recordFullPlay();
   hasTrack = false;
-  handleTrackEnd();
+  handleTrackEnd(broke);
 });
 
 function recordFullPlay() {
@@ -1404,6 +1476,8 @@ export function preloadQueue() {
   }
 
   if (upcomingTracks.length > 0) {
+    // Asked again when they play, and then the answer is here.
+    for (const track of upcomingTracks) void findMissingArtwork(track);
     invoke('track_preload', { entries: upcomingTracks.map(preloadEntry) })
       .then(() => {
         // Refresh reactive cache badge set after preloading upcoming queue entries.

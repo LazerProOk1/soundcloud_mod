@@ -6,6 +6,7 @@
 //! SoundCloud directly, we save a round trip to our infra.
 
 mod hls;
+mod profile;
 
 use bytes::Bytes;
 use reqwest::Client;
@@ -19,6 +20,7 @@ use tokio::sync::{Mutex, RwLock};
 use crate::app::diagnostics::log_native;
 pub use hls::Sink;
 use hls::{download_hls_full, download_progressive};
+pub use profile::{SiteEntry, SiteList};
 
 const SC_BASE_URL: &str = "https://soundcloud.com";
 const SC_API_V2: &str = "https://api-v2.soundcloud.com";
@@ -90,6 +92,8 @@ pub struct TrackMedia {
 
 #[derive(Debug, serde::Deserialize)]
 pub struct ResolvedTrack {
+    /// Milliseconds.
+    pub full_duration: Option<f64>,
     pub media: Option<TrackMedia>,
     pub track_authorization: Option<String>,
 }
@@ -123,8 +127,9 @@ pub enum Taste {
 /// What SoundCloud had for the listener.
 pub enum AnonStream {
     Audio(Bytes),
-    /// There is a copy, but a low one, and `Taste::Good` did not take it.
-    OnlyLow,
+    /// There is a copy, but a low one, and `Taste::Good` did not take it. With the length of the
+    /// song in seconds: a richer copy from elsewhere may be of an older upload.
+    OnlyLow(Option<f64>),
     /// Geo-blocked, encrypted, preview-only.
     Nothing,
 }
@@ -228,6 +233,7 @@ impl AnonClient {
             }
         };
 
+        let secs = track.full_duration.map(|ms| ms / 1000.0);
         let mut track_auth = track.track_authorization.clone();
         let transcodings = track.media.as_ref().and_then(|m| m.transcodings.as_ref());
 
@@ -272,6 +278,7 @@ impl AnonClient {
             .stream_from_transcodings(transcodings, taste, track_auth.as_deref(), progress)
             .await
         {
+            Ok(AnonStream::OnlyLow(_)) => Ok(AnonStream::OnlyLow(secs)),
             Ok(found) => Ok(found),
             Err(e) if e.starts_with("__auth_required__") => {
                 let reason = e.trim_start_matches("__auth_required__");
@@ -332,7 +339,7 @@ impl AnonClient {
         let mut ranked = ranked_transcodings(transcodings, taste == Taste::Light);
         let nothing = if taste == Taste::Good && ranked.iter().any(|t| t.is_low()) {
             ranked.retain(|t| !t.is_low());
-            AnonStream::OnlyLow
+            AnonStream::OnlyLow(None)
         } else {
             AnonStream::Nothing
         };
@@ -395,7 +402,7 @@ impl AnonClient {
 
         // All failures were 404s (DRM/monetized track, not a network error): the caller falls
         // through without tripping the breaker. So it does when a low copy is still to be asked.
-        if only_resource_gone || matches!(nothing, AnonStream::OnlyLow) {
+        if only_resource_gone || matches!(nothing, AnonStream::OnlyLow(_)) {
             return Ok(nothing);
         }
 
@@ -475,18 +482,24 @@ impl AnonClient {
     }
 
     async fn get_track_by_id(&self, track_id: &str) -> Result<ResolvedTrack, String> {
-        let client_id = self.get_client_id().await?;
-        let target = format!("{SC_API_V2}/tracks/{track_id}?client_id={client_id}");
+        self.fetch_api(&format!("{SC_API_V2}/tracks/{track_id}"))
+            .await
+    }
 
-        match self.fetch_json::<ResolvedTrack>(&target).await {
-            Ok(t) => Ok(t),
+    /// Asks the public API; when it fails, once more with a new `client_id`, if there is one.
+    async fn fetch_api<T: serde::de::DeserializeOwned>(&self, url: &str) -> Result<T, String> {
+        let client_id = self.get_client_id().await?;
+        let target = build_transcoding_target(url, &client_id, None);
+
+        match self.fetch_json(&target).await {
+            Ok(answer) => Ok(answer),
             Err(first_err) => {
                 let new_id = self.invalidate_and_refresh(Some(&client_id)).await?;
                 if new_id == client_id {
                     return Err(first_err);
                 }
-                let retry = format!("{SC_API_V2}/tracks/{track_id}?client_id={new_id}");
-                self.fetch_json(&retry).await
+                self.fetch_json(&build_transcoding_target(url, &new_id, None))
+                    .await
             }
         }
     }

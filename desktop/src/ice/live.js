@@ -165,6 +165,17 @@ export function burst(el, {count = 10, radius = 26, duration = 800, hold = 12} =
 
 /** @type {WeakMap<HTMLElement, {value:number, columns:Map<number, {el:HTMLElement, roll:ReturnType<typeof follow>}>}>} */
 const rolls = new WeakMap()
+/** A column takes its new width gently, so the digits after it do not jump. @param {HTMLElement} column @param {number} from */
+function widen(column, from) {
+  if (!column.isConnected || !motionAllowed(column)) return
+  for (const animation of column.getAnimations()) if (animation.id === 'ice-width') animation.cancel()
+  const to = column.getBoundingClientRect().width
+  if (Math.abs(to - from) < .1) return
+  // Measured on the screen, set on the element: a scaled parent must not scale it twice.
+  const scale = column.offsetWidth ? to / column.offsetWidth : 1
+  column.animate([{width:from / scale + 'px', ...(!from && {opacity:0})}, {width:to / scale + 'px', ...(!from && {opacity:1})}], {id:'ice-width', duration:220 * speed(column), easing:'ease-out'})
+}
+
 /** Show a number whose changed digits roll into place. @param {HTMLElement} el @param {number} value @param {Intl.NumberFormatOptions} [format] */
 export function rollTo(el, value, format) {
   const doc = el.ownerDocument
@@ -183,22 +194,31 @@ export function rollTo(el, value, format) {
     const place = text.length - i, digit = Number(char), known = old.get(place)
     if (known) {
       next.set(place, known)
-      const now = known.roll.values().n, turn = ((digit - now) % 10 + 15) % 10 - 5
-      known.roll.to({n:now + turn})
+      known.show(digit)
       return known.el
     }
     const column = Object.assign(doc.createElement('span'), {className:'ice-digit'})
-    column.innerHTML = '<b>0</b>' + Array.from({length:10}, (_, n) => `<i>${n}</i>`).join('')
-    const faces = /** @type {HTMLElement[]} */ ([...column.querySelectorAll('i')])
+    // The hidden digit gives the column its width, so 1 does not take the place of 0.
+    column.innerHTML = `<b>${digit}</b>` + Array.from({length:10}, (_, n) => `<i>${n}</i>`).join('')
+    const holder = /** @type {HTMLElement} */ (column.firstElementChild), faces = /** @type {HTMLElement[]} */ ([...column.querySelectorAll('i')])
     const paint = ({n}) => faces.forEach((face, k) => {
       const off = ((k - n) % 10 + 15) % 10 - 5
       face.style.translate = `0 ${(off * 100).toFixed(1)}%`
       face.style.visibility = Math.abs(off) < 1 ? '' : 'hidden'
     })
     const roll = follow(el, {n:digit}, paint, {...liveMotion.digit, rest:.004})
+    const show = digit => {
+      const now = roll.values().n, turn = ((digit - now) % 10 + 15) % 10 - 5
+      if (holder.textContent !== String(digit)) {
+        const from = column.getBoundingClientRect().width
+        holder.textContent = String(digit)
+        widen(column, from)
+      }
+      roll.to({n:Math.round(now + turn)})
+    }
     paint({n:digit})
-    next.set(place, {el:column, roll})
-    if (!first && motionAllowed(el)) column.animate([{opacity:0, width:'0'}, {opacity:1, width:'1ch'}], {duration:220 * speed(el), easing:'ease-out'})
+    next.set(place, {el:column, roll, show})
+    if (!first) queueMicrotask(() => widen(column, 0))
     return column
   }))
   for (const [place, {roll}] of old) if (!next.has(place)) roll.stop()

@@ -26,10 +26,10 @@
   border:3px solid #fff; border-radius:50%; background:currentColor;
   box-shadow:0 0 0 .5px #00000038,0 2px 6px -1px #0000004d,inset 0 0 0 .5px #0000002e;
   transform:translate(-50%,-50%);
-  transition:transform calc(var(--time,320ms) * .5) var(--curve,ease-out);
+  transition:transform calc(var(--ice-time, var(--time,320ms)) * .5) var(--ice-curve, var(--curve,ease-out));
 }
 .ice-spectrum [role=slider]:is(:focus-visible,:active)::after { transform:translate(-50%,-50%) scale(1.15) }
-.ice-spectrum [role=slider]:focus-visible { outline:2px solid color-mix(in srgb,var(--ink,#555) 45%,transparent); outline-offset:2px }
+.ice-spectrum [role=slider]:focus-visible { outline:2px solid color-mix(in srgb,var(--ice-ink, var(--ink,#555)) 45%,transparent); outline-offset:2px }
 .still .ice-spectrum [role=slider]::after { transition:none }
 @media(prefers-reduced-motion:reduce) {
   .ice-spectrum [role=slider]::after { transition:none }

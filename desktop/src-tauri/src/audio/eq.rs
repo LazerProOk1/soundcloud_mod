@@ -1,7 +1,7 @@
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
-use biquad::{Biquad, Coefficients, DirectForm1, Hertz, ToHertz, Type, Q_BUTTERWORTH_F64};
+use biquad::{Biquad, Coefficients, DirectForm1, Type, Q_BUTTERWORTH_F64};
 use rodio::source::SeekError;
 use rodio::Source;
 
@@ -22,9 +22,7 @@ impl<S: Source<Item = f32>> Iterator for GainSource<S> {
     type Item = f32;
 
     fn next(&mut self) -> Option<f32> {
-        self.source
-            .next()
-            .map(|sample| (sample * self.gain).clamp(-1.0, 1.0))
+        self.source.next().map(|sample| sample * self.gain)
     }
 }
 
@@ -94,9 +92,9 @@ impl<S: Source<Item = f32>> EqSource<S> {
     }
 
     fn update_coefficients(&mut self, gains: &[f64; EQ_BANDS]) {
-        let fs: Hertz<f64> = (self.sample_rate.get() as f64).hz();
+        let highest = f64::from(self.sample_rate.get()) / 2.0;
         for i in 0..EQ_BANDS {
-            if EQ_FREQS[i] >= f64::from(self.sample_rate.get()) / 2.0
+            if EQ_FREQS[i] >= highest
                 || (gains[i] - self.cached_gains[i]).abs() < 0.01
             {
                 continue;
@@ -115,11 +113,13 @@ impl<S: Source<Item = f32>> EqSource<S> {
                 EQ_Q
             };
 
+            // `from_params` of this library puts a filter at a quarter of the frequency asked for.
             if let Ok(coeffs) =
-                Coefficients::<f64>::from_params(filter_type, fs, EQ_FREQS[i].hz(), q)
+                Coefficients::<f64>::from_normalized_params(filter_type, EQ_FREQS[i] / highest, q)
             {
-                self.filters_l[i] = DirectForm1::<f64>::new(coeffs);
-                self.filters_r[i] = DirectForm1::<f64>::new(coeffs);
+                // Only the numbers change: a filter that starts anew is heard as a click.
+                self.filters_l[i].update_coefficients(coeffs);
+                self.filters_r[i].update_coefficients(coeffs);
             }
         }
 
@@ -159,7 +159,7 @@ impl<S: Source<Item = f32>> Iterator for EqSource<S> {
             out = Biquad::run(filter, out);
         }
 
-        Some(out.clamp(-1.0, 1.0) as f32)
+        Some(out as f32)
     }
 }
 
@@ -209,5 +209,69 @@ mod tests {
         }
         let output: Vec<_> = EqSource::new(source, Arc::new(RwLock::new(settings))).collect();
         assert_eq!(output, input);
+    }
+    #[test]
+    fn a_band_lifts_the_frequency_it_is_named_after() {
+        let rate = 44_100;
+        for band in 0..EQ_BANDS {
+            let mut settings = EqParams {
+                enabled: true,
+                ..EqParams::default()
+            };
+            settings.gains[band] = 12.0;
+            let settings = Arc::new(RwLock::new(settings));
+            let lift = |hz: f64| {
+                let input: Vec<f32> = (0..rate)
+                    .map(|n| {
+                        let turn = std::f64::consts::TAU * hz * f64::from(n) / f64::from(rate);
+                        0.1 * turn.sin() as f32
+                    })
+                    .collect();
+                let source = rodio::buffer::SamplesBuffer::new(
+                    NonZero::new(1).unwrap(),
+                    NonZero::new(rate).unwrap(),
+                    input.clone(),
+                );
+                let output: Vec<f32> = EqSource::new(source, Arc::clone(&settings)).collect();
+                let power = |samples: &[f32]| samples[samples.len() / 2..].iter().map(|s| s * s).sum::<f32>();
+                10.0 * (power(&output) / power(&input)).log10()
+            };
+            // The outer bands are shelves: half of the gain at the corner, the rest beyond it.
+            let shelf = band == 0 || band == EQ_BANDS - 1;
+            let there = lift(EQ_FREQS[band]);
+            assert!((there - if shelf { 6.0 } else { 12.0 }).abs() < 0.2, "{band}: {there} dB");
+            let away = lift(if band == 0 { 125.0 } else { EQ_FREQS[band] / 4.0 });
+            assert!(away.abs() < 1.0, "{band}: {away} dB far from it");
+        }
+    }
+
+    /// Every new filter began in silence, and that was a click for each step of a dragged band.
+    #[test]
+    fn a_dragged_band_does_not_click() {
+        let rate = 48_000;
+        let settings = Arc::new(RwLock::new(EqParams {
+            enabled: true,
+            ..EqParams::default()
+        }));
+        let tone = |n: usize| (std::f64::consts::TAU * 55.0 * n as f64 / f64::from(rate)).sin();
+        let input: Vec<f32> = (0..rate as usize).map(|n| 0.2 * tone(n) as f32).collect();
+        let source = rodio::buffer::SamplesBuffer::new(
+            NonZero::new(1).unwrap(),
+            NonZero::new(rate).unwrap(),
+            input,
+        );
+        let mut equalizer = EqSource::new(source, Arc::clone(&settings));
+        let mut output = Vec::new();
+        for step in 0..60 {
+            settings.write().unwrap().gains[1] = f64::from(step) * 0.2;
+            output.extend(equalizer.by_ref().take(rate as usize / 60));
+        }
+        let sharpest = |samples: &[f32]| {
+            let bends = samples.windows(3).map(|s| (s[0] - 2.0 * s[1] + s[2]).abs());
+            bends.fold(0.0, f32::max)
+        };
+        let settled = sharpest(&output[output.len() - 500..]);
+        let moving = sharpest(&output[1_000..]);
+        assert!(moving < 4.0 * settled, "{moving} against {settled}");
     }
 }

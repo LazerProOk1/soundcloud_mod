@@ -3,64 +3,30 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { getCurrentTime } from '../../../lib/audio';
-import { lrclibGet, lrclibSearch } from '../../../lib/lrclib';
 import { readLocalLrc } from '../../../lib/lyric-timing';
-import {
-  type LyricsFit,
-  type LyricsResult,
-  type LyricsSource,
-  searchLyricsManual,
-} from '../../../lib/lyrics';
-import {
-  fetchLyricsForTrack,
-  firstSynced,
-  lyricsQueryKey,
-  searchNames,
-  useLyricsSearch,
-} from '../../../lib/lyrics-fetch';
+import type { LyricsFit, LyricsResult, LyricsSource } from '../../../lib/lyrics';
+import { fetchLyricsForTrack, lyricsQueryKey, useLyricsSearch } from '../../../lib/lyrics-fetch';
 import { useFittedLyrics } from '../../../lib/lyrics-fit';
-import { addTap, lineToMark, type Tap, throughTaps } from '../../../lib/lyrics-pick';
+import {
+  addTap,
+  hasWords,
+  lineToMark,
+  placedAfter,
+  sameWords,
+  type Tap,
+  throughTaps,
+} from '../../../lib/lyrics-pick';
+import { type FoundSong, wordsOf } from '../../../lib/lyrics-search';
 import { placeByTaps } from '../../../lib/lyrics-tune';
-import { findWordLyrics } from '../../../lib/lyricsplus';
+import { useVoicedLyrics } from '../../../lib/lyrics-voice';
 import { forgetLyrics, noteLyrics, rememberLyrics } from '../../../lib/offline-index';
-import { getArtistDisplay, getSong } from '../../../lib/track-display';
-import { isRepaced } from '../../../lib/track-variants';
-import { useCachedUrnsStore } from '../../../stores/cached-urns';
+import { getSong } from '../../../lib/track-display';
 import type { Track } from '../../../stores/player';
 import { useTrackOverridesStore } from '../../../stores/track-overrides';
-
-interface Words {
-  artist: string;
-  title: string;
-}
-
-/** Lyrics of the words typed by hand; what is found replaces the stored ones. */
-async function searchByHand(track: Track, words: Words): Promise<LyricsResult | null> {
-  // The text of a sped up song was made for a longer one.
-  const { duration } = isRepaced(track) ? { duration: 0 } : track;
-  const seconds = duration > 0 ? duration / 1000 : undefined;
-  // The names were typed by hand: they are what the song is called.
-  const wordsP = findWordLyrics({ ...words, seconds, sure: !!words.artist });
-  const lrcP = lrclibGet(words.artist, words.title, seconds);
-  const backendP = searchLyricsManual(words.artist, words.title, duration);
-  const timed = await wordsP.catch(() => null);
-  let found = timed?.synced ? timed : await firstSynced([lrcP, backendP]);
-  if (!found) {
-    const [lrc, backend] = await Promise.all([lrcP.catch(() => null), backendP.catch(() => null)]);
-    found = lrc?.plain ? lrc : backend?.plain ? backend : timed;
-  }
-  if (!found) {
-    const { searchArtist, cleanTitle, sure } = searchNames(track);
-    found = await lrclibSearch({ artist: searchArtist, title: cleanTitle, seconds, sure });
-  }
-  if (found) void rememberLyrics(track.urn, { ...found, chosen: true });
-  return found;
-}
 
 /** What the listener changed for one track; the next track starts clean. */
 interface Mine {
   urn: string;
-  words: Words | null;
   searching: boolean;
   /** The panel that puts the text where the voice is is open. */
   tuning: boolean;
@@ -92,7 +58,6 @@ export function useLyrics(track: Track) {
   const { urn } = track;
   const clean: Mine = {
     urn,
-    words: null,
     searching: false,
     tuning: false,
     marks: null,
@@ -106,8 +71,6 @@ export function useLyrics(track: Track) {
 
   const override = useTrackOverridesStore((s) => s.getOverride(urn));
   const setOverride = useTrackOverridesStore((s) => s.setOverride);
-  // A downloaded track keeps the corrected name (local rename); others search once.
-  const onDisk = useCachedUrnsStore((s) => s.urns.has(urn));
   // A file read for the track before must not land on this one.
   const reading = useRef(0);
   // The same for the voice that is listened to after a mark.
@@ -117,18 +80,19 @@ export function useLyrics(track: Track) {
   const current = useRef(urn);
   current.current = urn;
 
-  const { words } = mine;
   const improving = useLyricsSearch((s) => s.urns.has(urn));
-  const { data, isLoading } = useQuery({
-    queryKey: words
-      ? ['lyrics', 'search', words.artist, words.title, track.duration]
-      : lyricsQueryKey(track),
-    queryFn: () => (words ? searchByHand(track, words) : fetchLyricsForTrack(track)),
+  const { data: found, isLoading } = useQuery({
+    queryKey: lyricsQueryKey(track),
+    queryFn: () => fetchLyricsForTrack(track),
     staleTime: Number.POSITIVE_INFINITY,
     retry: 1,
   });
 
-  const { lines: synced, shift, pace } = useFittedLyrics(track, data);
+  const { text: data, listening, still } = useVoicedLyrics(track, found);
+  const { lines, shift, pace, ...fitted } = useFittedLyrics(track, data);
+  // Whoever opens the panel wants to see the lines move, to put them right.
+  const lost = fitted.lost && !mine.tuning;
+  const synced = lost ? null : lines;
   const source: LyricsSource = data?.source ?? 'none';
   const setPlace = (place: LyricsFit | undefined) => {
     const round = (value: number, steps: number) => Math.round(value * steps) / steps;
@@ -143,9 +107,45 @@ export function useLyrics(track: Track) {
   const show = (text: LyricsResult) => {
     void rememberLyrics(urn, text);
     qc.setQueryData(lyricsQueryKey(track), text);
-    change({ words: null });
   };
-  const plain = data?.plain ?? null;
+  /**
+   * Shows the text of a song the listener has picked. What was there can be brought back: by the
+   * panel, or by a message where the panel is not open.
+   */
+  const take = async (song: FoundSong) => {
+    reading.current++;
+    // A guess is left to the app, which puts a new text where it can.
+    const heard = song.place && song.place.trust !== 'guess' ? song.place : undefined;
+    const text = { ...song.text, chosen: true };
+    remember();
+    setPlace(heard);
+    show(text);
+    change({ searching: false, marks: null, marked: false });
+    if (data && !data.wordless && !mine.tuning) {
+      toast(t('track.find.taken'), {
+        action: {
+          label: t('common.bringBack'),
+          onClick: () => {
+            setPlace(place);
+            show(data);
+          },
+        },
+      });
+    }
+    const stands = () => [
+      qc.getQueryData(lyricsQueryKey(track)),
+      useTrackOverridesStore.getState().getOverride(urn),
+    ];
+    const [shown, marked] = stands();
+    const better = hasWords(text) ? null : await wordsOf(song);
+    if (!better || !sameWords(text, better.text)) return;
+    // Meanwhile the listener may have taken another text or moved this one.
+    const now = stands();
+    if (now[0] !== shown || now[1] !== marked) return;
+    setPlace(heard && (placedAfter({ text, place: heard }, better.text) ?? undefined));
+    show({ ...better.text, chosen: true });
+  };
+  const plain = lost ? lines?.map((line) => line.text).join('\n') : (data?.plain ?? null);
   const { marks, history } = mine;
   /** The place the listener gave the text; undefined while the app decides. */
   const place: LyricsFit | undefined =
@@ -187,15 +187,22 @@ export function useLyrics(track: Track) {
   };
 
   return {
-    loading: isLoading,
+    /** Nothing is here yet; without a text the voice may still tell which song it is. */
+    loading: isLoading || (!data && (still || listening)),
     /** A text with better times is still being looked for. */
-    improving,
+    improving: improving || listening,
+    /** Where the lines belong is not known yet, but will be in a moment. */
+    still: still || fitted.still,
+    /** The text is of another version, and nobody can tell where its lines are sung. */
+    lost,
     synced,
     plain,
     source,
     /** The source gives the time of every word, not only of the lines. */
     timedWords: !!synced?.some((line) => line.words?.length),
     text: synced ? synced.map((line) => line.text).join('\n') : plain,
+    /** Nobody sings here: there is nothing to look for. */
+    wordless: !!data?.wordless,
 
     /** The text as it was found, before it was moved. */
     found: data ?? null,
@@ -270,20 +277,9 @@ export function useLyrics(track: Track) {
     searching: mine.searching,
     startSearch: () => change({ searching: true }),
     stopSearch: () => change({ searching: false }),
-    guess: {
-      artist: words?.artist || override?.artist || getArtistDisplay(track).primary,
-      title: words?.title || override?.title || getSong(track).title,
-    },
-    search: (next: Words) => {
-      reading.current++;
-      // The stored text is the wrong one, or nobody would search.
-      void forgetLyrics(urn);
-      if (onDisk) {
-        setOverride(urn, { title: next.title || undefined, artist: next.artist || undefined });
-        void qc.invalidateQueries({ queryKey: ['lyrics', 'track', urn] });
-      }
-      change({ words: next, searching: false });
-    },
+    /** What the song is called, as far as the app knows. */
+    guess: override?.title || getSong(track).title,
+    take,
   };
 }
 

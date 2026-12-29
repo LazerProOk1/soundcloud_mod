@@ -6,7 +6,7 @@
 
 [![Release](https://img.shields.io/github/v/release/LazerProOk1/soundcloud_mod?style=flat-square&color=ff5500&label=release)](https://github.com/LazerProOk1/soundcloud_mod/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/LazerProOk1/soundcloud_mod/total?style=flat-square&color=334155)](https://github.com/LazerProOk1/soundcloud_mod/releases)
-[![License](https://img.shields.io/badge/license-MIT-334155?style=flat-square)](LICENSE)
+[![License](https://img.shields.io/badge/license-GPL--3.0-334155?style=flat-square)](LICENSE)
 
 Неофициальный клиент SoundCloud для компьютера.<br/>
 Без рекламы и капчи, работает в России без VPN.
@@ -28,12 +28,15 @@
 
 Слова загораются вместе с голосом, долгие ноты проходят по буквам, подпевки звучат поверх основной строки.
 Если текст расходится с песней, приложение услышит, где вступает голос, и само сдвинет строки и подберёт скорость.
-Не угадало? Нажмите «Авто», и оно послушает ещё раз, или «Другой текст», и покажет следующий вариант.
+Не угадало? Откройте список найденных текстов: у каждого видна строка, которая должна звучать прямо сейчас, и нужный
+легко узнать на слух. Кнопка «По голосу» попросит послушать песню ещё раз.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/tuner.webp" />
   <img src="docs/screenshots/tune.webp" alt="Приложение слушает песню и ставит строки по голосу" width="100%" />
 </picture>
+
+<img src="docs/releases/v2.1.0-lyrics.webp" alt="Из 160 случайных песен с моделью слова загораются по одному у 146, без неё у 53" width="100%" />
 
 ## Что внутри
 
@@ -108,7 +111,7 @@
 | Linux | `x86_64.AppImage` | `chmod +x` и запустить. Обновляется сам. |
 | Ubuntu, Debian | `amd64.deb` | `sudo apt install ./soundcloud-mod-*.deb` |
 | Fedora, openSUSE | `x86_64.rpm` | `sudo dnf install ./soundcloud-mod-*.rpm` |
-| macOS, проба | `macos-arm64.dmg`, `macos-x86_64.dmg` | Первый запуск нужно разрешить вручную: [как это сделать](docs/macos.md). |
+| macOS 13 и новее | `macos-arm64.dmg` (M1 и новее), `macos-x86_64.dmg` (Intel) | Обновляется сам. Первый запуск нужно разрешить: [как это сделать](docs/macos.md). |
 
 Предупреждения при первом запуске появляются из-за того, что у приложения нет платной подписи. Проверить, что файл
 скачался целым, можно по `SHA256SUMS.txt` на странице релиза.
@@ -147,24 +150,26 @@ pnpm tauri dev
 ```
 
 Проверки и правила для кода описаны в [AGENTS.md](AGENTS.md). Разработка идёт в ветке `dev`, список изменений лежит в
-[CHANGELOG.md](CHANGELOG.md).
+[CHANGELOG.md](CHANGELOG.md), планы в [docs/plan.md](docs/plan.md), идеи в [docs/ideas.md](docs/ideas.md).
 
 ## Благодарности
 
 Основано на [SoundCloud-Desktop](https://github.com/zxcloli666/SoundCloud-Desktop) (MIT). Тексты песен:
-[LRCLib](https://lrclib.net) и [Lyrics+](https://github.com/ibratabian17/lyricsplus). Кнопки и иконки:
+[LRCLib](https://lrclib.net) и [Lyrics+](https://github.com/ibratabian17/lyricsplus), песню по услышанным словам
+узнаёт поиск Яндекс Музыки и NetEase. Кнопки и иконки:
 [led-ui](https://github.com/LazerProOk1/led-ui). Проект развивает один человек в свободное время.
 
 ## English
 
-SoundCloud Mod is an unofficial SoundCloud desktop client for Windows and Linux, with preview builds for macOS. No ads,
-offline downloads, word-by-word lyrics that can align themselves to the voice, a 10-band equalizer, smooth transitions,
-listening history, a mini player, Discord status and a personal endless "My Wave". It is built with Tauri instead of
-Electron, so the Windows installer is under ten megabytes. Get it from the
+SoundCloud Mod is an unofficial SoundCloud desktop client for Windows, macOS and Linux. No ads, offline downloads,
+word-by-word lyrics that can align themselves to the voice, a 10-band equalizer, smooth transitions, listening
+history, a mini player, Discord status and a personal endless "My Wave". It is built with Tauri instead of Electron,
+so the Windows installer is under ten megabytes. Get it from the
 [latest release](https://github.com/LazerProOk1/soundcloud_mod/releases/latest). The app speaks English and Russian.
 
 ## Лицензия
 
-[MIT](LICENSE). Проект не связан с SoundCloud; SoundCloud является товарным знаком SoundCloud Global Limited & Co. KG.
+[GPL-3.0](LICENSE) или новее: код можно брать и менять, но то, что сделано на его основе, тоже должно быть открытым.
+Чьи части есть внутри, написано в [NOTICE.md](NOTICE.md). Проект не связан с SoundCloud; SoundCloud является товарным знаком SoundCloud Global Limited & Co. KG.
 Снимки сделаны в самом приложении на демонстрационной медиатеке. Обложки, фотографии и названия песен принадлежат их
 правообладателям; песня на снимках с текстом выдумана.

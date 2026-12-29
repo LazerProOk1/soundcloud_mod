@@ -4,7 +4,7 @@ import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import { useCachedUrnsStore } from '../stores/cached-urns';
 import { usePlayerStore } from '../stores/player';
 import { useSettingsStore } from '../stores/settings';
-import { getStaticPort } from './constants';
+import { getStaticBase } from './constants';
 import { trackedInvoke as invoke } from './diagnostics';
 import { resolveWallpaperUrl } from './wallpapers';
 
@@ -23,7 +23,16 @@ export interface TrackCacheInfo {
   bytes: number;
   codec: string | null;
   source: string | null;
+  /** Length of the sound, where the file tells it. */
+  secs: number | null;
 }
+
+/**
+ * Whether the storage gave out the sound an upload had before its artist exchanged it for a longer
+ * one. A longer file says nothing: some tracks are known by the length of their preview.
+ */
+export const isOlderUpload = (track: { duration: number }, file: TrackCacheInfo) =>
+  file.source === 'storage' && !!file.secs && file.secs < track.duration / 1000 - 3;
 
 export function getCacheInfo(urn: string): Promise<TrackCacheInfo | null> {
   return invoke<TrackCacheInfo | null>('track_get_cache_info', { urn });
@@ -241,7 +250,7 @@ export async function removeWallpaper(name: string): Promise<void> {
 
 /** HTTP / asset URL для wallpaper по имени файла (поддерживает preset:*) */
 export function getWallpaperUrl(name: string): string | null {
-  return resolveWallpaperUrl(name, getStaticPort());
+  return resolveWallpaperUrl(name, getStaticBase());
 }
 
 /* ── Track Download ──────────────────────────────────────── */

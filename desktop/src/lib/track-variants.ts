@@ -25,15 +25,30 @@ export function isVariant(track: Pick<Track, 'title' | 'user' | 'publisher_metad
 }
 
 const REPACED_RE =
-  /(^|[^\p{L}\p{N}])(slowed|sped[\s-]*up|speed[\s-]*up|spedup|nightcore|daycore|замедл[её]н\p{L}*|ускор[её]н\p{L}*)(?=[^\p{L}\p{N}]|$)/iu;
+  /(^|[^\p{L}\p{N}])(slowed|sped[\s-]*up|speed[\s-]*up|spedup|speed\s*\+\s*\p{L}+|\p{L}+\s*\+\s*speed|nightcore|daycore|замедл[её]н\p{L}*|ускор[её]н\p{L}*)(?=[^\p{L}\p{N}]|$)/iu;
+
+/** "s l o w e d": a word written with spaces between its letters. */
+const SPACED_RE = /(^|[^\p{L}\p{N}])(\p{L}(?: \p{L}){3,})(?![\p{L}\p{N}])/gu;
 
 /** Does the title say that the song runs faster or slower than the original? */
 export function isRepaced(track: Pick<Track, 'title'>): boolean {
-  return REPACED_RE.test(track.title ?? '');
+  const title = (track.title ?? '').replace(
+    SPACED_RE,
+    (_, before, word) => before + word.replace(/ /g, ''),
+  );
+  return REPACED_RE.test(title);
+}
+
+const WORDLESS_RE =
+  /(^|[^\p{L}\p{N}])(instrumentals?|type\s+beat|инструментал\p{L}*|минусовк\p{L}*)(?=[^\p{L}\p{N}]|$)/iu;
+
+/** Does the title itself say that nobody sings here? */
+export function isCalledWordless(track: Pick<Track, 'title'>): boolean {
+  return WORDLESS_RE.test(track.title ?? '');
 }
 
 const PACE_TAIL =
-  /[\s,+&-]+(?:(?:super|ultra|perfectly|slowed|sped|speed|spedup|up|down|nightcore|daycore|reverb(?:ed)?|tiktok|version|and|n|замедл[её]н\p{L}*|ускор[её]н\p{L}*|\+|&|,|-)(?:\s+|$))+$/iu;
+  /[\s,+&|/-]+(?:(?:super|ultra|perfect(?:ly)?|slowed|sped|speed|spedup|up|down|nightcore|daycore|re[vw]erb(?:ed)?|grave|bass|boost(?:ed)?|tiktok|version|and|n|замедл[её]н\p{L}*|ускор[её]н\p{L}*|\+|&|,|\||\/|-)(?:\s+|$))+$/iu;
 
 /** "Song slowed + reverb", "Nightcore - Song": the song itself, by which its text is known. */
 export function withoutPace(title: string): string {

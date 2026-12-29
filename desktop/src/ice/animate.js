@@ -30,8 +30,8 @@ function spring(stiffness, damping, duration) {
 }
 
 export const controlMotion = {
-  switch: spring(300, 25, 730),
-  radio: spring(200, 22, 790),
+  switch: /* @__PURE__ */ spring(300, 25, 730),
+  radio: /* @__PURE__ */ spring(200, 22, 790),
   // The original waits 200 ms before the stroke. By then the eye has gone on, so here it starts with the fill.
   checkbox: {duration: 220, delay: 40, easing: 'ease-out'}
 }

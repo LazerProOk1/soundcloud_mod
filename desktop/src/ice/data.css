@@ -1,7 +1,7 @@
 /* Progress and tables. data.js moves them, CATALOG.md describes the markup. */
 [data-tone=light] { --ice-ok: #1C8148; --ice-warn: #9A6200 } [data-tone=dark] { --ice-ok: #5BD08D; --ice-warn: #F0B44C }
-:is(.ice-progress, .ice-ring) { --ice-now: var(--ice-progress, var(--mark, var(--accent))); --ice-rest: color-mix(in srgb, var(--ink) 11%, transparent) }
-[data-ice-style=strict] :is(.ice-progress, .ice-ring) { --ice-now: var(--ice-progress, var(--ink)) }
+:is(.ice-progress, .ice-ring) { --ice-now: var(--ice-progress, var(--ice-mark, var(--mark, var(--ice-accent, var(--accent))))); --ice-rest: color-mix(in srgb, var(--ice-ink, var(--ink)) 11%, transparent) }
+[data-ice-style=strict] :is(.ice-progress, .ice-ring) { --ice-now: var(--ice-progress, var(--ice-ink, var(--ink))) }
 /* An answer colours the track as well: the whole figure says it, not a piece of it. */
 :is(.ice-progress, .ice-ring)[data-ice-state] { --ice-rest: color-mix(in srgb, var(--ice-now) 20%, transparent) }
 :is(.ice-progress, .ice-ring)[data-ice-state=done] { --ice-now: var(--ice-ok) }
@@ -9,10 +9,12 @@
 
 .ice-progress { position: relative; display: block; height: var(--ice-progress-height, 4px); overflow: hidden; border-radius: 99px; background: var(--ice-rest); transition: background-color .3s ease-out }
 [data-ice-style=strict] .ice-progress { --ice-progress-height: 3px }
-.ice-progress-now { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; background: var(--ice-now); translate: -100% 0; transition: background-color .3s ease-out }
+.ice-progress-now { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; background: var(--ice-now); translate: calc(var(--ice-at, 0) * 1% - 100%) 0; transition: background-color .3s ease-out }
+/* A bar the page draws by itself, without the script: the filled part inside and its share, 0 to 100, in --ice-at. */
+.ice-progress:not([data-ice-value]) > .ice-progress-now { transition: background-color .3s ease-out, translate 560ms var(--ice-lift-spring, ease-out) }
 /* data-ice-live: work goes on, a soft light runs along the filled part. */
 .ice-progress[data-ice-live] .ice-progress-now::after {
-  content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ice-pane-bg, var(--panel)) 55%, transparent), transparent) 0 0 / 120px 100% no-repeat;
+  content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ice-pane-bg, var(--ice-panel, var(--panel))) 55%, transparent), transparent) 0 0 / 120px 100% no-repeat;
   animation: ice-progress-light 2.2s cubic-bezier(.4, 0, .4, 1) infinite;
 }
 @keyframes ice-progress-light { from { background-position: right calc(100% + 120px) top 0 } 70%, to { background-position: right -120px top 0 } }
@@ -34,28 +36,28 @@
 .ice-ring[data-ice-unknown] > svg { animation: ice-ring-turn 1.1s linear infinite }
 .ice-ring[data-ice-unknown] .ice-ring-now { stroke-dasharray: 28 200 !important; opacity: 1 !important }
 @keyframes ice-ring-turn { to { transform: rotate(360deg) } }
-.ice-ring-face { display: inline-flex; align-items: baseline; font-size: calc(var(--ice-ring-size) * .25); line-height: 1; font-weight: 600; letter-spacing: -.02em; color: var(--ink); font-variant-numeric: tabular-nums }
+.ice-ring-face { display: inline-flex; align-items: baseline; font-size: calc(var(--ice-ring-size) * .25); line-height: 1; font-weight: 600; letter-spacing: -.02em; color: var(--ice-ink, var(--ink)); font-variant-numeric: tabular-nums }
 .ice-ring-face > b { font-weight: inherit }
-.ice-ring-face > small { font-size: .62em; font-weight: 500; color: var(--faint); margin-inline-start: 1px }
+.ice-ring-face > small { font-size: .62em; font-weight: 500; color: var(--ice-faint, var(--faint)); margin-inline-start: 1px }
 .ice-ring-face > [data-ice-icon] { font-size: 1.3em; color: var(--ice-now) } .ice-ring-face > [data-ice-icon] > svg { stroke-width: 2.1 }
 
 /* A name, a number, a bar and a note. */
 .ice-load { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 8px 12px; font-size: var(--ice-text); font-variant-numeric: tabular-nums }
 .ice-load > :is(.ice-progress, small) { grid-column: 1 / -1 }
-.ice-load > small { font-size: var(--ice-small); color: var(--faint) }
+.ice-load > small { font-size: var(--ice-small); color: var(--ice-faint, var(--faint)) }
 
 /* ---------------------------------------------------------------- Table */
-.ice-table { position: relative; container-type: inline-size; min-width: 0; font-size: var(--ice-text); --ice-table-bg: var(--ice-pane-bg, var(--panel)) }
+.ice-table { position: relative; container-type: inline-size; min-width: 0; font-size: var(--ice-text); --ice-table-bg: var(--ice-pane-bg, var(--ice-panel, var(--panel))) }
 .ice-table > .ice-scroll { overflow: auto; max-height: var(--ice-table-height, none); border-radius: inherit }
 .ice-table table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--ice-table-bg) }
-.ice-table :is(th, td) { padding: 0 12px; height: var(--ice-row); text-align: start; white-space: nowrap; border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent) }
+.ice-table :is(th, td) { padding: 0 12px; height: var(--ice-row); text-align: start; white-space: nowrap; border-bottom: 1px solid color-mix(in srgb, var(--ice-line, var(--line)) 70%, transparent) }
 .ice-table :is(th, td):first-child { padding-inline-start: var(--ice-sheet-pad, 16px) }
 .ice-table :is(th, td):last-child { padding-inline-end: var(--ice-sheet-pad, 16px) }
-.ice-table th { position: sticky; top: 0; z-index: 2; height: max(38px, var(--ice-row) - 6px); font-size: var(--ice-small); font-weight: 500; color: var(--faint); background: var(--ice-table-bg); border-bottom-color: var(--line) }
+.ice-table th { position: sticky; top: 0; z-index: 2; height: max(38px, var(--ice-row) - 6px); font-size: var(--ice-small); font-weight: 500; color: var(--ice-faint, var(--faint)); background: var(--ice-table-bg); border-bottom-color: var(--ice-line, var(--line)) }
 .ice-table tbody tr:last-child td { border-bottom-color: transparent }
 .ice-table tbody tr { transition: background-color .12s ease-out }
-@media (hover: hover) { .ice-table tbody tr:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); transition: none } }
-.ice-table tbody tr[data-picked] { background: color-mix(in srgb, var(--mark, var(--accent)) 11%, transparent) }
+@media (hover: hover) { .ice-table tbody tr:hover { background: color-mix(in srgb, var(--ice-ink, var(--ink)) 4%, transparent); transition: none } }
+.ice-table tbody tr[data-picked] { background: color-mix(in srgb, var(--ice-mark, var(--mark, var(--ice-accent, var(--accent)))) 11%, transparent) }
 .ice-table tbody tr[data-ice-lifted] { position: relative; background: var(--ice-table-bg) }
 .ice-table .ice-num { text-align: end; font-variant-numeric: tabular-nums }
 /* The column that takes the free space and gives way first. */
@@ -63,10 +65,10 @@
 /* Inside a cell: a picture with a name, a second line, a small bar. */
 .ice-cell { display: inline-flex; align-items: center; gap: 10px; vertical-align: middle; min-width: 0; max-width: 100% }
 .ice-cell > span { min-width: 0; overflow: hidden; text-overflow: ellipsis }
-.ice-cell > [data-ice-icon] { color: var(--faint) }
+.ice-cell > [data-ice-icon] { color: var(--ice-faint, var(--faint)) }
 /* The name of a row may lead somewhere: it stays a name, the line comes with the pointer. */
 .ice-table td a:not([class]) { color: inherit; text-decoration: none } .ice-table td a:not([class]):hover { text-decoration: underline } .ice-table td a:not([class]):focus-visible { outline-offset: -2px }
-.ice-table td small { display: block; font-size: var(--ice-small); line-height: 1.35; color: var(--faint); overflow: hidden; text-overflow: ellipsis }
+.ice-table td small { display: block; font-size: var(--ice-small); line-height: 1.35; color: var(--ice-faint, var(--faint)); overflow: hidden; text-overflow: ellipsis }
 .ice-table td:has(small) { padding-block: 6px; line-height: 1.35 }
 .ice-table td .ice-progress { display: inline-block; width: 64px; margin-inline-end: 10px; vertical-align: middle }
 .ice-table .ice-pick { width: 1px; padding-inline-end: 4px }
@@ -79,12 +81,12 @@
 .ice-ui .ice-sort { display: inline-flex; align-items: center; gap: 4px; height: 26px; margin-inline: -7px; padding: 0 7px; border-radius: 6px; font: inherit; color: inherit; transition: color .12s ease-out }
 .ice-ui .ice-num > .ice-sort { flex-direction: row-reverse }
 .ice-sort > [data-ice-icon] { font-size: .95em; opacity: 0; transition: opacity .16s ease-out }
-.ice-ui .ice-sort:is(:hover, :focus-visible), .ice-ui [aria-sort]:not([aria-sort=none]) > .ice-sort { color: var(--ink) }
+.ice-ui .ice-sort:is(:hover, :focus-visible), .ice-ui [aria-sort]:not([aria-sort=none]) > .ice-sort { color: var(--ice-ink, var(--ink)) }
 .ice-sort:is(:hover, :focus-visible) > [data-ice-icon] { opacity: .45 }
 [aria-sort]:not([aria-sort=none]) > .ice-sort > [data-ice-icon] { opacity: 1 }
 
 /* Chosen rows: the actions take the place of the column names, so nothing below moves. */
-.ice-picked { position: absolute; z-index: 3; top: 0; right: 0; left: 46px; height: max(38px, var(--ice-row) - 6px); box-sizing: border-box; padding-inline: 8px; display: flex; align-items: center; gap: 4px; font-size: var(--ice-small); font-weight: 500; background: var(--ice-table-bg); border-bottom: 1px solid var(--line); border-start-end-radius: inherit }
+.ice-picked { position: absolute; z-index: 3; top: 0; right: 0; left: 46px; height: max(38px, var(--ice-row) - 6px); box-sizing: border-box; padding-inline: 8px; display: flex; align-items: center; gap: 4px; font-size: var(--ice-small); font-weight: 500; background: var(--ice-table-bg); border-bottom: 1px solid var(--ice-line, var(--line)); border-start-end-radius: inherit }
 .ice-picked[hidden] { display: none }
 .ice-picked > :first-child { white-space: nowrap }
 @container (max-width: 480px) { .ice-picked { gap: 0 } .ice-picked .ice-quiet:not(.ice-square) { padding: 0 8px } }
@@ -93,15 +95,17 @@
 .ice-ui .ice-picked .ice-square.ice-square { width: 28px }
 
 /* Some of the rows: a dash instead of the tick. */
-.ice-ui .control.checkbox[aria-checked=mixed] { background: var(--solid); border-color: transparent; color: var(--on) }
-[data-ice-style=strict] .control.checkbox[aria-checked=mixed] { background: var(--ink); color: var(--panel) }
+.ice-ui .control.checkbox[aria-checked=mixed] { background: var(--ice-solid, var(--solid)); border-color: transparent; color: var(--ice-on, var(--on)) }
+[data-ice-style=strict] .control.checkbox[aria-checked=mixed] { background: var(--ice-ink, var(--ink)); color: var(--ice-panel, var(--panel)) }
 .control.checkbox[aria-checked=mixed] > i { position: relative }
 .control.checkbox[aria-checked=mixed] > i::after { content: ""; position: absolute; left: 50%; top: 50%; width: 9px; height: 1.8px; border-radius: 2px; background: currentColor; translate: -50% -50% }
 
+.still .ice-progress > .ice-progress-now { transition: none }
 .still .ice-progress[data-ice-live] .ice-progress-now::after { animation: none; opacity: 0 }
 .still :is(.ice-progress, .ice-ring)[data-ice-unknown] :is(.ice-progress-now, svg), .still .ice-ring[data-ice-unknown] > svg { animation: ice-progress-breathe 2s ease-in-out infinite }
 @keyframes ice-progress-breathe { 50% { opacity: .45 } }
 @media (prefers-reduced-motion: reduce) {
+  .ice-progress > .ice-progress-now { transition: none }
   .ice-progress[data-ice-live] .ice-progress-now::after { animation: none; opacity: 0 }
   .ice-progress[data-ice-unknown] .ice-progress-now, .ice-ring[data-ice-unknown] > svg { animation: ice-progress-breathe 2s ease-in-out infinite }
 }

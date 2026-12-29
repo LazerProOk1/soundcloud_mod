@@ -1,0 +1,214 @@
+import assert from 'node:assert/strict';
+import { after, before, beforeEach, test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+import type { Track } from '../../stores/player.ts';
+
+// The real player and queue; only the native side and the disk are replaced.
+const song = (id: number) =>
+  ({
+    id,
+    urn: `soundcloud:tracks:${id}`,
+    title: `Song ${id}`,
+    duration: 60_000,
+    user: {},
+  }) as Track;
+const native = {
+  listeners: new Map<string, (event: { payload: unknown }) => void>(),
+  asked: [] as [command: string, args: unknown][],
+  answers: {
+    audio_load_file: { duration_secs: 60 },
+    track_remove_cached: true,
+    track_get_cache_info: { path: '/song', bytes: 1, codec: null, source: null, secs: null },
+  } as Record<string, unknown>,
+  session: null as string | null,
+  /** What the server and the catalogue of covers answer about the song that plays. */
+  fresh: null as unknown,
+  cover: null as unknown,
+};
+const modules: Record<string, string> = {
+  '@tauri-apps/api/event':
+    'export const listen=async(name,cb)=>{t.listeners.set(name,cb);return()=>{}},emit=async()=>{}',
+  './diagnostics':
+    'export const trackAsync=(_,p)=>p,logHttpFailure=()=>{},logHttpError=()=>{},trackedInvoke=async(command,args)=>{t.asked.push([command,args]);const a=t.answers[command];if(a instanceof Error)throw a;return a??null}',
+  './api':
+    'export * from "/src/lib/api.ts";export const getSessionId=()=>t.session,api=async()=>t.fresh',
+  './artwork-fallback': 'export const findMissingArtwork=async()=>t.cover',
+};
+const storage = fileURLToPath(
+  new URL('../../../tests/independent/volatile-storage.ts', import.meta.url),
+);
+let server: Awaited<ReturnType<typeof createServer>>;
+let player: typeof import('../../stores/player.ts').usePlayerStore;
+let seek: typeof import('../audio.ts').seek;
+let getCurrentTime: typeof import('../audio.ts').getCurrentTime;
+let useAppStatusStore: typeof import('../../stores/app-status.ts').useAppStatusStore;
+
+before(async () => {
+  Object.assign(globalThis, {
+    __brokenSong: native,
+    window: { __TAURI_INTERNALS__: { invoke: async () => null }, addEventListener: () => {} },
+    fetch: () => Promise.reject(Error('No network in tests')),
+    Image: class {},
+  });
+  server = await createServer({
+    configFile: false,
+    logLevel: 'silent',
+    appType: 'custom',
+    define: { __APP_VERSION__: '"test"' },
+    ssr: { noExternal: [/^@tauri-apps/] },
+    server: { middlewareMode: true, watch: null, hmr: false },
+    optimizeDeps: { noDiscovery: true },
+    plugins: [
+      {
+        name: 'native-side',
+        enforce: 'pre',
+        resolveId: (id) =>
+          id.endsWith('/tauri-storage')
+            ? storage
+            : Object.hasOwn(modules, id)
+              ? `\0native:${id}`
+              : null,
+        load: (id) =>
+          id.startsWith('\0native:')
+            ? `const t=globalThis.__brokenSong;\n${modules[id.slice(8)]}`
+            : null,
+      },
+    ],
+  });
+  ({ usePlayerStore: player } = await server.ssrLoadModule('/src/stores/player.ts'));
+  ({ useAppStatusStore } = await server.ssrLoadModule('/src/stores/app-status.ts'));
+  ({ seek, getCurrentTime } = await server.ssrLoadModule('/src/lib/audio.ts'));
+});
+after(() => server?.close());
+
+const ended = (broke: boolean) => native.listeners.get('audio:ended')!({ payload: broke });
+const playing = () => player.getState().currentTrack?.id;
+const loaded = async () => {
+  while (!player.getState().isBuffering) await setTimeout(5);
+  while (player.getState().isBuffering) await setTimeout(5);
+};
+
+/** The first of two new songs plays, and the listener has just moved to its middle. */
+let first = 1;
+beforeEach(async () => {
+  first += 2;
+  player.setState(player.getInitialState(), true);
+  useAppStatusStore.setState({ navigatorOnline: true });
+  player.getState().play(song(first), [song(first), song(first + 1)]);
+  await loaded();
+  seek(30);
+  native.asked.length = 0;
+});
+
+test('an end that comes too early after a seek is not believed', () => {
+  ended(false);
+  assert.equal(playing(), first);
+  assert.deepEqual(native.asked, []);
+});
+
+test('a broken file is downloaded again and goes on from the same place', async () => {
+  ended(true);
+  await loaded();
+  const urn = song(first).urn;
+  const steps = native.asked.filter(([command]) =>
+    ['track_remove_cached', 'audio_load_file', 'audio_seek'].includes(command),
+  );
+  assert.deepEqual(steps, [
+    ['track_remove_cached', { urn }],
+    ['audio_load_file', { path: '/song', cacheKey: urn, startPaused: false }],
+    ['audio_seek', { position: 30 }],
+  ]);
+  assert.equal(playing(), first);
+});
+
+test('a file that is broken again is left for the next song, even on repeat', async () => {
+  player.setState({ repeat: 'one' });
+  ended(true);
+  await loaded();
+  ended(true);
+  assert.equal(playing(), first + 1);
+  assert.equal(player.getState().isPlaying, true);
+});
+
+test('the time stands while a song loads, so the lyrics do not run over silence', async () => {
+  const { answers } = native;
+  const { track_get_cache_info: saved } = answers;
+  let begins = (_: unknown) => {};
+  answers.track_get_cache_info = null;
+  answers.track_ensure_cached = new Promise(() => {});
+  answers.audio_load_stream = new Promise((resolve) => {
+    begins = resolve;
+  });
+  player.getState().play(song(800), [song(800)]);
+  await setTimeout(150);
+  assert.equal(getCurrentTime(), 0);
+  begins({ streaming: true, duration_secs: 60 });
+  await loaded();
+  assert.ok(getCurrentTime() < 0.1);
+  answers.track_get_cache_info = saved;
+  delete answers.track_ensure_cached;
+  delete answers.audio_load_stream;
+});
+
+test('without the internet a broken file is kept and the next song plays', () => {
+  useAppStatusStore.setState({ navigatorOnline: false });
+  ended(true);
+  assert.equal(playing(), first + 1);
+  assert.ok(!native.asked.some(([command]) => command === 'track_remove_cached'));
+});
+
+for (const [name, status] of [
+  ['in the offline mode', { offlineBypass: true }],
+  ['without the internet', { navigatorOnline: false }],
+] as const) {
+  test(`a file that did not open ${name} stays on the disk, and the next song plays`, async () => {
+    const { answers } = native;
+    const opens = answers.audio_load_file;
+    useAppStatusStore.setState(status);
+    answers.audio_load_file = Error('Failed to read /song: Input/output error');
+    const [bad, good] = [song(900), song(901)];
+    player.getState().play(bad, [bad, good]);
+    while (playing() !== good.id) await setTimeout(5);
+    answers.audio_load_file = opens;
+    await loaded();
+    assert.ok(!native.asked.some(([command]) => command === 'track_remove_cached'));
+    useAppStatusStore.setState({ offlineBypass: false, navigatorOnline: true });
+  });
+}
+
+for (const own of [null, 'https://covers.invalid/own.jpg']) {
+  test(`a cover found late leaves the newer title and length, ${own ? 'and the own cover' : 'and is shown'}`, async () => {
+    const found = 'https://covers.invalid/found.jpg';
+    const cover = Promise.withResolvers<string>();
+    const preview = { ...song(own ? 910 : 911), title: 'Preview', duration: 30_000 };
+    native.session = 'fixture';
+    native.fresh = { ...preview, title: 'Full', duration: 173_400, artwork_url: own };
+    native.cover = cover.promise;
+    player.getState().play(preview, [preview]);
+    const shown = () => player.getState().currentTrack;
+    while (shown()?.title !== 'Full') await setTimeout(5);
+    cover.resolve(found);
+    await setTimeout(50);
+    native.session = native.fresh = native.cover = null;
+    assert.equal(shown()?.title, 'Full');
+    assert.equal(shown()?.duration, 173_400);
+    assert.equal(shown()?.artwork_url, own ?? found);
+  });
+}
+
+test('the sound an artist has exchanged is downloaded anew before it plays', async () => {
+  const { answers } = native;
+  const kept = answers.track_get_cache_info as object;
+  // The storage kept forty seconds of a song that lasts a minute now.
+  answers.track_get_cache_info = { ...kept, source: 'storage', secs: 40 };
+  const other = song(first + 1);
+  player.getState().play(other, [other]);
+  await loaded();
+  answers.track_get_cache_info = kept;
+  const steps = native.asked.filter(([command]) =>
+    ['track_remove_cached', 'audio_load_file'].includes(command),
+  );
+  assert.deepEqual(steps[0], ['track_remove_cached', { urn: other.urn }]);
+});

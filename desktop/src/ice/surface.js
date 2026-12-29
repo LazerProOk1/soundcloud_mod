@@ -105,8 +105,14 @@ export function mountRefraction(el, {bezel = 14, strength = 18} = {}) {
  */
 export const glareTargets = '.ice-hover, .ice-button, .ice-dock, .ice-dock > button, .ice-dock > a, .ice-popover, .ice-toast, .ice-material, .ice-glass'
 export function mountGlare(root, selector = glareTargets) {
-  const match = `.ice-glare, ${selector}`
-  for (const el of root.querySelectorAll(selector)) el.classList.add('ice-glare')
+  const match = `.ice-glare, .ice-glare-edge, ${selector}`
+  /** The light is laid over the element, so that one must be positioned. Asked and not set in the styles: they would beat a class of the project in a layer.
+   * @param {HTMLElement} el */
+  const seat = el => {
+    el.removeAttribute('data-ice-seat')
+    el.toggleAttribute('data-ice-seat', root.ownerDocument.defaultView.getComputedStyle(el).position === 'static')
+  }
+  for (const el of /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll(selector))) el.classList.add('ice-glare')
   /** @type {HTMLElement[]} */
   let targets = []
   let x = 0, y = 0, frame = 0
@@ -121,6 +127,7 @@ export function mountGlare(root, selector = glareTargets) {
   /** @param {PointerEvent} event */
   const move = event => {
     // Every lit element under the pointer follows it: a button and the Dock around it move together.
+    const before = targets
     targets = []
     let el = /** @type {HTMLElement|null} */ (/** @type {Element} */ (event.target).closest?.(match))
     while (el && root.contains(el)) {
@@ -128,8 +135,11 @@ export function mountGlare(root, selector = glareTargets) {
       el = /** @type {HTMLElement|null} */ (el.parentElement?.closest(match) ?? null)
     }
     // Buttons light their edge in every material; everything else only where the material can catch light.
-    if (!targets[0]?.closest('[data-ice-surface=glass], [data-ice-surface=gloss], [data-ice-surface=acrylic]')) targets = targets.filter(el => el.matches('.ice-button'))
-    for (const target of targets) target.classList.add('ice-glare')
+    if (!targets[0]?.closest('[data-ice-surface=glass], [data-ice-surface=gloss], [data-ice-surface=acrylic]')) targets = targets.filter(el => el.matches('.ice-button, .ice-glare-edge'))
+    for (const target of targets) if (!before.includes(target)) {
+      if (target.matches(selector)) target.classList.add('ice-glare')
+      seat(target)
+    }
     x = event.clientX
     y = event.clientY
     frame ||= requestAnimationFrame(paint)

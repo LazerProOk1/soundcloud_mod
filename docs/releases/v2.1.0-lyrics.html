@@ -1,0 +1,83 @@
+<!doctype html>
+<!-- Source of docs/releases/v2.1.0-lyrics.webp. Render at 1280x720, scale 2, with any Chromium. -->
+<html lang="ru">
+<meta charset="utf-8" />
+<style>
+  @font-face {
+    font-family: Manrope;
+    src: url('../../desktop/public/fonts/Manrope-Variable.ttf');
+    font-weight: 200 800;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1280px; height: 720px; overflow: hidden; }
+  body {
+    position: relative;
+    padding: 56px 64px 0;
+    font-family: Manrope, system-ui, sans-serif;
+    color: #fff;
+    background:
+      radial-gradient(520px 620px at 87% 46%, rgba(168, 31, 230, 0.55), transparent 74%),
+      radial-gradient(620px 420px at 100% 104%, rgba(74, 20, 230, 0.5), transparent 74%),
+      #070608;
+  }
+  h1 { font-size: 46px; font-weight: 700; letter-spacing: -0.045em; line-height: 1.06; }
+  .sub { margin-top: 12px; font-size: 19px; font-weight: 500; color: rgba(255, 255, 255, 0.7); }
+  .table {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 196px 196px 252px;
+    margin-top: 30px;
+    row-gap: 2px;
+  }
+  /* The version with the model stands on its own sheet of glass. */
+  .glass {
+    position: absolute;
+    top: 0; right: 0; bottom: -10px;
+    width: 252px;
+    border-radius: 24px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.06));
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 30px 70px rgba(0, 0, 0, 0.35);
+  }
+  .head { height: 74px; padding: 15px 28px 0 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+  .head span { display: block; margin-top: 2px; font-size: 14px; font-weight: 500; letter-spacing: 0; color: rgba(255, 255, 255, 0.62); }
+  .head.v2 { padding-left: 28px; }
+  .name, .cell { height: 122px; border-top: 1px solid rgba(255, 255, 255, 0.1); display: flex; flex-direction: column; justify-content: center; position: relative; }
+  .name b { font-size: 23px; font-weight: 700; letter-spacing: -0.025em; }
+  .name span { margin-top: 5px; font-size: 15.5px; font-weight: 500; color: rgba(255, 255, 255, 0.62); }
+  .cell { padding-right: 34px; }
+  .cell.v2 { padding: 0 28px; }
+  strong { font-size: 46px; line-height: 1; font-weight: 700; letter-spacing: -0.05em; color: rgba(255, 255, 255, 0.78); }
+  .v2 strong { font-size: 62px; color: #fff; }
+  .cell i { display: block; height: 8px; margin-top: 13px; border-radius: 0 4px 4px 0; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+  .cell u { display: block; height: 100%; border-radius: 0 4px 4px 0; background: #8f8797; }
+  .cell.v1 u { background: #cfc8d6; }
+  .cell.v2 u { background: #ff5a0a; }
+  .foot { position: absolute; left: 64px; right: 64px; bottom: 30px; font-size: 14.5px; line-height: 1.5; font-weight: 500; color: rgba(255, 255, 255, 0.62); }
+</style>
+<body>
+  <h1>Насколько точнее стали тексты</h1>
+  <p class="sub">160 случайных песен из библиотеки одного слушателя. В таблице число песен.</p>
+  <div class="table">
+  <div class="glass"></div>
+  <div class="head"></div>
+  <div class="head v0">2.0.1</div>
+  <div class="head v1">2.1<span>модель выключена</span></div>
+  <div class="head v2">2.1 с моделью<span>включается в настройках</span></div>
+  <div class="name"><b>Есть текст песни</b><span>Нашёлся по названию, а с моделью и на слух</span></div>
+  <div class="cell v0"><strong>130</strong><i><u style="width: 81.2%"></u></i></div>
+  <div class="cell v1"><strong>130</strong><i><u style="width: 81.2%"></u></i></div>
+  <div class="cell v2"><strong>147</strong><i><u style="width: 91.9%"></u></i></div>
+  <div class="name"><b>Слова загораются по одному</b><span>А не целой строкой</span></div>
+  <div class="cell v0"><strong>60</strong><i><u style="width: 37.5%"></u></i></div>
+  <div class="cell v1"><strong>53</strong><i><u style="width: 33.1%"></u></i></div>
+  <div class="cell v2"><strong>146</strong><i><u style="width: 91.2%"></u></i></div>
+  <div class="name"><b>Текст стоит точно под голосом</b><span>Строки сдвинуты не больше чем на полсекунды</span></div>
+  <div class="cell v0"><strong>94</strong><i><u style="width: 58.8%"></u></i></div>
+  <div class="cell v1"><strong>95</strong><i><u style="width: 59.4%"></u></i></div>
+  <div class="cell v2"><strong>142</strong><i><u style="width: 88.8%"></u></i></div>
+  </div>
+  <p class="foot">Где звучит голос, определяла сама модель. Её точность проверена отдельно, на 43 песнях с известным временем слов:<br />
+  найдено 92% слов, и 94% из них стоят на месте с точностью до трети секунды. Слов по одному в 2.1 без модели меньше,<br />
+  потому что у семи песен они бежали мимо голоса. Теперь такой текст стоит.</p>
+</body>
+</html>

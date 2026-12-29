@@ -76,11 +76,28 @@
 .lyrics-paused .lyric-line[data-state="active"] {
   --sung: 0.85;
 }
-/* Reading ahead by hand: every line has to be legible. */
-.lyrics-scroll.is-browsed .lyric-line,
+/* Reading ahead by hand, or before the first line is known: every line has to be legible. A break
+   takes no room till its turn, and its dots would lie over the next line. */
+.lyrics-scroll:is(.is-browsed, [data-still]) .lyric-line:not(.lyric-gap),
 .lyric-line:hover {
   filter: none;
   opacity: 1;
+}
+/* Light runs down the lines till it is known which one is sung. */
+.lyrics-scroll[data-still] .lyric-line[data-turn] {
+  --sung: 0.9;
+  --rest: 0.9;
+  animation: lyric-wait 2.6s calc(var(--turn) * 0.17s - 2.6s) ease-in-out infinite;
+}
+@keyframes lyric-wait {
+  0%,
+  60%,
+  100% {
+    opacity: 0.45;
+  }
+  22% {
+    opacity: 1;
+  }
 }
 .lyric-line:hover {
   --sung: 0.9;
@@ -257,7 +274,8 @@
     filter: none;
     transition: none;
   }
-  .lyric-gap .lyric-gap-dots {
+  .lyric-gap .lyric-gap-dots,
+  .lyrics-scroll[data-still] .lyric-line {
     animation: none !important;
   }
 }
@@ -304,6 +322,19 @@
 .lyrics-wait > div {
   height: 34px;
   border-radius: 12px;
+}
+
+/* It comes while the cover glides aside. */
+@media (prefers-reduced-motion: no-preference) {
+  .lyrics-side {
+    animation: lyrics-side-in 0.5s 0.1s var(--ease-apple) backwards;
+  }
+}
+@keyframes lyrics-side-in {
+  from {
+    opacity: 0;
+    translate: 28px 0;
+  }
 }
 
 /* A text without times is on screen while one with times is being looked for. */
@@ -357,6 +388,24 @@
   padding: 14px 16px 16px;
   border-radius: 22px;
   animation: lyrics-tuner-in 0.42s cubic-bezier(0.2, 1, 0.3, 1);
+}
+/* The songs of the search, lower: one line of each, and three of them at once. */
+.lyrics-tuner .find-scroll {
+  flex: none;
+  max-height: min(262px, 34vh);
+  margin: 0 -6px;
+  padding: 6px 0 14px;
+  -webkit-mask-image: linear-gradient(transparent, #000 6px, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(transparent, #000 6px, #000 calc(100% - 22px), transparent);
+}
+.lyrics-tuner .find-song {
+  --line: 25px;
+  gap: 2px 18px;
+  padding: 10px 12px;
+}
+.lyrics-tuner .find-live {
+  height: var(--line);
+  font-size: 17px;
 }
 /* Never by opacity: the glass would lose its blur until the end. */
 @keyframes lyrics-tuner-in {

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   dedupeSongs,
   foldUploads,
+  isCalledWordless,
   isRepaced,
   isVariant,
   sameSong,
@@ -34,7 +35,8 @@ test('fan versions are detected in title and uploader', () => {
 test('only a changed speed counts as repaced', () => {
   for (const t of ['Bandana (slowed + reverb)', 'Bandana sped up', 'Бандана (ускоренная)'])
     assert.equal(isRepaced(tr(t)), true, t);
-  for (const t of ['Bandana (Phonk Remix)', 'Speed', 'Upspeed upper']) {
+  assert.equal(isRepaced(tr('Bandana ( s l o w e d + r e v e r b )')), true);
+  for (const t of ['Bandana (Phonk Remix)', 'Speed', 'Upspeed upper', 'S L O W hands']) {
     assert.equal(isRepaced(tr(t)), false, t);
   }
 });
@@ -134,4 +136,16 @@ test('the text of a sped up or slowed upload is looked up by the song itself', (
   ]) {
     assert.equal(withoutPace(upload), song);
   }
+});
+
+test('a title that says that nobody sings', () => {
+  for (const title of [
+    'Song (Instrumental)',
+    'Dark Type Beat',
+    'Песня [инструментал]',
+    'Минусовка',
+  ])
+    assert.ok(isCalledWordless({ title }), title);
+  for (const title of ['Instrumentality', 'Beat It', 'Минус один', 'Your Type'])
+    assert.ok(!isCalledWordless({ title }), title);
 });

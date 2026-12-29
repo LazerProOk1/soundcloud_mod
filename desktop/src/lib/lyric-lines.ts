@@ -25,7 +25,7 @@ export interface LyricItem {
   /** Echoes and ad-libs, the words in brackets. */
   behind: LyricPart[];
   side: 'left' | 'right';
-  /** The word times come from the source. */
+  /** It goes by words. */
   timed: boolean;
   backwards: boolean;
 }
@@ -33,7 +33,7 @@ export interface LyricItem {
 /* ── Brackets ─────────────────────────────────────────────────── */
 
 /** "(x2)", "(2 раза)": notes for the reader, nobody sings them. */
-const TIMES = /[([]\s*(?:[xх×]\s*\d+|\d+\s*(?:[xх×]|раза?))\s*[)\]]/giu;
+export const TIMES = /[([]\s*(?:[xх×]\s*\d+|\d+\s*(?:[xх×]|раза?))\s*[)\]]/giu;
 
 interface Piece {
   text: string;
@@ -100,9 +100,9 @@ function cutWords(words: LyricWord[]): { lead: LyricWord[]; behind: LyricWord[][
 /* ── Singers ──────────────────────────────────────────────────── */
 
 /** "[Припев]", "[Verse 2: SZA]": the name of a section, with its singer or without. */
-const SECTION = /^\s*\[([^\]:]+)(?::\s*([^\]]+))?\]\s*$/;
+export const SECTION = /^\s*\[([^\]:]+)(?::\s*([^\]]+))?\]\s*$/;
 /** Marks of karaoke files: "F: …", "v2: …", "男：…". */
-const MARK = /^\s*(v\d+|[MFD]|男|女|合)\s*[:：]\s*/;
+export const MARK = /^\s*(v\d+|[MFD]|男|女|合)\s*[:：]\s*/;
 const TOGETHER = /^(D|合)$|[&,+]|\b(both|all|and)\b|вместе|\sи\s/iu;
 
 const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
@@ -146,33 +146,68 @@ export function nameSingers(lines: LyricLine[], sections: string | null): LyricL
 
 /* ── Layout ───────────────────────────────────────────────────── */
 
-/** How long a line is sung: a silence after it must not slow its light down. */
-const sungSecs = (load: number, slot: number) => Math.max(0.4, Math.min(slot, 0.6 + load * 0.3));
+/**
+ * How long a line is sung: a silence after it must not slow its light down. `rate` is what one unit
+ * of load takes in this song, where other lines tell it.
+ */
+const sungSecs = (load: number, slot: number, rate?: number) =>
+  Math.max(0.4, Math.min(slot, rate === undefined ? 0.6 + load * 0.3 : load * rate));
 
 const loadOf = (text: string) => text.split(/\s+/).reduce((sum, word) => sum + weight(word), 0);
 
 /**
- * Only the start of the line is known. The words in brackets are another voice: they are sung over
- * the line from the place where they stand in it, and those at its end over its last words, not
- * after it.
+ * Only the start of the line is known. The words in brackets are another voice, which sings when the
+ * words before them are over: so it is in nearly every text with word times.
  */
-function partsOfText(pieces: Piece[], slot: number): { lead: LyricPart; behind: LyricPart[] } {
-  const lead = pieces.filter((piece) => !piece.behind);
-  const text = lead.map((piece) => piece.text).join(' ');
-  const total = loadOf(text);
-  const secs = sungSecs(total, slot);
+function partsOfText(
+  pieces: Piece[],
+  slot: number,
+  rate?: number,
+): { lead: LyricPart; behind: LyricPart[] } {
+  const loads = pieces.map((piece) => loadOf(piece.text));
+  const total = loads.reduce((sum, load) => sum + load, 0);
+  const secs = sungSecs(total, slot, rate);
+  const byWord = rate !== undefined;
   const behind: LyricPart[] = [];
-  let before = 0;
-  for (const piece of pieces) {
-    if (!piece.behind) {
-      before += loadOf(piece.text);
-      continue;
-    }
-    const length = Math.min(secs, sungSecs(loadOf(piece.text), slot));
-    const start = Math.min((before / total) * secs, secs - length);
-    behind.push({ text: piece.text, start, end: start + length, words: [] });
+  const own: LyricPart[] = [];
+  let at = 0;
+  for (const [i, piece] of pieces.entries()) {
+    const end = at + (loads[i] / total) * secs;
+    (piece.behind ? behind : own).push(partOfLine(piece.text, at, end, byWord));
+    at = end;
   }
-  return { lead: { text, start: 0, end: secs, words: [] }, behind };
+  const lead: LyricPart = {
+    text: own.map((part) => part.text).join(' '),
+    start: own[0].start,
+    end: own[own.length - 1].end,
+    words: own.flatMap((part, i) => {
+      const last = part.words.length - 1;
+      const spaced = (word: LyricWord, n: number) =>
+        n === last && i < own.length - 1 ? { ...word, space: true } : word;
+      return part.words.map(spaced);
+    }),
+  };
+  return { lead, behind };
+}
+
+/** A part of which only the time as a whole is known; its words share it by their length. */
+const partOfLine = (text: string, start: number, end: number, byWord: boolean): LyricPart => ({
+  text,
+  start,
+  end,
+  words: byWord ? sungWords([{ text, start, end }]) : [],
+});
+
+/**
+ * How fast the words of this text are sung; undefined when no line tells it. A text goes either by
+ * words or by lines: a few lines without word times must not move in a way of their own.
+ */
+function rateOf(lines: LyricLine[]): number | undefined {
+  const rates = lines.flatMap(({ text, words = [] }) => {
+    const last = words[words.length - 1];
+    return last?.end ? [(last.end - words[0].start) / loadOf(text)] : [];
+  });
+  return rates.sort((a, b) => a - b)[rates.length >> 1];
 }
 
 const partOfWords = (words: LyricWord[], byWord: boolean): LyricPart => ({
@@ -221,7 +256,7 @@ export function layOutLyrics(lines: LyricLine[], byWord: boolean): LyricItem[] {
     if (
       pieces.length &&
       pieces.every((piece) => piece.behind) &&
-      above?.pieces.length &&
+      above?.pieces.some((piece) => !piece.behind) &&
       line.time - above.line.time < BEHIND_SECS
     ) {
       above.echoes.push(line);
@@ -235,6 +270,7 @@ export function layOutLyrics(lines: LyricLine[], byWord: boolean): LyricItem[] {
     rows.flatMap(({ singer }) => (singer && !TOGETHER.test(singer) ? [singer] : [])),
   );
 
+  const rate = byWord ? rateOf(lines) : undefined;
   const out: LyricItem[] = [];
   const none: LyricPart = { text: '', start: 0, end: 0, words: [] };
   const gap = (time: number, end: number) =>
@@ -270,7 +306,11 @@ export function layOutLyrics(lines: LyricLine[], byWord: boolean): LyricItem[] {
     } else {
       // Nothing but brackets and no line above: this is the line itself.
       const alone = pieces.every((piece) => piece.behind);
-      parts = partsOfText(alone ? pieces.map((p) => ({ ...p, behind: false })) : pieces, slot);
+      parts = partsOfText(
+        alone ? pieces.map((p) => ({ ...p, behind: false })) : pieces,
+        slot,
+        rate,
+      );
     }
     for (const [n, echo] of echoes.entries()) {
       const start = echo.time - line.time;
@@ -284,12 +324,8 @@ export function layOutLyrics(lines: LyricLine[], byWord: boolean): LyricItem[] {
       const words = cutAtBrackets(echo.text.trim())
         .map((piece) => piece.text)
         .join(' ');
-      parts.behind.push({
-        text: words,
-        start,
-        end: start + sungSecs(loadOf(words), until),
-        words: [],
-      });
+      const length = sungSecs(loadOf(words), until, rate);
+      parts.behind.push(partOfLine(words, start, start + length, rate !== undefined));
     }
     out.push({
       time: line.time,
@@ -297,7 +333,7 @@ export function layOutLyrics(lines: LyricLine[], byWord: boolean): LyricItem[] {
       gap: false,
       ...parts,
       side: singer && others.includes(singer) ? 'right' : 'left',
-      timed: !!line.words,
+      timed: !!line.words || rate !== undefined,
       backwards: flowsBackwards(text),
     });
   }

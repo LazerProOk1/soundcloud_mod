@@ -89,7 +89,14 @@ export function mountHighlight(container, options = {}) {
     if (!el || el.matches(':disabled,[aria-disabled=true]')) return hide()
     let x = 0, y = 0
     for (let node = el; node && node !== container; node = /** @type {HTMLElement} */ (node.offsetParent)) { x += node.offsetLeft; y += node.offsetTop }
-    Object.assign(target, {x, y, w:el.offsetWidth, h:el.offsetHeight})
+    // offset* is whole pixels, and an edge of the layer would stand up to half a pixel beside the edge of the item. The fraction comes
+    // from the screen, unless the container is scaled or scrolled there: then the two differ by more than a rounding.
+    const mine = el.getBoundingClientRect(), box = container.getBoundingClientRect()
+    const exact = (rough, sharp) => Math.abs(sharp - rough) <= 1 && Math.abs(box.width - container.offsetWidth) <= .51 ? sharp : rough
+    Object.assign(target, {
+      x:exact(x, mine.left - box.left - container.clientLeft + container.scrollLeft), y:exact(y, mine.top - box.top - container.clientTop + container.scrollTop),
+      w:exact(el.offsetWidth, mine.width), h:exact(el.offsetHeight, mine.height)
+    })
     if (!visible || instant || still()) {
       view.cancelAnimationFrame(frame)
       frame = 0

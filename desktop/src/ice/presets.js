@@ -2,7 +2,7 @@
 // Parameters follow Animate UI (MIT, 38b91776) for popover, menu and tabs and Magic UI (MIT, 1b6ac353)
 // for Blur Fade and Number Ticker. See CATALOG.md, ANIMATE-LICENSE.txt and MAGIC-LICENSE.txt.
 import { mountHighlight } from './highlight.js'
-import { motionAllowed, speed as scale, springEase, springTo } from './spring.js'
+import { motionAllowed, speed as scale, springEase, springStop, springTo } from './spring.js'
 import { words } from './words.js'
 export { motionAllowed }
 
@@ -63,6 +63,9 @@ const openPopovers = new Set()
 /* Animate UI Popover: grows out of its trigger on a 300/25 spring. Unlike the original, the fill is opaque within the
    first third, so a frosted menu never shows the page sharp through itself, and it starts at .7 instead of .5. */
 const grow = p => ({opacity:Math.min(1, Math.max(0, p * 3.5)), scale:String(.7 + .3 * p)})
+/* On a phone the same panel is a drawer: it comes from the bottom edge, on the spring of Animate UI Sheet, and never leaves a gap under itself. */
+const rise = p => ({translate:`0 ${((1 - Math.min(p, 1)) * 100).toFixed(2)}%`})
+const PHONE = '(max-width: 600px)'
 /**
  * A press on the icon of a field, on its free space or on its label is one press on its control. The browser would pass it on by itself, and
  * not the way we need: Chrome opens the system list of a select over ours, and the focus comes back out of the panel.
@@ -87,6 +90,8 @@ export function wholeField(control, box, labels, press, signal) {
  * @param {HTMLElement} panel
  * @param {{placement?:'bottom-start'|'bottom-end'|'bottom'|'top-start'|'top-end'|'top', offset?:number, onSelect?:(item:HTMLElement)=>void, area?:Element[], press?:boolean}} [options]
  *   `area`: what else belongs to the trigger, a press there does not count as a press outside. `press:false`: the trigger opens it by itself.
+ *   In a window as narrow as a phone a menu, a calendar and a list open as a drawer from the bottom. data-ice-drawer="none" on the trigger or around it keeps
+ *   them at the trigger, data-ice-drawer on any other panel makes it a drawer too.
  */
 /* A floating panel must not live inside another layer. An ancestor with a filter, backdrop-filter, transform,
    z-index or isolation decides where a fixed panel is placed and limits what its blur can see: inside a frosted bar,
@@ -106,6 +111,24 @@ function fixedHost(panel, trigger, view) {
   const body = panel.ownerDocument.body
   for (let el = panel.parentElement; el && el !== body; el = el.parentElement) if (trapsFixed(el, view)) return body
   return null
+}
+
+/* A toast has a data-tone too, of another kind. */
+const themed = ':is([data-tone=light], [data-tone=dark])'
+/** Names of the tokens a panel has from the part of the page it was called from. @type {WeakMap<HTMLElement, string[]>} */
+const lent = new WeakMap()
+/** A panel that moved to the root takes along the theme of the part its trigger stands in, as it is now. */
+function takeTheme(panel, trigger) {
+  if (panel.hasAttribute('data-ice-theme')) return
+  for (const name of lent.get(panel) ?? []) panel.style.removeProperty(name)
+  if (lent.delete(panel)) { panel.style.removeProperty('color-scheme'); delete panel.dataset.tone }
+  const from = /** @type {HTMLElement|null} */ (trigger.closest(themed))
+  if (!from || from === panel.parentElement?.closest(themed)) return
+  const names = [...from.style].filter(name => name.startsWith('--'))
+  for (const name of names) panel.style.setProperty(name, from.style.getPropertyValue(name))
+  panel.style.colorScheme = from.style.colorScheme
+  panel.dataset.tone = from.dataset.tone ?? ''
+  lent.set(panel, names)
 }
 
 export function mountPopover(trigger, panel, options = {}) {
@@ -130,7 +153,66 @@ export function mountPopover(trigger, panel, options = {}) {
   }
   const items = () => [...panel.querySelectorAll('[role^=menuitem]:not([aria-disabled=true]):not(:disabled)')]
 
+  const phone = view.matchMedia(PHONE)
+  /** What dims the page under a drawer, and the way the panel came: it leaves by the same one. @type {HTMLElement|null} */
+  let scrim = null
+  function isDrawer() {
+    if (!phone.matches || panel.classList.contains('ice-card')) return false
+    // A menu called by a mouse in a narrow window stays at the mouse.
+    if (spot && !view.matchMedia('(pointer: coarse)').matches) return false
+    const asked = panel.dataset.iceDrawer ?? /** @type {HTMLElement|null} */ (trigger.closest('[data-ice-drawer]'))?.dataset.iceDrawer
+    return asked === undefined ? isMenu || panel.matches('.ice-calendar, .ice-select') : asked !== 'none'
+  }
+  function dim() {
+    if (scrim) return
+    scrim = Object.assign(doc.createElement('div'), {className:'ice-scrim ice-layer'})
+    panel.before(scrim)
+    // Over bars and dialogs alike. The top layer is a pile: the scrim goes in first.
+    if (scrim.showPopover) {
+      scrim.popover = panel.popover = 'manual'
+      if (panel.matches(':popover-open')) panel.hidePopover()
+      scrim.showPopover()
+      panel.showPopover()
+    }
+    const handle = Object.assign(doc.createElement('span'), {className:'ice-handle ice-layer'})
+    handle.setAttribute('aria-hidden', 'true')
+    panel.prepend(handle)
+    // On the click and not on the press: the finger that closes the drawer must not press what was under it.
+    scrim.addEventListener('click', () => close({focus:panel.contains(doc.activeElement)}))
+    for (const type of ['resize', 'scroll']) view.visualViewport?.addEventListener(type, lift, {signal})
+  }
+  function undim() {
+    scrim?.remove()
+    scrim = null
+    panel.querySelector(':scope > .ice-handle')?.remove()
+    for (const type of ['resize', 'scroll']) view.visualViewport?.removeEventListener(type, lift)
+    for (const name of ['--ice-drawer-up', '--ice-drawer-room', '--ice-drawer-min']) panel.style.removeProperty(name)
+    panel.style.touchAction = ''
+  }
+  /** The keyboard of a phone covers the bottom of the page and moves nothing: the drawer stands on it. */
+  function lift() {
+    const seen = view.visualViewport
+    if (!seen || !scrim || seen.scale > 1.01) return
+    panel.style.setProperty('--ice-drawer-up', Math.max(0, view.innerHeight - seen.height - seen.offsetTop).toFixed(0) + 'px')
+    panel.style.setProperty('--ice-drawer-room', seen.height.toFixed(0) + 'px')
+  }
+
   function place() {
+    if (isDrawer()) {
+      const first = !scrim
+      panel.dataset.side = 'drawer'
+      for (const side of ['left', 'top', 'transformOrigin']) panel.style[side] = ''
+      dim()
+      lift()
+      // Another month or a shorter answer to a search does not move what is under the finger.
+      if (first) panel.style.setProperty('--ice-drawer-min', panel.offsetHeight + 'px')
+      // Where nothing scrolls the whole drawer follows the finger, elsewhere its handle does.
+      const list = panel.querySelector(':scope > .ice-found') ?? panel, long = list.scrollHeight > list.clientHeight + 1
+      panel.style.touchAction = long ? '' : 'none'
+      panel.toggleAttribute('data-long', long && list === panel)
+      return
+    }
+    if (scrim) undim()
     // Inside a Dock or a [data-ice-anchor] bar the panel lines up with the bar, not with the button.
     const box = spot ? {left:spot.x, right:spot.x, width:0, height:0, top:spot.y + offset, bottom:spot.y - offset} : (trigger.closest('[data-ice-anchor], .ice-dock') ?? trigger).getBoundingClientRect()
     const width = panel.offsetWidth, height = panel.offsetHeight
@@ -165,27 +247,38 @@ export function mountPopover(trigger, panel, options = {}) {
       home = [panel.parentNode, panel.nextSibling]
       host.append(panel)
     }
+    takeTheme(panel, trigger)
     panel.hidden = false
     delete panel.dataset.closing
     if (!spot && !context) trigger.setAttribute('aria-expanded', 'true')
     onOpen?.()
     raise(trigger.closest('dialog'))
     place()
+    if (scrim) {
+      scrim.style.pointerEvents = ''
+      springTo(scrim, 1, p => ({opacity:Math.min(1, p)}), {stiffness:150, damping:25})
+    }
     if (isMenu && !highlight) highlight = mountHighlight(panel, {items:':scope > [role^=menuitem]'})
-    springTo(panel, 1, grow, {stiffness:300, damping:25, from:spot ? 0 : undefined})
+    springTo(panel, 1, scrim ? rise : grow, {...scrim ? {stiffness:150, damping:22} : {stiffness:300, damping:25}, from:spot ? 0 : undefined})
     if (focus) (items()[0] ?? panel).focus({preventScroll:true})
   }
-  function close({focus = false} = {}) {
+  /** `start`: where a finger has left the drawer and how fast it was. @param {{focus?:boolean, start?:object}} [options] */
+  function close({focus = false, start = {}} = {}) {
     if (!open) return
     open = false
     openPopovers.delete(api)
     for (const other of [...openPopovers]) if (other.above(panel)) other.close()
     if (!context) trigger.setAttribute('aria-expanded', 'false')
     panel.dataset.closing = ''
-    springTo(panel, 0, grow, {stiffness:500, damping:45, rest:.03, done() {
+    if (scrim) {
+      scrim.style.pointerEvents = 'none'
+      springTo(scrim, 0, p => ({opacity:Math.min(1, p)}), {stiffness:300, damping:35, rest:.02})
+    }
+    springTo(panel, 0, scrim ? rise : grow, {...scrim ? {stiffness:260, damping:34, rest:.004} : {stiffness:500, damping:45, rest:.03}, ...start, done() {
       panel.hidden = true
       delete panel.dataset.closing
       if (panel.popover) panel.popover = null
+      undim()
     }})
     if (focus) /** @type {HTMLElement} */ (spot ? back : trigger)?.focus({preventScroll:true})
   }
@@ -220,6 +313,7 @@ export function mountPopover(trigger, panel, options = {}) {
       highlight?.destroy()
       openPopovers.delete(api)
       panel.hidden = true
+      undim()
       // The place it came from may be gone (a re-rendered list): then the panel goes too.
       if (home?.[0].isConnected) home[0].insertBefore(panel, home[1]?.parentNode === home[0] ? home[1] : null)
       else if (home) panel.remove()
@@ -288,11 +382,49 @@ export function mountPopover(trigger, panel, options = {}) {
     close({focus:inside})
   }, {signal})
   doc.addEventListener('pointerdown', event => {
+    if (/** @type {Element} */ (event.target).closest?.('.ice-scrim')) return
     if (open && !api.holds(/** @type {Node} */ (event.target)) && (spot || ![trigger, ...area].some(el => el.contains(/** @type {Node} */ (event.target))))) close()
   }, {signal})
   view.addEventListener('resize', () => open && place(), {signal})
   // A menu called at the pointer belongs to what was under it, so it leaves when the page moves on.
-  doc.addEventListener('scroll', event => { if (open && !panel.contains(/** @type {Node} */ (event.target))) spot ? close() : place() }, {signal, capture:true, passive:true})
+  doc.addEventListener('scroll', event => { if (open && !scrim && !panel.contains(/** @type {Node} */ (event.target))) spot ? close() : place() }, {signal, capture:true, passive:true})
+
+  /** A drawer follows the finger down and keeps its speed when let go. @type {{y:number, x:number, dy:number, moving:boolean, trail:[number, number][]}|null} */
+  let drag = null
+  panel.addEventListener('pointerdown', event => {
+    const target = /** @type {Element} */ (event.target)
+    drag = null
+    if (!open || !scrim || event.button || !event.isPrimary || (!target.closest('.ice-handle') && panel.style.touchAction !== 'none')) return
+    drag = {x:event.clientX, y:event.clientY, dy:0, moving:false, trail:[]}
+  }, {signal, passive:true})
+  doc.addEventListener('pointermove', event => {
+    if (!drag || !event.isPrimary) return
+    const dy = event.clientY - drag.y
+    if (!drag.moving) {
+      if (Math.abs(dy) < 6 && Math.abs(event.clientX - drag.x) < 6) return
+      if (Math.abs(dy) < Math.abs(event.clientX - drag.x)) return void (drag = null)
+      drag.moving = true
+      // It may be caught on its way.
+      const at = panel.getBoundingClientRect().top
+      springStop(panel)
+      drag.y += Math.sign(dy) * 6 - (at - panel.getBoundingClientRect().top)
+    }
+    drag.dy = Math.max(0, event.clientY - drag.y)
+    drag.trail = [...drag.trail.slice(-4), [event.timeStamp, drag.dy]]
+    panel.style.translate = `0 ${drag.dy}px`
+  }, {signal, passive:true})
+  const release = () => {
+    if (!drag?.moving) return void (drag = null)
+    const {dy, trail} = drag, [t0, y0] = trail[0], [t1, y1] = trail.at(-1), height = panel.offsetHeight
+    drag = null
+    const speed = t1 > t0 ? (y1 - y0) / (t1 - t0) * 1000 / height : 0, start = {from:1 - dy / height, velocity:-speed}
+    panel.style.translate = ''
+    // The press that ended the drag is not a choice.
+    doc.addEventListener('click', event => { event.preventDefault(); event.stopPropagation() }, {capture:true, once:true, signal:AbortSignal.timeout(80)})
+    if (dy / height + speed * .15 > .4) close({focus:panel.contains(doc.activeElement), start})
+    else springTo(panel, 1, rise, {stiffness:150, damping:22, ...start})
+  }
+  for (const type of ['pointerup', 'pointercancel']) doc.addEventListener(type, release, {signal})
   return api
 }
 
@@ -357,8 +489,8 @@ function restack(list) {
   list.style.setProperty('--ice-front', items[0] ? items[0].offsetHeight + 'px' : 'auto')
   let y = 0
   items.forEach((el, i) => {
-    el.style.setProperty('--i', String(i))
-    el.style.setProperty('--y', y + 'px')
+    el.style.setProperty('--ice-toast-i', String(i))
+    el.style.setProperty('--ice-toast-y', y + 'px')
     el.toggleAttribute('data-front', i === 0)
     el.toggleAttribute('data-deep', i > 2)
     y += el.scrollHeight + el.offsetHeight - el.clientHeight + 8

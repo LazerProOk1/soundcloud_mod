@@ -30,7 +30,7 @@ function track(id){
   return {id,urn:'soundcloud:tracks:'+id,title:id===999?'Append fixture track':'Existing '+id,
     user:owner,duration:123456,artwork_url:cover,access:'playable',publisher_metadata:{artist:'Fixture'}};
 }
-const count=MODE==='empty'?0:205;
+const count=['empty','neverRead'].includes(MODE)?0:205;
 const existing=Array.from({length:count},(_,index)=>track(index+1));
 if(MODE==='alreadyPresent') existing[204]=track(999);
 const playlist={id:8,urn:'soundcloud:playlists:8',user:MODE==='foreign'?{...owner,urn:'soundcloud:users:8'}:owner,
@@ -43,14 +43,15 @@ window.__TAURI_EVENT_PLUGIN_INTERNALS__={unregisterListener(){}};
 window.__TAURI_INTERNALS__={
   metadata:{currentWindow:{label:'main'},currentWebview:{label:'main'}},
   transformCallback:()=>1,unregisterCallback:()=>{},
-  invoke:async(cmd,input)=>{
-    if(cmd==='get_server_ports') return [3081,3080];
+  invoke:async(cmd,input,options)=>{
+    if(cmd==='get_server_ports') return [3081,3080,'k1'];
     if(cmd==='plugin:fs|exists') return false;
     if(cmd==='plugin:window|scale_factor') return 1;
     if(cmd==='plugin:event|listen') return 42;
     if(cmd==='track_list_cached'||cmd==='audio_list_devices') return [];
     if(cmd==='plugin:http|fetch'){
-      const cfg=input.clientConfig,url=new URL(cfg.url),path=decodeURIComponent(url.pathname);
+      const cfg=JSON.parse(decodeURIComponent(options.headers['client-config'])),
+        url=new URL(cfg.url),path=decodeURIComponent(url.pathname);
       const rid=nextRid++,page=Number(url.searchParams.get('page')),limit=Number(url.searchParams.get('limit'));
       let status=200,body={collection:[],page,has_more:false};
       if(path==='/me') body=owner;
@@ -58,7 +59,7 @@ window.__TAURI_INTERNALS__={
       if(path==='/me/playlists') body={collection:[playlist],page,has_more:false};
       if(path==='/playlists/'+playlist.urn){
         if(cfg.method==='PUT'){
-          state.writes.push(JSON.parse(new TextDecoder().decode(Uint8Array.from(cfg.data))).playlist.tracks.map(t=>t.urn));
+          state.writes.push(JSON.parse(new TextDecoder().decode(input)).playlist.tracks.map(t=>t.urn));
           body=playlist;
         }else{
           state.details++;body={...playlist};
@@ -71,6 +72,7 @@ window.__TAURI_INTERNALS__={
         if((MODE==='pageError'&&page===1)||MODE==='firstPageError') status=503;
         if(MODE==='truncated'&&page===0) body.has_more=false;
         if(MODE==='missingFlag') delete body.has_more;
+        if(MODE==='neverRead') body.sync={status:'refreshing',lastCompletedAt:null};
       }
       requests.set(rid,{rid,url:url.href,status,body});
       return rid;
@@ -92,7 +94,7 @@ window.__TAURI_INTERNALS__={
 
 def run(root):
     cases = ["embedded", "paged", "pageError", "firstPageError", "truncated",
-             "missingFlag", "empty", "alreadyPresent", "foreign", "changed"]
+             "missingFlag", "neverRead", "empty", "alreadyPresent", "foreign", "changed"]
     failures = []
     with ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Frontend, directory=root)) as srv, sync_playwright() as pw:
         origin = f"http://127.0.0.1:{srv.server_port}"

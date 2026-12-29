@@ -14,7 +14,7 @@ use crate::audio::types::{
 /// Decoder state copied out of the `player` mutex so the tick loop works without it.
 enum PlayerSnapshot {
     NoPlayer,
-    Empty,
+    Empty { broke: bool },
     Track {
         wall_pos: f64,
         pos_ms: u64,
@@ -59,7 +59,9 @@ pub fn start_tick_emitter(app: &AppHandle) {
                     let guard = state.player.lock().unwrap();
                     match guard.as_ref() {
                         None => PlayerSnapshot::NoPlayer,
-                        Some(player) if player.empty() => PlayerSnapshot::Empty,
+                        Some(player) if player.empty() => PlayerSnapshot::Empty {
+                            broke: player.broke(),
+                        },
                         Some(player) => {
                             let pos = player.get_pos();
                             PlayerSnapshot::Track {
@@ -78,14 +80,14 @@ pub fn start_tick_emitter(app: &AppHandle) {
 
                 match snapshot {
                     PlayerSnapshot::NoPlayer => {}
-                    PlayerSnapshot::Empty => {
+                    PlayerSnapshot::Empty { broke } => {
                         let suppress_ended = super::engine::now_ms()
                             < state.suppress_ended_until_ms.load(Ordering::Relaxed);
                         if !state.device_error.load(Ordering::Relaxed)
                             && !suppress_ended
                             && !state.ended_notified.swap(true, Ordering::Relaxed)
                         {
-                            handle.emit("audio:ended", ()).ok();
+                            handle.emit("audio:ended", broke).ok();
                         }
                     }
                     PlayerSnapshot::Track {

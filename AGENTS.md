@@ -39,6 +39,9 @@ cargo clippy --all-targets
   "Не выпущено".
 - [desktop/tests/README.md](desktop/tests/README.md) — the browser regression suites and how to run them.
 - [docs/macos.md](docs/macos.md) — building and running on macOS.
+- [docs/plan.md](docs/plan.md) and [docs/ideas.md](docs/ideas.md) — the public plan and ideas. Keep them short, without private notes.
+- [docs/research/](docs/research/take-report.md) — code, libraries and APIs of other projects that may be reused, with
+  files and licenses. Check the license again at the source revision before copying.
 - `PLAN.md` and `NOTES.md` (repo root, local only — excluded via `.git/info/exclude`) — personal backlog and working
   notes, if present. Never commit them: shared work is tracked in GitHub issues and pull requests.
 
@@ -48,13 +51,13 @@ cargo clippy --all-targets
 - `desktop/src/components/` — the UI (`layout/`, `ui/`, `music/soundwave/`, `track/`, `playlist/`, `search/`, `user/`, `artist/`, `album/`).
 - `desktop/src/lib/` — Audio bridge (`audio.ts`), disk/offline cache (`cache.ts`, `offline-index.ts`), streaming (`streaming.ts`), backgrounds (`wallpapers.ts`, `scene-looks.ts`), JSON backup (`backup.ts`), aura helpers (`aura.ts`, `color.ts`), React Query hooks (`hooks.ts`).
 - `desktop/src/stores/` — Zustand stores (`auth.ts`, `player.ts`, `settings.ts`, `app-status.ts`).
-- `desktop/src-tauri/src/` — Native Rust engine: `audio/` (`rodio`, Symphonia/Opus, 10-band EQ, ReplayGain, FFT), `track_cache/` (LRU + protected likes + HLS/progressive downloader), `network/` (image cache), `discord/` (rich presence), `app/` (diagnostics, native lifecycle) and `import/`.
+- `desktop/src-tauri/src/` — Native Rust engine: `audio/` (`rodio`, Symphonia/Opus, 10-band EQ, ReplayGain, FFT), `track_cache/` (LRU + protected likes + HLS/progressive downloader), `voice/` (GigaAM through ONNX Runtime in a separate process: where the words of a text are sung), `network/` (image cache), `discord/` (rich presence), `app/` (diagnostics, native lifecycle) and `import/`.
 - `.github/workflows/ci.yml` — pull-request/manual checks and desktop packaging tests. `.github/workflows/release.yml`, `.github/flatpak/` and `desktop/src-tauri/tauri.conf.json` own release packaging. A frontend bundle alone is not a desktop installer.
 
 ## Coding Conventions
 
 - **Design system:** One canvas behind the whole window paints the light of a cover: the playing one, or the one whose page is open (`lib/scene.ts`, `lib/scene-gl.ts`, colours from `lib/cover-light.ts` as `--cover-ink`, `--cover-deep`, `--cover-light`, `--cover-glow`, `--cover-side`). No frames around page areas; the player is a floating glass panel. Main buttons are white; the accent colour is only for likes, progress, the current track and active icons. Text is not dimmer than `text-white/55`, labels are not in capitals. Support the `.no-glass` fallback and `prefers-reduced-motion`.
-- **Vendored kit:** `desktop/src/ice/` is an unchanged copy of `led-ui`; never edit files there, wrap them in `components/ui/` (`IceIcon`, `Button`, `HoldButton`, `RollingNumber`, `useBurst`, `useHighlight`). Icons the kit lacks are in `lib/ice-extra.ts`.
+- **Vendored kit:** `desktop/src/ice/` is an unchanged copy of `led-ui`; never edit files there, wrap them in `components/ui/` (`IceIcon`, `Button`, `HoldButton`, `RollingNumber`, `useBurst`, `useHighlight`). Icons the kit lacks are added in `lib/ice-extra.ts` (`addIcons`). Update the copy from `desktop/` with `npx github:LazerProOk1/led-ui update`; the skill folders it also writes there stay out of the repository.
 - **i18n:** Every user-visible string belongs in both `desktop/src/i18n/locales/en.json` and `ru.json`; never hardcode UI copy.
 - **Formatting:** Biome enforces single quotes, trailing commas, semicolons, 2-space indent, and `lineWidth: 100` in `desktop/src/`.
 - **Comments in English.** Code comments and doc-comments are English only. When you edit a file that still has
@@ -107,8 +110,9 @@ second copy of an existing helper is the most common mistake here. Known buildin
   changes), tag `main`, then fast-forward `dev`.
 - `gh-pages` is the website. It shares no files with the app; never merge it anywhere.
 - Never force-push `main` or `dev`. An abandoned experiment becomes an `archive/<name>` tag before its branch is deleted.
-- Verify upstream licenses at the source revision before reusing code or assets. If permission is absent,
-  compare public behavior and implement independently; do not copy source, art or branding.
+- The app is GPL-3.0-or-later. Code under MIT, BSD, ISC, Apache-2.0, MPL-2.0 or GPL-3.0 may be reused: check the license
+  at the source revision, keep its copyright notice and add the source to `NOTICE.md`. GPL-2.0-only code and code
+  without a license may not: compare public behavior and implement independently. Do not copy art or branding.
 
 ## Commits
 

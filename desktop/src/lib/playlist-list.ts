@@ -6,7 +6,8 @@ export interface Place {
   track: Track;
 }
 
-const numbered = (urns: readonly string[]): string[] => {
+/** An id for each place of a list: the URN and the number of the copy. */
+export const numbered = (urns: readonly string[]): string[] => {
   const seen = new Map<string, number>();
   return urns.map((urn) => {
     const n = seen.get(urn) ?? 0;

@@ -1,4 +1,5 @@
 import { placeThrough, type Relation, relate } from './lyrics-agree.ts';
+import { titleKey } from './same-song.ts';
 
 /** Synced before plain, then closest in length; null when nothing is within `maxDiff`. */
 export function pickByDuration<T extends { duration: number; syncedLyrics: string | null }>(
@@ -24,18 +25,47 @@ export function sameTimes(a: { time: number }[], b: { time: number }[]): boolean
   return a.length > 0 && a.length === b.length && near(0) && near(a.length - 1);
 }
 
+/** Nobody holds every word for so long: a few lines were spread over the whole song. */
+const SPREAD_SECS = 1.2;
+
+function isSpread(lines: { words?: { start: number; end?: number }[] }[]): boolean {
+  const lasts = lines
+    .flatMap(({ words = [] }) => words.map(({ start, end = start }) => end - start))
+    .sort((a, b) => a - b);
+  return lasts[lasts.length >> 1] > SPREAD_SECS;
+}
+
+/** Letters in a second that no rapper says: twenty long lines were put within four seconds. */
+const CRAMMED = 45;
+
+function isCrammed(lines: { time: number; text?: string }[]): boolean {
+  const rates = lines
+    .filter(({ text }) => text?.trim())
+    .flatMap(({ time, text = '' }, i, sung) => {
+      const letters = text.match(/\p{L}/gu)?.length ?? 0;
+      // Two short shouts may well stand at one time.
+      return sung[i + 1] && letters > 8 ? [letters / (sung[i + 1].time - time || 0.01)] : [];
+    });
+  return rates.filter((rate) => rate > CRAMMED).length > rates.length / 2;
+}
+
 /**
  * The lines when their times say something, otherwise null: a server that has no times for a song
  * puts every line at the very beginning.
  */
-export const timedLines = <T extends { time: number }>(
+export const timedLines = <
+  T extends { time: number; text?: string; words?: { start: number; end?: number }[] },
+>(
   lines: T[] | null | undefined,
 ): T[] | null =>
-  lines?.length && (lines.length === 1 || lines[lines.length - 1].time > lines[0].time)
+  lines?.length &&
+  (lines.length === 1 || lines[lines.length - 1].time > lines[0].time) &&
+  !isSpread(lines) &&
+  !isCrammed(lines)
     ? lines
     : null;
 
-interface Timed {
+export interface Timed {
   plain: string | null;
   synced: { time: number; text: string; words?: unknown[] }[] | null;
 }
@@ -91,43 +121,6 @@ export function placedAfter({ text: known, place }: Placed, text: Timed): Place 
   const by = relate(text.synced ?? [], known.synced ?? []);
   return by && { ...place, ...placeThrough(by, place) };
 }
-
-/** Two people time one line this differently, and nobody sees a difference this small. */
-const SEEN_SECS = 0.5;
-/** Two untimed texts with this many words in common differ in a comma. */
-const SAME_WORDS = 0.9;
-
-/**
- * Whether a text would look on the screen like one that was already shown there: the same words, no
- * richer than those, and every line at the same moment.
- */
-export function looksLike(shown: Placed, next: Placed): boolean {
-  if (richness(next.text) > richness(shown.text)) return false;
-  const [mine, other] = [shown.text.synced ?? [], next.text.synced ?? []];
-  if (!other.length)
-    return mine.length
-      ? sameWords(shown.text, next.text)
-      : alike(shown.text, next.text) > SAME_WORDS;
-  const by = relate(other, mine);
-  if (!by) return false;
-  const own = { pace: 1, shift: 0 };
-  const [as, at] = [placeThrough(by, shown.place ?? own), next.place ?? own];
-  return [other[0], other[other.length - 1]].every(
-    ({ time }) => Math.abs(time * (as.pace - at.pace) + as.shift - at.shift) < SEEN_SECS,
-  );
-}
-
-/** A text of a song that only has the same name may agree with the voice by chance. */
-export type Offered<T extends Timed = Timed> = Placed<T> & { own: boolean };
-
-const worth = (text: Offered) => trusted(text) + Number(text.own);
-
-/** The order texts are offered in: what the voice agrees with, then the richer one. */
-export const bestFirst = (a: Offered, b: Offered): number =>
-  worth(b) - worth(a) ||
-  Number(b.own) - Number(a.own) ||
-  richness(b.text) - richness(a.text) ||
-  (b.place?.score ?? 0) - (a.place?.score ?? 0);
 
 /** A line pressed at the moment it was sung: its own time in the text and the time it was heard at. */
 export type Tap = [line: number, heard: number];
@@ -199,10 +192,13 @@ export function sameWords(a: Timed, b: Timed): boolean {
   return common > 0 && common >= Math.min(mine.size, other.size) * 0.4;
 }
 
-/** How much of the longer text the other one has. */
-function alike(a: Timed, b: Timed): number {
+/** Two copies of a text with this many words in common differ in a comma. */
+const SAME_TEXT = 0.9;
+
+/** Whether two texts are one: a version with other verses is another text of the same song. */
+export function sameText(a: Timed, b: Timed): boolean {
   const { mine, other, common } = sharedWords(a, b);
-  return common / Math.max(mine.size, other.size, 1);
+  return common > Math.max(mine.size, other.size) * SAME_TEXT;
 }
 
 /** A search that found no better text is repeated after this long. */
@@ -210,18 +206,81 @@ const LOOK_AGAIN_MS = 3 * 24 * 60 * 60 * 1000;
 /**
  * Texts of an earlier search are looked at once more: the first took other songs with a similar
  * title, the second gave up on the time of the words when the server was slow, the third took
- * another artist's song of the same name and length.
+ * another artist's song of the same name and length, the fourth gave words to songs without any.
  */
-export const SEARCH = 4;
+export const SEARCH = 5;
 
 /** Whether a stored text is worth another search. One the listener chose or aligned stays. */
 export function canImprove(
-  text: Timed & { chosen?: boolean; askedAt?: number; search?: number },
+  text: Timed & {
+    chosen?: boolean;
+    askedAt?: number;
+    search?: number;
+    wordless?: boolean;
+    voice?: object;
+  },
   now = Date.now(),
 ): boolean {
-  if (text.chosen) return false;
+  // Where no voice was heard, no server knows better.
+  if (text.chosen || (text.wordless && text.voice)) return false;
   if (text.search !== SEARCH) return true;
   return richness(text) < 3 && now - (text.askedAt ?? 0) > LOOK_AGAIN_MS;
+}
+
+/**
+ * Genius puts a description of the song before its words and cuts it short with "Read More". The
+ * server that times such a text by the voice takes the description for the first line.
+ */
+const PREFACE = /^[\s\S]{0,1500}?(?:…|\.{3})\s*Read More\s*/;
+/** A section title without the name of a singer. */
+const BARE_TITLE = /^\[[^\]:]*\]$/;
+
+/** The text without the description; null when there was nothing else in it. */
+export function withoutPreface<T extends Timed>(text: T): T | null {
+  const plain = text.plain?.replace(PREFACE, '') ?? null;
+  const at = text.synced?.slice(0, 10).findIndex((line) => PREFACE.test(line.text)) ?? -1;
+  let synced = text.synced;
+  if (synced && at >= 0) {
+    const { time, text: words } = synced[at];
+    const rest = words.replace(PREFACE, '').trim();
+    synced = synced.slice(at + 1);
+    if (rest && !BARE_TITLE.test(rest)) synced.unshift({ time, text: rest });
+  }
+  if (plain === text.plain && synced === text.synced) return text;
+  if (!synced?.length && !plainVerses(plain ?? '')) return null;
+  return { ...text, plain, synced: synced?.length ? synced : null };
+}
+
+/** "Lyrics by: X", "作词 : X". */
+const ROLE =
+  /^((lyrics|music|composed|written|produced|arranged|mixed|mastered)\s+by|[作编]?[词曲]|制作人)\s*[:：]/i;
+/** "Lyrics by Ava": the one who typed the words in. */
+const TYPED = /^(Lyrics|Synced|Subtitles) by \p{Lu}\S*( \p{Lu}\S*)?$/u;
+
+/** "Max Martin/Savan Kotecha/Peter Svensson": those who wrote the song. */
+function areNames(line: string): boolean {
+  const names = line.split('/');
+  return (
+    names.length > 1 &&
+    names.every((name) => /^\p{Lu}.*\S$/u.test(name)) &&
+    (names.length > 2 || names.every((name) => name.includes(' ')))
+  );
+}
+
+/**
+ * The lines without what some servers put before the first of them: "Title - Artist" and the names
+ * of the authors, with times as if they were sung.
+ */
+export function withoutCredits<T extends { text: string }>(lines: T[], title: string): T[] {
+  const isTitle = (line: string) =>
+    line.split(/\s[-–—]\s/).some((part, _, { length }) => {
+      return length === 2 && titleKey(part) === titleKey(title);
+    });
+  const isCredit = (line: string) =>
+    ROLE.test(line) || TYPED.test(line) || areNames(line) || isTitle(line);
+  const first = lines.findIndex(({ text }) => text.trim() && !isCredit(text.trim()));
+  // An empty line at the top is a break in the song, not a credit.
+  return lines.slice(0, first).some(({ text }) => text.trim()) ? lines.slice(first) : lines;
 }
 
 /** An untimed text without the section titles and the advertising that Genius leaves in it. */

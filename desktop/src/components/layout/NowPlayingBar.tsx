@@ -15,12 +15,13 @@ import {
   subscribe,
 } from '../../lib/audio';
 import { toggleDislike, useDislikeStatus } from '../../lib/dislikes';
-import { art, formatTime } from '../../lib/formatters';
+import { formatTime } from '../../lib/formatters';
 import { invalidateAllLikesCache, useCurrentTrackHydration } from '../../lib/hooks';
 import { Heart, MicVocal, Moon, Pencil, slidersHorizontal16, ThumbsDown, X } from '../../lib/icons';
 import { setTrackDisliked } from '../../lib/like-toggle';
 import { optimisticToggleLike, setLikedUrn, useLiked } from '../../lib/likes';
 import { getSleepTimerRemaining, useSleepTimer } from '../../lib/sleep-timer';
+import { useTrackCover } from '../../lib/track-cover';
 import { getArtistDisplay, useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
 import { useWheelSeek } from '../../lib/useWheelSeek';
 import { useCachedUrnsStore } from '../../stores/cached-urns';
@@ -47,6 +48,7 @@ import { Sleeve } from '../ui/Sleeve';
 import { useBurst } from '../ui/useBurst';
 import { useLeaving } from '../ui/useLeaving';
 import { NowPlayingPanelButton } from './NowPlayingPanel';
+import { FloatingPanel, PanelCrash } from './PanelGuard';
 
 /* ── Download Progress Panel ────────────────────────────────── */
 
@@ -1038,7 +1040,7 @@ const TrackInfo = React.memo(({ onArtworkClick }: { onArtworkClick?: () => void 
   const navigate = useNavigate();
   const { t } = useTranslation();
   const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const artworkSmall = art(currentTrack?.artwork_url, 't200x200');
+  const artworkSmall = useTrackCover(currentTrack, 't200x200');
 
   if (!currentTrack) {
     return (
@@ -1208,6 +1210,22 @@ const TrackInfoBody = React.memo(function TrackInfoBody({
 
 /* ── NowPlayingBar ───────────────────────────────────────────── */
 
+/** The bar broke: the song can still be stopped, and left if it is the one that broke the bar. */
+export function NowPlayingBarCrash({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div data-ui="player-bar" className="z-[50]">
+      <div className="flex h-[84px] items-center gap-6 px-5">
+        <div className="flex items-center gap-1">
+          <PrevBtn />
+          <PlayPauseBtn />
+          <NextBtn />
+        </div>
+        <PanelCrash name="player bar" onRetry={onRetry} />
+      </div>
+    </div>
+  );
+}
+
 export const NowPlayingBar = React.memo(
   ({ onQueueToggle, queueOpen }: { onQueueToggle: () => void; queueOpen: boolean }) => {
     // Hydrate currentTrack if it lacks publisher_metadata.artist (e.g. from SoundWave / playlists)
@@ -1256,7 +1274,9 @@ export const NowPlayingBar = React.memo(
             </div>
           </div>
         </div>
-        <FullscreenPlayer open={fsOpen} onClose={closeFs} />
+        <FloatingPanel name="full screen" open={fsOpen} onClose={closeFs}>
+          <FullscreenPlayer open={fsOpen} onClose={closeFs} />
+        </FloatingPanel>
       </>
     );
   },

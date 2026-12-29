@@ -1,7 +1,7 @@
 import { bindControls } from './animate.js'
 import { mountMagicCards, hoverLabel } from './magic.js'
 import { mountDock } from './dock.js'
-import { parseHex, themeTokens, darkPage, applyTokens, styles } from './theme.js'
+import { parseHex, toHex, themeTokens, darkPage, applyTokens, tokenName, styles } from './theme.js'
 import { mountPresets } from './presets.js'
 import { mountHold } from './button.js'
 import { mountParts } from './parts.js'
@@ -15,24 +15,31 @@ import { mountDate } from './calendar.js'
 import { mountPages } from './pager.js'
 import { mountCode } from './code.js'
 import { mountGrip } from './grip.js'
+import { mountCover } from './cover.js'
 import { springEase } from './spring.js'
 import { setSurface, mountRefraction, mountGlare } from './surface.js'
 
 export { controlMotion } from './animate.js'
 export { dockMotion, mountDock } from './dock.js'
 export { hoverLabel } from './magic.js'
-export { themeTokens, darkPage, styles } from './theme.js'
+export { themeTokens, darkPage, pictureColors, styles, applyTokens, parseHex, toHex } from './theme.js'
 export { mountHighlight, highlightMotion } from './highlight.js'
 export { transitionTheme } from './transition.js'
 export { mountSpectrum } from './spectrum.js'
 export { easing, presets, enter, exit, motionAllowed, mountPopover, toast, mountTabs, mountDisclosure, reveal, countTo, ticker, mountPresets } from './presets.js'
 export { busy, mountHold } from './button.js'
-export { setRange, openDialog, mountPalette, moveList } from './parts.js'
-export { tableOf } from './data.js'
-export { setChart } from './chart.js'
-export { setDate } from './calendar.js'
-export { icon, icons, flows, playIcon, restIcon, swapIcon } from './icons.js'
-export { burst, rollTo, togglePanel, easeHeight, mountMagnetic, setCopy, liveMotion } from './live.js'
+export { setRange, openDialog, mountPalette, moveList, mountParts } from './parts.js'
+export { tableOf, mountData } from './data.js'
+export { setChart, mountCharts } from './chart.js'
+export { mountSheets } from './sheet.js'
+export { mountSelect } from './select.js'
+export { setDate, mountDate } from './calendar.js'
+export { mountPages } from './pager.js'
+export { mountCode } from './code.js'
+export { mountGrip } from './grip.js'
+export { coverColors, mountCover } from './cover.js'
+export { icon, icons, addIcons, mountIcons, flows, playIcon, restIcon, swapIcon } from './icons.js'
+export { burst, rollTo, togglePanel, easeHeight, mountMagnetic, setCopy, liveMotion, mountLive } from './live.js'
 export { springTo, springStop, springEase, follow } from './spring.js'
 export { surfaces, setSurface, mountRefraction, refractionSupported, mountGlare, glareTargets } from './surface.js'
 
@@ -48,37 +55,72 @@ const peers = button => [...button.closest('[role=radiogroup]').querySelectorAll
 /** The style nearest to an element: its own attribute or an ancestor's. */
 const styleOf = root => root.closest('[data-ice-style]')?.dataset.iceStyle === 'strict' ? 'strict' : 'soft'
 
-/** The sign in a [data-ice-theme-toggle] button shows where a press leads. */
+/** The sign in a [data-ice-theme-toggle] button shows where a press leads: it switches the page, also from a part with a theme of its own. */
 function signs(root) {
   for (const sign of /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('[data-ice-theme-toggle] [data-ice-icon]'))) {
-    const name = /** @type {HTMLElement} */ (sign.closest('[data-tone]'))?.dataset.tone === 'dark' ? 'sun' : 'moon'
+    const name = /** @type {HTMLElement} */ (sign.closest('.ice-ui, [data-tone]:not([data-ice-theme], .ice-popover)') ?? root).dataset.tone === 'dark' ? 'sun' : 'moon'
     if (sign.dataset.iceIcon !== name) sign.dataset.iceIcon = name
   }
 }
 
-/** @typedef {{theme?:'light'|'dark'|'system', panel?:string, accent?:string, light?:string, dark?:string}} Colors */
+/** @typedef {{theme?:'light'|'dark'|'system', panel?:string, accent?:string, light?:string, dark?:string, pane?:string, lightPane?:string, darkPane?:string}} Colors */
 /** What each root was asked to show, to follow the system later. @type {WeakMap<HTMLElement, Colors>} */
 const chosen = new WeakMap()
 const darkSystem = view => view.matchMedia('(prefers-color-scheme: dark)')
 /**
  * Colors of a page from its own color and one accent. `theme` takes the page color from `light` or `dark`;
  * with 'system' a mounted root also follows the system later. Without `dark` it is made from the accent. `panel` sets the page color itself.
+ * `lightPane`, `darkPane` and `pane` do the same for cards, menus and windows, which otherwise get their color from the page.
  * @param {HTMLElement} root @param {Colors} colors
  */
 export function setTheme(root, colors = {}) {
-  // 'ink' is the colour of the text. The strict style has no accent of its own, so this is what it starts with.
-  const {accent = styleOf(root) === 'strict' ? 'ink' : '#3366E6'} = colors
-  const {theme = 'light', light = '#FFFFFF', dark = darkPage(accent)} = colors
-  if (!['light', 'dark', 'system'].includes(theme)) throw new RangeError('Theme must be light, dark or system.')
-  const {panel = theme === 'dark' || (theme === 'system' && darkSystem(root.ownerDocument.defaultView).matches) ? dark : light} = colors
-  const bg = parseHex(panel)
-  const primary = accent === 'ink' ? bg && themeTokens(bg, bg).ink : parseHex(accent)
-  if (!bg || !primary) throw new TypeError('Use a 3 or 6 digit HEX color for panel and accent, or ink for the accent.')
-  const tokens = themeTokens(bg, primary, styleOf(root))
-  applyTokens(root, tokens)
+  const tokens = dress(root, colors)
   signs(root)
+  dressParts(root)
+  return tokens
+}
+
+function dress(root, colors) {
+  // 'ink' is the colour of the text. The strict style has no accent of its own, so this is what it starts with.
+  const {accent = styleOf(root) === 'strict' ? 'ink' : '#3366E6', theme = 'light', light = '#FFFFFF'} = colors
+  if (!['light', 'dark', 'system'].includes(theme)) throw new RangeError('Theme must be light, dark or system.')
+  const read = (name, value) => {
+    const hex = toHex(value, root)
+    if (!hex) throw new TypeError(`${name} is not a color: ${value}. Any color of CSS will do${name === 'accent' ? ', or ink' : ''}.`)
+    return hex
+  }
+  const night = theme === 'dark' || (theme === 'system' && darkSystem(root.ownerDocument.defaultView).matches)
+  const main = accent === 'ink' ? 'ink' : read('accent', accent)
+  const {panel = night ? colors.dark ?? darkPage(main) : light, pane = night ? colors.darkPane : colors.lightPane} = colors
+  const bg = read('panel', panel), card = pane === undefined ? undefined : read('pane', pane)
+  const tokens = themeTokens(bg, main === 'ink' ? themeTokens(bg, bg, 'soft', card).ink : main, styleOf(root), card)
+  applyTokens(root, tokens)
   chosen.set(root, colors)
   return tokens
+}
+
+/** Parts of a page with a theme of their own, and the names of the tokens they got. @type {WeakMap<HTMLElement, string[]>} */
+const parted = new WeakMap()
+/** data-ice-theme on an element of the page. What such a part does not say, it takes from around it, so it follows the accent of the page. */
+function dressParts(root) {
+  const around = chosen.get(root) ?? {}
+  for (const el of /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('[data-ice-theme]:not(.ice-ui)'))) {
+    // A part inside a part is dressed by that one, and an app mounted inside the page by itself.
+    const outer = el.parentElement?.closest('[data-ice-theme], .ice-ui')
+    if (outer && outer !== root && root.contains(outer)) continue
+    const {iceTheme, iceLight = around.light, iceDark = around.dark, iceAccent = around.accent, iceLightPane = around.lightPane, iceDarkPane = around.darkPane} = el.dataset
+    try { parted.set(el, Object.keys(dress(el, {theme:/** @type {any} */ (iceTheme), light:iceLight, dark:iceDark, accent:iceAccent, lightPane:iceLightPane, darkPane:iceDarkPane}))) }
+    // A slip in one part must not leave the whole page undressed.
+    catch (error) { console.warn('Ice: ' + /** @type {Error} */ (error).message, el); continue }
+    dressParts(el)
+  }
+}
+function undress(el) {
+  for (const name of parted.get(el) ?? []) el.style.removeProperty(tokenName(el, name))
+  el.style.removeProperty('color-scheme')
+  delete el.dataset.tone
+  parted.delete(el)
+  chosen.delete(el)
 }
 
 /**
@@ -92,8 +134,8 @@ export function setStyle(root, style) {
   for (const node of [root, .../** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('[data-tone]'))]) {
     const own = chosen.get(node)
     if (own && (!own.accent || own.accent === 'ink')) { setTheme(node, own); continue }
-    const panel = parseHex(node.style.getPropertyValue('--panel')), accent = parseHex(node.style.getPropertyValue('--accent'))
-    if (panel && accent) applyTokens(node, themeTokens(panel, accent, styleOf(node)))
+    const [panel, accent, pane] = ['panel', 'accent', 'ice-pane-bg'].map(name => parseHex(node.style.getPropertyValue(tokenName(node, name))))
+    if (panel && accent) applyTokens(node, themeTokens(panel, accent, styleOf(node), pane ?? undefined))
   }
 }
 
@@ -180,77 +222,100 @@ function handleArrow(event) {
   next?.click()
 }
 
-/** @typedef {Colors & {rate?:number, enabled?:boolean, controlled?:boolean, style?:'soft'|'strict', surface?:string, watch?:boolean}} IceOptions */
+/** What mountIce() can bring to life: `controls` are the switches, ticks, radios and .ice-hover, every other word is the mount function of that name. */
+export const iceParts = /** @type {const} */ (['controls', 'icons', 'live', 'presets', 'parts', 'data', 'charts', 'sheets', 'magic', 'glare', 'refraction', 'dock', 'hold', 'select', 'date', 'pages', 'code', 'grip', 'cover'])
+/** They draw signs of their own, which are nothing without the icons. */
+const signed = ['data', 'sheets', 'date', 'pages']
+
+/** @typedef {Colors & {rate?:number, enabled?:boolean, controlled?:boolean, style?:'soft'|'strict', surface?:string, watch?:boolean, glare?:string, prefix?:boolean, parts?:readonly (typeof iceParts[number])[]}} IceOptions */
 /** Mount once. With watch:true markup added later (lists, routes, framework re-renders) is picked up by itself;
  * otherwise mount after rendering. In controlled mode the host owns ARIA state and color tokens.
+ * `parts` leaves the rest of the markup alone, for a framework that draws its own switches or tabs. `prefix` writes the colors only as --ice-*.
  * @param {HTMLElement} root @param {IceOptions} options */
 export function mountIce(root, options = {}) {
   if (!root?.ownerDocument) throw new TypeError('Pass an element to mountIce().')
   const {rate = 1, enabled = true, controlled = false, watch = false} = options
   if (!Number.isFinite(rate) || rate <= 0) throw new RangeError('Rate must be a positive number.')
+  const {parts:wanted} = options, wrong = wanted?.find(name => !iceParts.includes(name))
+  if (wrong !== undefined) throw new RangeError(`There is no part ${wrong}. Parts are: ${iceParts.join(', ')}.`)
+  /** @param {typeof iceParts[number]} name */
+  const has = name => !wanted || wanted.includes(name) || (name === 'icons' && wanted.some(one => signed.includes(one)))
+  if (options.prefix) root.setAttribute('data-ice-prefix', '')
   if (options.style) setStyle(root, options.style)
+  root.classList.add('ice-ui')
   if (!controlled) setTheme(root, options)
   if (options.surface) setSurface(root, options.surface)
-  root.classList.add('ice-ui')
   root.classList.toggle('still', !enabled)
-  root.style.setProperty('--time', motion.duration / rate + 'ms')
-  root.style.setProperty('--curve', motion.easing)
-  prepare(root)
-  const icons = mountIcons(root), live = mountLive(root), presets = mountPresets(root), parts = mountParts(root), data = mountData(root), charts = mountCharts(root), sheets = mountSheets(root)
+  root.style.setProperty(tokenName(root, 'time'), motion.duration / rate + 'ms')
+  root.style.setProperty(tokenName(root, 'curve'), motion.easing)
+  const controls = has('controls')
+  if (controls) prepare(root)
+  const icons = has('icons') && mountIcons(root)
+  /** What looks through the page again when something came or went. */
+  const groups = [icons, has('live') && mountLive(root), has('presets') && mountPresets(root), has('parts') && mountParts(root), has('data') && mountData(root), has('charts') && mountCharts(root), has('sheets') && mountSheets(root)].filter(group => !!group)
   root.style.setProperty('--ice-dialog-spring', springEase({stiffness:150, damping:25}).easing)
   root.style.setProperty('--ice-lift-spring', springEase({stiffness:300, damping:26}).easing)
-  const release = [bindControls(root), mountMagicCards(root), icons, live, presets, parts, data, charts, sheets, mountGlare(root, options.glare)]
+  const release = [controls && bindControls(root), has('magic') && mountMagicCards(root), ...groups, has('glare') && mountGlare(root, options.glare)].filter(dispose => !!dispose)
   /** One list per kind: an element may be a Dock and refract the light. @type {Map<string, Map<Element, () => void>>} */
   const kinds = new Map()
-  const add = (selector, mount) => {
+  /** @param {typeof iceParts[number]} name @param {string} selector @param {(el:HTMLElement) => () => void} mount */
+  const add = (name, selector, mount) => {
+    if (!has(name)) return
     if (!kinds.has(selector)) kinds.set(selector, new Map())
     const mounted = /** @type {Map<Element, () => void>} */ (kinds.get(selector))
     for (const [el, dispose] of mounted) if (!root.contains(el)) { dispose(); mounted.delete(el) }
     for (const el of root.querySelectorAll(selector)) if (!mounted.has(el)) mounted.set(el, mount(/** @type {HTMLElement} */ (el)))
   }
   function scan() {
-    add('[data-ice-refract]', el => mountRefraction(el))
-    add('.ice-dock', el => mountDock(el, {tips:true}))
-    add('[data-ice-hold]', el => mountHold(el).destroy)
-    add('.ice-field select:not([data-ice-native]), select[data-ice-search]', el => mountSelect(/** @type {any} */ (el)).destroy)
-    add('[data-ice-date]', el => mountDate(el).destroy)
-    add('[data-ice-pages]', el => mountPages(el).destroy)
-    add('input[data-ice-code]', el => mountCode(/** @type {any} */ (el)).destroy)
-    add('.ice-grip', el => mountGrip(el).destroy)
+    add('refraction', '[data-ice-refract]', el => mountRefraction(el))
+    add('dock', '.ice-dock', el => mountDock(el, {tips:true}))
+    add('hold', '[data-ice-hold]', el => mountHold(el).destroy)
+    add('select', '.ice-field select:not([data-ice-native]), select[data-ice-search]', el => mountSelect(/** @type {any} */ (el)).destroy)
+    add('date', '[data-ice-date]', el => mountDate(el).destroy)
+    add('pages', '[data-ice-pages]', el => mountPages(el).destroy)
+    add('code', 'input[data-ice-code]', el => mountCode(/** @type {any} */ (el)).destroy)
+    add('grip', '.ice-grip', el => mountGrip(el).destroy)
+    add('cover', '[data-ice-cover]', mountCover)
   }
   scan()
   // The parts above bring icons of their own.
-  icons.scan()
+  if (icons) icons.scan()
   release.push(() => kinds.forEach(mounted => mounted.forEach(dispose => dispose())))
   if (watch) {
     const observer = new MutationObserver(records => {
       if (!records.some(record => [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === 1))) return
-      prepare(root)
+      if (controls) prepare(root)
       signs(root)
-      icons.scan()
-      live.scan()
-      presets.scan()
-      parts.scan()
-      data.scan()
-      charts.scan()
-      sheets.scan()
+      if (!controlled && root.querySelector('[data-ice-theme]:not(.ice-ui, [data-tone])')) dressParts(root)
+      for (const group of groups) group.scan()
       scan()
     })
     observer.observe(root, {childList:true, subtree:true})
     release.push(() => observer.disconnect())
   }
-  if (!controlled) {
+  if (controls && !controlled) {
     root.addEventListener('click', handleClick)
     root.addEventListener('keydown', handleArrow)
     root.addEventListener('reset', handleReset)
+  }
+  if (!controlled) {
     const system = darkSystem(root.ownerDocument.defaultView), change = () => {
       const colors = chosen.get(root)
       if (colors?.theme === 'system' && !colors.panel) setTheme(root, colors)
+      else dressParts(root)
     }
+    // The root itself belongs to whoever mounted it.
+    const themes = new MutationObserver(records => {
+      const parts = records.map(record => /** @type {HTMLElement} */ (record.target)).filter(el => el !== root)
+      for (const el of parts) if (parted.has(el) && !el.hasAttribute('data-ice-theme')) undress(el)
+      if (parts.length) dressParts(root)
+    })
+    themes.observe(root, {subtree:true, attributes:true, attributeFilter:['data-ice-theme', 'data-ice-light', 'data-ice-dark', 'data-ice-accent', 'data-ice-light-pane', 'data-ice-dark-pane']})
+    release.push(() => themes.disconnect())
     system.addEventListener('change', change)
     release.push(() => system.removeEventListener('change', change))
   }
-  root.addEventListener('formdata', handleFormData)
+  if (controls) root.addEventListener('formdata', handleFormData)
   return () => {
     root.removeEventListener('click', handleClick)
     root.removeEventListener('keydown', handleArrow)

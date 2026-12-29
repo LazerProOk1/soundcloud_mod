@@ -69,7 +69,7 @@ async function bootstrap() {
   // on optional window zoom before the user can see the shell. Auth and settings
   // must really be hydrated; proceeding with empty defaults could overwrite local data.
   const [ports] = await Promise.all([
-    startupStep('native services', invoke<[number, number]>('get_server_ports')),
+    startupStep('native services', invoke<[number, number, string]>('get_server_ports')),
     waitForHydration(useAuthStore.persist, 'saved session'),
     waitForHydration(useSettingsStore.persist, 'saved settings'),
     // Install capture listeners before any first-frame <img> can fail.

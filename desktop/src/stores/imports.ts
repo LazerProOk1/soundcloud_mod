@@ -27,6 +27,8 @@ export interface ImportJob {
   playlistUrn?: string | null;
   /** Overflow playlists "Title (2)", "Title (3)"… (SoundCloud holds 500 tracks per playlist). */
   extraPlaylistUrns?: string[];
+  /** Tracks this import has put into them: one that is gone since was removed by the listener. */
+  savedUrns?: string[];
 }
 
 interface ImportsState {
@@ -106,18 +108,29 @@ export const useImportsStore = create<ImportsState>()(
     {
       name: 'sc-imports',
       storage: createJSONStorage(() => tauriStorage),
-      version: 1,
-      // v0 rows had no key: number them in order.
+      version: 2,
       migrate: (state, version) => {
         const st = state as { jobs: ImportJob[] };
+        // v0 rows had no key: number them in order.
         if (version < 1) {
           st.jobs = st.jobs.map((j) => ({ ...j, rows: j.rows.map((r, key) => ({ ...r, key })) }));
+        }
+        // v1 did not write down what was saved. A finished import has saved all it found.
+        if (version < 2) {
+          st.jobs = st.jobs.map((j) =>
+            j.status === 'done' && j.playlistUrn ? { ...j, savedUrns: foundUrns(j) } : j,
+          );
         }
         return st as ImportsState;
       },
     },
   ),
 );
+
+/** The tracks found for an import, each once. */
+export function foundUrns(job: ImportJob): string[] {
+  return [...new Set(job.rows.flatMap((r) => (r.track ? [r.track.urn] : [])))];
+}
 
 export function importCounts(job: ImportJob) {
   let found = 0;

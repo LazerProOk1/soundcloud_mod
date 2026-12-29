@@ -23,6 +23,7 @@ import { setTrackDisliked } from '../../lib/like-toggle';
 import type { LyricsVideo } from '../../lib/local-lyrics-video';
 import { plainVerses } from '../../lib/lyrics-pick';
 import { isMac } from '../../lib/platform';
+import { useTrackCover } from '../../lib/track-cover';
 import { useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
 import {
   clampLyricsSplit,
@@ -45,9 +46,11 @@ import {
   VolumeSlider,
 } from '../layout/NowPlayingBar';
 import { Button } from '../ui/Button';
+import { CopyIconAction } from '../ui/CopyIconAction';
 import { IceIcon } from '../ui/IceIcon';
 import { Segmented } from '../ui/Segmented';
 import { Sleeve } from '../ui/Sleeve';
+import { useGlide } from '../ui/useGlide';
 import { useLeaving } from '../ui/useLeaving';
 import { AddToPlaylistDialog } from './AddToPlaylistDialog';
 import { LikeButton } from './LikeButton';
@@ -56,6 +59,7 @@ import { CoverFlow } from './lyrics/CoverFlow';
 import { LyricsTuner } from './lyrics/LyricsTuner';
 import { PanelMenu } from './lyrics/PanelMenu';
 import { SyncedLyrics } from './lyrics/SyncedLyrics';
+import { TextSearch } from './lyrics/TextSearch';
 import { TrackVideo } from './lyrics/TrackVideo';
 import { type LyricsState, useLyrics } from './lyrics/useLyrics';
 import { useOwnVideo } from './lyrics/useOwnVideo';
@@ -126,6 +130,7 @@ const QuietRow = React.memo(({ track }: { track: Track }) => {
       >
         <ExternalLink size={18} />
       </button>
+      <CopyIconAction key={track.urn} url={track.permalink_url} variant="quiet" />
       <TuningBtn />
       <span className="flex-1" />
       <ControlVolumeBtn size="sm" />
@@ -204,10 +209,10 @@ const ArtworkViewModal = React.memo(
 /* ── Track column (artwork + info + slider + controls) ────── */
 
 const TrackColumn = React.memo(
-  ({ track, own, wide }: { track: Track; own: LyricsVideo | null; wide?: boolean }) => {
+  ({ track, own, wide }: { track: Track; own: LyricsVideo | null; wide: boolean }) => {
     const { t } = useTranslation();
-    const artwork500 = art(track.artwork_url, 't500x500');
-    const artwork200 = art(track.artwork_url, 't200x200');
+    const artwork500 = useTrackCover(track, 't500x500');
+    const artwork200 = useTrackCover(track, 't200x200');
     const artistDisplay = useArtistDisplay(track);
     const displayTitle = useDisplayTitle(track);
     const [loaded, setLoaded] = useState(false);
@@ -215,9 +220,9 @@ const TrackColumn = React.memo(
     const [showFullArt, setShowFullArt] = useState(false);
     const switchTimerRef = useRef<number | null>(null);
 
-    const prevUrlRef = useRef(track.artwork_url);
-    if (prevUrlRef.current !== track.artwork_url) {
-      prevUrlRef.current = track.artwork_url;
+    const prevUrlRef = useRef(artwork500);
+    if (prevUrlRef.current !== artwork500) {
+      prevUrlRef.current = artwork500;
       setLoaded(false);
       setShowFullArt(false);
       if (artwork200 && artwork500 && artwork200 !== artwork500) {
@@ -242,16 +247,19 @@ const TrackColumn = React.memo(
 
     const videoPlace = useSettingsStore((s) => s.videoPlace);
     const visualizer = useSettingsStore((s) => s.lyricsVisualizer);
+    const column = useRef<HTMLDivElement>(null);
+    useGlide(column, wide);
 
     return (
       <div
+        ref={column}
         className="mx-auto flex h-full min-h-0 w-full min-w-[320px] flex-col items-center justify-center gap-5 px-6 pb-8"
         // As large as the window lets it be with everything under it still in view.
         style={{ maxWidth: `calc(min(${wide ? 520 : 420}px, 100vh - 400px) + 48px)` }}
       >
         {/* In a low window the column keeps its width and only the cover gives way. */}
         <div className="relative w-full max-w-[max(96px,calc(100vh-400px))]">
-          {visualizer && <Visualizer />}
+          {visualizer && <Visualizer room={wide ? 150 : 88} />}
           <div className="relative group/art aspect-square w-full overflow-hidden rounded-[18px] shadow-[0_34px_70px_-22px_rgba(0,0,0,0.85)]">
             {artwork500 ? (
               <>
@@ -337,7 +345,7 @@ const TrackColumn = React.memo(
 
 /* ── Plain lyrics ─────────────────────────────────────────── */
 
-const PlainLyrics = React.memo(({ text, improving }: { text: string; improving: boolean }) => {
+const PlainLyrics = React.memo(({ lyrics }: { lyrics: LyricsState }) => {
   const { t } = useTranslation();
   return (
     <>
@@ -348,79 +356,25 @@ const PlainLyrics = React.memo(({ text, improving }: { text: string; improving: 
         }}
       >
         <div className="text-[22px] text-white/70 font-semibold whitespace-pre-wrap leading-loose tracking-tight">
-          {plainVerses(text)}
+          {plainVerses(lyrics.plain ?? '')}
         </div>
       </div>
-      {improving && (
+      {lyrics.improving && !lyrics.tuning ? (
         <p role="status" className="lyrics-improving">
           <i aria-hidden="true" />
           {t('track.lyricsImproving')}
         </p>
+      ) : (
+        lyrics.lost && (
+          <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2 px-12 pb-6 text-[14px] text-white/70">
+            {t('track.lyricsLost')}
+            <Button onClick={lyrics.startTuning}>{t('track.lyricsPlace')}</Button>
+          </div>
+        )
       )}
     </>
   );
 });
-
-/* ── Manual search edit panel ─────────────────────────────── */
-
-const ManualSearchPanel = React.memo(
-  ({
-    initialArtist,
-    initialTitle,
-    onCancel,
-    onSubmit,
-  }: {
-    initialArtist: string;
-    initialTitle: string;
-    onCancel: () => void;
-    onSubmit: (artist: string, title: string) => void;
-  }) => {
-    const { t } = useTranslation();
-    const [artist, setArtist] = useState(initialArtist);
-    const [title, setTitle] = useState(initialTitle);
-
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center gap-4 px-12 animate-fade-in-up">
-        <h3 className="text-white/80 font-bold mb-2">{t('track.manualSearch')}</h3>
-        <input
-          value={artist}
-          onChange={(e) => setArtist(e.target.value)}
-          placeholder="Artist"
-          autoFocus
-          className="w-full max-w-[280px] ui-card px-4 py-2.5 rounded-xl text-white text-[14px] outline-none focus-visible:ring-1 focus-visible:ring-white/25 placeholder:text-white/30"
-        />
-        <input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Title"
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && artist.trim() && title.trim()) {
-              onSubmit(artist.trim(), title.trim());
-            }
-          }}
-          className="w-full max-w-[280px] ui-card px-4 py-2.5 rounded-xl text-white text-[14px] outline-none focus-visible:ring-1 focus-visible:ring-white/25 placeholder:text-white/30"
-        />
-        <div className="flex gap-3 mt-4">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="px-5 py-2 rounded-full ui-icon text-[13px] font-medium text-white/62 hover:text-white cursor-pointer"
-          >
-            {t('common.back')}
-          </button>
-          <button
-            type="button"
-            disabled={!artist.trim() || !title.trim()}
-            onClick={() => onSubmit(artist.trim(), title.trim())}
-            className="px-6 py-2 rounded-full bar-control text-[13px] font-bold text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            {t('track.search')}
-          </button>
-        </div>
-      </div>
-    );
-  },
-);
 
 /* ── Resizable split divider ──────────────────────────────── */
 
@@ -522,16 +476,7 @@ const LyricsPane = React.memo(({ track, lyrics }: { track: Track; lyrics: Lyrics
   const { t } = useTranslation();
   const wordMode = useSettingsStore((s) => s.lyricsWordMode);
 
-  if (lyrics.searching) {
-    return (
-      <ManualSearchPanel
-        initialArtist={lyrics.guess.artist}
-        initialTitle={lyrics.guess.title}
-        onCancel={lyrics.stopSearch}
-        onSubmit={(artist, title) => lyrics.search({ artist, title })}
-      />
-    );
-  }
+  if (lyrics.searching) return <TextSearch track={track} lyrics={lyrics} />;
   if (lyrics.loading) {
     return (
       <div className="lyrics-wait" role="status" aria-label={t('track.lyricsLoading')}>
@@ -552,11 +497,12 @@ const LyricsPane = React.memo(({ track, lyrics }: { track: Track; lyrics: Lyrics
           <SyncedLyrics
             lines={lyrics.synced}
             byWord={wordMode}
+            still={lyrics.still}
             onPick={lyrics.marks ? lyrics.markShown : undefined}
             next={lyrics.nextAt}
           />
         ) : (
-          <PlainLyrics text={lyrics.plain ?? ''} improving={lyrics.improving && !lyrics.tuning} />
+          <PlainLyrics lyrics={lyrics} />
         )}
         {lyrics.tuning && <LyricsTuner track={track} lyrics={lyrics} />}
       </>
@@ -606,7 +552,9 @@ const OpenPanel = React.memo(({ track, motion }: { track: Track; motion: Motion 
   const own = useOwnVideo(track.urn);
 
   const splitPercent = splitRatio * 100;
-  const panelLabel = rightPanelOpen ? t('track.hidePanel') : t('track.showPanel');
+  /** Without words there is nothing to stand beside the cover. */
+  const side = rightPanelOpen && (tab === 'comments' || !lyrics.wordless || lyrics.searching);
+  const panelLabel = side ? t('track.hidePanel') : t('track.showPanel');
 
   return (
     <div
@@ -626,7 +574,7 @@ const OpenPanel = React.memo(({ track, motion }: { track: Track; motion: Motion 
           // With the side closed neither is chosen; a click on one opens it again.
           value={rightPanelOpen ? tab : ('' as LyricsPanelTab)}
           options={[
-            { id: 'lyrics', label: t('track.lyrics') },
+            { id: 'lyrics', label: t(lyrics.wordless ? 'track.wordless' : 'track.lyrics') },
             { id: 'comments', label: t('track.comments') },
           ]}
           onChange={(next) => openPanel({ tab: next, rightPanelOpen: true })}
@@ -650,7 +598,11 @@ const OpenPanel = React.memo(({ track, motion }: { track: Track; motion: Motion 
           />
           <Button
             kind="quiet"
-            onClick={toggleRightPanel}
+            onClick={() =>
+              !side && lyrics.wordless
+                ? openPanel({ tab: 'comments', rightPanelOpen: true })
+                : toggleRightPanel()
+            }
             title={panelLabel}
             aria-label={panelLabel}
             className="text-white/60"
@@ -667,38 +619,35 @@ const OpenPanel = React.memo(({ track, motion }: { track: Track; motion: Motion 
         </div>
       </header>
 
-      {rightPanelOpen ? (
-        <div
-          ref={splitLayoutRef}
-          className="relative z-10 grid flex-1 min-h-0"
-          style={{
-            isolation: 'isolate',
-            gridTemplateColumns: `${splitPercent}% ${100 - splitPercent}%`,
-          }}
-        >
-          <div className="min-w-0 min-h-0">
-            <TrackColumn track={track} own={own.clip} />
-          </div>
-
-          <SplitDivider
-            splitRatio={splitRatio}
-            onChange={setSplitRatio}
-            layoutRef={splitLayoutRef}
-          />
-
-          <div className="min-w-0 min-h-0 flex flex-col relative">
-            {tab === 'comments' ? (
-              <CommentsRail key={track.urn} trackUrn={track.urn} />
-            ) : (
-              <LyricsPane key={track.urn} track={track} lyrics={lyrics} />
-            )}
-          </div>
+      <div
+        ref={splitLayoutRef}
+        className="relative z-10 grid flex-1 min-h-0"
+        style={{
+          isolation: 'isolate',
+          gridTemplateColumns: side ? `${splitPercent}% ${100 - splitPercent}%` : '100%',
+        }}
+      >
+        <div className="min-w-0 min-h-0">
+          <TrackColumn track={track} own={own.clip} wide={!side} />
         </div>
-      ) : (
-        <div className="relative z-10 min-h-0 flex-1" style={{ isolation: 'isolate' }}>
-          <TrackColumn track={track} own={own.clip} wide />
-        </div>
-      )}
+
+        {side && (
+          <>
+            <SplitDivider
+              splitRatio={splitRatio}
+              onChange={setSplitRatio}
+              layoutRef={splitLayoutRef}
+            />
+            <div className="lyrics-side min-w-0 min-h-0 flex flex-col relative">
+              {tab === 'comments' ? (
+                <CommentsRail key={track.urn} trackUrn={track.urn} />
+              ) : (
+                <LyricsPane key={track.urn} track={track} lyrics={lyrics} />
+              )}
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 });

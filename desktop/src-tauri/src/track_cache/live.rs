@@ -130,12 +130,28 @@ pub struct GrowingReader {
     file: File,
     pos: u64,
     live: Arc<LiveDownload>,
+    /// Set while a decoder of MP4 opens the file. It looks for more tables behind the music, and
+    /// waiting for them would hold the song until it is whole.
+    skims: Arc<AtomicBool>,
+    /// The last jump went over bytes that are not here yet.
+    ahead: bool,
 }
 
 impl GrowingReader {
     pub fn open(live: Arc<LiveDownload>) -> io::Result<Self> {
         let file = File::open(&live.path)?;
-        Ok(Self { file, pos: 0, live })
+        Ok(Self {
+            file,
+            pos: 0,
+            live,
+            skims: Arc::new(AtomicBool::new(false)),
+            ahead: false,
+        })
+    }
+
+    /// While it is set, what the decoder has jumped to and what is not here yet reads as zeros.
+    pub fn skims(&self) -> Arc<AtomicBool> {
+        self.skims.clone()
     }
 
     /// Block until `want` bytes past the start exist, or the download ends.
@@ -172,6 +188,13 @@ impl Read for GrowingReader {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         if buf.is_empty() {
             return Ok(0);
+        }
+        if self.ahead && self.pos >= self.live.written() && self.skims.load(Ordering::Relaxed) {
+            let left = self.live.total().saturating_sub(self.pos);
+            let n = buf.len().min(left as usize);
+            buf[..n].fill(0);
+            self.pos += n as u64;
+            return Ok(n);
         }
         let have = self.wait_for(self.pos + 1);
         STREAM_WAITING.store(false, Ordering::Relaxed);
@@ -210,6 +233,46 @@ impl Seek for GrowingReader {
             ));
         }
         self.pos = new as u64;
+        self.ahead = self.pos > self.live.written();
         Ok(self.pos)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// MP4 of a slow server began only when the whole of it had come.
+    #[test]
+    fn a_decoder_may_look_behind_what_has_come() {
+        let path = std::env::temp_dir().join(format!("growing-{}.part", std::process::id()));
+        std::fs::write(&path, [7; 100]).expect("a file");
+        let guard = register("growing", path.clone(), path.clone(), 1000);
+        guard.live.add(100);
+        let mut reader = GrowingReader::open(guard.live.clone()).expect("a reader");
+        let skims = reader.skims();
+        skims.store(true, Ordering::Relaxed);
+
+        let mut rest = Vec::new();
+        reader.seek(SeekFrom::Start(900)).expect("a jump");
+        reader.read_to_end(&mut rest).expect("the end");
+        assert_eq!(rest, [0; 100]);
+
+        let mut start = [0; 100];
+        reader.seek(SeekFrom::Start(0)).expect("a jump back");
+        reader.read_exact(&mut start).expect("the start");
+        assert_eq!(start, [7; 100]);
+
+        // What is read in a row is music: it is waited for.
+        let late = guard.live.clone();
+        let writer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(50));
+            std::fs::write(&late.path, [9; 200]).expect("more of the file");
+            late.add(100);
+        });
+        assert_eq!(reader.read(&mut start).expect("more"), 100);
+        assert_eq!(start, [9; 100]);
+        writer.join().expect("the writer");
+        std::fs::remove_file(path).ok();
     }
 }

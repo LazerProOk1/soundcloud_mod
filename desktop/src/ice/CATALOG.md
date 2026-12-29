@@ -8,7 +8,9 @@ Every part of the kit: what it is for, its markup, attributes, events and calls.
 |---|---|---|
 | The two lines, theme, accent, density | `ice.css`, `auto.js`, `data-ice-*` on `<body>` | [Setup](#setup) |
 | React, Vue, Svelte, a router | `mountIce(root, {watch:true})` | [Frameworks](#frameworks) |
-| Less CSS on a page that needs a few parts | `core.css` | [Styles in parts](#styles-in-parts) |
+| Only some parts next to a framework with its own switches and tabs | `mountIce(root, {parts:['icons', 'glare']})` | [Only some parts](#only-some-parts) |
+| Less CSS on a page that needs a few parts; Tailwind and other layers | `core.css`, `layer(ice)` | [Styles in parts](#styles-in-parts) |
+| The page has an `--ink` or a `--line` of its own | `data-ice-prefix` | [Names of variables](#names-of-variables) |
 | Types of the calls and events | `index.d.ts` | [TypeScript](#typescript) |
 | A page with a sidebar, a header, a side panel | `.ice-app` | [App shell](#app-shell) |
 | Sections at the bottom of a phone, under the thumb | `.ice-tabbar` | [App shell](#app-shell) |
@@ -20,6 +22,7 @@ Every part of the kit: what it is for, its markup, attributes, events and calls.
 | Two panels, the line between them can be pulled | `.ice-split`, `.ice-grip` | [Panels](#panels) |
 | Any button; saving, sending, deleting | `.ice-button`, `.ice-quiet`, `busy()`, `data-ice-hold` | [Buttons](#buttons) |
 | An icon, two icons that turn into each other | `data-ice-icon` | [Icons](#icons) |
+| An icon the kit does not have | `addIcons()` | [Icons](#icons) |
 | A hint for an icon button | `data-ice-tip` | [Tooltip](#tooltip) |
 | Actions behind a button, a sort choice, a small form | `data-ice-popover` | [Menu and popover](#menu-and-popover) |
 | Details of a person or a thing when the pointer rests on its name | `data-ice-card` | [Card on hover](#card-on-hover) |
@@ -33,6 +36,7 @@ Every part of the kit: what it is for, its markup, attributes, events and calls.
 | On/off, one of several, a tick | `role="switch"`, `role="radio"`, `role="checkbox"` | [Switches](#switches) |
 | One of a few colors | `.ice-swatches` | [Switches](#switches) |
 | A value on a line: volume, zoom | `input.ice-range` | [Slider](#slider) |
+| A hue, a temperature: a value on a line of colors | `input.ice-range` with `data-colors` | [Slider](#slider) |
 | A range on a line, “from” and “to”: price, hours, dates | `.ice-range-pair` | [Slider](#slider) |
 | Rows that open, move, appear and leave | `.ice-list`, `moveList()` | [List](#list) |
 | Rows inside a row: subtasks, folders, answers | `.ice-list` in a list, `data-level` | [List](#list) |
@@ -49,6 +53,7 @@ Every part of the kit: what it is for, its markup, attributes, events and calls.
 | One figure with its change and trend | `.ice-stat`, `.ice-spark` | [Figures](#figures) |
 | Sections of a page: orders and returns, open and closed | `data-ice-tabs="line"` | [Tabs](#tabs) |
 | Switching a view in place; one of a few on screen: grid or list, day or week | `data-ice-tabs` | [Tabs](#tabs) |
+| A row of the page that scrolls sideways and shows that there is more | `data-ice-fade` | [Tabs](#tabs) |
 | The same choice as a field of a form | `data-ice-tabs` with `role="radio"` | [Tabs](#tabs) |
 | A setting: words on the left, a control on the right; a sheet of them | `.ice-setting`, `.ice-settings` | [Switches](#switches) |
 | Hidden details, FAQ | `data-ice-disclosure` | [Disclosure](#disclosure) |
@@ -65,7 +70,10 @@ Every part of the kit: what it is for, its markup, attributes, events and calls.
 | Copy a text, also one the page does not show: a key, a link | `data-ice-copy`, `setCopy()` | [Small pieces](#small-pieces) |
 | Something of yours should appear, leave or move | `enter()`, `exit()`, `springTo()` | [Motion](#motion) |
 | A light/dark button | `data-ice-theme-toggle` | [Setup](#setup) |
+| A dark part of a light page or the reverse: a player, a game table, a preview | `data-ice-theme` on it | [A part in another theme](#a-part-in-another-theme) |
+| A player, an album, a game in the colors of its cover | `data-ice-cover`, `coverColors()` | [Colors of a cover](#colors-of-a-cover) |
 | Glass, acrylic, plain | `data-ice-surface` | [Materials](#materials) |
+| The light of a button on the edge of your own element | `.ice-glare-edge` | [Materials](#materials) |
 | Colors and sizes for your own CSS | `var(--ink)`, `var(--ice-r)` | [Tokens](#tokens) |
 | A color picker | `mountSpectrum()` | [Color picker](#color-picker) |
 
@@ -85,9 +93,13 @@ Every part of the kit: what it is for, its markup, attributes, events and calls.
 | `data-ice-style` | `soft` (default): 14 px text, 42 px rows, larger radii, accent in controls. `strict`: 13 px, 36 px rows, small radii, accent only on the main action. Tools and dashboards read best in `strict` |
 | `data-ice-surface` | `solid`, `gloss`, `clear`, `acrylic`, `glass`. Without it: opaque, no material |
 | `data-ice-theme` | `system` (default), `light`, `dark` |
-| `data-ice-accent` | HEX of the brand, or `ink`, the color of the text. Default: `#3366E6`, in strict `ink`. A pale color is deepened where it fills a button |
+| `data-ice-accent` | The brand, or `ink`, the color of the text. Default: `#3366E6`, in strict `ink`. A pale color is deepened where it fills a button |
 | `data-ice-title` | `wide`: the name of a page in Unbounded. Without it: Onest, like the rest. See [Page heading](#page-heading) |
 | `data-ice-light`, `data-ice-dark` | Page color of each theme. Light is `#FFFFFF`; dark is made from the accent, almost black with a breath of its hue, plain with `ink`. Pure black: `data-ice-dark="#000000"` |
+| `data-ice-light-pane`, `data-ice-dark-pane` | Color of cards, menus and windows of each theme, for a white card on a grey page. Without it they are made from the page. It has to be as light or as dark as the page, one text stands on both |
+| `data-ice-prefix` | Colors and sizes are written only with long names, see [Names of variables](#names-of-variables) |
+
+A color is any color of CSS: `#6E5FD8`, `rgb(110 95 216)`, `oklch(.6 .2 290)`, `var(--brand)`. A transparent one is read as if it were opaque.
 
 A button that switches the theme needs one attribute with `auto.js`:
 
@@ -100,6 +112,34 @@ The kit swaps the sign itself; text next to the icon is fine. It sends `ice-them
 Set `lang` on `<html>`. It picks the few words the kit says itself (English and Russian are built in, see `words.js`) and the format of numbers.
 
 Calls come from the module, `import { toast, busy } from './ice/index.js'`, or from the global `Ice` that `auto.js` creates.
+
+## A part in another theme
+
+```html
+<section class="ice-sheet" data-ice-theme="dark">…</section>
+<section class="table" data-ice-theme="dark" data-ice-dark="#123B2C">…</section>
+```
+
+- `data-ice-theme` goes on any element inside the page: `dark`, `light` or `system`. `data-ice-dark`, `data-ice-light`, the two for cards and `data-ice-accent` next to it are the colors of this part; what it does not say comes from around it, so the part follows the accent and the style of the page. Everything in it, words, states and charts too, is counted for its own background and keeps the contrast.
+- The part is painted in its page color. Corners and padding are yours, `.ice-sheet` brings its own.
+- Menus, lists, dialogs and tooltips opened in it wear its theme, toasts the one of the page. `data-ice-theme-toggle` switches the page from anywhere.
+- It works with `mountIce` too. Change the attribute or take it away at any time.
+
+## Colors of a cover
+
+```html
+<section class="ice-sheet" data-ice-theme="dark" data-ice-cover>
+  <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80'%3E%3Crect width='80' height='80' fill='%23b3402e'/%3E%3C/svg%3E" alt="Cover" width="80" height="80"><strong>Night drive</strong>
+  <button class="ice-button" data-main>Play</button>
+</section>
+```
+
+`data-ice-cover` gives a [part in another theme](#a-part-in-another-theme) a page in the hue of the picture and an accent from it. The hue that covers the most of the picture wins, a small bright spot does not. The page stays calm and the text on it keeps its contrast whatever the picture is; a picture without colors gives grays and the accent `ink`.
+
+- Empty, it takes the first `<img>` inside; with a value, the one of that `id`, which may lie anywhere on the page. On `<body>` it colors the whole page.
+- Change `src`, or put another `<img>` there: the new colors come when the picture has loaded, and the background flows into them. When covers are skipped quickly, only the last one counts.
+- The browser lets a page read only pictures of its own site. For one from elsewhere write `crossorigin="anonymous"`, and that site has to allow it with CORS; otherwise the colors stay and a warning is in the console.
+- By hand, for a root of `mountIce`: `setTheme(root, {theme:'dark', ...await coverColors(img)})`. It returns `{light, dark, accent}`. `pictureColors(pixels)` in `theme.js` does the same from raw pixels, in Node too: count them once and keep them with the track.
 
 ## Frameworks
 
@@ -158,7 +198,7 @@ export default function App() {
 }
 ```
 
-`mountIce` returns the function that undoes it, which is what an effect wants. Options of both calls: `theme` (`light`, `dark`, `system`), `accent`, page colors `light` and `dark` as HEX. Of `mountIce` alone: `style`, `surface`, `watch`, `rate` (speed, 1 by default), `enabled:false` for no motion. Later: `setStyle(root, 'soft')`, `setSurface(root, 'glass')`.
+`mountIce` returns the function that undoes it, which is what an effect wants. Options of both calls: `theme` (`light`, `dark`, `system`), `accent`, page colors `light` and `dark`, colors of cards `lightPane` and `darkPane`; `panel` and `pane` set them whatever the theme. Any color of CSS will do, a wrong one is a `TypeError`. Of `mountIce` alone: `style`, `surface`, `watch`, `rate` (speed, 1 by default), `enabled:false` for no motion, `parts`, `prefix`. Later: `setStyle(root, 'soft')`, `setSurface(root, 'glass')`.
 
 The kit owns three things in the DOM; leave them to it:
 
@@ -168,9 +208,21 @@ The kit owns three things in the DOM; leave them to it:
 
 Rows of a sorted table: `ice-sort` with `event.preventDefault()`, then `moveList` around `flushSync(() => setSort(event.detail))`.
 
+## Only some parts
+
+A framework that has its own switches and tabs, Radix, Headless UI, takes from the kit only what it wants. The rest of the markup is left as it was drawn:
+
+```js
+useLayoutEffect(() => mountIce(root.current, {parts:['icons', 'glare'], watch:true}), [])
+```
+
+`iceParts` lists the names. `controls`: `role="switch"`, `checkbox`, `radio` and `.ice-hover`. `icons`: `data-ice-icon`. `live`: numbers, tooltips, copy buttons, sparks. `presets`: menus, tabs, disclosure, toasts, entrances. `parts`: fields, lists, dialogs, the shell. The others are called like their sections: `data` (table, progress), `charts`, `sheets`, `magic`, `glare`, `refraction`, `dock`, `hold`, `select`, `date`, `pages`, `code`, `grip`, `cover`. An unknown name is a `RangeError`. `data`, `sheets`, `date` and `pages` draw signs and bring `icons` along.
+
+One part on one element, without a root that watches: `mountIcons(el)`, `mountLive(el)`, `mountParts(el)`, `mountData(el)`, `mountCharts(el)` and `mountSheets(el)` look inside `el`, return the function that undoes it, and its `scan()` picks up what came later. `mountSelect(select)`, `mountDate(field)`, `mountPages(nav)`, `mountCode(input)` and `mountGrip(line)` take the element itself and return `{destroy()}`, `mountCover(el)` returns the function. Colors come from `setTheme(el)` on any element around with the class `ice-ui`.
+
 ## Styles in parts
 
-`ice.css` is everything, 36 KB gzipped. A site that counts them takes `core.css`, 28 KB, and adds the files of the parts it uses, in any order; the looks are the same:
+`ice.css` is everything, 40 KB gzipped. A site that counts them takes `core.css`, 31 KB, and adds the files of the parts it uses, in any order; the looks are the same:
 
 ```css
 @import './ice/core.css';
@@ -189,6 +241,44 @@ Rows of a sorted table: `ice-sort` with `event.preventDefault()`, then `moveList
 
 The scripts need no such care: a bundler takes from `index.js` what is imported, and `auto.js` is for pages without a bundler.
 
+### Tailwind and other layers
+
+The styles of the kit are in no layer, and what is in no layer wins over everything that is: a utility of Tailwind 4 on a button of the kit would do nothing. Put the kit into a layer of its own, after the reset and before the utilities:
+
+```css
+@layer theme, base, ice, components, utilities;
+@import 'tailwindcss';
+@import './ice/ice.css' layer(ice);
+```
+
+The order is decided by the first line, so keep it first. Then `<button class="ice-button px-10">` has the padding of the utility, and the kit looks as it does without layers. Any single file goes the same way: `@import './ice/button.css' layer(ice);`. A bundler has to see the kit through `@import` in CSS; an `import './ice/ice.css'` in JavaScript has no layer.
+
+## Names of variables
+
+Every style reads a variable by its long name first and by the short one after it: `var(--ice-ink, var(--ink))`. Usually the kit writes the short ones, which are pleasant in your own CSS, see [Tokens](#tokens). A page that has an `--ink`, a `--line` or a `--time` of its own takes `data-ice-prefix` on `<body>`, or `prefix:true` in `mountIce`: everything is then written only as `--ice-ink`, `--ice-line`, `--ice-control`, and neither side sees the variables of the other. Set it before mounting.
+
+To take single files, give them these names, each as `--ice-…`. Colors come all at once from `setTheme` or `applyTokens`; sizes are defined in the file in brackets, or by you on `.ice-ui`. What is not listed has a value of its own.
+
+| File | Colors | Sizes, fonts and curves |
+|---|---|---|
+| `animate.css` | none | none |
+| `base.css` | accent focus idle ink line neutral on panel surface wash | mono text (`parts.css`) |
+| `button.css` | faint ink line on panel | control press-in radius release (`base.css`), r small text (`parts.css`) |
+| `calendar.css` | accent faint focus ink line on solid | control press-in release (`base.css`), r r-pane small text (`parts.css`) |
+| `chart.css` | accent danger-ink faint focus ink line ok pane-bg panel | r-pane small text (`parts.css`) |
+| `data.css` | accent danger-ink faint ink line on panel solid | row small text (`parts.css`) |
+| `highlight.css` | none | none |
+| `live.css` | accent faint ink panel | small (`parts.css`) |
+| `magic.css` | accent line on panel | none |
+| `parts.css` | accent danger-ink faint focus idle ink line ok on panel shade solid warn | control font press-in release (`base.css`) |
+| `presets.css` | accent faint focus idle ink line panel wash | r r-pane text (`parts.css`) |
+| `prose.css` | faint idle ink line | mono r small text (`parts.css`) |
+| `sheet.css` | accent danger-ink faint focus idle ink line ok panel warn | font (`base.css`), mono r r-pane row sheet-pad small text (`parts.css`) |
+| `spectrum.css` | none | none |
+| `surface.css` | ink line panel solid | none |
+
+`core.css` and `ice.css` need nothing: they contain `base.css` and `parts.css`.
+
 ## TypeScript
 
 `index.d.ts` lies next to `index.js`, nothing to set up: names of icons, surfaces and appearances are checked, and `addEventListener` knows the events of the kit.
@@ -201,7 +291,7 @@ const undo = mountIce(document.body, options)
 document.addEventListener('ice-select', ({detail}) => console.log(detail.value, detail.rows?.length))
 ```
 
-`theme.js`, `spring.js` and `auto.js` have theirs; after `import './ice/auto.js'` the global `Ice` is typed too.
+Every module has types of its own, `ice/icons.js` as well as `ice/select.js`; after `import './ice/auto.js'` the global `Ice` is typed too. `IconName` is the names of the kit, `KitIconName`, and those a project has declared, see [Icons](#icons).
 
 ## App shell
 
@@ -330,6 +420,7 @@ The line sizes the panel named in `aria-controls`; the rest takes what is left. 
 | `.ice-group` | Several `.ice-button` joined into one |
 
 - An icon after the text needs the text in a `<span>`.
+- **A drawing of your own** stands where the icon would, with the same paddings: `<img>`, `<svg>`, `<canvas>`, or an `<i>` with your class, `<i class="suit">♥</i>`. A picture is as tall as an icon until your class says otherwise, the size of an `<i>` is yours.
 - **Work.** `busy(button, () => promise)` shows progress in the button, then a tick or a cross. Width and focus stay, presses are ignored while it works (a second `busy()` returns the first promise), and after an error it can be pressed again at once. It returns the result and throws the error on, so report it: `busy(save, send).catch(() => toast('Could not save', {tone:'error'}))`.
 - **Hold.** `data-ice-hold` replaces “Are you sure?”. Holding for 700 ms (or `data-ice-hold="1200"`) sends `ice-hold`; a short press shows the hint (`data-ice-hint`). Listen to `ice-hold`, not to `click`.
 - `.ice-hover` is a call to action for a landing page: under the pointer its fill grows from the start of the button. Plain text only. In an app the main action is `data-main`.
@@ -347,7 +438,7 @@ The icon moves when its button is hovered or focused. **To change an icon, chang
 icon.dataset.iceIcon = playing ? 'pause' : 'play'
 ```
 
-- `data-ice-live` repeats the motion while it is present: `loader`, `wave`, `typing`, `terminal`, `disc`. Remove it and the icon finishes its turn.
+- `data-ice-live` repeats the motion while it is present: `loader`, `wave`, `typing`, `terminal`, `disc`, `radio`. Remove it and the icon finishes its turn.
 - `menu` and `chevron` follow `aria-expanded` of their button by themselves, from the first frame and without motion too: do not turn them in your CSS.
 - `next` and `prev` answer the press and not the pointer, by mouse, finger and key: nothing has been skipped before it.
 - `data-ice-burst` on a button adds sparks when it is pressed (with `aria-pressed`, only when switched on). `heart`, `star`, `bookmark`, `thumb` fill with color in a pressed button.
@@ -359,27 +450,53 @@ icon.dataset.iceIcon = playing ? 'pause' : 'play'
 |---|---|
 | Playback | `play pause stop` |
 | Signs, arrows, menu | `arrow arrow-left arrow-up arrow-down arrow-out chevron chevron-up chevron-left chevron-right plus minus x check checks menu search ellipsis` |
-| Waiting and the answer | `loader circle-check circle-x circle-plus circle-minus circle-alert circle-info circle-help` |
+| Waiting, the state of a task, the answer | `loader circle circle-dot circle-check circle-x circle-plus circle-minus circle-alert circle-info circle-help` |
 | A file | `download upload downloaded` |
-| Pairs | `volume mute`, `sun moon`, `lock unlock`, `shield shield-check`, `expand collapse`, `sidebar sidebar-open`, `grid rows`, `sort sort-up`, `folder folder-open`, `trend trend-down` |
+| Pairs | `volume mute`, `repeat repeat-one`, `sun moon`, `lock unlock`, `bookmark bookmark-check`, `shield shield-check`, `expand collapse`, `sidebar sidebar-open`, `grid rows`, `sort sort-up`, `folder folder-open`, `trend trend-down` |
 | Access | `user-plus user-check user-x` |
 | Crossed out | `bell cloud eye link mic phone pin shield video wifi`, each has an `-off` |
+
+### Icons of a project
+
+An icon the kit does not have is added by a call, once, before or after the page is mounted. `icon-set.js` is not touched, an update would replace it:
+
+```js
+import { addIcons } from './ice/index.js'
+
+addIcons({
+  turntable:['<circle cx="10" cy="12" r="7"/><path d="M20 4v7l-5 5" data-m="arm"/>', {arm:{rotate:[0, -14, 0], origin:'100% 0%', time:.6}}],
+  logo:['<path d="M4 4h16v16H4z"/>']
+})
+```
+
+A drawing is `[shapes, motion, trigger]`:
+
+- **Shapes**: the inside of an `<svg>` on a 24×24 grid. Lines are drawn by the kit, 2 px, round, in the color of the text; what is filled says `fill="currentColor" stroke="none"`. `data-m="arm"` names a part that moves.
+- **Motion**, may be left out: for every named part any of `x` and `y` in px, `rotate` in degrees, `scale` (`1.2`, or `'1 .5'` for two sides), `opacity` and `draw`, a line drawn from `[0, 1]`. An array plays through once and should end where it began; a single value is held while the pointer stays. `time` and `delay` in seconds, `spring:[300, 20]` instead of a time, `ease` of every step, `at` with the moments of the steps from 0 to 1, `loop:true` to go on while the pointer stays.
+- **`origin`** is the point it turns or grows around, counted **from the box of the part itself, not from the 24×24 grid**: `'100% 0%'` is the upper right corner of the arm, wherever it lies. Default: the middle of the part.
+- **Trigger**: `'press'` for a motion that shows what the press does and leaves the pointer alone; `'open'` for a sign that follows `aria-expanded`.
+
+A name of the kit replaces its drawing. With TypeScript declare the names, and `icon()` and `swapIcon()` check them:
+
+```ts
+declare global { interface IceIcons { turntable: true, logo: true } }
+```
+
+An icon that any app could use belongs to the kit: one more line in `icon-set.js` of its repository, see [AGENTS.md](./AGENTS.md).
 
 ### Icon names
 
 These are all of them; another name draws nothing.
 
-- signs and arrows: `plus minus x check chevron chevron-up chevron-left chevron-right arrow arrow-left arrow-up arrow-down arrow-out external undo redo refresh reset menu ellipsis search`;
-- dashboards and lists: `home dashboard settings sliders grid rows sidebar sidebar-open expand collapse sort sort-up filter table calendar calendar-days clock`;
-- numbers: `chart chart-line pie trend trend-down activity gauge database`;
-- states: `loader circle-check circle-x circle-plus circle-minus circle-alert circle-info circle-help alert lock unlock shield shield-check shield-off eye eye-off bell bell-off`;
-- system and games: `server cpu disk terminal code bug branch package puzzle rocket flask gamepad dice trophy power key globe wifi wifi-off cloud cloud-off monitor window keyboard layers history timer wrench bot`;
-- files and tasks: `file note notebook book task folder folder-open archive save edit copy trash download upload downloaded share link link-off link-horizontal tag bookmark pin pin-off mail inbox card cart wallet receipt printer tape place image`;
-- people and messages: `user users user-plus user-check user-x message typing send smile clip mic mic-off phone phone-off video video-off checks reply repost thumb logout`;
-- player: `play pause stop prev next shuffle repeat queue wave disc volume mute heart star`;
-- appearance: `sun moon zap sparkles palette shapes language`.
-
-A new icon is one more line in `icon-set.js`, see [AGENTS.md](./AGENTS.md).
+- signs and arrows: `plus minus x check chevron chevron-up chevron-left chevron-right arrow arrow-left arrow-up arrow-down arrow-out external undo redo refresh reset menu ellipsis search ban square-plus arrow-down-up arrow-left-right chevron-first chevron-last rotate-cw maximize replace import to-top to-bottom enter`;
+- dashboards and lists: `home dashboard settings sliders grid rows sidebar sidebar-open expand collapse sort sort-up filter table calendar calendar-days clock list list-checks calendar-range calendar-plus calendar-heart workflow list-plus list-x list-start list-end tuning panel grip square`;
+- numbers: `chart chart-line pie trend trend-down activity gauge database calculator`;
+- states: `loader circle-check circle-x circle-plus circle-minus circle-alert circle-info circle-help alert lock unlock shield shield-check shield-off eye eye-off bell bell-off circle circle-dot search-x`;
+- system and games: `server cpu disk terminal code bug branch package puzzle rocket flask gamepad dice trophy power key globe wifi wifi-off cloud cloud-off monitor window keyboard layers history timer wrench bot radio cursor phone2 command hash`;
+- files and tasks: `file note notebook book task folder folder-open archive save edit copy trash download upload downloaded share link link-off link-horizontal tag bookmark pin pin-off mail inbox card cart wallet receipt printer tape place image file-down file-type cloud-download clipboard-list bookmark-check presentation lightbulb gift`;
+- people and messages: `user users user-plus user-check user-x message typing send smile clip mic mic-off phone phone-off video video-off checks reply repost thumb logout circle-user quote`;
+- player: `play pause stop prev next shuffle repeat repeat-one queue wave disc volume mute heart star thumb-down library compass headphones music lyrics pip`;
+- appearance: `sun moon zap sparkles palette shapes language text text-size text-larger text-smaller highlighter pipette flame`.
 
 ## Tooltip
 
@@ -408,6 +525,7 @@ One tooltip travels along a toolbar instead of blinking. It also names a button 
 - `[data-ice-close]` inside a panel closes it. From code press the trigger: `trigger.click()`.
 - `data-ice-placement`: `bottom-start` (default), `bottom-end`, `top-start`, `top-end`. The panel flips when there is no room. `data-ice-anchor` on a bar lines the panel up with the bar.
 - `data-ice-context="id"` on a row, a tile or a whole list opens that menu at the pointer on a right click, the menu key or a long press (not on iPhone, where the browser does not report it). One menu serves many rows: `detail.source` is the row. Text fields and Shift keep the browser's own menu. The actions must also be reachable another way, for example from a “More” button with `data-ice-popover` and the same `aria-controls`.
+- **On a phone**, up to 600 px, the menu is a drawer at the bottom, with a page dimmed behind it: it is pulled down by its handle or closed by a tap outside. A calendar and our own list of a select do the same. `data-ice-drawer="none"` on the trigger or around it keeps the panel at the trigger; `data-ice-drawer` on a `role="dialog"` panel makes a drawer of it too.
 - On the first open the panel moves to the mounted root, so style it by its own class, not through a parent. Listen for `ice-select` on the panel or on the root.
 
 ## Card on hover
@@ -451,7 +569,7 @@ A native `<select>` in an `.ice-field` is all you write. It stays a real one: re
 - **Photos.** `data-image="vera.jpg"` on an option puts a face before the name, in the list and not in the field. With an empty value, or when the picture does not load, initials stand there: give the attribute to every person of the list.
 - **Search.** It appears by itself from nine lines on and ignores case and accents. `data-ice-search` gives it to a shorter list too, its value is the hint of the search field and may be empty. An `<option value="">` is left out of the results.
 - **Keys.** Enter, Space, arrows and letters open the list. In a list without a search letters go to the line that begins with them, Home and End to its ends.
-- **A finger** gets the list of the phone, which is made for it. With `data-ice-search` it gets ours.
+- **A finger** gets the list of the phone, which is made for it. With `data-ice-search` it gets ours, on a phone as a drawer that stands on the keyboard, see [Menu and popover](#menu-and-popover).
 - `data-ice-native` on the select leaves the list of the system everywhere. A `multiple` select and one with a `size` are left alone too.
 
 ## Dates
@@ -543,6 +661,15 @@ One of a few colors, the same radios:
 ```
 
 A native range input with native events. After changing it from code call `setRange(input, 70)`. `disabled` works as on any input. `data-quiet` hides the thumb until the pointer comes, for playback lines.
+
+A line of colors, the thumb shows the one of its value:
+
+```html
+<input type="range" class="ice-range" data-colors min="0" max="360" value="200" aria-label="Hue">
+<input type="range" class="ice-range" data-colors style="--ice-range-colors:#2F7BFF, #FFC93C, #F0443A" min="0" max="40" value="22" aria-label="Temperature">
+```
+
+By itself it is the rainbow: with `max="360"` the value is a hue as CSS counts it. `--ice-range-colors` takes your colors, from the least value to the greatest. For one thumb, not for a pair; a whole color is chosen in the [color picker](#color-picker).
 
 Two thumbs on one line, “from” and “to”:
 
@@ -847,6 +974,14 @@ A choice that is a field, a theme or a size, is a group of radios with the same 
 
 The state is `aria-checked`, and nothing may be chosen at first. A `disabled` one is passed over.
 
+Tabs that do not fit scroll sideways and fade at the edge that hides some. `data-ice-fade` does the same for a row of your own, filters, days, covers:
+
+```html
+<div data-ice-fade style="display:flex;gap:8px"><span class="ice-tag" style="flex:none">All projects</span><span class="ice-tag" style="flex:none">Website</span></div>
+```
+
+It is CSS alone, it works before the script and without it. A browser without scroll timelines shows the row unfaded.
+
 ## Disclosure
 
 ```html
@@ -919,7 +1054,7 @@ toast('Check the connection and try again', {title:'Could not save', tone:'error
   <button class="ice-button">Clean up</button></div>
 ```
 
-It stays until the cause is gone; what passes by is a [toast](#toast). `data-ice-tone`: none for news, `success`, `warning`, `error`. Say what happened, why and what to do. Add `role="alert"` when it appears after an action.
+It stays until the cause is gone; what passes by is a [toast](#toast). `data-ice-tone`: none for news, `success`, `warning`, `error`. Say what happened, why and what to do. Add `role="alert"` when it appears after an action. An `<svg>` of your own in the place of the icon takes the same size and color.
 
 ## Progress
 
@@ -940,6 +1075,13 @@ ring.dataset.iceState = 'done' // green, and the number in a ring becomes a tick
 - `data-ice-state` is the result of work; remove the attribute to start again. A high load is not an error: `style="--ice-progress:var(--ice-danger-ink)"` only changes the color.
 - A ring shows the percent, or your own content, for example a button. `data-small` is a 20 px ring for a line of text, in a tag it takes 12; `--ice-ring-size` sets any size, `--ice-ring-line` its line in percent of it. `--ice-progress-height` is the bar's.
 - `.ice-load` lays out a name, a number, a bar and a note.
+- Without the script, in a list of a hundred bars or in markup from a server, write the filled part yourself and move it with `--ice-at`, 0 to 100:
+
+```html
+<span class="ice-progress" role="progressbar" aria-valuenow="60" aria-valuemin="0" aria-valuemax="100" aria-label="Quiz"><span class="ice-progress-now" style="--ice-at:60"></span></span>
+```
+
+The kit leaves such a bar alone; `aria-valuenow` is yours to change with it.
 
 ## Waiting
 
@@ -984,7 +1126,7 @@ A floating strip that keeps its size; the highlight and the tooltip glide betwee
 
 A plain `<a href>` is a link in the color of the accent. In `.ice-open`, in a table cell and in every part that is a link itself it keeps the looks of that part.
 
-`data-ice-tone` colors the whole tag: `info` (the accent), `success`, `warning`, `error`; `--ice-tint` on it gives any other color, the text stays readable. Take it for what must be noticed in a row, and no dot with it. A plain tag with a dot is for a state that is fine most of the time.
+`data-ice-tone` colors the whole tag: `info` (the accent), `success`, `warning`, `error`; `--ice-tint` on it gives any other color, the text stays readable. In a narrow place a tag is cut with an ellipsis. Take it for what must be noticed in a row, and no dot with it. A plain tag with a dot is for a state that is fine most of the time.
 
 `.ice-avatar` also goes on an `<img>`; `--ice-avatar-size:72px` makes a large one. `data-ice-copy` takes text or `#id` of an element and sends `ice-copy`. `data-ice-ripple` adds a wave to any button; `data-main` has it already. `.ice-magic` lights the edge of a card under the pointer.
 
@@ -1031,6 +1173,14 @@ transitionTheme(button, () => setTheme(root, {theme:'dark', accent}))   // opens
 - `--ice-blur` and `--ice-glass`, `--ice-acrylic`, `--ice-clear` tune the materials; text layers have their own, `--ice-blur-text`, `--ice-glass-text`, `--ice-acrylic-text`, `--ice-clear-text`.
 - Reduced transparency in the system turns every material into `solid`.
 
+The light that runs along the edge of a button under the pointer is there for your own elements too, in every material:
+
+```html
+<button class="ice-glare-edge" style="border:1px solid var(--line);border-radius:12px;padding:10px 16px">Mine</button>
+```
+
+`.ice-glare-edge` needs a border radius and nothing else, and leaves `position` as you set it. `--ice-shine` is the color of the light, the text color by default. The light lies over a border of 1 px; without a border, or with `overflow:hidden`, write `--ice-shine-inset:0px`. It uses `::before`.
+
 ## Tokens
 
 Use these in your own CSS instead of literal colors; they follow the theme, the accent and the style, and text tokens keep a contrast of at least 4.5.
@@ -1050,9 +1200,9 @@ Use these in your own CSS instead of literal colors; they follow the theme, the 
 | `--ice-r`, `--ice-r-pane` | Radius of a control and of a sheet. What lies inside a control takes its own from the first |
 | `--ice-ease-out`, `--ice-release` | Curves |
 
-`data-tone="light\|dark"` appears on the mounted root, for the rare rule that needs the theme.
+`data-tone="light\|dark"` appears on the mounted root and on every [part in another theme](#a-part-in-another-theme). For the rare thing that differs between the two, set a variable on it, `[data-tone=dark] { --felt: … }`, and not a rule `[data-tone=dark] .felt`: a light part of a dark page has both around it.
 
-For a program that takes only CSS, a theme of a player or a game client, the same colors come without a page: `themeTokens(panel, accent, style)` from `ice/theme.js` runs in Node and returns them by the names above without the dashes, `tokens['ice-ok']`, `tokens.solid`. `applyTokens` of the same file puts them on an element of a page that is not mounted. `darkPage(accent)` next to it is the page color of the dark theme, to give as `panel`. `springEase({stiffness, damping})` from `ice/spring.js` gives `duration` and `easing` of a spring for a CSS transition. The face is in `ice/fonts`, its license goes with it: `ONEST-LICENSE.txt`.
+For a program that takes only CSS, a theme of a player or a game client, the same colors come without a page: `themeTokens(panel, accent, style, pane)` from `ice/theme.js` runs in Node, takes HEX and returns them by the names above without the dashes, `tokens['ice-ok']`, `tokens.solid`. `applyTokens` of the same file puts them on an element of a page that is not mounted. `darkPage(accent)` next to it is the page color of the dark theme, to give as `panel`. `toHex(color, el)` turns any color of CSS into HEX, with `var()` read from `el`, and gives `null` for what is not a color; `parseHex(text)` does it for HEX alone, without a page. `springEase({stiffness, damping})` from `ice/spring.js` gives `duration` and `easing` of a spring for a CSS transition. The face is in `ice/fonts`, its license goes with it: `ONEST-LICENSE.txt`.
 
 ## Color picker
 

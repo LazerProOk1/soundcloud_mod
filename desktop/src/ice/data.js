@@ -30,7 +30,7 @@ function build(el) {
       voice.removeAttribute('aria-hidden')
       voice.setAttribute('aria-label', el.getAttribute('aria-label') ?? '')
       el.setAttribute('role', 'group')
-    } else if (!el.hasAttribute('data-small')) {
+    } else if (!el.matches('[data-small], .ice-tag > *')) {
       face = Object.assign(doc.createElement('span'), {className:'ice-ring-face'})
       face.setAttribute('aria-hidden', 'true')
       el.append(face)
@@ -258,7 +258,8 @@ export function mountData(root) {
   /** @type {Set<Element>} */
   const boxes = new Set()
   function scan() {
-    for (const el of /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('.ice-progress, .ice-ring'))) if (!meters.has(el)) meter(el)
+    // A bar that came with its filled part is drawn by the page (--ice-at) and stays as it is.
+    for (const el of /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('.ice-progress:not(:where(:not([data-ice-value], [data-ice-unknown])):has(> .ice-progress-now)), .ice-ring'))) if (!meters.has(el)) meter(el)
     for (const box of boxes) if (!root.contains(box)) { tables.get(box)?.destroy(); tables.delete(box); boxes.delete(box) }
     for (const box of /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('.ice-table'))) {
       if (tables.has(box) || !box.querySelector('table')?.tBodies[0]) continue

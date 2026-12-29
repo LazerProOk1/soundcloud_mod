@@ -1,19 +1,27 @@
-import { fetch } from '@tauri-apps/plugin-http';
 import { fetchWithTimeout } from './api-client';
-import { type LyricLine, type LyricsResult, parseLRC } from './lyrics';
+import { type LyricLine, type LyricsResult, parseLRC, WORDLESS } from './lyrics';
 import { usualLength, type Version } from './lyrics-agree';
-import { pickByDuration, sameTimes, timedLines } from './lyrics-pick';
+import { pickByDuration, richness, sameTimes, timedLines } from './lyrics-pick';
 import {
   isSameSong,
+  isWordless,
   leadArtist,
   plainTitle,
   type SongNames,
   sameArtist,
   sameTitle,
 } from './same-song';
+import type { Wanted } from './song-hits';
 import { isRepaced } from './track-variants';
 
 const BASE = 'https://lrclib.net/api';
+
+const get = (path: string) =>
+  fetchWithTimeout(
+    `${BASE}/${path}`,
+    { headers: { 'Lrclib-Client': 'SoundCloud-Mod/1.3' }, connectTimeout: 5000 },
+    12_000,
+  );
 
 interface LrclibTrack {
   id: number;
@@ -26,6 +34,10 @@ interface LrclibTrack {
   syncedLyrics: string | null;
 }
 
+/** Some write it down instead of setting the mark: "[Instrumental Only]". */
+const isMarked = ({ instrumental, plainLyrics }: LrclibTrack) =>
+  instrumental || /^\W*instrumental(\s\w+)?\W*$/i.test(plainLyrics ?? '');
+
 function toResult(track: LrclibTrack | null): LyricsResult | null {
   if (!track) return null;
   return {
@@ -37,7 +49,10 @@ function toResult(track: LrclibTrack | null): LyricsResult | null {
   };
 }
 
-/** Exact-match lookup (best for known artist/title/duration). Returns null on miss or error. */
+/**
+ * Exact-match lookup (best for known artist/title/duration). Returns null on miss or error, and
+ * `WORDLESS` like `lrclibSearch`.
+ */
 export async function lrclibGet(
   artist: string,
   title: string,
@@ -48,13 +63,11 @@ export async function lrclibGet(
     if (durationSec != null && durationSec > 0) {
       params.set('duration', String(Math.round(durationSec)));
     }
-    const res = await fetch(`${BASE}/get?${params}`, {
-      method: 'GET',
-      headers: { 'Lrclib-Client': 'SoundCloud-Mod/1.3' },
-      connectTimeout: 5000,
-    });
+    const res = await get(`get?${params}`);
     if (!res.ok) return null;
     const data = (await res.json()) as LrclibTrack;
+    // One entry can be marked by mistake: the others of the song have the last word.
+    if (isMarked(data)) return lrclibSearch({ artist, title, seconds: durationSec, sure: true });
     return toResult(data);
   } catch {
     return null;
@@ -62,17 +75,15 @@ export async function lrclibGet(
 }
 
 /** Rejects when the server gives no answer: that says nothing about the song. */
-async function ask(artist: string, title: string): Promise<LrclibTrack[]> {
-  const q = `${leadArtist(artist)} ${plainTitle(title)}`.trim();
-  const res = await fetchWithTimeout(
-    `${BASE}/search?q=${encodeURIComponent(q)}`,
-    { headers: { 'Lrclib-Client': 'SoundCloud-Mod/1.3' }, connectTimeout: 5000 },
-    12_000,
-  );
+async function request(params: Record<string, string>): Promise<LrclibTrack[]> {
+  const res = await get(`search?${new URLSearchParams(params)}`);
   if (!res.ok) throw new Error(`lrclib answered ${res.status}`);
   // Anyone can add a text there: one entry without names must not end the whole search.
   return ((await res.json()) as LrclibTrack[]).filter((hit) => hit.trackName && hit.artistName);
 }
+
+const ask = (artist: string, title: string) =>
+  request({ q: `${leadArtist(artist)} ${plainTitle(title)}`.trim() });
 
 const search = (artist: string, title: string) => ask(artist, title).catch(() => []);
 
@@ -82,19 +93,22 @@ type Asked = SongNames & {
   repaced?: boolean;
 };
 
-const namesOf = (hit: LrclibTrack): SongNames => ({
+const namesOf = (hit: LrclibTrack) => ({
   title: hit.trackName,
   artist: hit.artistName,
   seconds: hit.duration,
+  instrumental: isMarked(hit),
 });
 
 /** Fuzzy search: the synced hit closest in length to the track, or null.
  *  With a known duration, hits more than 20 seconds off are covers, remixes or other songs; they
  *  are used only when nothing closer exists.
  *  `byTitle` leaves the artist out of the search: the name may be spelled otherwise there. The
- *  length then has to agree closely. */
+ *  length then has to agree closely.
+ *  A song that is known to have no words gives `WORDLESS`. */
 export async function lrclibSearch(asked: Asked, byTitle = false): Promise<LyricsResult | null> {
   const found = await search(byTitle ? '' : asked.artist, asked.title);
+  if (isWordless(asked, found.map(namesOf))) return WORDLESS;
   const list = found.filter((hit) => isSameSong(asked, namesOf(hit)));
   const reach = byTitle || asked.repaced ? 4 : 20;
   return toResult(pickByDuration(list, asked.seconds, reach, !byTitle));
@@ -149,6 +163,31 @@ export async function lrclibByTitle(
     return [...versionsOf(some), ...plain.filter((text) => text !== null)];
   };
   return { own: texts(true), others: texts(false) };
+}
+
+/**
+ * Every text under a title as the listener typed it, whoever sings the song. One answer has room for
+ * twenty entries, mostly copies of the best known song, so the artist is asked for as well when there
+ * is one. Rejects when the server gives no answer at all.
+ */
+export async function lrclibSongs({ title, artist }: Wanted) {
+  const answers = await Promise.allSettled([
+    ...(artist ? [request({ q: `${leadArtist(artist)} ${title}` })] : []),
+    request({ track_name: title }),
+    request({ q: title }),
+  ]);
+  const hits = answers.flatMap((answer) => (answer.status === 'fulfilled' ? answer.value : []));
+  if (answers.every(({ status }) => status === 'rejected')) throw new Error('lrclib is silent');
+  const found = new Map<number, ReturnType<typeof songOf>>();
+  for (const hit of hits) found.set(hit.id, found.get(hit.id) ?? songOf(hit));
+  return [...found.values()].filter((song) => song !== null);
+}
+
+function songOf(hit: LrclibTrack) {
+  const text = toResult(hit);
+  if (!text || !richness(text)) return null;
+  const { trackName: title, artistName: artist } = hit;
+  return { id: String(hit.id), title, artist, seconds: text.duration, text };
 }
 
 /** What the same song is called elsewhere: uploads carry names that no other server knows. */

@@ -39,27 +39,37 @@ test('a line of brackets goes under the one before it, unless it is far from it'
   assert.equal(items[0].end, 6);
 });
 
-test('parts of a line are lit one after another within its time', () => {
-  const [item] = layOutLyrics([line(0, 'раз два (три) четыре'), line(2, 'дальше')], true);
-  assert.equal(item.lead.text, 'раз два четыре');
-  assert.ok(item.behind[0].start > 0 && item.behind[0].end < item.lead.end);
-  assert.ok(item.lead.end <= 2);
-  assert.deepEqual(item.lead.words, []);
+test('words in brackets are lit after the words before them, within the time of the line', () => {
+  const parts = (text: string) => {
+    const [{ lead, behind }] = layOutLyrics([line(0, text), line(4, 'дальше')], true);
+    return { lead, echo: behind[0] };
+  };
+  const last = parts('я помню каждую деталь (а, а, а, а-а)');
+  assert.equal(last.echo.start, last.lead.end);
+  assert.ok(last.echo.end > last.echo.start && last.echo.end <= 4);
+  const inside = parts('раз два (три) четыре');
+  assert.equal(inside.lead.text, 'раз два четыре');
+  assert.ok(inside.echo.start > 0 && inside.echo.end < inside.lead.end);
+  assert.deepEqual(inside.lead.words, []);
+  const first = parts('(эй) я помню каждую деталь');
+  assert.equal(first.echo.start, 0);
+  assert.equal(first.lead.start, first.echo.end);
 });
 
-test('words in brackets sound over the line, not after it', () => {
-  const at = (text: string) => {
-    const [item] = layOutLyrics([line(0, text), line(4, 'дальше')], true);
-    const [echo] = item.behind;
-    assert.equal(item.lead.start, 0);
-    assert.ok(echo.start < item.lead.end && echo.end <= item.lead.end + 1e-9, text);
-    return { echo, lead: item.lead };
-  };
-  const last = at('я помню каждую деталь (а, а, а, а-а)');
-  assert.ok(last.echo.start > 0);
-  assert.equal(last.echo.end, last.lead.end);
-  // One that stands before the line starts together with it.
-  assert.equal(at('(эй) я помню каждую деталь').echo.start, 0);
+test('the words of a line stay apart where a bracket was between them', () => {
+  const words = [
+    { text: 'раз ', start: 0, end: 0.5 },
+    { text: 'два', start: 0.5, end: 1 },
+  ];
+  const [, item] = layOutLyrics(
+    [{ ...line(0, 'раз два'), words }, line(4, 'три (эй) четыре'), line(8, 'пять')],
+    true,
+  );
+  assert.deepEqual(
+    item.lead.words.map((word) => word.space),
+    [true, false],
+  );
+  assert.ok(item.lead.words[1].start >= item.behind[0].end);
 });
 
 test('word times stay with their words on both sides of a bracket', () => {
@@ -76,6 +86,25 @@ test('word times stay with their words on both sides of a bracket', () => {
   assert.deepEqual([item.behind[0].start, item.behind[0].end], [1, 2]);
   assert.equal(item.behind[0].words.length, 2);
   assert.deepEqual(layOutLyrics([timed], false)[0].lead.words, []);
+});
+
+test('a text goes either by words or by lines, never by both', () => {
+  const words = [
+    { text: 'раз ', start: 0, end: 0.5 },
+    { text: 'два', start: 0.5, end: 1 },
+  ];
+  const lines = [{ ...line(0, 'раз два'), words }, line(4, 'три четыре (пять)'), line(8, 'шесть')];
+  const parts = (byWord: boolean) =>
+    layOutLyrics(lines, byWord).flatMap((item) => [item.lead, ...item.behind]);
+  assert.deepEqual(
+    parts(true).map((part) => part.words.length),
+    [2, 2, 1, 1],
+  );
+  // As fast as the line whose words are known, not till the next line.
+  const { lead } = layOutLyrics(lines, true)[1];
+  assert.ok(lead.end < 2 && lead.words[1].start > 0.4);
+  assert.ok(parts(false).every((part) => !part.words.length));
+  assert.ok(layOutLyrics(lines.slice(1), true).every((item) => !item.lead.words.length));
 });
 
 test('the first singer stands left, the others right, everyone together left', () => {

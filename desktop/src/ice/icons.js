@@ -6,7 +6,9 @@ import { flow, measure } from './flow.js'
 export { icons, flows } from './icon-set.js'
 
 let masks = 0
-const svg = name => `<svg class="ice-icon" viewBox="0 0 24 24" aria-hidden="true" data-of="${name}">${icons[name][0].replaceAll('$', String(name.endsWith('-off') ? ++masks : ''))}</svg>`
+/** $ in a drawing becomes a number: a mask needs an id of its own in every icon on the page. */
+const shapes = name => icons[name][0].includes('$') ? icons[name][0].replaceAll('$', String(++masks)) : icons[name][0]
+const svg = name => `<svg class="ice-icon" viewBox="0 0 24 24" aria-hidden="true" data-of="${name}">${shapes(name)}</svg>`
 /** Markup of an animated icon for template strings. @param {keyof icons} name */
 export function icon(name) {
   if (!icons[name]) throw new RangeError('Icon must be one of: ' + Object.keys(icons).join(', '))
@@ -69,7 +71,9 @@ export function playIcon(el, atOnce = false) {
   }
   for (const {animation} of now) animation.cancel()
   const rate = speed(el)
-  playing.set(el, /** @type {SVGElement[]} */ ([...el.querySelectorAll('[data-m]')]).map(part => play(part, motion[part.dataset.m], rate, live)))
+  // An icon of a project may name a part that stands still.
+  const parts = /** @type {SVGElement[]} */ ([...el.querySelectorAll('[data-m]')]).filter(part => motion[part.dataset.m])
+  playing.set(el, parts.map(part => play(part, motion[part.dataset.m], rate, live)))
   if (atOnce) for (const {animation, held} of playing.get(el)) if (held) animation.finish()
 }
 /** Let a held icon return and a repeating one finish its round. A one-shot motion always finishes. */
@@ -158,7 +162,9 @@ export function swapIcon(el, name) {
   const from = el.dataset.iceDrawn, old = el.firstElementChild
   el.dataset.iceIcon = name
   el.dataset.iceDrawn = name
-  if (old && motionAllowed(el) && change(el, from, name)) return
+  // Nobody sees a hidden one change, and it has no place to be measured at.
+  const moves = old && motionAllowed(el) && el.getClientRects().length > 0
+  if (moves && change(el, from, name)) return
   moving.get(el)?.run.stop()
   moving.delete(el)
   playing.delete(el)
@@ -168,13 +174,37 @@ export function swapIcon(el, name) {
     el.innerHTML = svg(name)
     if (isLive(el)) playIcon(el)
   }
-  if (!old || !motionAllowed(el)) return set()
+  if (!moves) return set()
   const time = 170 * speed(el)
   old.animate([{scale:'1', rotate:'0deg', opacity:1}, {scale:'.2', rotate:'40deg', opacity:0}], {duration:time, easing:'ease-in', fill:'forwards'}).finished.then(() => {
     set()
     const {duration, easing} = springEase({stiffness:260, damping:24})
     el.firstElementChild?.animate([{scale:'.2', rotate:'-40deg', opacity:0}, {scale:'1', rotate:'0deg', opacity:1}], {duration:duration * speed(el), easing})
   }, set)
+}
+
+/** What is mounted, to draw an icon whose name was not known yet. @type {Set<{root:HTMLElement, scan:() => void}>} */
+const mounted = new Set()
+/**
+ * Icons of a project next to those of the kit: `addIcons({turntable:[shapes, {part: motion}, 'open' or 'press']})`. The shapes are the inside
+ * of an <svg> on the 24×24 grid with data-m="part" on what moves. The same name again replaces the drawing, also one of the kit.
+ * @param {Record<string, any>} drawn
+ */
+export function addIcons(drawn) {
+  for (const [name, value] of Object.entries(drawn)) {
+    if (!Array.isArray(value) || typeof value[0] !== 'string' || (value[1] && typeof value[1] !== 'object')) throw new TypeError(`Icon "${name}" must be [shapes, {part: motion}], where shapes are the inside of an <svg>.`)
+    icons[name] = [value[0], value[1] ?? {}, ...value.slice(2)]
+    drawings.delete(name)
+  }
+  for (const {root, scan} of mounted) {
+    for (const el of /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('[data-ice-icon]'))) if (Object.hasOwn(drawn, el.dataset.iceDrawn ?? '')) {
+      moving.get(el)?.run.stop()
+      moving.delete(el)
+      playing.delete(el)
+      el.replaceChildren()
+    }
+    scan()
+  }
 }
 
 const hosts = 'button, a, label, [role^=menuitem], [role=option], [data-ice-icons]'
@@ -239,6 +269,8 @@ export function mountIcons(root) {
   observer.observe(root, {subtree:true, attributes:true, attributeFilter:['data-ice-icon', 'data-ice-live', 'aria-expanded']})
   // Nothing starts in a hidden tab; repeating icons begin when it is shown.
   root.ownerDocument.addEventListener('visibilitychange', scan, options)
+  const place = {root, scan}
+  mounted.add(place)
   scan()
-  return Object.assign(() => { events.abort(); observer.disconnect() }, {scan})
+  return Object.assign(() => { events.abort(); observer.disconnect(); mounted.delete(place) }, {scan})
 }

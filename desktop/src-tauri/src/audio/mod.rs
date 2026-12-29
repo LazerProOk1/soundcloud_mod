@@ -1,13 +1,17 @@
 pub mod analyser;
 mod analysis;
 pub mod commands;
-mod decode;
+pub(crate) mod decode;
 mod device;
 mod engine;
 mod eq;
+mod limiter;
 mod lyric_fit;
 mod media_controls;
+mod mixer;
 mod output_policy;
+mod player;
+mod resample;
 mod state;
 mod tick;
 mod timing;

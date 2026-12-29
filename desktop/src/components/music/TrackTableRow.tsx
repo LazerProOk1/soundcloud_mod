@@ -1,8 +1,9 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { cancelPreload, preloadTrack } from '../../lib/audio';
-import { art, dur } from '../../lib/formatters';
+import { dur } from '../../lib/formatters';
 import { Trash2 } from '../../lib/icons';
+import { useTrackCover } from '../../lib/track-cover';
 import { useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
 import { openTrackMenu } from '../../lib/useTrackContextMenu';
 import { useTrackPlay } from '../../lib/useTrackPlay';
@@ -40,10 +41,10 @@ export const TrackTableRow = React.memo(function TrackTableRow({
   noAlbum?: boolean;
 }) {
   const { t } = useTranslation();
-  const { isThis, isThisPlaying, togglePlay } = useTrackPlay(track, queue);
+  const { isThis, isThisPlaying, togglePlay } = useTrackPlay(track, queue, index);
   const title = useDisplayTitle(track);
   const artist = useArtistDisplay(track);
-  const cover = art(track.artwork_url, 't67x67');
+  const cover = useTrackCover(track, 't67x67');
   const album = trackAlbum(track);
 
   return (

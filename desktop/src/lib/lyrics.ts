@@ -1,6 +1,6 @@
 import { api } from './api';
 import { type LyricLine, parseLRC } from './lyric-timing';
-import { timedLines } from './lyrics-pick';
+import { timedLines, withoutPreface } from './lyrics-pick';
 
 export { type LyricLine, parseLRC } from './lyric-timing';
 
@@ -19,6 +19,10 @@ export type LyricsSource =
 export interface LyricsFit {
   shift: number;
   pace: number;
+  /** How clearly the voice speaks for the place; 0 when only the lengths do. */
+  score?: number;
+  /** Nobody can tell where the lines are sung: the place is a mere guess. */
+  lost?: boolean;
 }
 
 export interface LyricsResult {
@@ -32,13 +36,29 @@ export interface LyricsResult {
   fit?: LyricsFit | null;
   /** Which way of listening gave `fit`, see `HEARING`. */
   hearing?: number;
+  /**
+   * What the model that hears the voice said, see `VOICE`; no lines when it was not sure. `other`:
+   * other words are sung in this recording.
+   */
+  voice?: { by: number; lines: LyricLine[] | null; other?: boolean };
   /** Chosen or aligned by the listener: never exchanged for another text. */
   chosen?: boolean;
   /** When a better text was last searched for. */
   askedAt?: number;
   /** Which search found it, see `SEARCH`. */
   search?: number;
+  /** Nobody sings in this song: there is no text, and none is missing. */
+  wordless?: boolean;
 }
+
+/** What is kept of a song without words. */
+export const WORDLESS: LyricsResult = {
+  plain: null,
+  synced: null,
+  source: 'none',
+  language: null,
+  wordless: true,
+};
 
 interface BackendLyricsResponse {
   scTrackId: string;
@@ -51,12 +71,12 @@ interface BackendLyricsResponse {
 
 function toResult(data: BackendLyricsResponse | null): LyricsResult | null {
   if (!data) return null;
-  return {
+  return withoutPreface({
     plain: data.plainText,
     synced: data.syncedLrc ? timedLines(parseLRC(data.syncedLrc)) : null,
     source: data.source,
     language: data.language,
-  };
+  });
 }
 
 /** Load lyrics by track URN/id. Backend resolves artist/title itself and writes to cache. */

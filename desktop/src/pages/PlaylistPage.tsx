@@ -2,12 +2,18 @@ import {
   closestCenter,
   DndContext,
   type DragEndEvent,
+  KeyboardCode,
   KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
 } from '@dnd-kit/core';
-import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -36,6 +42,7 @@ import { Heart, ListMusic, ListPlus, Loader2, Pencil } from '../lib/icons';
 import { getOfflinePlaylist, rememberPlaylist } from '../lib/offline-index';
 import { PLAYLIST_LIMIT } from '../lib/playlist-append';
 import { saveFailure } from '../lib/playlist-save';
+import { noteTakenBack } from '../lib/site-lists';
 import { getAppMode } from '../stores/app-status';
 import { useAuthStore } from '../stores/auth';
 import type { Track } from '../stores/player';
@@ -71,6 +78,7 @@ const PlaylistLikeBtn = React.memo(
         await api(`/likes/playlists/${encodeURIComponent(playlistUrn)}`, {
           method: next ? 'POST' : 'DELETE',
         });
+        noteTakenBack('liked-playlists', playlistUrn, !next);
         setTimeout(() => {
           qc.invalidateQueries({ queryKey: ['likes', 'playlist', playlistUrn] });
           qc.invalidateQueries({ queryKey: ['me', 'likes', 'playlists'] });
@@ -104,6 +112,13 @@ const PlaylistLikeBtn = React.memo(
 );
 
 /* ── Sortable row for own playlists (drag anywhere on the row) ── */
+
+/** Enter does not lift a row: it presses the button of the row that has the focus. */
+const LIFT_KEYS = {
+  start: [KeyboardCode.Space],
+  cancel: [KeyboardCode.Esc],
+  end: [KeyboardCode.Space, KeyboardCode.Enter, KeyboardCode.Tab],
+};
 
 const SortableRow = React.memo(function SortableRow({
   track,
@@ -163,6 +178,7 @@ export const PlaylistPage = React.memo(() => {
     isLoading: tracksLoading,
     isError: tracksFailed,
     isSuccess: tracksReady,
+    partial,
     refetch: refetchTracks,
     hasNextPage,
     isFetchingNextPage,
@@ -185,7 +201,12 @@ export const PlaylistPage = React.memo(() => {
     staleTime: Number.POSITIVE_INFINITY,
   });
   const playlist = livePlaylist ?? saved?.playlist;
-  const onlineReady = !!livePlaylist && !playlistLoading && !tracksLoading;
+  const onlineReady =
+    !!livePlaylist &&
+    !playlistLoading &&
+    !tracksLoading &&
+    // The saved copy stays until the server has read more than it holds.
+    !(partial && (saved?.tracks.length ?? 0) > playlistTracks.length);
   const isOwner = !!playlist && !!myUrn && playlist.user.urn === myUrn;
 
   const serverTracks: Track[] = React.useMemo(() => {
@@ -197,10 +218,10 @@ export const PlaylistPage = React.memo(() => {
 
   // Save the full list once every page is in, for the next (possibly offline) visit.
   useEffect(() => {
-    if (!onlineReady || !livePlaylist || hasNextPage || tracksFailed) return;
+    if (!onlineReady || !livePlaylist || hasNextPage || partial || tracksFailed) return;
     const list = playlistTracks.length > 0 ? playlistTracks : (livePlaylist.tracks ?? []);
     if (list.length > 0) void rememberPlaylist(livePlaylist, list);
-  }, [onlineReady, livePlaylist, playlistTracks, hasNextPage, tracksFailed]);
+  }, [onlineReady, livePlaylist, playlistTracks, hasNextPage, partial, tracksFailed]);
 
   // Local track order for DnD
   const [localTracks, setLocalTracks] = useState<Track[]>([]);
@@ -239,12 +260,23 @@ export const PlaylistPage = React.memo(() => {
   );
 
   const tracks = isOwner ? localTracks : serverTracks;
+  const pagesCome =
+    playlistLoading ||
+    tracksLoading ||
+    (hasNextPage && !isFetchNextPageError) ||
+    // The local order takes the new pages a moment later.
+    tracks.length < serverTracks.length;
+  const rest =
+    pagesCome && (onlineReady || !saved) ? 'soon' : pagesCome || partial ? 'later' : undefined;
   // Reorder/remove submits the entire list; partial results must remain read-only.
-  const canEditTracks = isOwner && onlineReady && tracksReady && !hasNextPage;
+  const canEditTracks = isOwner && onlineReady && tracksReady && !hasNextPage && !partial;
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(KeyboardSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+      keyboardCodes: LIFT_KEYS,
+    }),
   );
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -358,6 +390,7 @@ export const PlaylistPage = React.memo(() => {
           }
           description={playlist.description ?? undefined}
           tracks={tracks}
+          late={partial}
           totalCount={playlist.track_count ?? tracks.length}
           onRetry={tracksFailed && !isFetchNextPageError ? () => void refetchTracks() : undefined}
           onRetryMore={
@@ -365,7 +398,8 @@ export const PlaylistPage = React.memo(() => {
               ? () => void fetchNextPage({ cancelRefetch: false })
               : undefined
           }
-          downloadable
+          downloadable={playlist.urn}
+          rest={rest}
           actions={
             <>
               <PlaylistLikeBtn playlistUrn={playlist.urn} count={playlist.likes_count} />
@@ -386,7 +420,7 @@ export const PlaylistPage = React.memo(() => {
                   icon={<ListPlus size={22} />}
                   title={t('playlist.copyMine')}
                   aria-label={t('playlist.copyMine')}
-                  disabled={!onlineReady || hasNextPage || createPlaylist.isPending}
+                  disabled={!onlineReady || hasNextPage || partial || createPlaylist.isPending}
                   onClick={copyToMine}
                 />
               )}

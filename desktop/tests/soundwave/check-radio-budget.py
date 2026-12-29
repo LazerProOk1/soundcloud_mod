@@ -35,15 +35,15 @@ window.__TAURI_EVENT_PLUGIN_INTERNALS__={unregisterListener(){}};
 window.__TAURI_INTERNALS__={
   metadata:{currentWindow:{label:'main'},currentWebview:{label:'main'}},
   transformCallback:()=>1,unregisterCallback(){},
-  invoke:async (cmd,input)=>{
-    if(cmd==='get_server_ports')return [3081,3080];
+  invoke:async (cmd,input,options)=>{
+    if(cmd==='get_server_ports')return [3081,3080,'k1'];
     if(cmd==='plugin:fs|exists')return false;
     if(cmd==='plugin:window|scale_factor')return 1;
     if(cmd==='plugin:event|listen')return 42;
     if(cmd==='track_list_cached'||cmd==='audio_list_devices')return [];
     if(cmd==='wave_ytm_radio'){probe.radio.push(input.query);return []}
     if(cmd==='plugin:http|fetch'){
-      const url=new URL(input.clientConfig.url),page=Number(url.searchParams.get('page')),
+      const url=new URL(JSON.parse(decodeURIComponent(options.headers['client-config'])).url),page=Number(url.searchParams.get('page')),
         limit=Number(url.searchParams.get('limit'));
       let body={collection:[],page,has_more:false},bulk=false;
       if(url.pathname==='/me')body=owner;

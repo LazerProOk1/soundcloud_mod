@@ -1,7 +1,7 @@
 /* Charts, sparklines and figures. chart.js draws them, CATALOG.md describes the markup.
    Six colors for several series, checked for color blindness in this order; one series wears the accent. */
-[data-tone=light] { --ice-series-1: #257DE0; --ice-series-2: #F47230; --ice-series-3: #00B894; --ice-series-4: #F2A600; --ice-series-5: #EE7FAC; --ice-series-6: #008A17; --ice-chart-quiet: color-mix(in srgb, var(--ink) 34%, transparent) }
-[data-tone=dark] { --ice-series-1: #338CED; --ice-series-2: #E76624; --ice-series-3: #00A888; --ice-series-4: #D28E05; --ice-series-5: #E24D8B; --ice-series-6: #0AAC23; --ice-chart-quiet: color-mix(in srgb, var(--ink) 38%, transparent) }
+[data-tone=light] { --ice-series-1: #257DE0; --ice-series-2: #F47230; --ice-series-3: #00B894; --ice-series-4: #F2A600; --ice-series-5: #EE7FAC; --ice-series-6: #008A17; --ice-chart-quiet: color-mix(in srgb, var(--ice-ink, var(--ink)) 34%, transparent) }
+[data-tone=dark] { --ice-series-1: #338CED; --ice-series-2: #E76624; --ice-series-3: #00A888; --ice-series-4: #D28E05; --ice-series-5: #E24D8B; --ice-series-6: #0AAC23; --ice-chart-quiet: color-mix(in srgb, var(--ice-ink, var(--ink)) 38%, transparent) }
 
 .ice-chart { position: relative; display: grid; gap: 12px; min-width: 0; font-size: var(--ice-small) }
 /* The table is the data: on the page for screen readers, out of sight for the rest. */
@@ -9,16 +9,16 @@
 /* A table does not shrink below its text, and a long one would stretch the page: its text shrinks instead. */
 .ice-chart:not([data-table]) > table, .ice-chart:not([data-table]) > table * { padding: 0; border: 0; height: auto; font-size: 1px; line-height: 1px }
 /* With data-table the numbers show under the picture. */
-.ice-chart[data-table] > table { position: static; order: 3; width: 100%; height: auto; clip-path: none; pointer-events: auto; font-variant-numeric: tabular-nums; color: var(--faint) }
-.ice-chart[data-table] > table > caption { display: none } .ice-chart[data-table] :is(th, td) { padding: 7px 0; font-weight: 400; text-align: end; border-bottom: 1px solid var(--line) } .ice-chart[data-table] :is(th, td):first-child { text-align: start } .ice-chart[data-table] td { color: var(--ink) }
-.ice-chart-body { position: relative; display: grid; grid-template: minmax(0, 1fr) 22px / var(--ice-axis, 32px) minmax(0, 1fr); height: var(--ice-chart-height, 220px); color: var(--faint); font-variant-numeric: tabular-nums; transition: opacity .25s ease-out }
+.ice-chart[data-table] > table { position: static; order: 3; width: 100%; height: auto; clip-path: none; pointer-events: auto; font-variant-numeric: tabular-nums; color: var(--ice-faint, var(--faint)) }
+.ice-chart[data-table] > table > caption { display: none } .ice-chart[data-table] :is(th, td) { padding: 7px 0; font-weight: 400; text-align: end; border-bottom: 1px solid var(--ice-line, var(--line)) } .ice-chart[data-table] :is(th, td):first-child { text-align: start } .ice-chart[data-table] td { color: var(--ice-ink, var(--ink)) }
+.ice-chart-body { position: relative; display: grid; grid-template: minmax(0, 1fr) 22px / var(--ice-axis, 32px) minmax(0, 1fr); height: var(--ice-chart-height, 220px); color: var(--ice-faint, var(--faint)); font-variant-numeric: tabular-nums; transition: opacity .25s ease-out }
 .ice-chart[aria-busy=true] .ice-chart-body { opacity: .45 }
 .ice-chart-rules { position: relative; grid-area: 1 / 1 / 2 / 3 }
-.ice-chart-rule { position: absolute; inset-inline: 0; height: 0; border-top: 1px solid var(--line); margin-inline-start: var(--ice-axis, 32px); transition: top .5s cubic-bezier(.22, 1, .36, 1) }
-.ice-chart-rule[data-zero] { border-color: var(--edge, var(--line)) }
+.ice-chart-rule { position: absolute; inset-inline: 0; height: 0; border-top: 1px solid var(--ice-line, var(--line)); margin-inline-start: var(--ice-axis, 32px); transition: top .5s cubic-bezier(.22, 1, .36, 1) }
+.ice-chart-rule[data-zero] { border-color: var(--ice-edge, var(--edge, var(--ice-line, var(--line)))) }
 .ice-chart-rule > span { position: absolute; inset-inline-end: calc(100% + 10px); top: -.7em; line-height: 1.4; white-space: nowrap }
 .ice-chart-plot { position: relative; grid-area: 1 / 2; outline: none; touch-action: pan-y; cursor: crosshair; border-radius: 4px }
-.ice-chart-plot:focus-visible { outline: 2px solid var(--focus); outline-offset: 6px }
+.ice-chart-plot:focus-visible { outline: 2px solid var(--ice-focus, var(--focus)); outline-offset: 6px }
 .ice-chart-plot > svg { position: absolute; inset: 0; overflow: visible }
 .ice-chart:not([data-ice-chart=bars]) .ice-chart-plot > svg { -webkit-mask-image: linear-gradient(90deg, #000 var(--ice-at, 100%), rgb(0 0 0 / var(--ice-pale, 1)) var(--ice-at, 100%)); mask-image: linear-gradient(90deg, #000 var(--ice-at, 100%), rgb(0 0 0 / var(--ice-pale, 1)) var(--ice-at, 100%)) }
 .ice-chart-stroke { fill: none; stroke: var(--ice-series); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
@@ -28,18 +28,18 @@ svg > defs:has(> [id^=ice-area]) { color: var(--ice-series) }
 [data-chosen] > .ice-chart-bar:not([data-on]) { opacity: .4 }
 .ice-chart-below { position: relative; grid-area: 2 / 2 }
 .ice-chart-below > span { position: absolute; bottom: 0; translate: -50% 0; line-height: 1.2; white-space: nowrap }
-.ice-chart-cursor { position: absolute; inset-block: 0; left: var(--ice-at, 0); width: 1px; margin-left: -.5px; background: color-mix(in srgb, var(--ink) 26%, transparent); opacity: 0; pointer-events: none }
+.ice-chart-cursor { position: absolute; inset-block: 0; left: var(--ice-at, 0); width: 1px; margin-left: -.5px; background: color-mix(in srgb, var(--ice-ink, var(--ink)) 26%, transparent); opacity: 0; pointer-events: none }
 [data-ice-chart=bars] .ice-chart-cursor { display: none }
-.ice-chart-dot { position: absolute; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; background: var(--ice-series); box-shadow: 0 0 0 2px var(--ice-pane-bg, var(--panel)); scale: 0; pointer-events: none }
+.ice-chart-dot { position: absolute; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; background: var(--ice-series); box-shadow: 0 0 0 2px var(--ice-pane-bg, var(--ice-panel, var(--panel))); scale: 0; pointer-events: none }
 .ice-chart-tip {
   position: absolute; z-index: 2; top: 0; left: 0; width: max-content; max-width: 240px; padding: 8px 11px; border-radius: min(var(--ice-r, 10px), 12px); opacity: 0; pointer-events: none;
-  background: var(--pop, var(--panel)); border: 1px solid var(--hair, var(--line)); box-shadow: 0 8px 24px -12px #00000045, 0 2px 6px -3px #0000001f; line-height: 1.45;
+  background: var(--ice-pop, var(--pop, var(--ice-panel, var(--panel)))); border: 1px solid var(--ice-hair, var(--hair, var(--ice-line, var(--line)))); box-shadow: 0 8px 24px -12px #00000045, 0 2px 6px -3px #0000001f; line-height: 1.45;
 }
 .ice-chart :is(ul, li) { list-style: none; margin: 0; padding: 0 }
 .ice-chart-tip li { display: flex; align-items: baseline; gap: 6px }
-.ice-chart-tip li b { font-weight: 600; color: var(--ink); font-size: calc(var(--ice-text) - .5px) }
+.ice-chart-tip li b { font-weight: 600; color: var(--ice-ink, var(--ink)); font-size: calc(var(--ice-text) - .5px) }
 .ice-chart-tip li:not(:only-child)::before { content: ""; align-self: center; width: 10px; height: 2px; border-radius: 1px; background: var(--ice-series) }
-.ice-chart-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--faint) }
+.ice-chart-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--ice-faint, var(--faint)) }
 .ice-chart-legend[hidden] { display: none }
 .ice-chart-legend > li { display: inline-flex; align-items: center; gap: 7px }
 .ice-chart-legend > li::before { content: ""; width: 9px; height: 9px; border-radius: 3px; background: var(--ice-series) }
@@ -48,15 +48,15 @@ svg > defs:has(> [id^=ice-area]) { color: var(--ice-series) }
 /* A line the size of a word: the way so far, and a dot where it is now. */
 .ice-spark { position: relative; display: inline-block; width: 88px; height: 28px; vertical-align: middle }
 .ice-spark > svg { position: absolute; inset: 0; overflow: visible }
-.ice-spark > b { position: absolute; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: var(--ice-chart-1, var(--mark, var(--accent))); box-shadow: 0 0 0 2px var(--ice-pane-bg, var(--panel)); transition: top .45s cubic-bezier(.22, 1, .36, 1) }
+.ice-spark > b { position: absolute; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: var(--ice-chart-1, var(--ice-mark, var(--mark, var(--ice-accent, var(--accent))))); box-shadow: 0 0 0 2px var(--ice-pane-bg, var(--ice-panel, var(--panel))); transition: top .45s cubic-bezier(.22, 1, .36, 1) }
 
 /* Figures: a name, a number, what changed, the way so far. */
 .ice-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--ice-stat, 190px)), 1fr)); gap: 12px }
-.ice-stat { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 2px 12px; padding: 14px 16px; border-radius: var(--ice-r-pane); background: var(--ice-pane-bg); box-shadow: 0 0 0 1px var(--line) }
-.ice-stat > span:not(.ice-spark) { grid-column: 1 / -1; font-size: var(--ice-small); font-weight: 500; color: var(--faint) }
+.ice-stat { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 2px 12px; padding: 14px 16px; border-radius: var(--ice-r-pane); background: var(--ice-pane-bg); box-shadow: 0 0 0 1px var(--ice-line, var(--line)) }
+.ice-stat > span:not(.ice-spark) { grid-column: 1 / -1; font-size: var(--ice-small); font-weight: 500; color: var(--ice-faint, var(--faint)) }
 .ice-stat > strong { font-size: calc(var(--ice-text) + 12px); font-weight: 600; letter-spacing: -.024em; line-height: 1.25; white-space: nowrap }
 .ice-stat > .ice-spark { grid-column: 2; grid-row: 2 / span 2; align-self: center }
-.ice-stat > small { grid-column: 1; font-size: var(--ice-small); color: var(--faint) }
+.ice-stat > small { grid-column: 1; font-size: var(--ice-small); color: var(--ice-faint, var(--faint)) }
 .ice-stat > small > [data-ice-icon] { margin-inline-end: 5px; vertical-align: -.125em }
 .ice-stat > small[data-good] { color: var(--ice-ok) } .ice-stat > small[data-bad] { color: var(--ice-danger-ink) }
 [data-ice-style=strict] .ice-stat > strong { font-size: calc(var(--ice-text) + 10px) }

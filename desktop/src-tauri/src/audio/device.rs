@@ -4,12 +4,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{FromSample, SizedSample};
-use rodio::mixer::{Mixer, MixerSource};
+use cpal::{FromSample, SizedSample, SupportedBufferSize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::app::diagnostics;
 use crate::audio::engine;
+use crate::audio::mixer::{mixer, Mixer, MixerOutput};
 use crate::audio::state::AudioState;
 use crate::audio::types::{AudioSink, AudioThreadCmd};
 
@@ -40,7 +40,7 @@ impl OutputSink {
     fn open(
         device: &cpal::Device,
         channels: Option<NonZeroU16>,
-        on_error: impl FnMut(cpal::StreamError) + Send + 'static,
+        on_error: impl FnMut(cpal::Error) + Send + 'static,
     ) -> Result<Self, String> {
         let default = device
             .default_output_config()
@@ -49,25 +49,31 @@ impl OutputSink {
             .or(NonZeroU16::new(default.channels()))
             .ok_or("the output has no channels")?;
         let rate = NonZeroU32::new(default.sample_rate()).ok_or("the output has no sample rate")?;
+        // Windows names its own period here, not a limit, and takes a longer buffer.
+        let limits = if cfg!(windows) {
+            SupportedBufferSize::Unknown
+        } else {
+            *default.buffer_size()
+        };
         let config = cpal::StreamConfig {
             channels: channels.get(),
             sample_rate: rate.get(),
-            buffer_size: cpal::BufferSize::Fixed(buffer_frames(rate.get())),
+            buffer_size: cpal::BufferSize::Fixed(buffer_frames(rate.get(), limits)),
         };
-        let (mixer, source) = rodio::mixer::mixer(channels, rate);
+        let (mixer, source) = mixer(channels, rate);
         let stream = match default.sample_format() {
-            cpal::SampleFormat::F32 => build::<f32>(device, &config, source, on_error),
-            cpal::SampleFormat::F64 => build::<f64>(device, &config, source, on_error),
-            cpal::SampleFormat::I8 => build::<i8>(device, &config, source, on_error),
-            cpal::SampleFormat::I16 => build::<i16>(device, &config, source, on_error),
-            cpal::SampleFormat::I24 => build::<cpal::I24>(device, &config, source, on_error),
-            cpal::SampleFormat::I32 => build::<i32>(device, &config, source, on_error),
-            cpal::SampleFormat::I64 => build::<i64>(device, &config, source, on_error),
-            cpal::SampleFormat::U8 => build::<u8>(device, &config, source, on_error),
-            cpal::SampleFormat::U16 => build::<u16>(device, &config, source, on_error),
-            cpal::SampleFormat::U24 => build::<cpal::U24>(device, &config, source, on_error),
-            cpal::SampleFormat::U32 => build::<u32>(device, &config, source, on_error),
-            cpal::SampleFormat::U64 => build::<u64>(device, &config, source, on_error),
+            cpal::SampleFormat::F32 => build::<f32>(device, config, source, on_error),
+            cpal::SampleFormat::F64 => build::<f64>(device, config, source, on_error),
+            cpal::SampleFormat::I8 => build::<i8>(device, config, source, on_error),
+            cpal::SampleFormat::I16 => build::<i16>(device, config, source, on_error),
+            cpal::SampleFormat::I24 => build::<cpal::I24>(device, config, source, on_error),
+            cpal::SampleFormat::I32 => build::<i32>(device, config, source, on_error),
+            cpal::SampleFormat::I64 => build::<i64>(device, config, source, on_error),
+            cpal::SampleFormat::U8 => build::<u8>(device, config, source, on_error),
+            cpal::SampleFormat::U16 => build::<u16>(device, config, source, on_error),
+            cpal::SampleFormat::U24 => build::<cpal::U24>(device, config, source, on_error),
+            cpal::SampleFormat::U32 => build::<u32>(device, config, source, on_error),
+            cpal::SampleFormat::U64 => build::<u64>(device, config, source, on_error),
             other => return Err(format!("unsupported sample format {other}")),
         }
         .map_err(|e| e.to_string())?;
@@ -77,33 +83,45 @@ impl OutputSink {
     }
 }
 
-/// About 50 ms of sound, in a power of two.
-fn buffer_frames(rate: u32) -> u32 {
+/// About 50 ms of sound, in a power of two, or as near to it as the output goes. Bluetooth headphones
+/// on a Mac take 20 ms at most, and an output asked for more does not open at all.
+fn buffer_frames(rate: u32, limits: SupportedBufferSize) -> u32 {
     let frames = rate / 20;
     let above = frames.next_power_of_two();
-    if above - frames < frames - above / 2 {
+    let wanted = if above - frames < frames - above / 2 {
         above
     } else {
         above / 2
+    };
+    match limits {
+        SupportedBufferSize::Range { min, max } => wanted.min(max).max(min),
+        SupportedBufferSize::Unknown => wanted,
     }
 }
 
 fn build<T: SizedSample + FromSample<f32>>(
     device: &cpal::Device,
-    config: &cpal::StreamConfig,
-    mut source: MixerSource,
-    on_error: impl FnMut(cpal::StreamError) + Send + 'static,
-) -> Result<cpal::Stream, cpal::BuildStreamError> {
+    config: cpal::StreamConfig,
+    mut source: MixerOutput,
+    on_error: impl FnMut(cpal::Error) + Send + 'static,
+) -> Result<cpal::Stream, cpal::Error> {
     device.build_output_stream::<T, _, _>(
         config,
         move |data, _| {
             for sample in data.iter_mut() {
-                *sample = source.next().map_or(T::EQUILIBRIUM, T::from_sample);
+                *sample = T::from_sample(source.sample());
             }
         },
         on_error,
         None,
     )
+}
+
+/// cpal also reports what an open stream survives: a late buffer, or the system moving it to another
+/// output. Opening the output again for those would cut the song for nothing.
+fn ends_the_stream(kind: cpal::ErrorKind) -> bool {
+    use cpal::ErrorKind::{DeviceChanged, RealtimeDenied, Xrun};
+    !matches!(kind, DeviceChanged | RealtimeDenied | Xrun)
 }
 
 pub fn open_device_sink(
@@ -140,6 +158,9 @@ pub fn open_device_sink(
             let sent = AtomicBool::new(false);
             OutputSink::open(&device, channels, move |err| {
                 eprintln!("[audio] stream error: {err}");
+                if !ends_the_stream(err.kind()) {
+                    return;
+                }
                 err_flag.store(true, Ordering::Relaxed);
                 if !sent.swap(true, Ordering::Relaxed) {
                     tx.send(AudioThreadCmd::Reconnect).ok();
@@ -454,17 +475,15 @@ mod tests {
     fn playing_track(paused: bool) -> (AudioState, mpsc::Receiver<AudioThreadCmd>) {
         let (tx, rx) = mpsc::channel();
         let (mixer, _output) =
-            rodio::mixer::mixer(NonZero::new(1).unwrap(), NonZero::new(8_000).unwrap());
+            crate::audio::mixer::mixer(NonZero::new(1).unwrap(), NonZero::new(8_000).unwrap());
         let state = super::super::state::state_for_output(
             Arc::new(Mutex::new(mixer)),
             tx,
             Arc::default(),
             Arc::default(),
         );
-        let (player, _source) = rodio::Player::new();
-        if paused {
-            player.pause();
-        }
+        let silence = rodio::source::Zero::new(NonZero::<u16>::MIN, NonZero::new(8_000).unwrap());
+        let player = state.mixer.lock().unwrap().play(silence, 1.0, paused);
         *state.player.lock().unwrap() = Some(player);
         *state.song_pos_secs.lock().unwrap() = 0.25;
         *state.source_bytes.lock().unwrap() = Some(silence_wav());
@@ -474,10 +493,33 @@ mod tests {
 
     #[test]
     fn the_buffer_holds_about_fifty_milliseconds() {
-        assert_eq!(buffer_frames(44_100), 2048);
-        assert_eq!(buffer_frames(48_000), 2048);
-        assert_eq!(buffer_frames(96_000), 4096);
-        assert_eq!(buffer_frames(8_000), 512);
+        let any = SupportedBufferSize::Unknown;
+        assert_eq!(buffer_frames(44_100, any), 2048);
+        assert_eq!(buffer_frames(48_000, any), 2048);
+        assert_eq!(buffer_frames(96_000, any), 4096);
+        assert_eq!(buffer_frames(8_000, any), 512);
+    }
+
+    #[test]
+    fn the_buffer_keeps_to_the_limits_of_the_output() {
+        let headphones = SupportedBufferSize::Range { min: 15, max: 960 };
+        assert_eq!(buffer_frames(48_000, headphones), 960);
+        let speakers = SupportedBufferSize::Range { min: 15, max: 4096 };
+        assert_eq!(buffer_frames(48_000, speakers), 2048);
+        let slow = SupportedBufferSize::Range {
+            min: 4096,
+            max: 8192,
+        };
+        assert_eq!(buffer_frames(48_000, slow), 4096);
+    }
+
+    #[test]
+    fn a_late_buffer_does_not_open_the_output_again() {
+        use cpal::ErrorKind;
+        assert!(!ends_the_stream(ErrorKind::Xrun));
+        assert!(!ends_the_stream(ErrorKind::DeviceChanged));
+        assert!(ends_the_stream(ErrorKind::DeviceNotAvailable));
+        assert!(ends_the_stream(ErrorKind::StreamInvalidated));
     }
 
     #[test]
@@ -517,13 +559,13 @@ mod tests {
                     panic!("unexpected command")
                 };
                 let (mixer, mut output) =
-                    rodio::mixer::mixer(NonZero::new(1).unwrap(), NonZero::new(8000).unwrap());
+                    crate::audio::mixer::mixer(NonZero::new(1).unwrap(), NonZero::new(8000).unwrap());
                 reply.send(Ok(mixer)).unwrap();
                 // rodio seeks on the audio thread; pump small chunks with a bounded lifetime.
                 let start = std::time::Instant::now();
                 while !done.load(Ordering::Relaxed) && start.elapsed() < Duration::from_secs(3) {
                     for _ in 0..32 {
-                        let _ = output.next();
+                        output.sample();
                     }
                     std::thread::sleep(Duration::from_millis(1));
                 }

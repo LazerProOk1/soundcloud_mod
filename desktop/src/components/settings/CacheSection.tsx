@@ -12,6 +12,7 @@ import {
   getLikedCacheSize,
   isCacheLikesRunning,
 } from '../../lib/cache';
+import type { CacheLikesProgress } from '../../lib/cache-kind';
 import { formatBytes } from '../../lib/formatters';
 import { useLikedTracks } from '../../lib/hooks';
 import { Download, Loader2, Trash2, X } from '../../lib/icons';
@@ -117,27 +118,22 @@ function CacheLikesRow({ onDone }: { onDone: () => void }) {
     });
     let unlisten: (() => void) | undefined;
     let cancelled = false;
-    void listen<Progress & { phase: 'start' | 'progress' | 'done' | 'cancelled' }>(
-      'track:cache-likes-progress',
-      (event) => {
-        const p = event.payload;
-        if (p.phase === 'start') {
-          setRunning(true);
-          setProgress({ done: 0, total: p.total, failed: 0, skipped: 0 });
-        } else if (p.phase === 'progress') {
-          setProgress({ done: p.done, total: p.total, failed: p.failed, skipped: p.skipped });
-        } else {
-          setRunning(false);
-          setProgress(null);
-          onDone();
-          if (p.phase === 'done') {
-            toast.success(
-              t('settings.cacheLikesDone', { done: p.done - p.failed, total: p.total }),
-            );
-          }
+    void listen<CacheLikesProgress>('track:cache-likes-progress', (event) => {
+      const p = event.payload;
+      if (p.phase === 'start') {
+        setRunning(true);
+        setProgress({ done: 0, total: p.total, failed: 0, skipped: 0 });
+      } else if (p.phase === 'progress') {
+        setProgress({ done: p.done, total: p.total, failed: p.failed, skipped: p.skipped });
+      } else {
+        setRunning(false);
+        setProgress(null);
+        onDone();
+        if (p.phase === 'done') {
+          toast.success(t('settings.cacheLikesDone', { done: p.done - p.failed, total: p.total }));
         }
-      },
-    ).then((fn) => {
+      }
+    }).then((fn) => {
       if (cancelled) fn();
       else unlisten = fn;
     });

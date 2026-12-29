@@ -1,6 +1,6 @@
 /* Port of Animate UI's Radix controls (MIT, 38b91776). See SOURCES.md and ANIMATE-LICENSE.txt. */
 .ice-ui button.control {
-  --ice-unit: calc(var(--time, 320ms) / 320);
+  --ice-unit: calc(var(--ice-time, var(--time, 320ms)) / 320);
   scale: 1;
 }
 @supports (transition-timing-function: linear(0, 1)) {
@@ -22,7 +22,7 @@
   transition-timing-function: var(--ice-spring, ease-out);
 }
 .ice-ui .control.switch[aria-checked=true] > i {
-  transform: translate(calc(var(--switch, 49px) - 6px - 100%), -50%);
+  transform: translate(calc(var(--ice-switch, var(--switch, 49px)) - 6px - 100%), -50%);
 }
 
 /* Draw and erase using the existing Ice icon with a normalised path length. */
@@ -54,7 +54,7 @@
 }
 /* Filled like the checkbox: the accent fills the ring and the dot takes the text colour on it. */
 .ice-ui .control.radio > i {
-  background: var(--on, #fff);
+  background: var(--ice-on, var(--on, #fff));
   opacity: 0;
   transition-property: transform, opacity;
   transition-duration: calc(var(--ice-unit) * var(--ice-dot-ms, 790));
@@ -64,7 +64,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .ice-ui .control.switch[data-ice-pressed]:not(.still *, .rewind *) > i {
-    width: calc(var(--knob, 22px) * 19 / 16);
+    width: calc(var(--ice-knob, var(--knob, 22px)) * 19 / 16);
   }
   .ice-ui .control:is(.checkbox, .radio):enabled:active:not(.still *, .rewind *, [aria-disabled=true]) {
     scale: .95;

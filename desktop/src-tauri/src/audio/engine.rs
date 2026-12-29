@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use rodio::source::SeekError;
 use tauri::State;
 use tokio::task;
 
@@ -10,6 +11,7 @@ use crate::audio::decode::{
     create_player_from_bytes, create_player_from_reader, is_ogg_opus,
     read_cached_normalization_gain, resolve_normalization_gain,
 };
+use crate::audio::player::{Player, Seek, SeekAnswer};
 use crate::audio::state::{AudioState, Glide};
 use crate::audio::types::{AudioLoadResult, MediaCmd, StreamLoadResult, EQ_BANDS};
 use crate::track_cache::live;
@@ -36,15 +38,23 @@ fn volume_to_rodio(v: f64) -> f32 {
 /// Seeks to a position in the song. rodio's `Speed` source multiplies seek targets by its
 /// speed factor (it treats them as wall-clock time), so at 1.15x a seek to 60 s used to land
 /// at 69 s while the lyrics and the progress bar showed 60 s. Divide the factor back out.
-/// Returns the value `get_pos()` reports right after the seek (wall-clock, not song time).
-fn seek_song_pos(player: &rodio::Player, song_pos: f64) -> Result<f64, rodio::source::SeekError> {
+/// Also returns the value `get_pos()` reports right after the seek (wall-clock, not song time).
+fn seek_song_pos(player: &Player, song_pos: f64) -> (SeekAnswer, f64) {
     let wall_pos = song_pos / f64::from(player.speed().max(0.01));
-    player
-        .try_seek(Duration::from_secs_f64(wall_pos))
-        .map(|()| wall_pos)
+    (player.try_seek(Duration::from_secs_f64(wall_pos)), wall_pos)
 }
 
-fn apply_current_rate(state: &AudioState, player: &rodio::Player) {
+/// The place of a player that has just been built, as `get_pos()` tells it.
+fn seek_new_player(player: &Player, song_pos: f64) -> Result<f64, SeekError> {
+    let (answer, wall_pos) = seek_song_pos(player, song_pos);
+    match answer.wait() {
+        Seek::Done => Ok(wall_pos),
+        Seek::Waits => Ok(0.0),
+        Seek::Refused(error) => Err(error),
+    }
+}
+
+fn apply_current_rate(state: &AudioState, player: &Player) {
     let rate = *state.playback_rate.lock().unwrap();
     if (rate - 1.0).abs() > f32::EPSILON {
         player.set_speed(rate);
@@ -54,7 +64,7 @@ fn apply_current_rate(state: &AudioState, player: &rodio::Player) {
 fn commit_loaded_track(
     state: &AudioState,
     bytes: Option<Arc<[u8]>>,
-    new_player: rodio::Player,
+    new_player: Player,
     normalization_gain: f32,
     generation: u64,
 ) -> bool {
@@ -122,7 +132,7 @@ pub fn fade_out_gain(t: f32, curve: u8) -> f32 {
 
 /// Keeps the previous track playing on the mixer while it fades out, then stops it.
 /// This is what makes the crossfade an actual overlap rather than fade-out → fade-in.
-fn fade_out_and_stop(old: rodio::Player, fade_ms: u64, curve: u8, leaving_gen: Arc<AtomicU64>) {
+fn fade_out_and_stop(old: Player, fade_ms: u64, curve: u8, leaving_gen: Arc<AtomicU64>) {
     let mine = leaving_gen.load(Ordering::Relaxed);
     std::thread::spawn(move || {
         let mut start_vol = old.volume();
@@ -203,7 +213,7 @@ fn glide(state: &AudioState, from: f32, pausing: bool, ms: u64, curve: u8) {
 
 /// Calls the glide off; a pause it was leading to happens at once. The caller holds the player and
 /// sets its volume.
-fn end_glide(state: &AudioState, player: Option<&rodio::Player>) {
+fn end_glide(state: &AudioState, player: Option<&Player>) {
     let glide = state.glide.lock().unwrap();
     if glide.alive.swap(false, Ordering::Relaxed) && glide.pausing {
         if let Some(player) = player {
@@ -217,7 +227,7 @@ fn silence_leaving(state: &AudioState) {
 }
 
 /// Share of the listener's volume the player sounds at now.
-fn share(state: &AudioState, player: &rodio::Player) -> f32 {
+fn share(state: &AudioState, player: &Player) -> f32 {
     let volume = *state.volume.lock().unwrap();
     if volume > 0.0 {
         (player.volume() / volume).clamp(0.0, 1.0)
@@ -237,7 +247,7 @@ fn starting_volume(state: &AudioState) -> f32 {
 
 async fn build_player_from_bytes(
     bytes: Arc<[u8]>,
-    mixer: rodio::mixer::Mixer,
+    mixer: crate::audio::mixer::Mixer,
     volume: f32,
     normalization_enabled: bool,
     normalization_cache_dir: Option<PathBuf>,
@@ -245,7 +255,7 @@ async fn build_player_from_bytes(
     start_paused: bool,
     eq_params: std::sync::Arc<std::sync::RwLock<crate::audio::types::EqParams>>,
     analyser_buffer: std::sync::Arc<crate::audio::analyser::AnalyserBuffer>,
-) -> Result<(Arc<[u8]>, rodio::Player, Option<f64>, f32), String> {
+) -> Result<(Arc<[u8]>, Player, Option<f64>, f32), String> {
     task::spawn_blocking(move || {
         let normalization_gain = if normalization_enabled {
             resolve_normalization_gain(
@@ -333,7 +343,7 @@ pub fn reload_current_track(state: &AudioState) -> Result<(), String> {
     )?;
     // Seek before applying the rate: the new player is still at 1x, so wall time == song time.
     let wall_pos = if song_pos > 0.0 {
-        seek_song_pos(&new_player, song_pos).unwrap_or(0.0)
+        seek_new_player(&new_player, song_pos).unwrap_or(0.0)
     } else {
         0.0
     };
@@ -351,7 +361,7 @@ pub fn reload_current_track(state: &AudioState) -> Result<(), String> {
 }
 
 /// Puts the rebuilt player of the same track in place; false when another track came meanwhile.
-fn replace_player(state: &AudioState, new_player: rodio::Player, generation: u64) -> bool {
+fn replace_player(state: &AudioState, new_player: Player, generation: u64) -> bool {
     let mut player = state.player.lock().unwrap();
     if state.load_gen.load(Ordering::Relaxed) != generation {
         new_player.stop();
@@ -468,7 +478,7 @@ pub async fn load_stream(
 
     let final_path = live.final_path.clone();
     let built = task::spawn_blocking(
-        move || -> Result<(rodio::Player, Option<f64>, f32), String> {
+        move || -> Result<(Player, Option<f64>, f32), String> {
             let mut head = [0u8; 64];
             let head_len = {
                 use std::io::Read;
@@ -490,7 +500,9 @@ pub async fn load_stream(
             };
             let reader =
                 live::GrowingReader::open(live).map_err(|e| format!("stream open: {e}"))?;
-            let (player, duration) = create_player_from_reader(
+            let skims = reader.skims();
+            skims.store(&head[4..8] == b"ftyp", Ordering::Relaxed);
+            let built = create_player_from_reader(
                 reader,
                 total,
                 opus,
@@ -500,7 +512,9 @@ pub async fn load_stream(
                 start_paused,
                 eq,
                 analyser,
-            )?;
+            );
+            skims.store(false, Ordering::Relaxed);
+            let (player, duration) = built?;
             Ok((player, duration, gain))
         },
     )
@@ -604,14 +618,14 @@ pub fn stop(fade_ms: u64, state: &AudioState) {
 }
 
 /// `keep_fades`: the jump to the first sound of a track that is just rising.
-pub fn seek(position: f64, keep_fades: bool, state: State<'_, AudioState>) -> Result<(), String> {
-    suppress_ended_temporarily(&state);
+pub fn seek(position: f64, keep_fades: bool, state: &AudioState) -> Result<(), String> {
+    suppress_ended_temporarily(state);
     state.wake_output();
     let generation = state.load_gen.load(Ordering::Relaxed);
     if !keep_fades {
-        silence_leaving(&state);
+        silence_leaving(state);
         let guard = state.player.lock().unwrap();
-        end_glide(&state, guard.as_ref());
+        end_glide(state, guard.as_ref());
         if let Some(player) = guard.as_ref() {
             player.set_volume(*state.volume.lock().unwrap());
         }
@@ -628,19 +642,39 @@ pub fn seek(position: f64, keep_fades: bool, state: State<'_, AudioState>) -> Re
     // is still streaming (no complete bytes to rebuild from): then seek in place.
     let streaming = state.stream_final_path.lock().unwrap().is_some();
     if position > 0.0 || streaming {
-        let player = state.player.lock().unwrap();
-        if let Some(ref player) = *player {
-            if let Ok(wall_pos) = seek_song_pos(player, position) {
+        // The lock goes before the wait: a pause or the next song must not wait with it.
+        let asked = state
+            .player
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|player| seek_song_pos(player, position));
+        let sought = asked.map(|(answer, wall_pos)| (answer.wait(), wall_pos));
+        if state.load_gen.load(Ordering::Relaxed) != generation {
+            return Ok(());
+        }
+        match sought {
+            Some((Seek::Done, wall_pos)) => {
                 state.ended_notified.store(false, Ordering::Relaxed);
                 // Re-anchor the song-position tracker: get_pos() now reports `wall_pos`.
                 *state.song_pos_secs.lock().unwrap() = position;
                 *state.last_wall_pos_secs.lock().unwrap() = wall_pos;
                 return Ok(());
             }
+            // Once the output is back the track is built anew, and goes on from this place.
+            Some((Seek::Waits, _)) if can_reload_current_track(state) => {
+                *state.song_pos_secs.lock().unwrap() = position;
+                return Ok(());
+            }
+            // The page holds the place until the download is over, and asks again.
+            Some((Seek::Waits, _)) => {
+                return Err("The output takes no sound, and the track is still downloading".into());
+            }
+            Some((Seek::Refused(_), _)) | None => {}
         }
     }
 
-    let Some(bytes) = source_bytes_or_cached(&state) else {
+    let Some(bytes) = source_bytes_or_cached(state) else {
         return Err("No source to reload for seek (still downloading)".into());
     };
 
@@ -663,12 +697,12 @@ pub fn seek(position: f64, keep_fades: bool, state: State<'_, AudioState>) -> Re
     )?;
     // Still at 1x here (the rate is applied below), so wall time == song time.
     let wall_pos = if position > 0.0 {
-        seek_song_pos(&new_player, position).map_err(|e| format!("Seek failed: {e}"))?
+        seek_new_player(&new_player, position).map_err(|e| format!("Seek failed: {e}"))?
     } else {
         0.0
     };
-    apply_current_rate(&state, &new_player);
-    if !replace_player(&state, new_player, generation) {
+    apply_current_rate(state, &new_player);
+    if !replace_player(state, new_player, generation) {
         return Ok(());
     }
     // Reset song-position trackers for the rebuilt player.
@@ -770,7 +804,7 @@ mod tests {
 
     fn state() -> AudioState {
         let (tx, _rx) = std::sync::mpsc::channel();
-        let (mixer, _output) = rodio::mixer::mixer(NonZeroU16::MIN, NonZeroU32::new(8_000).unwrap());
+        let (mixer, _output) = crate::audio::mixer::mixer(NonZeroU16::MIN, NonZeroU32::new(8_000).unwrap());
         let state = crate::audio::state::state_for_output(
             Arc::new(Mutex::new(mixer)),
             tx,
@@ -782,14 +816,10 @@ mod tests {
     }
 
     /// A track that never ends, with the volume it was built with.
-    fn track(state: &AudioState) -> rodio::Player {
-        let (player, _output) = rodio::Player::new();
-        player.append(rodio::source::Zero::new(
-            NonZeroU16::MIN,
-            NonZeroU32::new(8_000).unwrap(),
-        ));
-        player.set_volume(starting_volume(state));
-        player
+    fn track(state: &AudioState) -> Player {
+        let silence = rodio::source::Zero::new(NonZeroU16::MIN, NonZeroU32::new(8_000).unwrap());
+        let mixer = state.mixer.lock().unwrap();
+        mixer.play(silence, starting_volume(state), false)
     }
 
     fn volume(state: &AudioState) -> f32 {
@@ -900,5 +930,22 @@ mod tests {
         silence_leaving(&state);
         assert!(wait_for(|| Arc::strong_count(&leaving) == 2));
         assert!(started.elapsed() < Duration::from_secs(2));
+    }
+
+    /// Headphones pulled out, a computer that has just woken up: nobody takes the sound.
+    #[test]
+    fn a_seek_waits_neither_for_ever_nor_with_the_player_locked() {
+        let state = Arc::new(state());
+        assert!(commit_loaded_track(&state, None, track(&state), 1.0, 0));
+        *state.source_bytes.lock().unwrap() = Some(Arc::from([0u8]));
+        let seeking = std::thread::spawn({
+            let state = state.clone();
+            move || seek(30.0, false, &state)
+        });
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(state.player.try_lock().is_ok(), "a pause has to wait");
+        assert!(wait_for(|| seeking.is_finished()), "the seek still waits");
+        seeking.join().unwrap().unwrap();
+        assert_eq!(*state.song_pos_secs.lock().unwrap(), 30.0);
     }
 }

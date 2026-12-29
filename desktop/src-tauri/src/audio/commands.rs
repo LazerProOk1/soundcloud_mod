@@ -138,7 +138,7 @@ pub fn audio_seek(
     keep_fades: Option<bool>,
     state: State<'_, AudioState>,
 ) -> Result<(), String> {
-    engine::seek(position, keep_fades.unwrap_or(false), state)
+    engine::seek(position, keep_fades.unwrap_or(false), &state)
 }
 
 #[tauri::command]

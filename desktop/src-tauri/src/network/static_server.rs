@@ -1,13 +1,9 @@
-use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use tokio::fs::File;
 use tokio::io::AsyncReadExt;
 use warp::http::{Response, StatusCode};
-use warp::hyper::Body;
-use warp::Filter;
-
-use crate::network::server::cors;
+use warp::{Filter, Reply};
 
 fn content_type_for(filename: &str) -> &'static str {
     if filename.ends_with(".png") {
@@ -25,20 +21,20 @@ fn content_type_for(filename: &str) -> &'static str {
     }
 }
 
-pub async fn start(wallpapers_dir: PathBuf) -> u16 {
-    let wallpapers = wallpapers_dir.clone();
-
-    let wallpaper_route = warp::path("wallpapers")
+pub fn routes(
+    wallpapers_dir: PathBuf,
+) -> impl Filter<Extract = (impl Reply,), Error = warp::Rejection> + Clone + Send + Sync + 'static {
+    warp::path("wallpapers")
         .and(warp::path::param::<String>())
         .and(warp::path::end())
         .and_then(move |filename: String| {
-            let dir = wallpapers.clone();
+            let dir = wallpapers_dir.clone();
             async move {
                 if filename.contains("..") || filename.contains('/') || filename.contains('\\') {
                     return Ok::<_, warp::Rejection>(
                         Response::builder()
                             .status(StatusCode::BAD_REQUEST)
-                            .body(Body::empty())
+                            .body(Vec::new())
                             .unwrap(),
                     );
                 }
@@ -49,7 +45,7 @@ pub async fn start(wallpapers_dir: PathBuf) -> u16 {
                     Err(_) => {
                         return Ok(Response::builder()
                             .status(StatusCode::NOT_FOUND)
-                            .body(Body::empty())
+                            .body(Vec::new())
                             .unwrap());
                     }
                 };
@@ -66,17 +62,8 @@ pub async fn start(wallpapers_dir: PathBuf) -> u16 {
                     .header("Content-Type", ct)
                     .header("Content-Length", total.to_string())
                     .header("Access-Control-Allow-Origin", "*")
-                    .body(Body::from(buf))
+                    .body(buf)
                     .unwrap())
             }
-        });
-
-    let routes = wallpaper_route.with(cors());
-
-    let addr: SocketAddr = ([127, 0, 0, 1], 0).into();
-    let (addr, server) = warp::serve(routes).bind_ephemeral(addr);
-    tokio::spawn(server);
-
-    println!("[StaticServer] http://127.0.0.1:{}", addr.port());
-    addr.port()
+        })
 }

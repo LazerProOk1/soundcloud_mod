@@ -5,20 +5,25 @@
    Loaded last, so its (0,2,0) selectors win over surface.css. */
 [data-ice-style=strict], [data-ice-style=strict] [data-tone] {
   --ice-press: .985;
-  --ice-btn-fill: var(--raise, var(--panel));
-  --ice-btn-edge: var(--hair, var(--line));
-  --ice-btn-shadow: inset 0 1px 0 var(--rim, #0000), 0 1px 1px color-mix(in srgb, var(--shade, #0003) 22%, transparent);
-  --ice-accent-fill: var(--solid);
+  --ice-btn-fill: var(--ice-raise, var(--raise, var(--ice-panel, var(--panel))));
+  --ice-btn-edge: var(--ice-hair, var(--hair, var(--ice-line, var(--line))));
+  --ice-btn-shadow: inset 0 1px 0 var(--ice-rim, var(--rim, #0000)), 0 1px 1px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 22%, transparent);
+  --ice-accent-fill: var(--ice-solid, var(--solid));
   --ice-accent-shadow: inset 0 1px 0 #ffffff40, inset 0 0 0 .5px #00000026, 0 1px 2px #00000024;
   --ice-accent-shadow-sm: none;
-  --ice-raised-fill: var(--surface, #fff);
-  --ice-raised-shadow: inset 0 1px 0 var(--rim, #0000), 0 0 0 .5px var(--hair, #00000014), 0 1px 2px color-mix(in srgb, var(--shade, #0003) 45%, transparent);
+  --ice-raised-fill: var(--ice-surface, var(--surface, #fff));
+  --ice-raised-shadow: inset 0 1px 0 var(--ice-rim, var(--rim, #0000)), 0 0 0 .5px var(--ice-hair, var(--hair, #00000014)), 0 1px 2px color-mix(in srgb, var(--ice-shade, var(--shade, #0003)) 45%, transparent);
   --ice-track-shadow: none;
   --ice-knob-fill: #fff;
   --ice-knob-shadow: 0 1px 2px #00000033;
 }
-[data-ice-style=strict].ice-ui, [data-ice-style=strict] .ice-ui {
+:is([data-ice-style=strict].ice-ui, [data-ice-style=strict] .ice-ui):where(:not([data-ice-prefix])) {
   --control: 32px; --switch: 30px; --knob: 14px; --box: 16px; --radius: 8px; --round: 12px;
+}
+:is([data-ice-style=strict].ice-ui, [data-ice-style=strict] .ice-ui):where([data-ice-prefix]) {
+  --ice-control: 32px; --ice-switch: 30px; --ice-knob: 14px; --ice-box: 16px; --ice-radius: 8px; --ice-round: 12px;
+}
+[data-ice-style=strict].ice-ui, [data-ice-style=strict] .ice-ui {
   font-family: var(--ice-font); font-size: var(--ice-text); letter-spacing: -.006em;
 }
 
@@ -34,9 +39,11 @@
 [data-ice-style=strict] .ice-hover:enabled:active { filter: brightness(.96) }
 
 /* Switch, checkbox, radio: the text colour when on. */
-[data-ice-style=strict] .control { --accent: var(--ink); --solid: var(--ink); --on: var(--panel); --ice-accent-fill: var(--ink); border-radius: 5px; border-width: 1px }
+[data-ice-style=strict] .control:where(:not([data-ice-prefix] *)) { --accent: var(--ice-ink, var(--ink)); --solid: var(--ice-ink, var(--ink)); --on: var(--ice-panel, var(--panel)) }
+[data-ice-style=strict] .control:where([data-ice-prefix] *) { --ice-accent: var(--ice-ink, var(--ink)); --ice-solid: var(--ice-ink, var(--ink)); --ice-on: var(--ice-panel, var(--panel)) }
+[data-ice-style=strict] .control { --ice-accent-fill: var(--ice-ink, var(--ink)); border-radius: min(5px, var(--ice-r, 6px) * 5 / 6); border-width: 1px }
 [data-ice-style=strict] .control.switch { height: 18px; border-radius: 9px }
-[data-ice-style=strict] .control.switch[aria-checked=true] { --ice-knob-fill: var(--panel) }
+[data-ice-style=strict] .control.switch[aria-checked=true] { --ice-knob-fill: var(--ice-panel, var(--panel)) }
 [data-ice-style=strict] .control.radio { border-radius: 50% }
 [data-ice-style=strict] .control.checkbox svg { width: 12px; height: 12px }
 [data-ice-style=strict] .control.checkbox i { display: grid; place-items: center; width: 100%; height: 100% }
@@ -45,19 +52,19 @@
 
 /* Cards: an even hairline that brightens near the pointer, no coloured glow. */
 [data-ice-style=strict] .ice-magic::before {
-  background: linear-gradient(var(--ice-magic-fill, var(--panel)) 0 0) padding-box,
-    radial-gradient(var(--ice-glow), color-mix(in srgb, var(--ink) 34%, var(--line)), var(--line) 100%) border-box;
+  background: linear-gradient(var(--ice-magic-fill, var(--ice-panel, var(--panel))) 0 0) padding-box,
+    radial-gradient(var(--ice-glow), color-mix(in srgb, var(--ice-ink, var(--ink)) 34%, var(--ice-line, var(--line))), var(--ice-line, var(--line)) 100%) border-box;
 }
 [data-ice-style=strict] .ice-magic::after { content: none }
 
 /* Floating layers */
 [data-ice-style=strict] .ice-popover { font-family: var(--ice-font) }
 [data-ice-style=strict] .ice-popover [role^=menuitem] { min-height: max(28px, var(--ice-text) * 2.1); padding: 0 8px; gap: 8px; letter-spacing: -.006em }
-[data-ice-style=strict] .ice-popover [aria-checked=true]::after { color: var(--ink) }
+[data-ice-style=strict] .ice-popover [aria-checked=true]::after { color: var(--ice-ink, var(--ink)) }
 [data-ice-style=strict] .ice-popover :is([role=menuitemradio],[role=menuitemcheckbox])::after { width: 11px; height: 6px; border-width: 0 0 1.6px 1.6px }
-[data-ice-style=strict] .ice-popover .ice-highlight { --ice-highlight: color-mix(in srgb, var(--ink) 8%, transparent) }
+[data-ice-style=strict] .ice-popover .ice-highlight { --ice-highlight: color-mix(in srgb, var(--ice-ink, var(--ink)) 8%, transparent) }
 [data-ice-style=strict] .ice-toast { border-radius: 10px; padding: 10px 12px; font-family: var(--ice-font) }
-[data-ice-style=strict] .ice-toast[data-tone=success] > svg { color: var(--ink) }
+[data-ice-style=strict] .ice-toast[data-tone=success] > svg { color: var(--ice-ink, var(--ink)) }
 [data-ice-style=strict] .ice-toast > button { height: 24px; border-radius: 6px }
 [data-ice-style=strict] .ice-material { border-radius: 12px }
 
@@ -78,7 +85,8 @@
 
 /* Fingers need more than 32 px. */
 @media (pointer: coarse) {
-  [data-ice-style=strict].ice-ui, [data-ice-style=strict] .ice-ui { --control: 40px }
+  :is([data-ice-style=strict].ice-ui, [data-ice-style=strict] .ice-ui):where(:not([data-ice-prefix])) { --control: 40px }
+  :is([data-ice-style=strict].ice-ui, [data-ice-style=strict] .ice-ui):where([data-ice-prefix]) { --ice-control: 40px }
   [data-ice-style=strict] .ice-popover [role^=menuitem] { min-height: 38px }
   [data-ice-style=strict] .ice-tabs:not([data-ice-tabs=line]) > :is([role=tab], [role=radio]) { height: max(34px, var(--ice-text) * 2) }
   [data-ice-style=strict] .ice-tabs[data-ice-tabs=line] > :is([role=tab], [role=radio]) { height: 42px }

@@ -10,6 +10,8 @@ import { art } from '../lib/formatters';
 import { useLikedTracks } from '../lib/hooks';
 import { Loader2 } from '../lib/icons';
 import { type ListArtist, listArtists } from '../lib/list-artists';
+import { useSyncQueue } from '../lib/sync-queue';
+import { likesOnTheWay } from '../lib/sync-state';
 import { getArtistDisplay } from '../lib/track-display';
 import { useAuthStore } from '../stores/auth';
 import { orderLikes, useLibraryLocalStore } from '../stores/library-local';
@@ -72,6 +74,21 @@ export function LikedPage() {
     [all, artist],
   );
 
+  const pagesCome = likes.isLoading || (likes.hasNextPage && !likes.isFetchNextPageError);
+  // The copy on the disk stands in for the pages that have not come, and the site may add to them.
+  const rest =
+    pagesCome && !likes.full
+      ? 'soon'
+      : pagesCome || likes.partial || likes.site.isLoading
+        ? 'later'
+        : undefined;
+
+  const onTheWay = likesOnTheWay(useSyncQueue());
+  const notes = [
+    likes.site.isError && likes.complete && t('library.likesLate'),
+    onTheWay > 0 && t('library.likesOnTheWay', { count: onTheWay }),
+  ].filter(Boolean);
+
   const ring = useMemo(() => ringTracks(all), [all]);
   const [light, setLight] = useState<string | null>(null);
 
@@ -102,13 +119,16 @@ export function LikedPage() {
       }
       isLoading={likes.isLoading}
       busy={likes.busy}
+      late={likes.partial}
       onRetry={likes.isError ? () => void likes.refetch() : undefined}
       onRetryMore={
         likes.isFetchNextPageError && likes.fetchStatus === 'idle'
           ? () => void likes.fetchNextPage({ cancelRefetch: false })
           : undefined
       }
-      downloadable
+      downloadable={`likes ${artist ?? ''}`}
+      rest={rest}
+      description={notes.join('\n') || undefined}
       banner={
         artists.length > 2 && <Faces artists={artists} chosen={artist} onChoose={setChosen} />
       }

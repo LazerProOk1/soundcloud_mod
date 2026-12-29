@@ -1,17 +1,20 @@
 /**
- * The panel for a text that is out of step with the song or belongs to another one. The voice
- * decides where the text belongs, or the listener does, and every change can be taken back.
+ * The panel for a text that is out of step with the song or belongs to another one: all texts there
+ * are for it, and where the chosen one stands. The voice decides that, or the listener does, and
+ * every change can be taken back.
  */
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getCurrentTime, subscribe } from '../../../lib/audio';
-import { MicVocal, Minus, Plus, RotateCcw, X } from '../../../lib/icons';
+import { MicVocal, Minus, Plus, RotateCcw, Search, X } from '../../../lib/icons';
 import type { LyricsFit } from '../../../lib/lyrics';
-import { hasWords } from '../../../lib/lyrics-pick';
-import { type Heard, otherLyrics, tuneLyrics } from '../../../lib/lyrics-tune';
+import { hasWords, sameText, sameWords } from '../../../lib/lyrics-pick';
+import { type FoundSong, searchSongs } from '../../../lib/lyrics-search';
+import { type Heard, tuneLyrics } from '../../../lib/lyrics-tune';
 import { useCachedUrnsStore } from '../../../stores/cached-urns';
 import type { Track } from '../../../stores/player';
 import { Button } from '../../ui/Button';
+import { SongList } from './SongList';
 import type { LyricsState } from './useLyrics';
 
 /** Lines closer than this to where the voice puts them are left alone. */
@@ -107,9 +110,58 @@ function Stepper({
   );
 }
 
+/** More songs than this are not looked through. */
+const MOST_SONGS = 12;
+
+/** Every text there is for the track, the one the panel was opened with among them. */
+function useTexts(track: Track, lyrics: LyricsState) {
+  const [songs, setSongs] = useState<FoundSong[]>([]);
+  const [asking, setAsking] = useState(true);
+  const [first] = useState<FoundSong | null>(() => {
+    const { found, guess: title, shift, pace } = lyrics;
+    const place = { shift, pace, score: 0, trust: 'likely' as const };
+    const moved = shift !== 0 || pace !== 1;
+    return (
+      found && {
+        id: 'first',
+        title,
+        artist: '',
+        seconds: found.duration,
+        text: found,
+        own: true,
+        place: moved ? place : undefined,
+      }
+    );
+  });
+  const title = useRef(lyrics.guess).current;
+  useEffect(() => {
+    const job = new AbortController();
+    searchSongs(track, { title, artist: '' }, setSongs, job.signal, true)
+      .catch(() => {})
+      .finally(() => !job.signal.aborted && setAsking(false));
+    return () => job.abort();
+  }, [track, title]);
+
+  const texts = useMemo(() => {
+    const own = songs.some(({ text }) => first && sameText(text, first.text));
+    const all = first && !own ? [first, ...songs] : songs;
+    return all
+      .filter(({ text }, i) => !all.slice(0, i).some((song) => sameText(song.text, text)))
+      .slice(0, MOST_SONGS);
+  }, [songs, first]);
+  const { found } = lyrics;
+  const shown = useMemo(() => {
+    const like = (same: typeof sameText) => texts.find(({ text }) => found && same(text, found));
+    return like(sameText) ?? like(sameWords);
+  }, [texts, found]);
+  return { texts, shown, asking };
+}
+
 export function LyricsTuner({ track, lyrics }: { track: Track; lyrics: LyricsState }) {
   const { t, i18n } = useTranslation();
   const onDisk = useCachedUrnsStore((s) => s.urns.has(track.urn));
+  const { texts, shown, asking } = useTexts(track, lyrics);
+  const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState<'listening' | 'searching' | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const live = useRef(lyrics);
@@ -183,13 +235,22 @@ export function LyricsTuner({ track, lyrics }: { track: Track; lyrics: LyricsSta
   );
 
   useEffect(() => {
-    // A place the listener has set is not moved by a look at the panel.
-    if (!live.current.place) run(false);
+    // A place the listener has set is not moved by a look at the panel, nor are the words that were
+    // heard one by one.
+    if (!live.current.place && !live.current.found?.voice?.lines) run(false);
     return () => job.current?.abort();
   }, [run]);
 
   /** The next place of a text that was heard already, or everything from the beginning. */
   const auto = () => {
+    if (lyrics.found?.voice?.lines) {
+      stop();
+      if (lyrics.place) {
+        lyrics.remember();
+        lyrics.setPlace(undefined);
+      }
+      return setOutcome({ says: 'same' });
+    }
     const was = tried.current;
     const lines = was?.text.synced ?? [];
     const stands = { shift: lyrics.shift, pace: lyrics.pace };
@@ -210,32 +271,10 @@ export function LyricsTuner({ track, lyrics }: { track: Track; lyrics: LyricsSta
     setOutcome({ says: 'variant', n: at + 1, of: all });
   };
 
-  const another = () => {
-    const text = lyrics.found;
-    if (!text) return;
-    const signal = begin('searching');
-    const { shift, pace } = lyrics;
-    otherLyrics(track, { text, place: { shift, pace, score: 0, trust: 'guess' } }, signal)
-      .then((next) => {
-        if (next === 'all' || next === 'none')
-          return setOutcome({ says: next === 'all' ? 'noMore' : 'noOther' });
-        const { remember, show, setPlace } = live.current;
-        const { place } = next;
-        // A guess is left to the app, which puts a new text where it can.
-        const known = place && place.trust !== 'guess' ? place : undefined;
-        remember();
-        setPlace(known);
-        show({ ...next.text, chosen: true });
-        setOutcome({
-          says: !next.text.synced
-            ? 'anotherPlain'
-            : place?.trust === 'sure'
-              ? 'anotherSure'
-              : 'anotherCheck',
-        });
-      })
-      .catch(() => {})
-      .finally(() => !signal.aborted && setBusy(null));
+  const take = (song: FoundSong) => {
+    if (song === shown) return;
+    stop();
+    void lyrics.take(song);
   };
 
   const { marks, nextAt } = lyrics;
@@ -278,12 +317,19 @@ export function LyricsTuner({ track, lyrics }: { track: Track; lyrics: LyricsSta
       minimumFractionDigits: least,
       maximumFractionDigits: digits,
     });
-  const rest = lyrics.marked ? 'marked' : lyrics.synced ? 'hint' : 'hintPlain';
+  const others = texts.length > 1;
+  const rest = lyrics.marked
+    ? 'marked'
+    : others
+      ? lyrics.synced
+        ? 'hint'
+        : 'hintPlain'
+      : 'noOther';
   const says = marks
     ? t(marks.taps.length ? 'track.tune.markMore' : 'track.tune.mark')
     : busy === 'listening'
       ? t(onDisk ? 'track.tune.listening' : 'track.tune.waiting')
-      : busy && !outcome
+      : (busy || (asking && !others)) && !outcome
         ? t('track.tune.searching')
         : t(`track.tune.${outcome?.says ?? rest}`, { ...outcome });
   return (
@@ -291,7 +337,7 @@ export function LyricsTuner({ track, lyrics }: { track: Track; lyrics: LyricsSta
       <div className="flex items-start gap-3">
         <p role="status" className="min-w-0 flex-1 pt-1.5 text-[14px] leading-snug text-white/90">
           {says}
-          {busy === 'searching' && outcome && (
+          {(busy === 'searching' || asking) && (outcome || others) && (
             <span className="ml-2 text-white/60">{t('track.tune.searching')}</span>
           )}
         </p>
@@ -310,11 +356,30 @@ export function LyricsTuner({ track, lyrics }: { track: Track; lyrics: LyricsSta
         )}
         <Button
           kind="quiet"
+          onClick={lyrics.startSearch}
+          title={t('track.lyricsOther')}
+          aria-label={t('track.lyricsOther')}
+          className="-mt-1 text-white/60"
+          icon={<Search size={18} />}
+        />
+        <Button
+          kind="quiet"
           onClick={lyrics.stopTuning}
           title={t('common.close')}
           aria-label={t('common.close')}
           className="-mt-1 -mr-1 text-white/60"
           icon={<X size={18} />}
+        />
+      </div>
+      <div className="find-scroll">
+        <SongList
+          songs={texts}
+          picked={picked ?? shown?.id}
+          isShown={(song) => song === shown}
+          length={track.duration / 1000}
+          onPick={setPicked}
+          onTake={take}
+          byKeys
         />
       </div>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
@@ -350,16 +415,8 @@ export function LyricsTuner({ track, lyrics }: { track: Track; lyrics: LyricsSta
             </>
           ) : (
             <>
-              <Button onClick={another} disabled={busy === 'searching' && !outcome}>
-                {t('track.tune.another')}
-              </Button>
               {lyrics.synced && <Button onClick={startMarking}>{t('track.tune.byHand')}</Button>}
-              <Button
-                kind="main"
-                onClick={auto}
-                disabled={busy === 'listening'}
-                icon={<MicVocal size={17} />}
-              >
+              <Button onClick={auto} disabled={busy === 'listening'} icon={<MicVocal size={17} />}>
                 {t('track.tune.auto')}
               </Button>
             </>

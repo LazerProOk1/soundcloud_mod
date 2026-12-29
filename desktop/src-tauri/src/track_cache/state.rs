@@ -17,7 +17,7 @@ use tokio::io::{AsyncWriteExt, BufWriter};
 use tokio::sync::{Mutex, Notify, OwnedSemaphorePermit, Semaphore};
 
 use crate::app::diagnostics::log_native;
-use crate::track_cache::sc_anon::{AnonClient, AnonStream, Taste};
+use crate::track_cache::sc_anon::{AnonClient, AnonStream, SiteEntry, SiteList, Taste};
 
 const MIN_AUDIO_SIZE: u64 = 8192;
 const AUDIO_SNIFF_LEN: usize = 16;
@@ -61,6 +61,28 @@ fn codec_of(prefix: &[u8]) -> Option<&'static str> {
         _ if prefix.starts_with(b"fLaC") => Some("FLAC"),
         _ => None,
     }
+}
+
+/// The length in seconds that the beginning of an MP4 file tells; None for other files, and for
+/// those that come in pieces and do not know it themselves.
+fn told_secs(beginning: &[u8]) -> Option<f64> {
+    let at = beginning.windows(4).take(256).position(|name| name == b"mvhd")? + 4;
+    let number = |from: usize| Some(u32::from_be_bytes(*beginning.get(at + from..)?.first_chunk()?));
+    let (scale, length) = match beginning.get(at)? {
+        0 => (number(12)?, u64::from(number(16)?)),
+        _ => (number(20)?, u64::from(number(24)?) << 32 | u64::from(number(28)?)),
+    };
+    (scale > 0 && length > 0).then(|| length as f64 / f64::from(scale))
+}
+
+/// Two copies of one recording differ in length by the silence an encoder adds.
+const SAME_RECORDING_SECS: f64 = 3.0;
+
+/// Whether a file is of another recording than the song. An artist may exchange the sound of an
+/// upload, and the storage goes on to give the old one.
+fn is_other_recording(beginning: &[u8], secs: Option<f64>) -> bool {
+    let apart = secs.zip(told_secs(beginning)).map(|(song, file)| (song - file).abs());
+    apart.is_some_and(|apart| apart > SAME_RECORDING_SECS)
 }
 
 /// SoundCloud's small copies are 96 kbit/s and less, the usual ones 160.
@@ -273,11 +295,13 @@ pub struct TrackCacheEntry {
     pub bytes: u64,
     pub codec: Option<&'static str>,
     pub source: Option<&'static str>,
+    /// Length of the sound, where the beginning of the file tells it.
+    pub secs: Option<f64>,
 }
 
 impl TrackCacheEntry {
     fn from_path_and_meta(path: &Path, meta: Option<TrackCacheMetadata>) -> Self {
-        let mut sniff = [0u8; AUDIO_SNIFF_LEN];
+        let mut sniff = [0u8; 256];
         let file = std::fs::File::open(path).ok();
         let bytes = file.as_ref().and_then(|f| f.metadata().ok());
         let read = file.and_then(|mut f| f.read(&mut sniff).ok()).unwrap_or(0);
@@ -286,6 +310,7 @@ impl TrackCacheEntry {
             bytes: bytes.map(|m| m.len()).unwrap_or(0),
             codec: codec_of(&sniff[..read]),
             source: meta.and_then(|m| m.source.map(DownloadSource::label)),
+            secs: told_secs(&sniff[..read]),
         }
     }
 }
@@ -295,10 +320,30 @@ enum DownloadError {
     Retryable(String),
 }
 
+/// A song did not fit on the disk. `cache_likes` clears it at the start and stops when it is set.
+static DISK_FULL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The window looks for these words in the error (`offline-download.ts`).
+const DISK_FULL_TEXT: &str = "the disk is full";
+
+fn is_disk_full(err: &std::io::Error) -> bool {
+    use std::io::ErrorKind;
+    matches!(err.kind(), ErrorKind::StorageFull | ErrorKind::QuotaExceeded)
+}
+
+/// The error of a song that could not be written to the cache.
+fn write_failed(step: &str, err: &std::io::Error) -> DownloadError {
+    if is_disk_full(err) {
+        DISK_FULL.store(true, Ordering::Relaxed);
+        return DownloadError::Fatal(format!("Cache {step} failed: {DISK_FULL_TEXT} ({err})"));
+    }
+    DownloadError::Fatal(format!("Cache {step} failed: {err}"))
+}
+
 /// What came of asking SoundCloud directly.
 enum Direct {
     Saved(PathBuf),
-    OnlyLow,
+    /// With the length of the song in seconds.
+    OnlyLow(Option<f64>),
     Failed(Option<String>),
 }
 
@@ -499,6 +544,8 @@ pub struct TrackCacheState {
     anon: Arc<AnonClient>,
     /// Tracks for which a richer copy was looked for.
     improved: Arc<StdMutex<std::collections::HashSet<String>>>,
+    /// Tracks thrown out of the protected folder as broken: a new copy goes back there.
+    back_to_liked: Arc<StdMutex<std::collections::HashSet<String>>>,
 }
 
 pub fn init(audio_dir: PathBuf, liked_dir: PathBuf) -> TrackCacheState {
@@ -538,6 +585,7 @@ pub fn init(audio_dir: PathBuf, liked_dir: PathBuf) -> TrackCacheState {
         likes_cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         storage_cooldowns: Arc::new(StdMutex::new(HashMap::new())),
         improved: Default::default(),
+        back_to_liked: Default::default(),
         anon,
     }
 }
@@ -642,13 +690,14 @@ async fn write_response_to_cache(
     urn: &str,
     response: reqwest::Response,
     source: DownloadSource,
+    secs: Option<f64>,
     app_handle: Option<&tauri::AppHandle>,
 ) -> Result<DownloadResult, DownloadError> {
     let final_path = target_dir.join(urn_to_filename(urn));
     let temp_path = temp_file_path(target_dir, urn);
     let file = File::create(&temp_path)
         .await
-        .map_err(|err| DownloadError::Fatal(format!("Cache create failed: {err}")))?;
+        .map_err(|err| write_failed("create", &err))?;
     let mut writer = BufWriter::with_capacity(STREAM_WRITE_BUFFER_SIZE, file);
     let content_length = response.content_length().unwrap_or(0);
     // Lets the audio engine start playing from the .part file while it's still downloading.
@@ -667,6 +716,11 @@ async fn write_response_to_cache(
             }
         };
 
+        // Before the player hears of the first bytes.
+        if total_size == 0 && is_other_recording(&chunk, secs) {
+            cleanup_temp_file(&temp_path).await;
+            return Err(DownloadError::Fatal("a copy of another length".into()));
+        }
         total_size += chunk.len() as u64;
         if sniff.len() < AUDIO_SNIFF_LEN {
             let copy_len = (AUDIO_SNIFF_LEN - sniff.len()).min(chunk.len());
@@ -675,12 +729,12 @@ async fn write_response_to_cache(
 
         if let Err(err) = writer.write_all(&chunk).await {
             cleanup_temp_file(&temp_path).await;
-            return Err(DownloadError::Fatal(format!("Cache write failed: {err}")));
+            return Err(write_failed("write", &err));
         }
         // Flush so a streaming reader can see these bytes right away.
         if let Err(err) = writer.flush().await {
             cleanup_temp_file(&temp_path).await;
-            return Err(DownloadError::Fatal(format!("Cache flush failed: {err}")));
+            return Err(write_failed("flush", &err));
         }
         live.live.add(chunk.len() as u64);
 
@@ -706,7 +760,7 @@ async fn write_response_to_cache(
 
     if let Err(err) = writer.flush().await {
         cleanup_temp_file(&temp_path).await;
-        return Err(DownloadError::Fatal(format!("Cache flush failed: {err}")));
+        return Err(write_failed("flush", &err));
     }
     drop(writer);
 
@@ -799,15 +853,15 @@ async fn write_bytes_to_cache(
 
     let file = File::create(&temp_path)
         .await
-        .map_err(|err| DownloadError::Fatal(format!("Cache create failed: {err}")))?;
+        .map_err(|err| write_failed("create", &err))?;
     let mut writer = BufWriter::with_capacity(STREAM_WRITE_BUFFER_SIZE, file);
     if let Err(err) = writer.write_all(data).await {
         cleanup_temp_file(&temp_path).await;
-        return Err(DownloadError::Fatal(format!("Cache write failed: {err}")));
+        return Err(write_failed("write", &err));
     }
     if let Err(err) = writer.flush().await {
         cleanup_temp_file(&temp_path).await;
-        return Err(DownloadError::Fatal(format!("Cache flush failed: {err}")));
+        return Err(write_failed("flush", &err));
     }
     drop(writer);
 
@@ -839,6 +893,7 @@ async fn download_api(
             urn,
             response,
             DownloadSource::Api,
+            None,
             app_handle,
         )
         .await;
@@ -935,7 +990,23 @@ impl TrackCacheState {
         }
     }
 
+    /// Where a new download of the track goes.
+    fn folder_for(&self, urn: &str, liked: bool) -> &PathBuf {
+        let back = || self.back_to_liked.lock().is_ok_and(|b| b.contains(urn));
+        if liked || back() {
+            &self.liked_dir
+        } else {
+            &self.audio_dir
+        }
+    }
+
+    /// Throws out a broken file; the player then downloads the track again.
     pub fn remove_cached(&self, urn: &str) -> bool {
+        if self.liked_file_path(urn).exists() {
+            if let Ok(mut back) = self.back_to_liked.lock() {
+                back.insert(urn.to_string());
+            }
+        }
         let mut removed = false;
         for path in [self.file_path(urn), self.liked_file_path(urn)] {
             if path.exists() && std::fs::remove_file(&path).is_ok() {
@@ -998,7 +1069,8 @@ impl TrackCacheState {
                 Ok(data) => {
                     let sniff = &data[..AUDIO_SNIFF_LEN.min(data.len())];
                     let richer = data.len() as u64 > size * 5 / 4;
-                    if richer && is_valid_audio(sniff, data.len() as u64) {
+                    let same = !is_other_recording(&data, Some(duration_ms as f64 / 1000.0));
+                    if richer && same && is_valid_audio(sniff, data.len() as u64) {
                         self.replace_cached(&path, urn, &data).await;
                     }
                     return;
@@ -1055,11 +1127,7 @@ impl TrackCacheState {
             ));
         }
 
-        let target_dir = if liked {
-            &self.liked_dir
-        } else {
-            &self.audio_dir
-        };
+        let target_dir = self.folder_for(urn, liked);
 
         // Coalesce concurrent requests for the same URN
         let mut active = self.active.lock().await;
@@ -1140,6 +1208,11 @@ impl TrackCacheState {
         self.anon.resolve_url(url).await
     }
 
+    /// A list of an open profile, read from SoundCloud itself.
+    pub async fn site_list(&self, user_id: u64, list: SiteList) -> Result<Vec<SiteEntry>, String> {
+        self.anon.site_list(user_id, list).await
+    }
+
     pub async fn cache_from_fallback(
         &self,
         urn: &str,
@@ -1218,10 +1291,11 @@ impl TrackCacheState {
             started.elapsed().as_millis()
         );
         let result = write_response_to_cache(
-            &self.audio_dir,
+            self.folder_for(urn, false),
             urn,
             resp,
             source,
+            None,
             self.app_handle.as_ref(),
         )
         .await
@@ -1299,12 +1373,12 @@ impl TrackCacheState {
                     }
                 }
             }
-            Ok(AnonStream::OnlyLow) => {
+            Ok(AnonStream::OnlyLow(secs)) => {
                 say(
                     "INFO",
                     format!("[TrackCache] anon: only a low copy of {urn}"),
                 );
-                Direct::OnlyLow
+                Direct::OnlyLow(secs)
             }
             Ok(AnonStream::Nothing) => {
                 say(
@@ -1320,12 +1394,14 @@ impl TrackCacheState {
         }
     }
 
-    /// The storage server's own stream, the first host that has the track.
+    /// The storage server's own stream, the first host that has the track. `secs`: length of the
+    /// song, where it is known.
     async fn ask_storage(
         &self,
         target_dir: &Path,
         urn: &str,
         storage_urls: &[&String],
+        secs: Option<f64>,
         wait_ms: u64,
     ) -> Option<PathBuf> {
         let start = std::time::Instant::now();
@@ -1352,6 +1428,7 @@ impl TrackCacheState {
                         urn,
                         resp,
                         DownloadSource::Storage,
+                        secs,
                         self.app_handle.as_ref(),
                     )
                     .await
@@ -1367,7 +1444,8 @@ impl TrackCacheState {
                             return Some(result.path);
                         }
                         Err(DownloadError::Fatal(e)) => {
-                            eprintln!("[TrackCache] storage write failed for {urn}: {e}");
+                            let line = format!("[TrackCache] storage write failed for {urn}: {e}");
+                            self.diag("WARN", line);
                         }
                         Err(DownloadError::Retryable(e)) => {
                             eprintln!("[TrackCache] storage download failed for {urn}: {e}");
@@ -1428,8 +1506,11 @@ impl TrackCacheState {
         //    all of those twice as rich, so it is asked before the low copy is taken.
         let taste = if best { Taste::Good } else { Taste::Light };
         let mut direct = self.ask_soundcloud(target_dir, urn, taste).await;
-        if matches!(direct, Direct::OnlyLow) {
-            let richer = self.ask_storage(target_dir, urn, &sorted, RICHER_HEADERS_TIMEOUT_MS);
+        let mut secs = None;
+        if let Direct::OnlyLow(known) = direct {
+            secs = known;
+            let wait_ms = RICHER_HEADERS_TIMEOUT_MS;
+            let richer = self.ask_storage(target_dir, urn, &sorted, secs, wait_ms);
             if let Some(path) = richer.await {
                 return Ok(path);
             }
@@ -1438,7 +1519,7 @@ impl TrackCacheState {
         match direct {
             Direct::Saved(path) => return Ok(path),
             Direct::Failed(Some(e)) => last_err = e,
-            Direct::Failed(None) | Direct::OnlyLow => {}
+            Direct::Failed(None) | Direct::OnlyLow(_) => {}
         }
         // Without API URLs only SoundCloud was meant.
         if urls.is_empty() {
@@ -1476,6 +1557,7 @@ impl TrackCacheState {
                         urn,
                         resp,
                         DownloadSource::Storage,
+                        secs,
                         self.app_handle.as_ref(),
                     )
                     .await
@@ -1515,7 +1597,7 @@ impl TrackCacheState {
 
         // 3. Storage stream fallback — proxies S3 bytes through the storage server.
         //    Used when the user cannot reach S3 directly (e.g. region-blocked).
-        let stored = self.ask_storage(target_dir, urn, &sorted, STORAGE_HEADERS_TIMEOUT_MS);
+        let stored = self.ask_storage(target_dir, urn, &sorted, secs, STORAGE_HEADERS_TIMEOUT_MS);
         if let Some(path) = stored.await {
             return Ok(path);
         }
@@ -1667,15 +1749,21 @@ impl TrackCacheState {
         self.likes_cancel.store(true, Ordering::Relaxed);
     }
 
+    /// Cancelled, or no song fits on the disk any more: each next one would be downloaded in vain.
+    fn likes_must_stop(&self) -> bool {
+        self.likes_cancel.load(Ordering::Relaxed) || DISK_FULL.load(Ordering::Relaxed)
+    }
+
     /// Bulk cache liked tracks to the protected `liked_dir`, respecting a
     /// per-instance concurrency limit. Emits progress events and short-circuits
-    /// when `cancel_cache_likes` is called. The op is idempotent — already
-    /// cached URNs are skipped without emitting a slot.
+    /// when `cancel_cache_likes` is called or the disk is full. The op is
+    /// idempotent — already cached URNs are skipped without emitting a slot.
     pub async fn cache_likes(&self, entries: Vec<LikeCacheEntry>) -> Result<(), String> {
         if self.likes_running.swap(true, Ordering::Relaxed) {
             return Err("cache_likes already running".into());
         }
         self.likes_cancel.store(false, Ordering::Relaxed);
+        DISK_FULL.store(false, Ordering::Relaxed);
 
         let total = entries.len() as u32;
         let done = Arc::new(std::sync::atomic::AtomicU32::new(0));
@@ -1695,7 +1783,7 @@ impl TrackCacheState {
         let mut handles = Vec::with_capacity(entries.len());
 
         for entry in entries {
-            if self.likes_cancel.load(Ordering::Relaxed) {
+            if self.likes_must_stop() {
                 break;
             }
 
@@ -1730,7 +1818,7 @@ impl TrackCacheState {
             let Ok(permit) = self.likes_limiter.clone().acquire_owned().await else {
                 break;
             };
-            if self.likes_cancel.load(Ordering::Relaxed) {
+            if self.likes_must_stop() {
                 break;
             }
 
@@ -1741,7 +1829,7 @@ impl TrackCacheState {
 
             let handle = tokio::spawn(async move {
                 let _permit = permit;
-                if state.likes_cancel.load(Ordering::Relaxed) {
+                if state.likes_must_stop() {
                     return;
                 }
                 let LikeCacheEntry {
@@ -1784,9 +1872,18 @@ impl TrackCacheState {
         let final_done = done.load(Ordering::Relaxed);
         let final_failed = failed.load(Ordering::Relaxed);
         let final_skipped = skipped.load(Ordering::Relaxed);
+        // Another download may have met the full disk after this run had saved everything.
+        let full = DISK_FULL.load(Ordering::Relaxed) && (final_done < total || final_failed > 0);
+        let phase = if cancelled {
+            "cancelled"
+        } else if full {
+            "full"
+        } else {
+            "done"
+        };
 
         self.emit_likes_progress(
-            if cancelled { "cancelled" } else { "done" },
+            phase,
             total,
             final_done,
             final_failed,
@@ -1796,7 +1893,7 @@ impl TrackCacheState {
 
         println!(
             "[TrackCache] cache_likes {} — done={}/{} failed={} skipped={} in {}ms",
-            if cancelled { "cancelled" } else { "finished" },
+            phase,
             final_done,
             total,
             final_failed,
@@ -1838,6 +1935,9 @@ impl TrackCacheState {
 
     pub fn clear_liked_cache(&self) {
         clear_audio_dir(&self.liked_dir);
+        if let Ok(mut back) = self.back_to_liked.lock() {
+            back.clear();
+        }
     }
 
     pub fn list_cached_urns(&self) -> Vec<String> {
@@ -1999,6 +2099,22 @@ mod tests {
     }
 
     #[test]
+    fn an_older_upload_is_known_by_its_length() {
+        let file = |scale: u32, length: u32| {
+            let head = b"\0\0\0\x1cftypM4A \0\0\x02\0M4A isomiso2\0\0\x54\x6cmoov\0\0\0\x6cmvhd".as_slice();
+            [head, &[0; 12], &scale.to_be_bytes(), &length.to_be_bytes()].concat()
+        };
+        let cut = file(44_100, 5_307_390);
+        assert_eq!(told_secs(&cut).map(f64::round), Some(120.0));
+        assert!(is_other_recording(&cut, Some(173.4)));
+        assert!(!is_other_recording(&cut, Some(120.4)));
+        assert!(!is_other_recording(&cut, None));
+        // A file in pieces does not know its length, a short beginning does not tell it.
+        assert_eq!(told_secs(&file(1000, 0)), None);
+        assert_eq!(told_secs(&cut[..50]), None);
+    }
+
+    #[test]
     fn a_low_copy_is_known_by_its_size() {
         assert!(is_low_bitrate(96_000 / 8 * 200, 200_000));
         assert!(!is_low_bitrate(160_000 / 8 * 200, 200_000));
@@ -2018,6 +2134,48 @@ mod tests {
         assert_eq!((entry.bytes, entry.source), (50_016, Some("storage")));
         let left = std::fs::read_dir(&dir.0).unwrap().count();
         assert_eq!(left, 2, "only the song and its metadata stay");
+    }
+
+    #[test]
+    fn a_new_copy_of_a_broken_file_goes_to_the_same_folder() {
+        let dir = TempDirGuard::new("broken");
+        let state = init(dir.0.join("audio"), dir.0.join("liked"));
+        std::fs::create_dir_all(&state.audio_dir).unwrap();
+        std::fs::create_dir_all(&state.liked_dir).unwrap();
+        let (kept, cached) = ("soundcloud:tracks:8", "soundcloud:tracks:9");
+        std::fs::write(state.liked_file_path(kept), b"broken").unwrap();
+        std::fs::write(state.file_path(cached), b"broken").unwrap();
+        assert!(state.remove_cached(kept) && state.remove_cached(cached));
+        assert_eq!(state.folder_for(kept, false), &state.liked_dir);
+        assert_eq!(state.folder_for(cached, false), &state.audio_dir);
+        state.clear_liked_cache();
+        assert_eq!(state.folder_for(kept, false), &state.audio_dir);
+    }
+
+    #[test]
+    fn a_full_disk_is_told_from_other_failures() {
+        use std::io::{Error, ErrorKind};
+        let text = |err: Error| match write_failed("write", &err) {
+            DownloadError::Fatal(text) | DownloadError::Retryable(text) => text,
+        };
+        let code = if cfg!(windows) { 112 } else { 28 };
+        assert!(text(Error::from_raw_os_error(code)).contains(DISK_FULL_TEXT));
+        // This is all that is left of the error when the write went on in the background.
+        assert!(text(Error::from(ErrorKind::StorageFull)).contains(DISK_FULL_TEXT));
+        assert!(!text(Error::from(ErrorKind::PermissionDenied)).contains(DISK_FULL_TEXT));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_song_that_does_not_fit_says_so() {
+        // This device takes no byte: "no space left".
+        let file = OpenOptions::new().write(true).open("/dev/full").unwrap();
+        let mut writer = BufWriter::new(File::from_std(file));
+        let err = match writer.write_all(&[1; 20_000]).await {
+            Err(err) => err,
+            Ok(()) => writer.flush().await.unwrap_err(),
+        };
+        assert!(is_disk_full(&err), "{err:?}");
     }
 
     #[test]

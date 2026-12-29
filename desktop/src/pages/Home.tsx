@@ -18,6 +18,7 @@ import {
 } from '../lib/hooks';
 import { Clock, Headphones, Heart, Music } from '../lib/icons';
 import { getOfflineFollowingTracks, getRecentlyPlayed } from '../lib/offline-index';
+import { useTrackCover } from '../lib/track-cover';
 import type { Track } from '../stores/player';
 import { SoundWavePage } from './SoundWavePage';
 
@@ -116,7 +117,7 @@ const QuickTiles = React.memo(function QuickTiles({ liked }: { liked: Track[] })
           key: 'liked',
           title: t('library.likedTracks'),
           to: '/liked',
-          cover: art(liked[0]?.artwork_url, 't200x200'),
+          cover: useTrackCover(liked[0], 't200x200'),
           icon: <Heart size={26} fill="currentColor" />,
         }}
       />

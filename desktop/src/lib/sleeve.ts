@@ -1,12 +1,12 @@
 import { deepHue, lchToHex } from './cover-light.ts';
 
-/** Colours and grooves of the sleeve that is printed for a name without a picture. */
+/** Light of the sleeve that stands for a name without a picture. */
 export interface Sleeve {
+  /** From the upper left corner. */
   light: string;
+  /** From the opposite one. */
+  side: string;
   deep: string;
-  /** Where the middle of the record lies, in percent. */
-  x: number;
-  y: number;
 }
 
 /** Apart from each other, so that neighbours in a list differ; yellow turns to mud in the dark. */
@@ -20,9 +20,8 @@ export function sleeveOf(name: string): Sleeve {
   }
   const hue = HUES[seed % HUES.length];
   return {
-    light: lchToHex({ l: 0.56, c: 0.17, h: hue }),
-    deep: lchToHex({ l: 0.2, c: 0.09, h: deepHue(hue) }),
-    x: 66 + ((seed >>> 8) % 40),
-    y: -6 + ((seed >>> 16) % 40),
+    light: lchToHex({ l: 0.52, c: 0.13, h: hue }),
+    side: lchToHex({ l: 0.38, c: 0.12, h: (hue + 40) % 360 }),
+    deep: lchToHex({ l: 0.19, c: 0.05, h: deepHue(hue) }),
   };
 }

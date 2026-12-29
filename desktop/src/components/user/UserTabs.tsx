@@ -26,6 +26,8 @@ interface TabWrapperProps {
   /** What stands in the places while it loads. */
   wait?: React.ReactNode;
   emptyText?: string;
+  /** The server has not got the list from SoundCloud yet: it only looks empty. */
+  partial?: boolean;
   /** The request failed: say so and offer a retry, instead of looking like an empty list. */
   onRetry?: () => void;
   children: React.ReactNode;
@@ -36,6 +38,7 @@ function TabWrapperImpl({
   isLoading,
   isEmpty,
   emptyText,
+  partial,
   onRetry,
   wait = <RowsWait />,
 }: TabWrapperProps) {
@@ -51,7 +54,10 @@ function TabWrapperImpl({
           </Button>
         </Nothing>
       ) : isEmpty ? (
-        <Nothing icon={<Music size={40} />} title={emptyText ?? t('common.empty')} />
+        <Nothing
+          icon={<Music size={40} />}
+          title={partial ? t('errors.listLate') : (emptyText ?? t('common.empty'))}
+        />
       ) : (
         <div className="animate-in fade-in duration-500">{children}</div>
       )}
@@ -75,7 +81,12 @@ export function UserTracksTab({ urn }: { urn: string }) {
     [q.tracks],
   );
   return (
-    <TabWrapper isLoading={q.isLoading} isEmpty={q.tracks.length === 0} onRetry={retry(q)}>
+    <TabWrapper
+      isLoading={q.isLoading}
+      partial={q.partial}
+      isEmpty={q.tracks.length === 0}
+      onRetry={retry(q)}
+    >
       <VirtualList
         items={q.tracks}
         rowHeight={56}
@@ -122,6 +133,7 @@ export function UserPlaylistsTab({ urn }: { urn: string }) {
   return (
     <TabWrapper
       isLoading={q.isLoading}
+      partial={q.partial}
       isEmpty={q.playlists.length === 0}
       onRetry={retry(q)}
       wait={<CardsWait />}
@@ -152,7 +164,12 @@ export function UserLikesTab({ urn }: { urn: string }) {
     [q.tracks],
   );
   return (
-    <TabWrapper isLoading={q.isLoading} isEmpty={q.tracks.length === 0} onRetry={retry(q)}>
+    <TabWrapper
+      isLoading={q.isLoading}
+      partial={q.partial}
+      isEmpty={q.tracks.length === 0}
+      onRetry={retry(q)}
+    >
       <VirtualList
         items={q.tracks}
         rowHeight={56}
@@ -210,6 +227,7 @@ export function UserConnectionsTab({
   return (
     <TabWrapper
       isLoading={q.isLoading}
+      partial={q.partial}
       isEmpty={q.users.length === 0}
       emptyText={emptyText}
       onRetry={retry(q)}

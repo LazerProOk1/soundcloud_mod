@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../lib/api';
 import { Loader2 } from '../../lib/icons';
+import { noteTakenBack } from '../../lib/site-lists';
 import { useAuthStore } from '../../stores/auth';
 import { PILL_BTN } from '../ui/buttonClass';
 
@@ -38,6 +39,8 @@ export function FollowBtn({ userUrn }: FollowBtnProps) {
       await api(`/me/followings/${encodeURIComponent(userUrn)}`, {
         method: next ? 'PUT' : 'DELETE',
       });
+      noteTakenBack('followings', userUrn, !next);
+      qc.invalidateQueries({ queryKey: ['me', 'followings'] });
       qc.invalidateQueries({ queryKey: ['following', currentUser?.urn, userUrn] });
       qc.invalidateQueries({ queryKey: ['user', userUrn] });
     } catch {

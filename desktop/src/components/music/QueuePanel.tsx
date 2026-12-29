@@ -4,32 +4,29 @@ import { CSS } from '@dnd-kit/utilities';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/shallow';
-import { art, dur, durLong } from '../../lib/formatters';
+import { dur, durLong } from '../../lib/formatters';
 import { useInfiniteScroll } from '../../lib/hooks';
 import { GripVertical, ListMusic, ListPlus, Trash2, X } from '../../lib/icons';
 import { clearWithUndo } from '../../lib/queue-actions';
-import { getArtistDisplay, useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
+import { useTrackCover } from '../../lib/track-cover';
+import { useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
 import { openTrackMenu } from '../../lib/useTrackContextMenu';
-import { usePlayerStore } from '../../stores/player';
+import { type Track, usePlayerStore } from '../../stores/player';
 import { NewPlaylist } from '../playlist/NewPlaylist';
 import { NowLight, PlayingMark } from '../ui/PlayingMark';
 import { Sleeve } from '../ui/Sleeve';
 import { useLeaving } from '../ui/useLeaving';
 import { Nothing } from '../ui/Waiting';
 import { CacheBadge } from './CacheBadge';
+import { TrackCover } from './TrackCover';
 import { UploadKindDot } from './UploadKindDot';
 
 /* ── Now Playing (single, non-draggable) ─────────────────────────── */
-const NowPlayingItem = React.memo(() => {
-  const { currentTrack, isPlaying } = usePlayerStore(
-    useShallow((s) => ({
-      currentTrack: s.currentTrack,
-      isPlaying: s.isPlaying,
-    })),
-  );
-
-  if (!currentTrack) return null;
-  const artwork = art(currentTrack.artwork_url, 't200x200');
+const NowPlayingItem = React.memo(({ track }: { track: Track }) => {
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const artwork = useTrackCover(track, 't200x200');
+  const title = useDisplayTitle(track);
+  const artist = useArtistDisplay(track).primary;
 
   const handleClick = () => {
     const { pause, resume } = usePlayerStore.getState();
@@ -46,23 +43,17 @@ const NowPlayingItem = React.memo(() => {
         {artwork ? (
           <img src={artwork} alt="" className="w-full h-full object-cover" decoding="async" />
         ) : (
-          <Sleeve name={currentTrack.title} />
+          <Sleeve name={track.title} />
         )}
         <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
           <PlayingMark playing={isPlaying} />
         </div>
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-[15px] font-bold text-white truncate leading-snug">
-          {currentTrack.title}
-        </p>
-        <p className="text-[13px] text-white/55 truncate mt-0.5">
-          {getArtistDisplay(currentTrack).primary}
-        </p>
+        <p className="text-[15px] font-bold text-white truncate leading-snug">{title}</p>
+        <p className="text-[13px] text-white/55 truncate mt-0.5">{artist}</p>
       </div>
-      <span className="text-[12px] text-white/55 tabular-nums shrink-0">
-        {dur(currentTrack.duration)}
-      </span>
+      <span className="text-[12px] text-white/55 tabular-nums shrink-0">{dur(track.duration)}</span>
     </div>
   );
 });
@@ -79,7 +70,6 @@ const QueueRow = React.memo(function QueueRow({
   const queueIndex = usePlayerStore((s) => s.queueIndex);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const isCurrent = absIdx === queueIndex;
-  const artwork = art(track.artwork_url, 't200x200');
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: String(absIdx),
@@ -117,11 +107,7 @@ const QueueRow = React.memo(function QueueRow({
         className="w-11 h-11 rounded-md overflow-hidden shrink-0 relative bg-white/[0.04] cursor-pointer"
         onClick={handleClick}
       >
-        {artwork ? (
-          <img src={artwork} alt="" className="w-full h-full object-cover" decoding="async" />
-        ) : (
-          <Sleeve name={track.title} />
-        )}
+        <TrackCover track={track} size="t200x200" />
         {isCurrent && (
           <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
             <PlayingMark playing={isPlaying} />
@@ -156,7 +142,7 @@ const QueueTrackRowBody = React.memo(function QueueTrackRowBody({
   isCurrent,
   onClick,
 }: {
-  track: import('../../stores/player').Track;
+  track: Track;
   isCurrent: boolean;
   onClick: () => void;
 }) {
@@ -295,7 +281,7 @@ export const QueuePanel = React.memo(
               <p className="text-[14px] text-white font-bold mb-1.5 px-2">
                 {t('player.nowPlaying')}
               </p>
-              <NowPlayingItem />
+              <NowPlayingItem track={currentTrack} />
             </div>
           )}
 

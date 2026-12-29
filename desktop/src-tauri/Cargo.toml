@@ -1,8 +1,9 @@
 [package]
 name = "soundcloud-desktop"
-version = "2.0.1"
+version = "2.1.0"
 description = "SoundCloud Mod — native desktop SoundCloud client with Liquid Glass UI"
 authors = ["LazerProOk1"]
+license = "GPL-3.0-or-later"
 edition = "2021"
 
 # A window started from the sources (`tauri dev`) is called by this name in the Dock. The name of the
@@ -25,9 +26,10 @@ tauri-plugin-fs = "2.5.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "process"] }
-warp = "0.3"
-discord-rich-presence = "1"
-tauri-plugin-http = "2.5.7"
+warp = { version = "0.4", features = ["server"] }
+discord-rich-presence = "1.2"
+# Lets a request go without the page as its origin, see `song-by-words.ts`.
+tauri-plugin-http = { version = "2.5.7", features = ["unsafe-headers"] }
 base64 = "0.22"
 sha2 = "0.10"
 hex = "0.4"
@@ -36,16 +38,19 @@ futures-util = "0.3"
 http = "1"
 urlencoding = "2"
 tauri-plugin-single-instance = "2.4.0"
-rodio = { version = "0.22.2", features = ["mp3", "symphonia-aac", "symphonia-isomp4", "symphonia-ogg"] }
-cpal = "0.17"
+rodio = { version = "0.23", features = ["mp3", "symphonia-aac", "symphonia-isomp4", "symphonia-ogg"] }
+cpal = "0.18"
 biquad = "0.5"
 rustfft = { version = "6", default-features = false }
-souvlaki = "0.8"
+# The library itself is not built in: it is downloaded with the voice model (src/voice/install.rs).
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-17"] }
+flate2 = "1"
+souvlaki = "0.9"
 raw-window-handle = "0.6"
 tauri-plugin-dialog = "2.7.0"
 ogg = "0.9.2"
-audiopus = "0.2.0"
-chrono = { version = "0.4", features = ["clock"] }
+opus = "0.4"
+jiff = "1"
 libc = "0.2"
 url = "2"
 regex = { version = "1", default-features = false, features = ["std"] }
@@ -53,8 +58,7 @@ bytes = "1"
 tauri-plugin-updater = "2"
 
 [target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
-# Keep this compatible with the project's pinned Tauri 2.10 dependency tree.
-tauri-plugin-global-shortcut = "=2.3.1"
+tauri-plugin-global-shortcut = "2"
 
 [profile.release]
 lto = true

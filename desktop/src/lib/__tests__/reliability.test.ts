@@ -14,16 +14,20 @@ const state = {
   fetch: async (_url: string, _init: RequestInit): Promise<Response> => {
     throw Error('Unexpected request');
   },
+  invoke: async (_command: string): Promise<unknown> => {
+    throw Error('Unexpected command');
+  },
 };
 const modules: Record<string, string> = {
   sonner: 'export const toast={error:()=>{}}',
   './constants':
-    'export const API_HOSTS=t.hosts, IMAGE_HOSTS=["https://covers.invalid"], getProxyPort=()=>3080',
+    'export const API_HOSTS=t.hosts, IMAGE_HOSTS=["https://covers.invalid"], getProxyPort=()=>3080, getServerSecret=()=>"k1"',
   './platform': 'export const isMac=()=>t.mac',
   '@tauri-apps/plugin-http': 'export const fetch=(...args)=>t.fetch(...args)',
   '../stores/app-status':
     'export const useAppStatusStore={getState:()=>({setBackendReachable:b=>t.reachable=b})}',
-  './diagnostics': 'export const trackAsync=(_,p)=>p,logHttpFailure=()=>{},logHttpError=()=>{}',
+  './diagnostics':
+    'export const trackAsync=(_,p)=>p,logHttpFailure=()=>{},logHttpError=()=>{},trackedInvoke=(...args)=>t.invoke(...args)',
   './auth-recovery': 'export const noteAuthGap=()=>{},noteRateLimit=()=>{},noteSuccess=()=>{}',
   './api': "export {apiRequest as api} from '/src/lib/api-client.ts'",
   '../stores/player': 'export const usePlayerStore=()=>{}',
@@ -107,7 +111,7 @@ test('direct CDN artwork gets one native-cache retry, including attribute assign
   const cover = 'https://i1.sndcdn.com/artworks-123-large.jpg';
   img.value = cover; // setAttribute does not invoke the JS property setter
   assert.equal(img.fire('error'), true, 'component fallback must wait for the retry');
-  assert.match(img.src, /^http:\/\/scproxy-\d+\.localhost:3080\/img\//);
+  assert.match(img.src, /^http:\/\/scproxy-\d+\.localhost:3080\/k1\/img\//);
   assert.equal(JSON.parse(atob(decodeURIComponent(img.src.split('/img/')[1])))[0], cover);
   const retryUrl = img.src;
   assert.equal(img.fire('error'), false, 'final failure reaches the component');
@@ -153,7 +157,7 @@ test('already routed album artwork in React gets one direct retry on each native
       img.value = art(first, 't67x67'); // same src value as the real TrackTableRow
       assert.match(
         img.src,
-        mac ? /^scproxy:\/\/localhost\/img\// : /^http:\/\/scproxy-\d+\.localhost:3080\/img\//,
+        mac ? /^scproxy:\/\/localhost\/img\// : /^http:\/\/scproxy-\d+\.localhost:3080\/k1\/img\//,
       );
       assert.equal(img.fire('error'), true, 'the component must not see a recoverable cache miss');
       assert.equal(img.src, first, 'retry the exact origin URL, not a rescaled copy');
@@ -190,8 +194,9 @@ test('only this app’s cache URLs qualify for direct retry', async () => {
     expected.replace(':3080/', ':3081/'),
     expected.replace('.localhost:', '.localhost.example.invalid:'),
     expected.replace('/img/', '/p/'),
+    expected.replace('/k1/', '/k2/'),
     `${expected}?extra`,
-    'http://scproxy-0.localhost:3080/img/not-an-encoded-image',
+    'http://scproxy-0.localhost:3080/k1/img/not-an-encoded-image',
   ]) {
     const img = new TestImage();
     img.value = url;
@@ -261,11 +266,107 @@ test('bulk likes isolate cached promises, delayed responses and offline snapshot
   state.fetch = async () => response('track:C');
   const fresh = fetchAllLikedTracks();
   assert.notEqual(old, fresh);
+  assert.equal(fetchAllLikedTracks(), fresh, 'a fetch under way is shared');
   assert.equal((await fresh)[0].urn, 'track:C');
   delayed.resolve(response('track:B'));
   await assert.rejects(old, { name: 'AbortError' });
   assert.equal((await offline.getOfflineLikedTracks())[0].urn, 'track:C');
-  assert.equal(fetchAllLikedTracks(), fresh);
+});
+
+test('a part of the likes does not take the place of the whole list on the disk', async () => {
+  const { fetchAllLikedTracks } = await load('hooks');
+  const { setSessionId } = await load('api-client');
+  const { keptLikes } = await load('site-lists');
+  const songs = (n: number) => Array.from({ length: n }, (_, i) => ({ urn: `t:${i}`, user: {} }));
+  const answer = (known: number, sync: unknown = null) => {
+    state.fetch = async (url) => {
+      const page = Number(new URL(url).searchParams.get('page'));
+      const collection = songs(known).slice(page * 200, (page + 1) * 200);
+      return Response.json({ collection, has_more: (page + 1) * 200 < known, sync });
+    };
+  };
+  const kept = async () => (await keptLikes.read()).items.length;
+  state.owner = 'user:part';
+  setSessionId('user:part');
+  keptLikes.write(songs(800), []);
+  answer(200, { status: 'refreshing', lastCompletedAt: null });
+  assert.equal((await fetchAllLikedTracks()).length, 800);
+  assert.equal(await kept(), 800);
+  answer(300);
+  assert.equal((await fetchAllLikedTracks()).length, 300, 'the server has read them all by now');
+  assert.equal(await kept(), 300);
+  keptLikes.write(songs(10_001), []);
+  answer(10_001);
+  assert.equal((await fetchAllLikedTracks()).length, 10_001, 'more than one fetch goes through');
+  assert.equal(await kept(), 10_001);
+});
+
+test('likes that only the site had outlive a new answer of the server', async () => {
+  const { fetchAllLikedTracks } = await load('hooks');
+  const { setSessionId } = await load('api-client');
+  const { getOfflineLikedTracks } = await load('offline-index');
+  const { keptLikes } = await load('site-lists');
+  const song = (urn: string) => ({ urn, user: {} });
+  const urns = (tracks: { urn: string }[]) => tracks.map((track) => track.urn);
+  state.owner = 'user:site';
+  setSessionId('user:site');
+  keptLikes.write(['new', 'a', 'unliked', 'old'].map(song), ['new', 'old']);
+  state.fetch = async () => Response.json({ collection: [song('a')], has_more: false });
+  assert.deepEqual(urns(await fetchAllLikedTracks()), ['new', 'a', 'old']);
+  assert.deepEqual(urns(await getOfflineLikedTracks()), ['new', 'a', 'old']);
+  assert.deepEqual((await keptLikes.read()).onlySite, ['new', 'old']);
+});
+
+test('a like taken back in the app does not return from the site, a later one does', async () => {
+  const { setSessionId } = await load('api-client');
+  const { keptLikes, noteTakenBack, readSiteList } = await load('site-lists');
+  const like = (urn: string, likedAt: number) => ({
+    at: new Date(likedAt).toISOString(),
+    item: { urn, user: {} },
+  });
+  const read = async () =>
+    (await readSiteList('likes', 'user:back')).map((it: { urn: string }) => it.urn);
+  state.owner = 'user:back';
+  setSessionId('user:back');
+  keptLikes.write([like('a', 0).item, like('b', 0).item], []);
+  noteTakenBack('likes', 'a', true);
+  state.invoke = async () => [like('b', Date.now() - 1000), like('a', Date.now() - 2000)];
+  assert.deepEqual(await read(), ['b']);
+  assert.deepEqual(await read(), ['b'], 'SoundCloud has not forgotten it yet');
+  assert.equal((await keptLikes.read()).items.length, 1);
+  state.invoke = async () => [like('a', Date.now() + 1000), like('b', 0)];
+  assert.deepEqual(await read(), ['a', 'b']);
+  assert.equal((await keptLikes.read()).items.length, 2);
+  state.invoke = async () => {
+    state.owner = 'user:next';
+    return [];
+  };
+  await assert.rejects(read(), 'the answer is for the account that has left');
+});
+
+test('a deleted playlist does not return from the site, which is not asked at every change', async () => {
+  const { setSessionId } = await load('api-client');
+  const { keptList, noteTakenBack, readSiteList } = await load('site-lists');
+  const lists = ['a', 'b'].map((urn) => ({ at: '2026-12-01T10:00:00Z', item: { urn } }));
+  let asked = 0;
+  state.owner = 'user:lists';
+  setSessionId('user:lists');
+  state.invoke = async () => {
+    asked++;
+    return lists;
+  };
+  const read = async () =>
+    (await readSiteList('playlists', 'user:lists')).map((it: { urn: string }) => it.urn);
+  assert.deepEqual(await read(), ['a', 'b']);
+  const copy = keptList('playlists');
+  copy.write(
+    lists.map((it) => it.item),
+    ['b'],
+  );
+  noteTakenBack('playlists', 'a', true);
+  assert.deepEqual(await read(), ['b']);
+  assert.equal(asked, 1);
+  assert.deepEqual(await copy.read(), { items: [{ urn: 'b' }], onlySite: ['b'] });
 });
 
 test('a sign-in is asked for only on the host it began on', async () => {

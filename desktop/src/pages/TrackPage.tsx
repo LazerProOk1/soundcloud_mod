@@ -6,6 +6,7 @@ import { TrackHero } from '../components/track/TrackHero';
 import { TrackSide } from '../components/track/TrackSide';
 import { TrackTalk } from '../components/track/TrackTalk';
 import { TrackWave } from '../components/track/TrackWave';
+import { useTrackCover } from '../lib/track-cover';
 import '../components/track/track.css';
 import { PageLight } from '../components/ui/PageLight';
 import { PageFailed, PageWait } from '../components/ui/Waiting';
@@ -13,13 +14,12 @@ import { useArtworkColor } from '../hooks/useArtworkColor';
 import { api } from '../lib/api';
 import { seek } from '../lib/audio';
 import { coverLight } from '../lib/cover-light';
-import { art } from '../lib/formatters';
 import { useRelatedTracks, useTrackComments } from '../lib/hooks';
 import { playFrom, useTrackPlay } from '../lib/useTrackPlay';
 import { type Track, usePlayerStore } from '../stores/player';
 
 const Song = React.memo(function Song({ track }: { track: Track }) {
-  const cover = art(track.artwork_url, 't500x500');
+  const cover = useTrackCover(track, 't500x500');
   const colors = useArtworkColor(cover);
   const light = useMemo(() => coverLight(colors), [colors]);
   const { data: related } = useRelatedTracks(track.urn, 10);

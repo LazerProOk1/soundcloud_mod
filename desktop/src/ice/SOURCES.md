@@ -7,6 +7,7 @@ Motion in Ice comes from working open implementations, rewritten without React a
 | [Animate UI](https://github.com/imskyleen/animate-ui/tree/38b917762e3b6059c06a7af703071ba11a89091e) | 38b91776 | MIT | [ANIMATE](./ANIMATE-LICENSE.txt) |
 | [Magic UI](https://github.com/magicuidesign/magicui/tree/1b6ac353c02eaff318a263b5a1a8dedd2f2c4b40) | 1b6ac353 | MIT | [MAGIC](./MAGIC-LICENSE.txt) |
 | [Lucide](https://github.com/lucide-icons/lucide/tree/b13ca521ef61ef05e1ec08b9535d45e082168c6d) | b13ca521 | ISC, MIT | [LUCIDE](./LUCIDE-LICENSE.txt) |
+| [Lucide 1.52.0](https://github.com/lucide-icons/lucide/tree/500620a2e8123f8d1db191538886dc0c223f69a9), 39 later icons | 500620a2 | ISC, MIT | [LUCIDE](./LUCIDE-LICENSE.txt) |
 | [Lucide Animated](https://github.com/pqoqubbw/icons/tree/c7324af9a2c391b3f9e99694ba6e2b9650603e44) | c7324af9 | MIT | [ICONS](./ICONS-LICENSE.txt) |
 | [Line MD](https://github.com/cyberalien/line-md/tree/2ed22555cee9c1e50d4269865681d01ee8cffd7c) | 2ed22555 | MIT | [ICONS](./ICONS-LICENSE.txt) |
 | [Tabler](https://github.com/tabler/tabler-icons/tree/ab7315d660c76f97d4b9ae9b2ff2aacba1d61730) | ab7315d6 | MIT | [ICONS](./ICONS-LICENSE.txt) |
@@ -54,6 +55,8 @@ A spring is written as stiffness / damping / mass.
 | Color picker | vanilla-colorful | Field, hue, keyboard | Theme and names |
 
 From Lucide Animated: `mic phone clip smile home link bookmark chart-line trend pie activity gauge server cpu terminal branch package rocket key wifi layers history timer wrench zap sparkles palette language keyboard shield-check folder-open file archive edit card expand sidebar loader`.
+
+From Lucide 1.52.0, with motion written in a project that uses the kit: `list list-checks clipboard-list calendar-range calendar-plus calendar-heart file-down file-type cloud-download bookmark-check ban circle circle-dot search-x square-plus arrow-down-up arrow-left-right chevron-first chevron-last rotate-cw replace import highlighter pipette workflow presentation calculator lightbulb flame gift radio circle-user`. Renamed: `text` is `type`, `text-size` is `a-large-small`, `text-larger` and `text-smaller` are `a-arrow-up` and `a-arrow-down`, `maximize` is `maximize-2`, `cursor` is `mouse-pointer-2`, `quote` is `message-square-quote`.
 
 Written here: morphing between icons ([flow.js](./flow.js), the idea of Line MD), the table, charts apart from the line, the select with search, the slider with two thumbs, toasts, materials, light behind the pointer, refraction (`feDisplacementMap` with a map drawn once per size), the calm Dock.
 

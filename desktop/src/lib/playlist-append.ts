@@ -1,5 +1,6 @@
 import { useAuthStore } from '../stores/auth';
 import { api } from './api';
+import { isListPartial, type ListSync } from './list-sync';
 import { getSessionId, getSessionRevision } from './live-session';
 import { mergeOrder } from './playlist-list';
 
@@ -32,6 +33,7 @@ interface TrackPage {
   collection: { urn: string }[];
   page: number;
   has_more: boolean;
+  sync?: ListSync | null;
 }
 
 // One replacement per playlist in this process; never replay an uncertain write.
@@ -92,6 +94,7 @@ async function readAllTracks(path: string, count: number, session: Session): Pro
     );
     if (
       result?.page !== page ||
+      isListPartial(result.sync) ||
       typeof result.has_more !== 'boolean' ||
       !Array.isArray(result.collection) ||
       result.collection.some((track) => !isTrackUrn(track?.urn))
@@ -104,6 +107,14 @@ async function readAllTracks(path: string, count: number, session: Session): Pro
     if (!result.has_more || urns.length >= count || result.collection.length === 0) break;
   }
   throw new PlaylistAppendError('unverified');
+}
+
+/** Every track of an own playlist; throws while the server does not know them all. */
+export async function readOwnedTracks(playlistUrn: string): Promise<string[]> {
+  const session = requireSession();
+  const path = `/playlists/${encodeURIComponent(playlistUrn)}`;
+  const { track_count } = await readStamp(path, playlistUrn, session);
+  return readAllTracks(path, track_count, session);
 }
 
 /**

@@ -1,7 +1,7 @@
 /* Magic UI (MIT), revision 1b6ac353. See SOURCES.md and MAGIC-LICENSE.txt. */
 .ice-hover, .ice-magic {
   /* The source's 300 ms transition follows the playback rate of Ice (320 ms at 1×). */
-  --ice-magic-duration: calc(var(--time, 320ms) * .9375);
+  --ice-magic-duration: calc(var(--ice-time, var(--time, 320ms)) * .9375);
   --ice-magic-ease: cubic-bezier(.4, 0, .2, 1);
 }
 
@@ -11,17 +11,17 @@
 :where(.ice-hover) {
   padding: 8px 24px;
   border: 0;
-  border-radius: var(--radius, 999px);
-  background: var(--ice-accent-fill, var(--solid));
+  border-radius: var(--ice-radius, var(--radius, 999px));
+  background: var(--ice-accent-fill, var(--ice-solid, var(--solid)));
   box-shadow: var(--ice-accent-shadow, none);
-  color: var(--on);
+  color: var(--ice-on, var(--on));
   font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
 .ice-hover {
   --ice-enter: 0;
-  --ice-fill: color-mix(in oklab, var(--accent) 86%, var(--on));
+  --ice-fill: color-mix(in oklab, var(--ice-accent, var(--accent)) 86%, var(--ice-on, var(--on)));
   position: relative;
   overflow: hidden;
   isolation: isolate;
@@ -29,7 +29,7 @@
 }
 /* Deeper and richer than the accent, never muddier: mixing a light accent with dark text made yellow olive. */
 @supports (color: oklch(from red l c h)) {
-  .ice-hover { --ice-fill: oklch(from var(--accent) calc(l - .06) calc(c * 1.35) h) }
+  .ice-hover { --ice-fill: oklch(from var(--ice-accent, var(--accent)) calc(l - .06) calc(c * 1.35) h) }
 }
 .ice-hover::before {
   content: "";
@@ -78,9 +78,9 @@
 
 /* Magic Card, gradient mode. Isolated negative layers leave menus unclipped. */
 :where(.ice-magic) {
-  border: 1px solid var(--line);
-  border-radius: var(--round, 21px);
-  background: var(--panel);
+  border: 1px solid var(--ice-line, var(--line));
+  border-radius: var(--ice-round, var(--round, 21px));
+  background: var(--ice-panel, var(--panel));
 }
 .ice-magic {
   --ice-glow: 240px circle at var(--ice-pointer, -240px -240px);
@@ -98,13 +98,13 @@
   inset: -1px;
   border: 1px solid transparent;
   background:
-    linear-gradient(var(--ice-magic-fill, var(--panel)) 0 0) padding-box,
-    radial-gradient(var(--ice-glow), color-mix(in srgb, var(--accent) 70%, var(--line)), var(--line) 100%) border-box;
+    linear-gradient(var(--ice-magic-fill, var(--ice-panel, var(--panel))) 0 0) padding-box,
+    radial-gradient(var(--ice-glow), color-mix(in srgb, var(--ice-accent, var(--accent)) 70%, var(--ice-line, var(--line))), var(--ice-line, var(--line)) 100%) border-box;
 }
 .ice-magic::after {
   inset: 1px;
   opacity: 0;
-  background: radial-gradient(var(--ice-glow), color-mix(in srgb, var(--active, var(--accent)) 9%, transparent), transparent 100%);
+  background: radial-gradient(var(--ice-glow), color-mix(in srgb, var(--ice-active, var(--active, var(--ice-accent, var(--accent)))) 9%, transparent), transparent 100%);
   transition: opacity var(--ice-magic-duration) var(--ice-magic-ease);
 }
 .ice-magic:hover::after { opacity: var(--ice-glow-opacity, .8) }

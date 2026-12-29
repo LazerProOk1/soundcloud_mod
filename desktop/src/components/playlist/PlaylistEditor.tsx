@@ -32,7 +32,7 @@ import { getArtistDisplay } from '../../lib/track-display';
 import type { Track } from '../../stores/player';
 import { usePlaylistDraftStore } from '../../stores/playlist-draft';
 import { Button } from '../ui/Button';
-import { Nothing, RowsWait } from '../ui/Waiting';
+import { BusyNote, Nothing, RowsWait } from '../ui/Waiting';
 import { AddTracks } from './AddTracks';
 import { EditBar } from './EditBar';
 import { EditHeader } from './EditHeader';
@@ -62,7 +62,8 @@ export function PlaylistEditor({
   );
   const whole = useWholePlaylist(urn);
   const save = useSavePlaylist(urn);
-  const ready = whole.isSuccess && !whole.hasNextPage && whole.fetchStatus === 'idle';
+  const ready =
+    whole.isSuccess && !whole.partial && !whole.hasNextPage && whole.fetchStatus === 'idle';
 
   const asLoaded = useMemo<PlaylistDraft>(
     () => ({
@@ -226,7 +227,10 @@ export function PlaylistEditor({
                 </Button>
               </Nothing>
             ) : (
-              <RowsWait count={8} />
+              <>
+                {whole.partial && <BusyNote late />}
+                <RowsWait count={8} />
+              </>
             )
           ) : places.length === 0 ? (
             <Nothing

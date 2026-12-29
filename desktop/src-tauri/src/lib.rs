@@ -5,6 +5,9 @@ mod import;
 mod network;
 mod shared;
 mod track_cache;
+mod voice;
+
+pub use voice::run_if_asked;
 
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
@@ -102,7 +105,6 @@ fn set_window_corner_preference(window: tauri::WebviewWindow, round: bool) {
 }
 
 use discord::DiscordState;
-use network::server::ServerState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -195,16 +197,13 @@ pub fn run() {
                 ))
                 .ok();
 
-            let (static_port, proxy_port) = rt.block_on(network::server::start_all(wallpapers_dir));
+            let servers = rt.block_on(network::server::start_all(wallpapers_dir));
 
             std::thread::spawn(move || {
                 rt.block_on(std::future::pending::<()>());
             });
 
-            app.manage(Arc::new(ServerState {
-                static_port,
-                proxy_port,
-            }));
+            app.manage(Arc::new(servers));
             app::diagnostics::install_panic_hook(&app.handle());
             app::diagnostics::mark_session_started(&app.handle());
             app::diagnostics::start_linux_fd_monitor(&app.handle());
@@ -277,6 +276,11 @@ pub fn run() {
             audio::audio_analyze_track,
             audio::audio_fit_lyrics,
             audio::audio_place_lyrics,
+            voice::voice_files,
+            voice::voice_install,
+            voice::voice_remove,
+            voice::voice_hear,
+            voice::voice_place_lyrics,
             audio::audio_set_analyser,
             audio::audio_set_playback_rate,
             audio::audio_set_eq,
@@ -304,6 +308,7 @@ pub fn run() {
             track_cache::track_remove_cached,
             track_cache::track_cache_from_fallback,
             track_cache::wave_ytm_radio,
+            track_cache::site_list,
             track_cache::track_mark_played,
             track_cache::track_enforce_cache_limit,
             track_cache::track_cache_likes,

@@ -5,10 +5,13 @@ import { toast } from 'sonner';
 import { downloadProfileBackup, restoreProfileBackupFromText } from '../../lib/backup';
 import { fc, formOf } from '../../lib/formatters';
 import { Download, Upload } from '../../lib/icons';
+import { useSyncQueue } from '../../lib/sync-queue';
+import { syncState } from '../../lib/sync-state';
 import { useAuthStore } from '../../stores/auth';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { PILL_BTN } from '../ui/buttonClass';
+import { SendAgainButton } from '../ui/SendAgainButton';
 import { SettingRow, SettingsGroup, SettingsSection } from './SettingsKit';
 
 function BackupRow() {
@@ -63,6 +66,22 @@ function BackupRow() {
   );
 }
 
+/** What the app has changed and SoundCloud does not know of yet. */
+function SyncRow() {
+  const { t } = useTranslation();
+  const queue = useSyncQueue();
+  if (!queue) return null;
+  const state = syncState(queue);
+  return (
+    <SettingRow
+      title={t('settings.sync')}
+      desc={t(`settings.syncState.${state.kind}`, { ...state })}
+    >
+      {state.kind === 'refused' && <SendAgainButton />}
+    </SettingRow>
+  );
+}
+
 /** Whose settings these are. */
 function Profile() {
   const { t } = useTranslation();
@@ -100,6 +119,7 @@ export const AccountSection = React.memo(function AccountSection() {
   return (
     <SettingsSection id="account" title={t('settings.account')} stage={<Profile />}>
       <SettingsGroup>
+        <SyncRow />
         <BackupRow />
         <SettingRow title={t('qrLink.transferSession')} desc={t('settings.transferDesc')}>
           <button type="button" onClick={() => setTransferOpen(true)} className={PILL_BTN}>

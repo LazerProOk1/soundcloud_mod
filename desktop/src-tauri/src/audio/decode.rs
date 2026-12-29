@@ -4,13 +4,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
-use rodio::mixer::Mixer;
 use rodio::source::SeekError;
-use rodio::{Decoder, Player, Source};
+use rodio::{Decoder, Source};
 use sha2::{Digest, Sha256};
 
 use crate::audio::analyser::{AnalyserBuffer, AnalyserSource};
 use crate::audio::eq::{EqSource, GainSource};
+use crate::audio::mixer::Mixer;
+use crate::audio::player::Player;
 use crate::audio::types::{
     ChannelCount, EqParams, SampleRate, NORMALIZATION_ANALYSIS_SAMPLES,
     NORMALIZATION_BLOCK_SAMPLES, NORMALIZATION_MAX_ATTENUATION_DB, NORMALIZATION_MAX_BOOST_DB,
@@ -18,6 +19,8 @@ use crate::audio::types::{
 };
 
 const NORMALIZATION_CACHE_VERSION: u8 = 2;
+/// Opus always decodes at this rate, whatever the recording had.
+const OPUS_RATE: u32 = 48_000;
 
 pub fn is_ogg_opus(bytes: &[u8]) -> bool {
     // OpusHead appears at byte 28 in a standard OGG Opus header page
@@ -30,7 +33,7 @@ pub fn is_ogg_opus(bytes: &[u8]) -> bool {
 
 pub(crate) struct OpusSource<R: std::io::Read + std::io::Seek> {
     reader: ogg::reading::PacketReader<R>,
-    decoder: audiopus::coder::Decoder,
+    decoder: opus::Decoder,
     channels: ChannelCount,
     buffer: Vec<f32>,
     buf_pos: usize,
@@ -67,17 +70,17 @@ impl<R: std::io::Read + std::io::Seek> OpusSource<R> {
         let ch_count = head[9];
         let pre_skip = u16::from_le_bytes([head[10], head[11]]) as usize;
         let opus_ch = if ch_count == 1 {
-            audiopus::Channels::Mono
+            opus::Channels::Mono
         } else {
-            audiopus::Channels::Stereo
+            opus::Channels::Stereo
         };
 
         reader
             .read_packet()
             .map_err(|e| format!("OGG read error: {}", e))?;
 
-        let decoder = audiopus::coder::Decoder::new(audiopus::SampleRate::Hz48000, opus_ch)
-            .map_err(|e| format!("Opus decoder error: {:?}", e))?;
+        let decoder = opus::Decoder::new(OPUS_RATE, opus_ch)
+            .map_err(|e| format!("Opus decoder error: {e}"))?;
 
         let channel_count = if ch_count == 1 { 1u16 } else { 2u16 };
 
@@ -111,7 +114,7 @@ impl<R: std::io::Read + std::io::Seek> OpusSource<R> {
                     }
                     let channels = self.channels.get() as usize;
                     let mut buf = vec![0f32; 5760 * channels];
-                    match self.decoder.decode_float(Some(&data), &mut buf, false) {
+                    match self.decoder.decode_float(&data, &mut buf, false) {
                         Ok(samples_per_ch) => {
                             let total = samples_per_ch * channels;
                             buf.truncate(total);
@@ -186,11 +189,8 @@ impl<R: std::io::Read + std::io::Seek> Source for OpusSource<R> {
                 let mut end_gp = None;
                 while let Ok(Some(pkt)) = self.reader.read_packet() {
                     if !pkt.data.is_empty() {
-                        samples += audiopus::packet::nb_samples(
-                            pkt.data.as_slice(),
-                            audiopus::SampleRate::Hz48000,
-                        )
-                        .unwrap_or(960) as u64;
+                        samples += opus::packet::get_nb_samples(&pkt.data, OPUS_RATE)
+                            .unwrap_or(960) as u64;
                     }
                     let last = pkt.last_in_page();
                     let gp = pkt.absgp_page();
@@ -210,16 +210,15 @@ impl<R: std::io::Read + std::io::Seek> Source for OpusSource<R> {
                     })
                     .unwrap_or(0);
                 let opus_ch = if self.channels.get() == 1 {
-                    audiopus::Channels::Mono
+                    opus::Channels::Mono
                 } else {
-                    audiopus::Channels::Stereo
+                    opus::Channels::Stereo
                 };
-                self.decoder =
-                    audiopus::coder::Decoder::new(audiopus::SampleRate::Hz48000, opus_ch).map_err(
-                        |_| SeekError::NotSupported {
-                            underlying_source: "opus decoder reinit failed",
-                        },
-                    )?;
+                self.decoder = opus::Decoder::new(OPUS_RATE, opus_ch).map_err(|_| {
+                    SeekError::NotSupported {
+                        underlying_source: "opus decoder reinit failed",
+                    }
+                })?;
                 self.buffer.clear();
                 self.buf_pos = 0;
                 self.pre_skip = skip_frames as usize * self.channels.get() as usize;
@@ -380,6 +379,58 @@ pub fn resolve_normalization_gain(
     Ok(gain)
 }
 
+fn start(
+    source: impl Source + Send + 'static,
+    mixer: &Mixer,
+    volume: f32,
+    normalization_gain: f32,
+    paused: bool,
+    eq_params: Arc<RwLock<EqParams>>,
+    analyser_buffer: Arc<AnalyserBuffer>,
+) -> (Player, Option<f64>) {
+    let duration = source.total_duration().map(|d| d.as_secs_f64());
+    let song = AnalyserSource::new(
+        EqSource::new(GainSource::new(source, normalization_gain), eq_params),
+        analyser_buffer,
+    );
+    (mixer.play(song, volume, paused), duration)
+}
+
+/// A song that can only be played on. After a jump back in a file of unknown length the decoder
+/// says that all is well and falls silent, so every jump is refused here: the engine takes the whole
+/// file for it, once that is there.
+struct Onward<S>(S);
+
+impl<S: Iterator> Iterator for Onward<S> {
+    type Item = S::Item;
+
+    fn next(&mut self) -> Option<S::Item> {
+        self.0.next()
+    }
+}
+
+impl<S: Source> Source for Onward<S> {
+    fn current_span_len(&self) -> Option<usize> {
+        self.0.current_span_len()
+    }
+
+    fn channels(&self) -> ChannelCount {
+        self.0.channels()
+    }
+
+    fn sample_rate(&self) -> SampleRate {
+        self.0.sample_rate()
+    }
+
+    fn total_duration(&self) -> Option<Duration> {
+        self.0.total_duration()
+    }
+
+    fn try_seek(&mut self, _: Duration) -> Result<(), SeekError> {
+        Err(SeekError::NotSupported { underlying_source: "a file of unknown length" })
+    }
+}
+
 /// Same chain as `create_player_from_bytes`, but over a reader (e.g. a file that is still
 /// downloading). `byte_len` (0 = unknown) makes the decoder seekable.
 pub fn create_player_from_reader<R>(
@@ -388,94 +439,56 @@ pub fn create_player_from_reader<R>(
     opus: bool,
     mixer: &Mixer,
     volume: f32,
-    normalization_gain: f32,
-    start_paused: bool,
-    eq_params: Arc<RwLock<EqParams>>,
-    analyser_buffer: Arc<AnalyserBuffer>,
+    gain: f32,
+    paused: bool,
+    eq: Arc<RwLock<EqParams>>,
+    analyser: Arc<AnalyserBuffer>,
 ) -> Result<(Player, Option<f64>), String>
 where
     R: std::io::Read + std::io::Seek + Send + Sync + 'static,
 {
-    let player = Player::connect_new(mixer);
-    player.set_volume(volume);
-    if start_paused {
-        player.pause();
-    }
-    let duration;
     if opus {
         let source =
             OpusSource::from_reader(reader).map_err(|e| format!("Failed to decode: {e}"))?;
-        duration = source.total_duration().map(|d| d.as_secs_f64());
-        player.append(AnalyserSource::new(
-            EqSource::new(GainSource::new(source, normalization_gain), eq_params),
-            analyser_buffer,
-        ));
-    } else {
-        let mut builder = Decoder::builder().with_data(reader).with_seekable(true);
-        if byte_len > 0 {
-            builder = builder.with_byte_len(byte_len);
-        }
-        // rodio panics ("Seek errors should not occur during initialization") when the
-        // growing stream file fails mid-probe, e.g. the download dropped. Turn that into
-        // a normal error so the caller falls back to the full download.
-        let source = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| builder.build()))
-            .map_err(|_| "Failed to decode: stream ended during probe".to_string())?
-            .map_err(|e| format!("Failed to decode: {e}"))?;
-        duration = source.total_duration().map(|d| d.as_secs_f64());
-        player.append(AnalyserSource::new(
-            EqSource::new(GainSource::new(source, normalization_gain), eq_params),
-            analyser_buffer,
-        ));
+        return Ok(start(source, mixer, volume, gain, paused, eq, analyser));
     }
-    Ok((player, duration))
+    let mut builder = Decoder::builder().with_data(reader);
+    if byte_len > 0 {
+        builder = builder.with_byte_len(byte_len);
+    }
+    // rodio panics ("Seek errors should not occur during initialization") when the
+    // growing stream file fails mid-probe, e.g. the download dropped. Turn that into
+    // a normal error so the caller falls back to the full download.
+    let source = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| builder.build()))
+        .map_err(|_| "Failed to decode: stream ended during probe".to_string())?
+        .map_err(|e| format!("Failed to decode: {e}"))?;
+    if byte_len == 0 {
+        return Ok(start(Onward(source), mixer, volume, gain, paused, eq, analyser));
+    }
+    Ok(start(source, mixer, volume, gain, paused, eq, analyser))
 }
 
 pub fn create_player_from_bytes(
     bytes: &Arc<[u8]>,
     mixer: &Mixer,
     volume: f32,
-    normalization_gain: f32,
-    start_paused: bool,
-    eq_params: Arc<RwLock<EqParams>>,
-    analyser_buffer: Arc<AnalyserBuffer>,
+    gain: f32,
+    paused: bool,
+    eq: Arc<RwLock<EqParams>>,
+    analyser: Arc<AnalyserBuffer>,
 ) -> Result<(Player, Option<f64>), String> {
-    let player = Player::connect_new(mixer);
-    player.set_volume(volume);
-    if start_paused {
-        player.pause();
-    }
-
-    let duration;
+    let opus = || OpusSource::new(Arc::clone(bytes));
     if is_ogg_opus(bytes) {
-        let source =
-            OpusSource::new(Arc::clone(bytes)).map_err(|e| format!("Failed to decode: {}", e))?;
-        duration = source.total_duration().map(|d| d.as_secs_f64());
-        player.append(AnalyserSource::new(
-            EqSource::new(GainSource::new(source, normalization_gain), eq_params),
-            analyser_buffer,
-        ));
-    } else {
-        match seekable_decoder(bytes) {
-            Ok(source) => {
-                duration = source.total_duration().map(|d| d.as_secs_f64());
-                player.append(AnalyserSource::new(
-                    EqSource::new(GainSource::new(source, normalization_gain), eq_params),
-                    analyser_buffer,
-                ));
-            }
-            Err(decode_err) => {
-                let source = OpusSource::new(Arc::clone(bytes))
-                    .map_err(|opus_err| format!("Failed to decode: {decode_err}; {opus_err}"))?;
-                duration = source.total_duration().map(|d| d.as_secs_f64());
-                player.append(AnalyserSource::new(
-                    EqSource::new(GainSource::new(source, normalization_gain), eq_params),
-                    analyser_buffer,
-                ));
-            }
+        let source = opus().map_err(|e| format!("Failed to decode: {e}"))?;
+        return Ok(start(source, mixer, volume, gain, paused, eq, analyser));
+    }
+    match seekable_decoder(bytes) {
+        Ok(source) => Ok(start(source, mixer, volume, gain, paused, eq, analyser)),
+        Err(error) => {
+            let source = opus().map_err(|e| format!("Failed to decode: {error}; {e}"))?;
+            Ok(start(source, mixer, volume, gain, paused, eq, analyser))
         }
     }
-
-    Ok((player, duration))
 }
 
 #[cfg(test)]
@@ -484,11 +497,11 @@ mod tests {
 
     /// Two seconds of quiet noise as Ogg/Opus.
     fn opus_bytes() -> Arc<[u8]> {
-        use audiopus::{coder::Encoder, Application, Channels, SampleRate};
+        use opus::{Application, Channels, Encoder};
         use ogg::PacketWriteEndInfo::{EndPage, EndStream, NormalPacket};
         const PACKETS: u64 = 100;
-        let encoder = Encoder::new(SampleRate::Hz48000, Channels::Stereo, Application::Audio)
-            .expect("encoder");
+        let mut encoder =
+            Encoder::new(OPUS_RATE, Channels::Stereo, Application::Audio).expect("encoder");
         let mut out = Vec::new();
         let mut writer = ogg::PacketWriter::new(&mut out);
         let mut head = b"OpusHead\x01\x02".to_vec();
@@ -511,12 +524,121 @@ mod tests {
         out.into()
     }
 
+    fn atom(name: &[u8; 4], body: &[&[u8]]) -> Vec<u8> {
+        let body = body.concat();
+        [&(body.len() as u32 + 8).to_be_bytes()[..], name, &body].concat()
+    }
+
+    /// Silence the way SoundCloud sends most songs: an MP4 file in pieces, without a length.
+    fn pieces(count: u32) -> Vec<u8> {
+        const FRAME: &[u8] = &[0x21, 0x00, 0x49, 0x90, 0x02, 0x19, 0x00, 0x23, 0x80];
+        const FRAMES: u32 = 43;
+        let word = |n: u32| n.to_be_bytes();
+        let zeros = |n: usize| vec![0u8; n];
+        let config = [
+            &[0, 0, 0, 0, 3, 25, 0, 1, 0, 4, 17, 0x40, 0x15][..],
+            &[0; 11],
+            &[5, 2, 0x12, 0x10, 6, 1, 2],
+        ];
+        let esds = atom(b"esds", &config);
+        let sound = [&[0; 6][..], &[0, 1], &[0; 8], &[0, 2, 0, 16, 0, 0, 0, 0], &word(44_100 << 16)];
+        let mp4a = atom(b"mp4a", &[&sound.concat(), &esds]);
+        let table = atom(
+            b"stbl",
+            &[
+                &atom(b"stsd", &[&word(0), &word(1), &mp4a]),
+                &atom(b"stts", &[&zeros(8)]),
+                &atom(b"stsc", &[&zeros(8)]),
+                &atom(b"stsz", &[&zeros(12)]),
+                &atom(b"stco", &[&zeros(8)]),
+            ],
+        );
+        let media = atom(
+            b"mdia",
+            &[
+                &atom(b"mdhd", &[&zeros(12), &word(44_100), &zeros(8)]),
+                &atom(b"hdlr", &[&zeros(8), b"soun", &zeros(13)]),
+                &atom(b"minf", &[&atom(b"smhd", &[&zeros(8)]), &table]),
+            ],
+        );
+        let track = atom(b"trak", &[&atom(b"tkhd", &[&zeros(12), &word(1), &zeros(68)]), &media]);
+        let extends = atom(
+            b"mvex",
+            &[&atom(b"trex", &[&word(0), &word(1), &word(1), &word(1024), &word(9), &word(0)])],
+        );
+        let header = atom(b"mvhd", &[&zeros(12), &word(1000), &zeros(84)]);
+        let mut file = atom(b"ftyp", &[b"iso5", &word(512), b"iso5iso6mp41"]);
+        file.extend(atom(b"moov", &[&header, &track, &extends]));
+        for n in 0..count {
+            // The place of the sound is told from the beginning of the piece: 8 bytes after it.
+            let head = atom(b"mfhd", &[&word(0), &word(n + 1)]);
+            let about = atom(b"tfhd", &[&word(0x02_0000), &word(1)]);
+            let time = atom(b"tfdt", &[&word(0), &word(n * FRAMES * 1024)]);
+            let size = 8 + head.len() + 8 + about.len() + time.len() + 20;
+            let run = atom(b"trun", &[&word(1), &word(FRAMES), &word(size as u32 + 8)]);
+            file.extend(atom(b"moof", &[&head, &atom(b"traf", &[&about, &time, &run])]));
+            file.extend(atom(b"mdat", &[&FRAME.repeat(FRAMES as usize)]));
+        }
+        file
+    }
+
+    /// A download that does not go on: whoever wants more than there is waits for ever.
+    struct Unfinished(Cursor<Vec<u8>>);
+
+    impl std::io::Read for Unfinished {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            match self.0.read(buf)? {
+                0 => panic!("the song has to begin with what is there"),
+                n => Ok(n),
+            }
+        }
+    }
+
+    impl std::io::Seek for Unfinished {
+        fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+            self.0.seek(to)
+        }
+    }
+
+    /// Three songs of four come like this, and none of them began before it was whole.
+    #[test]
+    fn a_song_in_pieces_begins_before_it_is_whole() {
+        let (mixer, mut output) =
+            crate::audio::mixer::mixer(NonZero::new(2).unwrap(), NonZero::new(44_100).unwrap());
+        let (player, _) = create_player_from_reader(
+            Unfinished(Cursor::new(pieces(200))),
+            0,
+            false,
+            &mixer,
+            1.0,
+            1.0,
+            false,
+            Default::default(),
+            AnalyserBuffer::new(),
+        )
+        .expect("a player");
+        for _ in 0..44_100 * 2 * 3 {
+            output.sample();
+        }
+        assert!(!player.empty());
+    }
+
+    #[test]
+    fn a_song_of_unknown_length_refuses_to_jump() {
+        let song = Decoder::builder().with_data(Cursor::new(pieces(20))).build().expect("a song");
+        let mut song = Onward(song);
+        let second = 44_100 * 2;
+        assert_eq!(song.by_ref().take(second * 10).count(), second * 10);
+        assert!(song.try_seek(Duration::from_secs(1)).is_err());
+        assert_eq!(song.by_ref().take(second * 5).count(), second * 5);
+    }
+
     /// Lyrics and the progress bar count the chosen speed, so the sound has to follow it.
     #[test]
     fn opus_follows_the_speed() {
         for (speed, seconds) in [(1.0, 2.0), (2.0, 1.0), (0.5, 4.0)] {
             let (mixer, mut output) =
-                rodio::mixer::mixer(NonZero::new(2).unwrap(), NonZero::new(48000).unwrap());
+                crate::audio::mixer::mixer(NonZero::new(2).unwrap(), NonZero::new(48000).unwrap());
             let (player, _) = create_player_from_bytes(
                 &opus_bytes(),
                 &mixer,
@@ -530,7 +652,7 @@ mod tests {
             player.set_speed(speed);
             let mut samples = 0u32;
             while !player.empty() && samples < 960_000 {
-                output.next();
+                output.sample();
                 samples += 1;
             }
             let played = f64::from(samples) / 96_000.0;
