@@ -74,7 +74,7 @@ styles.forEach((b, i) => {
 /* ── downloads: the page holds the links of one version, GitHub knows the newest ── */
 const FILES = { setup: /-windows-x64-setup\.exe$/, portable: /portable.*\.zip$/, appimage: /\.AppImage$/, deb: /\.deb$/, rpm: /\.rpm$/, 'mac-arm': /-macos-arm64\.dmg$/, 'mac-intel': /-macos-x86_64\.dmg$/ };
 const ua = navigator.userAgent, touch = /Android|iPhone|iPad/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1);
-let version = '2.0.1';
+let version = '2.1.0';
 const row = (id) => $(`[data-file="${id}"]`);
 const offer = () => {
   const own = touch ? null : /Windows/.test(ua) ? ['Windows', 'setup'] : /Linux/.test(ua) ? ['Linux', 'appimage'] : /Mac/.test(ua) ? ['macOS', 'mac-arm'] : null;
