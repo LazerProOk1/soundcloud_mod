@@ -27,9 +27,16 @@ export function isVariant(track: Pick<Track, 'title' | 'user' | 'publisher_metad
 const REPACED_RE =
   /(^|[^\p{L}\p{N}])(slowed|sped[\s-]*up|speed[\s-]*up|spedup|speed\s*\+\s*\p{L}+|\p{L}+\s*\+\s*speed|nightcore|daycore|замедл[её]н\p{L}*|ускор[её]н\p{L}*)(?=[^\p{L}\p{N}]|$)/iu;
 
+/** "s l o w e d": a word written with spaces between its letters. */
+const SPACED_RE = /(^|[^\p{L}\p{N}])(\p{L}(?: \p{L}){3,})(?![\p{L}\p{N}])/gu;
+
 /** Does the title say that the song runs faster or slower than the original? */
 export function isRepaced(track: Pick<Track, 'title'>): boolean {
-  return REPACED_RE.test(track.title ?? '');
+  const title = (track.title ?? '').replace(
+    SPACED_RE,
+    (_, before, word) => before + word.replace(/ /g, ''),
+  );
+  return REPACED_RE.test(title);
 }
 
 const WORDLESS_RE =

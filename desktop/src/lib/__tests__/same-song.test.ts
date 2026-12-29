@@ -7,6 +7,7 @@ import {
   mostNamed,
   sameArtist,
   sameTitle,
+  withoutArtist,
 } from '../same-song.ts';
 
 const song = (title: string, artist?: string, seconds?: number) => ({ title, artist, seconds });
@@ -25,6 +26,16 @@ test('one song under different names', () => {
     isSameSong(song('Судно (Борис Рыжий)', 'Molchat Doma', 141), song('Sudno', 'Молчат Дома', 141)),
   );
   assert.ok(isSameSong(song('Song', 'some uploader', 180), song('Song', 'The Artist', 181)));
+});
+
+test('the artist may stand after the song', () => {
+  const asked = { ...song('Never Be Alone - Shadrow [FNaF 4]', 'Shadrow', 209), sure: true };
+  assert.ok(isSameSong(asked, song('Never Be Alone', 'Shadrow', 180)));
+  assert.ok(isSameSong(asked, song('Never Be Alone (FNAF4 Song) - Shadrow', 'Shadrow', 200)));
+  assert.equal(withoutArtist('Payphone - Maroon 5', 'Maroon 5'), 'Payphone');
+  // Somebody else's name, or a part of the title.
+  assert.equal(withoutArtist('Exmilitary - Takyon', 'Death Grips'), 'Exmilitary - Takyon');
+  assert.equal(withoutArtist('Gimme - Baby', 'Big Baby Tape'), 'Gimme - Baby');
 });
 
 test('a short title belongs to many songs', () => {
