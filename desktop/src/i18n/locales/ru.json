@@ -215,6 +215,8 @@
     "lyricsSettings": "Настройки текста и видео",
     "commentsFollow": "К текущему моменту",
     "lyricsImproving": "Ищу текст со временем строк",
+    "lyricsLost": "Этот текст от другой версии песни",
+    "lyricsPlace": "Подогнать",
     "lyricsTune": "Выбрать текст и поправить время",
     "lyricsSpeed": "Скорость",
     "find": {

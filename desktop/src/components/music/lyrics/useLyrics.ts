@@ -89,7 +89,10 @@ export function useLyrics(track: Track) {
   });
 
   const { text: data, listening, still } = useVoicedLyrics(track, found);
-  const { lines: synced, shift, pace } = useFittedLyrics(track, data);
+  const { lines, shift, pace, ...fitted } = useFittedLyrics(track, data);
+  // Whoever opens the panel wants to see the lines move, to put them right.
+  const lost = fitted.lost && !mine.tuning;
+  const synced = lost ? null : lines;
   const source: LyricsSource = data?.source ?? 'none';
   const setPlace = (place: LyricsFit | undefined) => {
     const round = (value: number, steps: number) => Math.round(value * steps) / steps;
@@ -142,7 +145,7 @@ export function useLyrics(track: Track) {
     setPlace(heard && (placedAfter({ text, place: heard }, better.text) ?? undefined));
     show({ ...better.text, chosen: true });
   };
-  const plain = data?.plain ?? null;
+  const plain = lost ? lines?.map((line) => line.text).join('\n') : (data?.plain ?? null);
   const { marks, history } = mine;
   /** The place the listener gave the text; undefined while the app decides. */
   const place: LyricsFit | undefined =
@@ -189,7 +192,9 @@ export function useLyrics(track: Track) {
     /** A text with better times is still being looked for. */
     improving: improving || listening,
     /** Where the lines belong is not known yet, but will be in a moment. */
-    still,
+    still: still || fitted.still,
+    /** The text is of another version, and nobody can tell where its lines are sung. */
+    lost,
     synced,
     plain,
     source,

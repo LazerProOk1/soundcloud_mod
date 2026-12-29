@@ -63,6 +63,8 @@ const TOLD_STEP_COST: f32 = 0.15;
 const RARE_COST: f32 = 0.5;
 /// How clearly the voice has to speak against a pace that the title or the length proves.
 const PROVED_LEAD: f32 = 1.0;
+/// From here on the voice confirms a text where it stands, though another length speaks against it.
+const STAYS_SCORE: f32 = 3.0;
 /// From here on a place that lengths tell is more exact than the lengths alone.
 const HEARD_SCORE: f32 = 2.5;
 /// How much worse such a place may look and still go before one that nothing speaks for: a chorus
@@ -205,7 +207,8 @@ impl Swells {
         self.rise.len() as f64 * self.hop
     }
 
-    /// Where the text belongs in this recording, or None when the sound does not tell for sure.
+    /// Where the text belongs in this recording, or None when the sound does not tell for sure. A
+    /// score of zero says that only the lengths speak for the place.
     /// `made_for` is the length of the recording the text was timed to; `repaced` says that this one
     /// is a sped up or slowed down version of it; `told` are the places known from elsewhere.
     pub fn fit(
@@ -236,9 +239,11 @@ impl Swells {
         }
         let proved = repaced || (ratio - USUAL_PACE).abs() < 0.005;
         let score = |pace| self.told_at(&marks, pace, 0.0).score;
-        let lead = score(ratio) - score(1.0);
+        let own = score(1.0);
+        let lead = score(ratio) - own;
         if lead < if proved { -PROVED_LEAD } else { 0.0 } || !proved && (ratio - 1.0).abs() > 0.1 {
-            return None;
+            let stays = Fit { shift: 0.0, pace: 1.0, score: own };
+            return Some(stays).filter(|_| own >= STAYS_SCORE);
         }
         let heard = told.first().filter(|fit| fit.pace != 1.0 && fit.score >= HEARD_SCORE);
         Some(heard.copied().unwrap_or(Fit { shift: 0.0, pace: ratio, score: 0.0 }))
@@ -640,6 +645,15 @@ mod tests {
         // The voice is where the text puts it: the length does not matter.
         let fit = fitted(&song(&times(), 107.9), 110.0, false).unwrap();
         assert!(fit.pace == 1.0 && fit.shift.abs() < 0.15, "{fit:?}");
+    }
+
+    #[test]
+    fn says_when_a_text_for_another_length_stands_right() {
+        // Every third line is heard: too little to move a text, enough to leave it where it is.
+        let starts: Vec<f64> = times().into_iter().step_by(3).collect();
+        let fit = fitted(&song(&starts, 110.0), 125.0, false).unwrap();
+        assert!(fit.pace == 1.0 && fit.shift == 0.0 && fit.score >= STAYS_SCORE, "{fit:?}");
+        assert_eq!(fitted(&song(&[], 110.0), 125.0, false), None);
     }
 
     #[test]

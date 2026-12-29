@@ -21,6 +21,8 @@ export interface LyricsFit {
   pace: number;
   /** How clearly the voice speaks for the place; 0 when only the lengths do. */
   score?: number;
+  /** Nobody can tell where the lines are sung: the place is a mere guess. */
+  lost?: boolean;
 }
 
 export interface LyricsResult {

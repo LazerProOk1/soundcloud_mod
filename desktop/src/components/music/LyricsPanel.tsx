@@ -345,7 +345,7 @@ const TrackColumn = React.memo(
 
 /* ── Plain lyrics ─────────────────────────────────────────── */
 
-const PlainLyrics = React.memo(({ text, improving }: { text: string; improving: boolean }) => {
+const PlainLyrics = React.memo(({ lyrics }: { lyrics: LyricsState }) => {
   const { t } = useTranslation();
   return (
     <>
@@ -356,14 +356,21 @@ const PlainLyrics = React.memo(({ text, improving }: { text: string; improving: 
         }}
       >
         <div className="text-[22px] text-white/70 font-semibold whitespace-pre-wrap leading-loose tracking-tight">
-          {plainVerses(text)}
+          {plainVerses(lyrics.plain ?? '')}
         </div>
       </div>
-      {improving && (
+      {lyrics.improving && !lyrics.tuning ? (
         <p role="status" className="lyrics-improving">
           <i aria-hidden="true" />
           {t('track.lyricsImproving')}
         </p>
+      ) : (
+        lyrics.lost && (
+          <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2 px-12 pb-6 text-[14px] text-white/70">
+            {t('track.lyricsLost')}
+            <Button onClick={lyrics.startTuning}>{t('track.lyricsPlace')}</Button>
+          </div>
+        )
       )}
     </>
   );
@@ -495,7 +502,7 @@ const LyricsPane = React.memo(({ track, lyrics }: { track: Track; lyrics: Lyrics
             next={lyrics.nextAt}
           />
         ) : (
-          <PlainLyrics text={lyrics.plain ?? ''} improving={lyrics.improving && !lyrics.tuning} />
+          <PlainLyrics lyrics={lyrics} />
         )}
         {lyrics.tuning && <LyricsTuner track={track} lyrics={lyrics} />}
       </>

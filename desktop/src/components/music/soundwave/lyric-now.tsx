@@ -23,8 +23,9 @@ export const LyricNow = React.memo(function LyricNow({ track }: { track: Track }
     enabled: false,
   });
   const { text, still } = useVoicedLyrics(track, data);
-  const { lines } = useFittedLyrics(track, text);
-  const items = useMemo(() => (lines && !still ? layOutLyrics(lines, false) : []), [lines, still]);
+  const fitted = useFittedLyrics(track, text);
+  const lines = still || fitted.still || fitted.lost ? null : fitted.lines;
+  const items = useMemo(() => (lines ? layOutLyrics(lines, false) : []), [lines]);
   const [line, setLine] = useState('');
 
   useEffect(() => {

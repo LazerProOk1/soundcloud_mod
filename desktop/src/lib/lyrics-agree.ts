@@ -130,6 +130,29 @@ export interface Told extends Relation {
   votes: number;
 }
 
+/** A text for a recording this much longer or shorter belongs to another version of the song. */
+const OTHER_VERSION_SECS = 7;
+/** Another speed told by one release in five is not a mistake of one of them. */
+const RIVAL = 1 / 5;
+
+export const isOtherVersion = (seconds: number, madeFor?: number) =>
+  madeFor !== undefined && Math.abs(seconds - madeFor) > OTHER_VERSION_SECS;
+
+/**
+ * Whether nobody can tell where the lines of a text for another version are sung: the voice does not
+ * (`score`), and the lengths do only when the title says that the whole song was `repaced` and all
+ * releases agree on the speed. Without this about one such text in thirty was in its place.
+ */
+export function isLost(
+  fit: { pace: number; score?: number } | null,
+  { told, repaced }: { told: Told[]; repaced: boolean },
+): boolean {
+  if (fit?.score) return false;
+  if (!fit || !repaced) return true;
+  const most = Math.max(...told.map((one) => one.votes));
+  return told.some((one) => Math.abs(one.pace - fit.pace) > 0.05 && one.votes >= most * RIVAL);
+}
+
 /**
  * Where a text may belong in a recording this long if that is one of the known releases, sped up or
  * slowed down as a whole. `own` is the length the text came with: it goes before all others.

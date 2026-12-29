@@ -13,10 +13,10 @@ PLACE = dict(text=0, pace=1, lines=[
 MORE = dict(PLACE, again=[dict(line=0, time=25, byText=25, words=WORDS)])
 
 
-def opened(browser, voice, text=TEXT, place=None, early=None, motion='reduce'):
+def opened(browser, voice, text=TEXT, place=None, early=None, motion='reduce', fit=None):
     context = browser.new_context(viewport={'width': 1200, 'height': 850}, reduced_motion=motion)
-    context.add_init_script('window.testText = %s; window.testVoice = %s; window.testPlace = %s; window.testEarly = %s' %
-                            tuple(json.dumps(x) for x in (text, voice, place, early)))
+    context.add_init_script('window.testText = %s; window.testVoice = %s; window.testPlace = %s; window.testEarly = %s; window.testFit = %s' %
+                            tuple(json.dumps(x) for x in (text, voice, place, early, fit)))
     page = context.new_page()
     panel = Panel(context, page)
     panel.open()
@@ -76,6 +76,29 @@ with sync_playwright() as pw:
     expect(page.get_by_text('Badly heard line')).to_be_visible()
     expect(page.locator('.lyric-line')).to_have_count(0, timeout=8000)
     expect(page.get_by_text('Badly heard line')).to_be_visible()
+
+    # Without the model: a text of a much longer recording waits for its place and then stands still.
+    longer = dict(TEXT, duration=60)
+    page = opened(browser, None, longer)
+    expect(page.locator('.lyrics-scroll')).to_have_attribute('data-still', 'true')
+    expect(page.locator('.lyric-line')).to_have_count(0, timeout=5000)
+    expect(page.get_by_text('Badly heard line')).to_be_visible()
+    # Its lines are back to be put right by hand, and go on from there.
+    page.get_by_role('button', name='Fit the lines').click()
+    expect(page.locator('.lyric-line')).to_have_count(3)
+    page.locator('.lyrics-tuner').get_by_role('button', name='Later').click()
+    page.locator('.lyrics-tuner').get_by_role('button', name='Close').click()
+    expect(page.locator('.lyric-line')).to_have_count(3)
+    # The same text goes on where it stands when the voice confirms it.
+    page = opened(browser, None, longer, fit=dict(shift=0, pace=1, score=3.2))
+    expect(page.locator('.lyrics-scroll')).to_have_attribute('data-still', 'true')
+    expect(page.locator('.lyrics-scroll')).not_to_have_attribute('data-still', 'true', timeout=5000)
+    expect(page.locator('.lyric-line')).to_have_count(3)
+
+    # A shift from the time when the speed was not known gives way to what is heard now.
+    page = opened(browser, None, place=dict(lyricsOffset=-4.1), fit=dict(shift=0.5, pace=0.93, score=3.7))
+    page.get_by_role('button', name='Choose lyrics and set their time').click()
+    expect(page.get_by_role('group', name='Shift')).to_contain_text('+0.5', timeout=5000)
 
     # The name of the track leads to the wrong words; what is heard in it leads to the right ones.
     def lrc(lines):

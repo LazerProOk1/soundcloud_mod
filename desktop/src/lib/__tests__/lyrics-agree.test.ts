@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { placeThrough, relate, toldPlaces, usualLength } from '../lyrics-agree.ts';
+import {
+  isLost,
+  isOtherVersion,
+  placeThrough,
+  relate,
+  toldPlaces,
+  usualLength,
+} from '../lyrics-agree.ts';
 
 const WORDS = 'red blue green grey pink black white brown gold teal lime plum'.split(' ');
 /** A made up text: a line every ten seconds, timed by `time`. */
@@ -57,4 +64,16 @@ test('believes the length a text came with before all others', () => {
   assert.ok(toldPlaces(lines(), versions, 135, 135.2).every((one) => one.votes <= first.votes));
   // A length the text does not fit into says nothing.
   near(toldPlaces(lines(), versions, 135, 60)[0].pace, 135 / 140, 0.001);
+});
+
+test('a text of another version is lost when nothing tells its place', () => {
+  assert.ok(!isOtherVersion(230.5, 231) && !isOtherVersion(230.5) && isOtherVersion(74, 121));
+  const at = (pace: number, votes: number) => ({ pace, shift: 0, votes });
+  const slowed = { repaced: true, told: [at(1.07, 9), at(1, 9 / 8)] };
+  assert.ok(isLost(null, slowed));
+  assert.ok(!isLost({ pace: 1, score: 3.1 }, slowed));
+  // Only the lengths speak: they are believed when the title tells of a changed speed.
+  assert.ok(!isLost({ pace: 1.07, score: 0 }, slowed));
+  assert.ok(isLost({ pace: 1.07, score: 0 }, { ...slowed, repaced: false }));
+  assert.ok(isLost({ pace: 1.07, score: 0 }, { repaced: true, told: [at(1.07, 9), at(1.16, 3)] }));
 });

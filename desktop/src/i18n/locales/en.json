@@ -211,6 +211,8 @@
     "lyricsSettings": "Lyrics and video settings",
     "commentsFollow": "To this moment",
     "lyricsImproving": "Looking for timed lyrics",
+    "lyricsLost": "These lyrics are timed to another version",
+    "lyricsPlace": "Fit the lines",
     "lyricsTune": "Choose lyrics and set their time",
     "lyricsSpeed": "Speed",
     "find": {
