@@ -27,6 +27,10 @@ jobs:
             arch: x86_64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
+    env:
+      # The system draws the window of a program as it looked when its SDK came out. The default Xcode here
+      # has the SDK of macOS 15 and gives the old window buttons.
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,6 +64,7 @@ jobs:
           zip="artifacts/soundcloud-mod-macos-$ARCH.app.zip"
           ditto -c -k --keepParent "$app" "$zip"
           ditto -x -k "$zip" "$RUNNER_TEMP/preview"
+          bash scripts/check-macos-sdk.sh "$app"
           bash scripts/check-macos-app.sh "$RUNNER_TEMP/preview/SoundCloud Mod.app" "$ARCH" desktop/src-tauri/icons/icon.icns
       - name: Exercise first-run, failed startup and artwork in real WKWebView
         run: |

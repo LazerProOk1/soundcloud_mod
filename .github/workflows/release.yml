@@ -214,6 +214,9 @@ jobs:
     env:
       # On CI Tauri leaves the window of the disk image without its picture, unless told otherwise.
       TAURI_BUNDLER_DMG_IGNORE_CI: 'true'
+      # The system draws the window of a program as it looked when its SDK came out. The default Xcode here
+      # has the SDK of macOS 15 and gives the old window buttons.
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -244,6 +247,7 @@ jobs:
           pnpm tauri build --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":true}}'
           name="soundcloud-mod-$(jq -r .version package.json)-macos-${{ matrix.arch }}"
           bundle=src-tauri/target/release/bundle
+          bash ../scripts/check-macos-sdk.sh "$bundle/macos/SoundCloud Mod.app"
           mkdir -p ../release-assets ../sigs
           cp $bundle/dmg/*.dmg "../release-assets/$name.dmg"
           cp $bundle/macos/*.app.tar.gz "../release-assets/$name.app.tar.gz"
