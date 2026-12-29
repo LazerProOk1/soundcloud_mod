@@ -42,6 +42,7 @@ const storage = fileURLToPath(
 let server: Awaited<ReturnType<typeof createServer>>;
 let player: typeof import('../../stores/player.ts').usePlayerStore;
 let seek: typeof import('../audio.ts').seek;
+let getCurrentTime: typeof import('../audio.ts').getCurrentTime;
 let useAppStatusStore: typeof import('../../stores/app-status.ts').useAppStatusStore;
 
 before(async () => {
@@ -78,7 +79,7 @@ before(async () => {
   });
   ({ usePlayerStore: player } = await server.ssrLoadModule('/src/stores/player.ts'));
   ({ useAppStatusStore } = await server.ssrLoadModule('/src/stores/app-status.ts'));
-  ({ seek } = await server.ssrLoadModule('/src/lib/audio.ts'));
+  ({ seek, getCurrentTime } = await server.ssrLoadModule('/src/lib/audio.ts'));
 });
 after(() => server?.close());
 
@@ -129,6 +130,26 @@ test('a file that is broken again is left for the next song, even on repeat', as
   ended(true);
   assert.equal(playing(), first + 1);
   assert.equal(player.getState().isPlaying, true);
+});
+
+test('the time stands while a song loads, so the lyrics do not run over silence', async () => {
+  const { answers } = native;
+  const { track_get_cache_info: saved } = answers;
+  let begins = (_: unknown) => {};
+  answers.track_get_cache_info = null;
+  answers.track_ensure_cached = new Promise(() => {});
+  answers.audio_load_stream = new Promise((resolve) => {
+    begins = resolve;
+  });
+  player.getState().play(song(800), [song(800)]);
+  await setTimeout(150);
+  assert.equal(getCurrentTime(), 0);
+  begins({ streaming: true, duration_secs: 60 });
+  await loaded();
+  assert.ok(getCurrentTime() < 0.1);
+  answers.track_get_cache_info = saved;
+  delete answers.track_ensure_cached;
+  delete answers.audio_load_stream;
 });
 
 test('without the internet a broken file is kept and the next song plays', () => {

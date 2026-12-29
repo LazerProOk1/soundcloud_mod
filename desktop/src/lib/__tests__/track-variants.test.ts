@@ -35,7 +35,8 @@ test('fan versions are detected in title and uploader', () => {
 test('only a changed speed counts as repaced', () => {
   for (const t of ['Bandana (slowed + reverb)', 'Bandana sped up', 'Бандана (ускоренная)'])
     assert.equal(isRepaced(tr(t)), true, t);
-  for (const t of ['Bandana (Phonk Remix)', 'Speed', 'Upspeed upper']) {
+  assert.equal(isRepaced(tr('Bandana ( s l o w e d + r e v e r b )')), true);
+  for (const t of ['Bandana (Phonk Remix)', 'Speed', 'Upspeed upper', 'S L O W hands']) {
     assert.equal(isRepaced(tr(t)), false, t);
   }
 });

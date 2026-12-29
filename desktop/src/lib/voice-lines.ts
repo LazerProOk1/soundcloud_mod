@@ -127,7 +127,7 @@ export function heardLines(
 }
 
 /** A place set by hand this close to the heard one means that very place. */
-export const SAME_PLACE_SECS = 1.5;
+const SAME_PLACE_SECS = 1.5;
 
 /** Whether the listener has put the text where the voice is: told by a line in the middle. */
 export function agrees(

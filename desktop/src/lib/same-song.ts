@@ -36,6 +36,14 @@ export const plainTitle = (title: string) =>
     .replace(/\s+/g, ' ')
     .trim() || title;
 
+/** "Song - Artist": some uploads and servers name the artist after the song. */
+export function withoutArtist(title: string, artist?: string): string {
+  const [, song, tail] = /^(.*\S)\s+[-–—]\s+(.+)$/u.exec(title) ?? [];
+  const known = names(artist);
+  const named = names(tail);
+  return named.length && named.every((name) => known.includes(name)) ? song : title;
+}
+
 /** What two spellings of one title have in common. */
 export const titleKey = (title: string) => key(plainTitle(title));
 
@@ -137,7 +145,9 @@ const TELLING = 14;
  * for the artist only while nobody knows who sings: "Nobody" is sung at three minutes by many.
  */
 export function isSameSong(asked: SongNames, found: SongNames): boolean {
-  const [a, b] = [titleKey(asked.title), titleKey(found.title)];
+  const [a, b] = [asked, found].map(({ title, artist }) =>
+    key(withoutArtist(plainTitle(title), artist)),
+  );
   if (!a || !b) return false;
   const apart =
     asked.seconds && found.seconds ? Math.abs(asked.seconds - found.seconds) : undefined;

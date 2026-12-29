@@ -26,7 +26,7 @@ import {
 import { findWordLyrics, isPaused } from './lyricsplus';
 import { getOfflineLyrics, noteLyrics, rememberLyrics } from './offline-index';
 import { queryClient } from './query-client';
-import type { SongNames } from './same-song';
+import { type SongNames, withoutArtist } from './same-song';
 import { bareTitle, gluedNames } from './song-name';
 import { soon } from './soon';
 import { getArtistDisplay, getSong, isArtistKnown } from './track-display';
@@ -78,7 +78,7 @@ export function searchNames(track: Track) {
   // Some uploads write "й" as two signs, and the servers find nothing by such a name.
   const title = resolved.title.normalize('NFC');
   const name = resolved.artist.normalize('NFC').replace(/\s*\(.*\)\s*$/, '') || resolved.artist;
-  const cleanTitle = bareTitle(title);
+  const cleanTitle = withoutArtist(bareTitle(title), name);
   return {
     // Only the name of an account is written together; "OutKast" is spelled that way.
     searchArtist: sure ? name : normalizeArtistName(name),
