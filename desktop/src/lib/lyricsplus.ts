@@ -13,24 +13,26 @@ import { readWordLyrics, type WordLyricsAnswer } from './word-lines';
 const URL = 'https://lyricsplus.binimum.org/v2/lyrics/get';
 /** On a bad day it thinks for half a minute, and on a worse one it never answers. */
 const WAIT_MS = 30_000;
-/** One that has kept a question waiting this long is left alone for a while, till it answers. */
+/**
+ * A server that has left a question without an answer is left alone for a while. One that only
+ * thinks for long does so about one song, and knows the next one at once.
+ */
 const SILENT_MS = 5_000;
-const PAUSE_MS = 60_000;
+const PAUSE_MS = 20_000;
 let pausedTill = 0;
 
 export const isPaused = () => Date.now() < pausedTill;
 
 async function request(query: URLSearchParams): Promise<Response> {
   if (isPaused()) throw new Error('Lyrics+ is silent');
-  const timer = setTimeout(() => {
-    pausedTill = Date.now() + PAUSE_MS;
-  }, SILENT_MS);
+  const asked = Date.now();
   try {
     const res = await fetchWithTimeout(`${URL}?${query}`, { connectTimeout: 5000 }, WAIT_MS);
     pausedTill = 0;
     return res;
-  } finally {
-    clearTimeout(timer);
+  } catch (error) {
+    if (Date.now() - asked >= SILENT_MS) pausedTill = Date.now() + PAUSE_MS;
+    throw error;
   }
 }
 
