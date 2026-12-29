@@ -36,6 +36,8 @@
   <img src="docs/screenshots/tune.webp" alt="Приложение слушает песню и ставит строки по голосу" width="100%" />
 </picture>
 
+<img src="docs/releases/v2.1.0-lyrics.webp" alt="Из 160 случайных песен с моделью слова загораются по одному у 146, без неё у 60" width="100%" />
+
 ## Что внутри
 
 <table>
