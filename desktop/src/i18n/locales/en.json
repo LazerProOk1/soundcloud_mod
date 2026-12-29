@@ -676,7 +676,8 @@
       "Lists on a page update by themselves, and you can see what has not reached SoundCloud yet",
       "A calm screen for songs without words",
       "The player no longer freezes without headphones, and a broken file is downloaded again",
-      "An error in one panel no longer closes the whole window"
+      "An error in one panel no longer closes the whole window",
+      "On a Mac the app updates itself"
     ],
     "sources": "Music sources",
     "sourcesDesc": "Where tracks are downloaded from, top first. If a source has no song, the next one is tried. SoundCloud keeps likes and playlists; the rest search by artist and title.",

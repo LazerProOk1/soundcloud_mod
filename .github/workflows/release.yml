@@ -194,10 +194,8 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  # An experiment: the app is not signed by Apple, so a failure here must not hold the release back.
   macos:
     name: Build (macos ${{ matrix.arch }})
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -236,16 +234,30 @@ jobs:
         run: |
           jq --arg v "${GITHUB_REF_NAME#v}" '.version = $v' desktop/package.json > pkg.tmp
           mv pkg.tmp desktop/package.json
-      - name: Build the disk image
+      - name: Build the disk image and the archive for the updater
         working-directory: desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           pnpm install --frozen-lockfile
-          pnpm tauri build --bundles dmg --config '{"bundle":{"createUpdaterArtifacts":false}}'
-          mkdir -p ../release-assets
-          cp src-tauri/target/release/bundle/dmg/*.dmg \
-            "../release-assets/soundcloud-mod-$(jq -r .version package.json)-macos-${{ matrix.arch }}.dmg"
+          pnpm tauri build --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":true}}'
+          name="soundcloud-mod-$(jq -r .version package.json)-macos-${{ matrix.arch }}"
+          bundle=src-tauri/target/release/bundle
+          mkdir -p ../release-assets ../sigs
+          cp $bundle/dmg/*.dmg "../release-assets/$name.dmg"
+          cp $bundle/macos/*.app.tar.gz "../release-assets/$name.app.tar.gz"
+          cp $bundle/macos/*.app.tar.gz.sig "../sigs/$name.app.tar.gz.sig"
       - name: Open it
         run: bash scripts/check-macos-dmg.sh release-assets/*.dmg "$RUNNER_TEMP/pictures"
+      - name: Keep the updater signature for latest.json
+        uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: sigs-macos-${{ matrix.arch }}
+          path: sigs/*.sig
+          if-no-files-found: error
+          overwrite: true
       - name: Attest where the files came from
         uses: actions/attest@v4
         if: startsWith(github.ref, 'refs/tags/v')
@@ -350,10 +362,11 @@ jobs:
           **Linux:** `.AppImage` (обновляется само), `.deb` для Ubuntu/Debian, `.rpm` для
           Fedora/openSUSE.
 
-          **macOS 13 и новее, пробная сборка:** `macos-arm64.dmg` для Apple Silicon (M1 и новее),
-          `macos-x86_64.dmg` для Intel. Приложение не подписано у Apple, поэтому первый запуск
-          система остановит. Открой «Системные настройки → Конфиденциальность и безопасность» и нажми
-          «Всё равно открыть». Обновления для macOS пока ставятся вручную.
+          **macOS 13 и новее:** `macos-arm64.dmg` для Apple Silicon (M1 и новее), `macos-x86_64.dmg`
+          для Intel. Перетащи приложение в «Программы», дальше оно обновляется само. У него нет
+          подписи Apple, поэтому первый запуск система остановит: открой «Системные настройки →
+          Конфиденциальность и безопасность» и нажми «Всё равно открыть». Файлы `.app.tar.gz` нужны
+          самому обновлению, скачивать их не надо.
 
           Контрольные суммы всех файлов лежат в `SHA256SUMS.txt`. В Windows сумма своего файла:
           `Get-FileHash имя-файла`, в Linux и macOS: `shasum -a 256 имя-файла`.
@@ -384,11 +397,14 @@ jobs:
           }
           win=$(entry '*-windows-x64-setup.exe.sig')
           linux=$(entry '*.AppImage.sig')
+          arm=$(entry '*-macos-arm64.app.tar.gz.sig')
+          intel=$(entry '*-macos-x86_64.app.tar.gz.sig')
           jq -n --arg v "${tag#v}" --arg d "$(date -u +%FT%TZ)" --rawfile n whats-new.md \
-            --argjson win "$win" --argjson linux "$linux" \
+            --argjson win "$win" --argjson linux "$linux" --argjson arm "$arm" --argjson intel "$intel" \
             '{version: $v, notes: $n, pub_date: $d, platforms: {
               "windows-x86_64": $win, "windows-x86_64-nsis": $win,
-              "linux-x86_64": $linux, "linux-x86_64-appimage": $linux}}' > latest.json
+              "linux-x86_64": $linux, "linux-x86_64-appimage": $linux,
+              "darwin-aarch64": $arm, "darwin-x86_64": $intel}}' > latest.json
           cat latest.json
 
       - name: Fill a draft
