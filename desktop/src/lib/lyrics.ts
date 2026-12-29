@@ -19,6 +19,8 @@ export type LyricsSource =
 export interface LyricsFit {
   shift: number;
   pace: number;
+  /** How clearly the voice speaks for the place; 0 when only the lengths do. */
+  score?: number;
 }
 
 export interface LyricsResult {

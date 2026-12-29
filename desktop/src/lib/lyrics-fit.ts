@@ -14,7 +14,6 @@ import { searchNames, versionsFor } from './lyrics-fetch';
 import { sameTimes } from './lyrics-pick';
 import { noteLyrics } from './offline-index';
 import { isRepaced } from './track-variants';
-import { SAME_PLACE_SECS } from './voice-lines';
 
 /** Texts are timed by hand: a smaller difference is not a reason to move a line. */
 const NOTICED_SECS = 0.4;
@@ -71,15 +70,12 @@ async function fitLyrics(track: Track, lyrics: LyricsResult): Promise<LyricsFit 
 
 /**
  * Where the listener has put the lines. A mark without a pace was made when only the start could be
- * moved: if the voice puts the middle of the text where the mark does, the mark meant that place.
+ * moved, so it was right for a part of the song at best: what the voice says goes before it.
  */
-function markedPlace(lines: LyricLine[], mine: TrackOverride, fit: LyricsFit | null | undefined) {
+function markedPlace(mine: TrackOverride, fit: LyricsFit | null | undefined): LyricsFit {
   const { lyricsOffset: shift = 0, lyricsPace: pace } = mine;
   if (pace !== undefined) return { shift, pace };
-  const middle = (lines[0].time + lines[lines.length - 1].time) / 2;
-  const heard = fit && middle * (fit.pace - 1) + fit.shift;
-  if (fit && Math.abs((heard ?? 0) - shift) < SAME_PLACE_SECS) return fit;
-  return { shift, pace: 1 };
+  return fit?.score ? fit : { shift, pace: 1 };
 }
 
 /**
@@ -98,8 +94,8 @@ export function useFittedLyrics(track: Track, lyrics: LyricsResult | null | unde
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   });
-  const marked = lines && mine?.lyricsOffset !== undefined;
-  const { shift, pace } = (marked ? markedPlace(lines, mine, fit) : fit) ?? { shift: 0, pace: 1 };
+  const marked = mine?.lyricsOffset !== undefined;
+  const { shift, pace } = (marked ? markedPlace(mine, fit) : fit) ?? { shift: 0, pace: 1 };
   const fitted: LyricLine[] | null = useMemo(
     () => (lines && (shift || pace !== 1) ? retimeLyrics(lines, shift, pace) : lines),
     [lines, shift, pace],
