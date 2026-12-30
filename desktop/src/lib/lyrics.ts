@@ -23,6 +23,8 @@ export interface LyricsFit {
   score?: number;
   /** Nobody can tell where the lines are sung: the place is a mere guess. */
   lost?: boolean;
+  /** Lines timed wrong in the text, by number, and their right times in it. */
+  slips?: [number, number][];
 }
 
 export interface LyricsResult {

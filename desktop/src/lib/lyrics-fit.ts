@@ -9,9 +9,16 @@ import { getCacheInfo } from './cache';
 import { lrclibRelease } from './lrclib';
 import { retimeLyrics } from './lyric-lines';
 import type { LyricLine, LyricsFit, LyricsResult } from './lyrics';
-import { isLost, isOtherVersion, toldPlaces, type Version } from './lyrics-agree';
+import {
+  findSlips,
+  isLost,
+  isOtherVersion,
+  putRight,
+  toldPlaces,
+  type Version,
+} from './lyrics-agree';
 import { searchNames, versionsFor } from './lyrics-fetch';
-import { sameTimes } from './lyrics-pick';
+import { hasWords, sameTimes } from './lyrics-pick';
 import { noteLyrics } from './offline-index';
 import { isRepaced } from './track-variants';
 
@@ -23,9 +30,10 @@ const NOTICED_SECS = 0.4;
  * upload that runs faster or slower without saying so, the third one asks for the length of the
  * release where a text does not tell it, the fourth one looks far and at any pace, the fifth one
  * knows where the text stands in every other release, the sixth one hears single words and believes
- * the text itself before other releases, the seventh one says when nobody can tell the place.
+ * the text itself before other releases, the seventh one says when nobody can tell the place, the
+ * eighth one puts right the lines that everybody else times otherwise.
  */
-export const HEARING = 7;
+export const HEARING = 8;
 
 /** Everything the native side needs to look for the place of a text. */
 export const toPlace = (track: Track, text: LyricsResult, versions: Version[]) => {
@@ -56,7 +64,11 @@ async function fitLyrics(track: Track, lyrics: LyricsResult): Promise<LyricsFit 
     // It belongs to the release, most likely.
     duration = await lrclibRelease(searchArtist, cleanTitle);
   }
-  const asked = toPlace(track, { ...lyrics, duration }, versions ?? []);
+  // Times of words are measured, not typed, and a file of the listener's own is as they want it.
+  const isTyped = !repaced && !hasWords(lyrics) && lyrics.source !== 'local';
+  const slips = isTyped ? findSlips(synced, versions ?? [], track.duration / 1000) : [];
+  const right = { ...lyrics, synced: putRight(synced, slips), duration };
+  const asked = toPlace(track, right, versions ?? []);
   const heard = await invoke<LyricsFit | null>('audio_fit_lyrics', {
     path: info.path,
     ...asked,
@@ -66,7 +78,9 @@ async function fitLyrics(track: Track, lyrics: LyricsResult): Promise<LyricsFit 
   const lost =
     isOtherVersion(track.duration / 1000, duration) && isLost(heard, { told: asked.told, repaced });
   const noticed = heard && (heard.pace !== 1 || Math.abs(heard.shift) >= NOTICED_SECS);
-  const fit = lost ? { shift: 0, pace: 1, ...heard, lost } : noticed ? heard : null;
+  const itself = { shift: 0, pace: 1 };
+  const place = lost ? { ...itself, ...heard, lost } : noticed ? heard : null;
+  const fit = slips.length ? { ...(place ?? itself), slips } : place;
   // Without the other releases the text is heard once more next time.
   void noteLyrics(track.urn, { duration, fit, hearing: versions ? HEARING : undefined });
   return fit;
@@ -101,11 +115,15 @@ export function useFittedLyrics(track: Track, lyrics: LyricsResult | null | unde
   });
   const marked = mine?.lyricsOffset !== undefined;
   const { shift, pace } = (marked ? markedPlace(mine, fit) : fit) ?? { shift: 0, pace: 1 };
+  const slips = fit?.slips;
   /** The listener has not said that these lines are in their place. */
   const open = !!lines && !marked && !lyrics?.chosen;
   const fitted: LyricLine[] | null = useMemo(
-    () => (lines && (shift || pace !== 1) ? retimeLyrics(lines, shift, pace) : lines),
-    [lines, shift, pace],
+    () =>
+      lines && (shift || pace !== 1 || slips)
+        ? retimeLyrics(putRight(lines, slips), shift, pace)
+        : lines,
+    [lines, shift, pace, slips],
   );
   return {
     lines: fitted,

@@ -7,7 +7,7 @@ import { SettingRow } from './SettingsKit';
 
 export const SOURCE_META: Record<MusicSourceId, { label: string; dot: string }> = {
   soundcloud: { label: 'SoundCloud', dot: '#ff5500' },
-  zaycev: { label: 'Зайцев.нет', dot: '#3b82f6' },
+  zaycev: { label: 'Zaycev.net', dot: '#3b82f6' },
   youtube: { label: 'YouTube Music', dot: '#ef4444' },
 };
 

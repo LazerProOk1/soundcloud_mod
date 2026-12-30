@@ -1,5 +1,5 @@
 /** Makes the lines of a text ready for the model that hears the voice, and timed lines of its answer. */
-import { MARK, nameSingers, SECTION, TIMES } from './lyric-lines.ts';
+import { cutAtBrackets, MARK, nameSingers, SECTION, TIMES } from './lyric-lines.ts';
 import type { LyricLine, TimedLyricWord } from './lyric-timing.ts';
 import { plainVerses, type Timed } from './lyrics-pick.ts';
 
@@ -96,6 +96,47 @@ function readApart(words: TimedLyricWord[], until: number): TimedLyricWord[] {
   });
 }
 
+/** A line may be sung this far from where its text says, the same as in `voice/place.rs`. */
+const ASIDE_SECS = 1;
+/** A heard word is lit this much longer than it sounds. */
+const RINGS_SECS = 0.25;
+/** A line needs so much time for each of its letters to be read at all. */
+const LETTER_SECS = 0.05;
+
+/** Letters to be read before the next line; an echo in brackets may well go on over it. */
+function toRead(line: string): number {
+  const pieces = cutAtBrackets(line);
+  const own = pieces.filter((piece) => !piece.behind);
+  return (own.length ? own : pieces).flatMap(({ text }) => text.match(/\p{L}/gu) ?? []).length;
+}
+
+/**
+ * When each line lights up. One that was not heard has only the time of the text, set by hand, while
+ * its neighbours stand where they are sung. It takes the place between them: before the line above is
+ * over it would take the light from it, and after the line below it would never have any.
+ */
+function lightUp(lines: { heard: Heard; text: string; words?: TimedLyricWord[] }[]): number[] {
+  const at = lines.map(({ heard, words }) => (words ? heard.byText : heard.time));
+  const isUnheard = (i: number) => !!lines[i] && !lines[i].words && !lines[i].heard.words.length;
+  for (let i = 0; i < lines.length; i++) {
+    if (!isUnheard(i)) continue;
+    let next = i + 1;
+    while (isUnheard(next)) next++;
+    const to = at[next] ?? Number.POSITIVE_INFINITY;
+    const hurry = at[next - 1] < to ? 0 : to - lines[next].heard.byText;
+    const first = at[i] + hurry;
+    const above = lines[i - 1]?.heard.words ?? [];
+    const over = above.length ? at[i - 1] + (above[above.length - 1].end ?? 0) - RINGS_SECS : first;
+    const letters = lines.slice(i, next).reduce((sum, { text }) => sum + toRead(text), 0);
+    const inTime = Math.max(over, to - letters * LETTER_SECS);
+    const from = Math.min(Math.max(first, over), first + ASIDE_SECS, inTime, to);
+    const squeeze = to < Number.POSITIVE_INFINITY && first < to ? (to - from) / (to - first) : 1;
+    for (let k = i; k < next; k++) at[k] = from + (at[k] + hurry - first) * squeeze;
+    i = next;
+  }
+  return at;
+}
+
 /** The lines where they are sung in the recording that was heard. */
 export function heardLines(
   sung: SungLine[],
@@ -104,24 +145,31 @@ export function heardLines(
 ): LyricLine[] {
   const out: LyricLine[] = [];
   let quietFrom = 0;
-  const known = lines.flatMap((heard, i) => (heard ? [{ heard, ...sung[i] }] : []));
+  const inText = lines.flatMap((heard, i) => (heard ? [{ heard, ...sung[i] }] : []));
+  const at = lightUp(inText);
+  const known = inText.map((line, i) => ({ ...line, time: at[i] }));
   // The times of the text say nothing about a line that it does not have there.
-  const more = again.map((heard) => ({ heard, ...sung[heard.line], words: undefined }));
-  const all = [...known, ...more].sort((a, b) => a.heard.time - b.heard.time);
-  for (const [i, { heard, text, words: own, singer }] of all.entries()) {
+  const more = again.map((heard) => ({
+    heard,
+    ...sung[heard.line],
+    time: heard.time,
+    words: undefined,
+  }));
+  const all = [...known, ...more].sort((a, b) => a.time - b.time);
+  for (const [i, { heard, time, text, words: own, singer }] of all.entries()) {
     // Word times that came with the text are better than those that were heard, once in their place.
     const words = own?.map(({ text, start, end }) => ({
       text,
       start: start * pace,
       end: end === undefined ? undefined : end * pace,
     }));
-    const line: LyricLine = { time: words ? heard.byText : heard.time, text, singer };
-    const until = (all[i + 1]?.heard.time ?? Number.POSITIVE_INFINITY) - heard.time;
+    const line: LyricLine = { time, text, singer };
+    const until = (all[i + 1]?.time ?? Number.POSITIVE_INFINITY) - time;
     if (words ?? heard.words.length) line.words = words ?? readApart(heard.words, until);
     if (out.length && line.time - quietFrom >= BREAK_SECS) out.push({ time: quietFrom, text: '' });
     out.push(line);
     const last = line.words?.[line.words.length - 1];
-    quietFrom = line.time + (last ? (last.end ?? last.start) : LINE_SECS);
+    quietFrom = Math.max(quietFrom, line.time + (last ? (last.end ?? last.start) : LINE_SECS));
   }
   return text.synced?.length ? out : nameSingers(out, text.plain);
 }

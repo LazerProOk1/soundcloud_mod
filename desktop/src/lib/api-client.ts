@@ -1,4 +1,4 @@
-import { type ClientOptions, fetch } from '@tauri-apps/plugin-http';
+import type { ClientOptions } from '@tauri-apps/plugin-http';
 import { toast } from 'sonner';
 import i18n from '../i18n';
 import { useAppStatusStore } from '../stores/app-status';
@@ -8,6 +8,7 @@ import { logHttpError, logHttpFailure, trackAsync } from './diagnostics';
 import { markHealthy, markUnhealthy, pickHealthy } from './host-health';
 
 import { getSessionId, getSessionRevision } from './live-session';
+import { fetch } from './net';
 import { busyPause, yieldsToLater } from './server-busy';
 
 export { getSessionId, setSessionId } from './live-session';

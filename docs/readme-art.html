@@ -1,0 +1,80 @@
+<!doctype html>
+<!-- Source of the README's own pictures: docs/readme/{en,ru}/{windows,macos,linux,lyrics}.webp.
+     Open with ?en or ?ru in any Chromium, scale 2, and take each element by its id, without a background. -->
+<html lang="en">
+<meta charset="utf-8" />
+<style>
+  @font-face {
+    font-family: Manrope;
+    src: url('../desktop/public/fonts/Manrope-Variable.ttf');
+    font-weight: 200 800;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1280px; font-family: Manrope, system-ui, sans-serif; color: #fff; }
+  .buttons { display: flex; gap: 20px; padding: 20px; }
+  /* Dark glass with a light edge: seen on the light and on the dark theme of GitHub. */
+  .button {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 248px;
+    height: 72px;
+    padding: 0 22px 0 14px;
+    border-radius: 36px;
+    background: linear-gradient(180deg, #37323d, #1b181f);
+    box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.2);
+  }
+  .button svg { width: 44px; height: 44px; flex: none; border-radius: 50%; background: #fff; }
+  .button b { display: block; font-size: 21px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; }
+  .button span { display: block; font-size: 14px; font-weight: 500; line-height: 1.3; color: rgba(255, 255, 255, 0.72); }
+  #lyrics {
+    position: relative;
+    width: 1280px;
+    height: 548px;
+    padding: 56px 64px;
+    border-radius: 32px;
+    background:
+      radial-gradient(620px 620px at 92% 30%, rgba(168, 31, 230, 0.5), transparent 74%),
+      radial-gradient(620px 420px at 100% 104%, rgba(74, 20, 230, 0.5), transparent 74%),
+      #0a090c;
+  }
+  .row + .row { margin-top: 54px; }
+  h2 { font-size: 42px; font-weight: 700; letter-spacing: -0.04em; line-height: 1.1; }
+  .bar { display: grid; grid-template-columns: 280px 1fr 110px; align-items: center; gap: 24px; margin-top: 20px; }
+  .bar span { font-size: 28px; font-weight: 500; letter-spacing: -0.02em; color: rgba(255, 255, 255, 0.76); }
+  .bar i { display: block; height: 20px; border-radius: 0 6px 6px 0; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+  .bar u { display: block; height: 100%; border-radius: 0 6px 6px 0; background: #a49cac; }
+  .bar strong { font-size: 44px; line-height: 1; font-weight: 700; letter-spacing: -0.05em; text-align: right; color: rgba(255, 255, 255, 0.8); }
+  .on span, .on strong { color: #fff; }
+  .on strong { font-size: 58px; }
+  .on u { background: #ff5a0a; }
+</style>
+<body>
+  <div class="buttons">
+    <div class="button" id="windows"></div>
+    <div class="button" id="macos"></div>
+    <div class="button" id="linux"></div>
+  </div>
+  <div id="lyrics"></div>
+  <script>
+    const ru = location.search === '?ru';
+    const say = (en, russian) => (ru ? russian : en);
+    const arrow =
+      '<svg viewBox="0 0 44 44" fill="none" stroke="#141216" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12v15m-6.5-6L22 27.5 28.5 21M14 32.5h16"/></svg>';
+    const button = (id, name, note) => {
+      document.getElementById(id).innerHTML = `${arrow}<div><b>${name}</b><span>${note}</span></div>`;
+    };
+    button('windows', 'Windows', say('10 and 11', '10 и 11'));
+    button('macos', 'macOS', say('13 and newer', '13 и новее'));
+    button('linux', 'Linux', 'AppImage, deb, rpm');
+    // Out of 160 random songs; the measurement is described in docs/releases/v2.1.0.md.
+    const bar = (label, songs, on) =>
+      `<div class="bar ${on ? 'on' : ''}"><span>${label}</span><i><u style="width:${(songs / 160) * 100}%"></u></i><strong>${songs}</strong></div>`;
+    const row = (title, off, on) =>
+      `<div class="row"><h2>${title}</h2>${bar(say('Model off', 'Без модели'), off)}${bar(say('Model on', 'С моделью'), on, true)}</div>`;
+    document.getElementById('lyrics').innerHTML =
+      row(say('Words light up one by one', 'Слова загораются по одному'), 53, 146) +
+      row(say('Lines sit right on the voice', 'Строки стоят точно под голосом'), 95, 142);
+  </script>
+</body>
+</html>

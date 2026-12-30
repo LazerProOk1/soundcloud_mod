@@ -9,7 +9,6 @@ mod hls;
 mod profile;
 
 use bytes::Bytes;
-use reqwest::Client;
 use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use std::sync::Arc;
 use std::sync::OnceLock;
@@ -18,6 +17,7 @@ use tauri::AppHandle;
 use tokio::sync::{Mutex, RwLock};
 
 use crate::app::diagnostics::log_native;
+use crate::network::outside::Outside;
 pub use hls::Sink;
 use hls::{download_hls_full, download_progressive};
 pub use profile::{SiteEntry, SiteList};
@@ -138,7 +138,7 @@ pub enum AnonStream {
 /// Includes a circuit breaker so users with SC blocked don't eat connect-timeouts
 /// on every track.
 pub struct AnonClient {
-    client: Client,
+    client: Arc<Outside>,
     client_id: Arc<RwLock<Option<String>>>,
     fail_count: Arc<AtomicU8>,
     cooldown_until: Arc<AtomicU64>,
@@ -149,7 +149,7 @@ pub struct AnonClient {
 }
 
 impl AnonClient {
-    pub fn new(client: Client) -> Self {
+    pub fn new(client: Arc<Outside>) -> Self {
         Self {
             client,
             client_id: Arc::new(RwLock::new(None)),
@@ -377,9 +377,9 @@ impl AnonClient {
             };
 
             let result = if is_progressive {
-                download_progressive(&self.client, &media_url, progress).await
+                download_progressive(&self.client.now(), &media_url, progress).await
             } else {
-                download_hls_full(&self.client, &media_url, progress).await
+                download_hls_full(&self.client.now(), &media_url, progress).await
             };
 
             match result {
@@ -417,6 +417,7 @@ impl AnonClient {
     pub async fn resolve_url(&self, url: &str) -> Result<serde_json::Value, String> {
         let client_id = self.get_client_id().await?;
         self.client
+            .now()
             .get("https://api-v2.soundcloud.com/resolve")
             .query(&[("url", url), ("client_id", client_id.as_str())])
             .header("User-Agent", SC_USER_AGENT)
@@ -463,6 +464,7 @@ impl AnonClient {
     async fn fetch_client_id(&self) -> Result<String, String> {
         let html = self
             .client
+            .now()
             .get(SC_BASE_URL)
             .header("User-Agent", SC_USER_AGENT)
             .send()
@@ -535,6 +537,7 @@ impl AnonClient {
     async fn fetch_json<T: serde::de::DeserializeOwned>(&self, url: &str) -> Result<T, String> {
         let resp = self
             .client
+            .now()
             .get(url)
             .header("User-Agent", SC_USER_AGENT)
             .send()

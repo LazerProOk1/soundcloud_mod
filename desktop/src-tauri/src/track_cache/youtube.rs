@@ -9,6 +9,8 @@ use reqwest::Client;
 use tokio::process::Command;
 use tokio::sync::Mutex;
 
+use crate::network::outside::proxy_url;
+
 const YTDLP_URL: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe";
 const RUN_TIMEOUT: Duration = Duration::from_secs(40);
 /// Accept a YouTube result only if its length is this close to the SoundCloud track.
@@ -70,6 +72,9 @@ async fn run(bin: &Path, args: &[&str]) -> Result<String, String> {
         .env("PYTHONIOENCODING", "utf-8")
         .env("PYTHONUTF8", "1")
         .kill_on_drop(true);
+    if let Some(proxy) = proxy_url() {
+        cmd.args(["--proxy", &proxy]);
+    }
     #[cfg(windows)]
     {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;

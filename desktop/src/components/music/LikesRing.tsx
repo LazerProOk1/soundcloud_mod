@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { playIcon } from '../../ice/index.js';
 import { art } from '../../lib/formatters';
 import { useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
 import { openTrackMenu } from '../../lib/useTrackContextMenu';
@@ -15,6 +16,28 @@ const RING_MIN = 6;
 const TURN_MS = 170_000;
 /** How far a drag of one pixel turns the ring: the cover in front stays under the pointer. */
 const DEGREES_PER_PX = 0.095;
+/** Where the eye, the ring and its covers are, in pixels; the same as in likes-ring.css. */
+const EYE = 620;
+const LEVEL = 0.73;
+const TILT = (6 * Math.PI) / 180;
+const FAR = 900;
+const HALF = 142;
+
+/**
+ * Which place of the ring is drawn `x` and `y` pixels away from its middle. Chromium cannot tell: the
+ * covers stand around the eye, and most clicks went through them.
+ */
+function placeAt(x: number, y: number, turned: number): number | null {
+  const up = y * Math.cos(TILT) + EYE * Math.sin(TILT);
+  const ahead = EYE * Math.cos(TILT) - y * Math.sin(TILT);
+  const degrees = (Math.atan2(x, ahead) * 180) / Math.PI + turned;
+  const place = Math.round(degrees / STEP);
+  const aside = ((degrees - place * STEP) * Math.PI) / 180;
+  const across = FAR * Math.tan(aside);
+  const along = (up * FAR) / (Math.hypot(x, ahead) * Math.cos(aside));
+  if (Math.abs(across) > HALF || Math.abs(along) > HALF) return null;
+  return ((place % PLACES) + PLACES) % PLACES;
+}
 
 export function ringTracks(tracks: Track[]): Track[] {
   const seen = new Set<string>();
@@ -33,27 +56,32 @@ const RingCover = React.memo(function RingCover({
   queue,
   place,
   front,
-  onPoint,
+  pointed,
 }: {
   track: Track;
   queue: Track[];
   place: number;
   front: boolean;
-  onPoint: (place: number | null) => void;
+  pointed: boolean;
 }) {
   const { isThisPlaying, togglePlay } = useTrackPlay(track, queue);
   const title = useDisplayTitle(track);
   const artist = useArtistDisplay(track);
+  const play = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    // The kit moves an icon when its button is pointed at, and here the pointer never reaches it.
+    const icon = pointed && play.current?.firstElementChild;
+    if (icon) playIcon(icon);
+  }, [pointed]);
   return (
     <button
       type="button"
       tabIndex={-1}
       data-front={front || undefined}
-      className="likes-ring-cover group"
+      data-pointed={pointed || undefined}
+      className="likes-ring-cover"
       style={{ '--place': place } as React.CSSProperties}
       onClick={togglePlay}
-      onPointerEnter={() => onPoint(place)}
-      onPointerLeave={() => onPoint(null)}
       onContextMenu={(e) => openTrackMenu(e, track)}
     >
       <img
@@ -66,7 +94,7 @@ const RingCover = React.memo(function RingCover({
         <span className="block truncate text-[19px] font-bold tracking-[-0.03em]">{title}</span>
         <span className="block truncate text-[15px] text-white/80">{artist.primary}</span>
       </span>
-      <span className="likes-ring-play">
+      <span ref={play} className="likes-ring-play">
         <IceIcon name={isThisPlaying ? 'pause' : 'play'} size={40} solid />
       </span>
     </button>
@@ -111,7 +139,29 @@ export const LikesRing = React.memo(function LikesRing({
     let speed = 0;
     let frame = 0;
     let from: { x: number; at: number; id: number; moved: boolean } | null = null;
+    let mouse: { x: number; y: number } | null = null;
     let seen = true;
+    const turned = () => {
+      const time = Number(ring.current?.getAnimations()[0]?.currentTime ?? 0);
+      return angle + (time / TURN_MS) * 360;
+    };
+    const under = ({ x, y }: { x: number; y: number }) => {
+      const { left, top, width, height } = box.getBoundingClientRect();
+      return placeAt(x - left - width / 2, y - top - height * LEVEL, turned());
+    };
+    const point = () => setPointed(mouse && under(mouse));
+    const leave = () => {
+      mouse = null;
+      point();
+    };
+    // Clicks land on the view; the cover under them gets the same one.
+    const pass = (e: MouseEvent) => {
+      const place = e.isTrusted ? under(e) : null;
+      if (place === null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      ring.current?.children[place].dispatchEvent(new MouseEvent(e.type, e));
+    };
     const turn = (by: number) => {
       angle += by;
       wheel.style.setProperty('--hand', `${angle}deg`);
@@ -128,7 +178,11 @@ export const LikesRing = React.memo(function LikesRing({
       from = { x: e.clientX, at: e.clientX, id: e.pointerId, moved: false };
     };
     const move = (e: PointerEvent) => {
-      if (from?.id !== e.pointerId) return;
+      mouse = { x: e.clientX, y: e.clientY };
+      if (from?.id !== e.pointerId) {
+        point();
+        return;
+      }
       if (!from.moved && Math.abs(e.clientX - from.at) < 6) return;
       if (!from.moved) box.setPointerCapture(e.pointerId);
       from.moved = true;
@@ -156,9 +210,8 @@ export const LikesRing = React.memo(function LikesRing({
     };
     const look = () => {
       if (!seen || document.hidden) return;
-      const time = Number(ring.current?.getAnimations()[0]?.currentTime ?? 0);
-      const turned = angle + (time / TURN_MS) * 360;
-      setFront(((Math.round(turned / STEP) % PLACES) + PLACES) % PLACES);
+      setFront(((Math.round(turned() / STEP) % PLACES) + PLACES) % PLACES);
+      point();
     };
     const sight = new IntersectionObserver(([entry]) => {
       seen = entry.isIntersecting;
@@ -170,6 +223,9 @@ export const LikesRing = React.memo(function LikesRing({
     box.addEventListener('pointermove', move);
     box.addEventListener('pointerup', up);
     box.addEventListener('pointercancel', up);
+    box.addEventListener('pointerleave', leave);
+    box.addEventListener('click', pass);
+    box.addEventListener('contextmenu', pass);
     box.addEventListener('wheel', swipe, { passive: false });
     return () => {
       sight.disconnect();
@@ -179,13 +235,21 @@ export const LikesRing = React.memo(function LikesRing({
       box.removeEventListener('pointermove', move);
       box.removeEventListener('pointerup', up);
       box.removeEventListener('pointercancel', up);
+      box.removeEventListener('pointerleave', leave);
+      box.removeEventListener('click', pass);
+      box.removeEventListener('contextmenu', pass);
       box.removeEventListener('wheel', swipe);
     };
   }, []);
 
   return (
     // The same tracks head the list below, where the keyboard and a screen reader find them.
-    <div ref={view} className="likes-ring-view" aria-hidden="true">
+    <div
+      ref={view}
+      className="likes-ring-view"
+      data-over={pointed !== null || undefined}
+      aria-hidden="true"
+    >
       <div ref={hand} className="likes-ring-hand">
         <div ref={ring} className="likes-ring">
           {places.map((track, place) => (
@@ -196,7 +260,7 @@ export const LikesRing = React.memo(function LikesRing({
               queue={queue}
               place={place}
               front={place === (pointed ?? front)}
-              onPoint={setPointed}
+              pointed={place === pointed}
             />
           ))}
         </div>

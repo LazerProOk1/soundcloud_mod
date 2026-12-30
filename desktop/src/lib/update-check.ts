@@ -1,8 +1,9 @@
 import { invoke } from '@tauri-apps/api/core';
-import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import { check } from '@tauri-apps/plugin-updater';
 import i18n from '../i18n';
 import { APP_VERSION, GITHUB_OWNER, GITHUB_REPO, GITHUB_REPO_EN } from './constants';
+import { fetch } from './net';
+import { proxyInUse } from './proxy';
 import { isNewerVersion } from './semver';
 
 export interface GithubRelease {
@@ -19,7 +20,7 @@ export function stripLeadingV(version: string) {
 
 function safeFetch(url: string): Promise<Response> {
   if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
-    return tauriFetch(url);
+    return fetch(url);
   }
   return globalThis.fetch(url);
 }
@@ -56,10 +57,13 @@ export function canSelfUpdate(): Promise<boolean> {
 
 /**
  * Downloads the signed update, installs it and restarts. Resolves false when the release has
- * no updater manifest, so the caller can fall back to the release page.
+ * no updater manifest, so the caller can fall back to the release page. So it does behind a SOCKS
+ * proxy: the updater understands HTTP ones only, and would go past it.
  */
 export async function installAppUpdate(onProgress: (fraction: number) => void): Promise<boolean> {
-  const update = await check();
+  const proxy = proxyInUse() ?? undefined;
+  if (proxy?.startsWith('socks')) return false;
+  const update = await check({ proxy });
   if (!update) return false;
   let total = 0;
   let received = 0;

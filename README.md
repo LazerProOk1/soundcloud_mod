@@ -1,146 +1,194 @@
 <div align="center">
 
-<img src="docs/banner.webp" alt="SoundCloud Mod: три окна приложения, каждое освещено обложкой играющей песни" width="100%" />
+<img src="docs/banner-en.webp" alt="Three windows of SoundCloud Mod, each lit by the cover of the song it plays" width="100%" />
 
-<br/>
+<h1>SoundCloud Mod</h1>
 
-[![Release](https://img.shields.io/github/v/release/LazerProOk1/soundcloud_mod?style=flat-square&color=ff5500&label=release)](https://github.com/LazerProOk1/soundcloud_mod/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/LazerProOk1/soundcloud_mod/total?style=flat-square&color=334155)](https://github.com/LazerProOk1/soundcloud_mod/releases)
-[![License](https://img.shields.io/badge/license-GPL--3.0-334155?style=flat-square)](LICENSE)
+An unofficial SoundCloud app for your computer.<br/>
+Free, no ads, and the lyrics light up word by word.
 
-Неофициальный клиент SoundCloud для компьютера.<br/>
-Без рекламы и капчи, работает в России без VPN.
+<a href="https://github.com/LazerProOk1/soundcloud_mod/releases/latest"><img src="docs/readme/en/windows.webp" alt="Download for Windows 10 and 11" height="60" /></a>&nbsp;
+<a href="https://github.com/LazerProOk1/soundcloud_mod/releases/latest"><img src="docs/readme/en/macos.webp" alt="Download for macOS 13 and newer" height="60" /></a>&nbsp;
+<a href="https://github.com/LazerProOk1/soundcloud_mod/releases/latest"><img src="docs/readme/en/linux.webp" alt="Download for Linux: AppImage, deb, rpm" height="60" /></a>
 
-[Скачать](https://github.com/LazerProOk1/soundcloud_mod/releases/latest) ·
-[Сайт](https://lazerprook1.github.io/soundcloud_mod/) ·
-[Сообщить о проблеме](https://github.com/LazerProOk1/soundcloud_mod/issues)
+[Which file do I need?](#install) · [Questions](#questions) · [Report a problem](https://github.com/LazerProOk1/soundcloud_mod/issues)
+
+**SoundCloud на ПК, по-русски.** Неофициальное приложение SoundCloud для Windows, macOS и Linux:<br/>
+работает в России без VPN, бесплатно, без рекламы, с текстами песен и музыкой без интернета.<br/>
+[Описание и установка на русском](README.ru.md) · [Скачать](https://github.com/LazerProOk1/soundcloud_mod/releases/latest) · [Сайт](https://lazerprook1.github.io/soundcloud_mod/)
 
 </div>
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/home.webp" />
-  <img src="docs/screenshots/tour.webp" alt="Песни сменяют друг друга, и цвет всего окна меняется вместе с обложкой" width="100%" />
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/en/lyrics.webp" />
+  <img src="docs/screenshots/en/lyrics-film.webp" alt="A song plays, and its words light up one after another" width="100%" />
 </picture>
 
-Окно освещает обложка: та, что играет, или та, чью страницу вы открыли. Поэтому у каждой песни свой цвет.
+## Lyrics that follow the voice
 
-## Тексты по словам
+Words light up as they are sung, long notes move through the letters, and backing vocals sit apart from the main line.
 
-Слова загораются вместе с голосом, долгие ноты проходят по буквам, подпевки звучат поверх основной строки.
-Если текст расходится с песней, приложение услышит, где вступает голос, и само сдвинет строки и подберёт скорость.
-Не угадало? Откройте список найденных текстов: у каждого видна строка, которая должна звучать прямо сейчас, и нужный
-легко узнать на слух. Кнопка «По голосу» попросит послушать песню ещё раз.
+Many songs only come with the time of each line, or with lyrics that drift from the recording. For those there is a
+voice model. It listens to the song on your own computer, finds each word and puts it in its place, in sped-up, slowed
+and cut versions too. It is off until you turn it on in the settings, takes 260 MB, and understands English and Russian.
+
+<img src="docs/readme/en/lyrics.webp" alt="Out of 160 songs, words light up one by one in 53 with the model off and in 146 with it on; lines sit right on the voice in 95 and in 142" width="100%" />
+
+<sub>Songs out of 160 picked at random, measured by the author on version 2.1. “Right on the voice” means within half a
+second. The model itself decided where the voice is. It was checked separately on 43 songs with known word times: it
+finds 92% of the words, and 94% of those are right to within a third of a second.</sub>
+
+Wrong lyrics? Open the list. Each version found shows the line that should be sung right now, so the right one is easy
+to tell by ear.
+
+## Every song has its own light
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/tuner.webp" />
-  <img src="docs/screenshots/tune.webp" alt="Приложение слушает песню и ставит строки по голосу" width="100%" />
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/en/home.webp" />
+  <img src="docs/screenshots/en/tour.webp" alt="Songs change, and the colour of the whole window changes with the cover" width="100%" />
 </picture>
 
-<img src="docs/releases/v2.1.0-lyrics.webp" alt="Из 160 случайных песен с моделью слова загораются по одному у 146, без неё у 53" width="100%" />
+The window takes its colours from a cover: the one that is playing, or the one whose page you opened.
 
-## Что внутри
+## What's inside
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/catalog.webp" alt="Каталог" /></td>
-    <td width="50%"><img src="docs/screenshots/artist.webp" alt="Страница артиста" /></td>
+    <td width="50%"><img src="docs/screenshots/en/catalog.webp" alt="Discover page" /></td>
+    <td width="50%"><img src="docs/screenshots/en/liked.webp" alt="Liked tracks" /></td>
   </tr>
   <tr>
-    <td valign="top"><b>Каталог.</b> Новые релизы, чарты по жанрам, релизы по годам и подборки по вашим лайкам.</td>
-    <td valign="top"><b>Артист.</b> Альбомы, популярное и волна из его песен и песен тех, кого слушают рядом.</td>
+    <td valign="top"><b>Discover.</b> New releases, what is popular by genre, music by year and picks based on your likes.</td>
+    <td valign="top"><b>Likes.</b> A ring of covers, a filter by artist, and one button that saves all of them to disk.</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/liked.webp" alt="Любимые треки" /></td>
-    <td><img src="docs/screenshots/album.webp" alt="Страница альбома" /></td>
+    <td><img src="docs/screenshots/en/stats.webp" alt="Listening history" /></td>
+    <td><img src="docs/screenshots/en/equalizer.webp" alt="Equalizer" /></td>
   </tr>
   <tr>
-    <td valign="top"><b>Любимые.</b> Кольцо обложек, фильтр по артисту, загрузка всех лайков на диск.</td>
-    <td valign="top"><b>Альбом.</b> Песни собраны по порядку, даже если их загрузили разные люди.</td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/stats.webp" alt="История прослушиваний" /></td>
-    <td><img src="docs/screenshots/equalizer.webp" alt="Эквалайзер" /></td>
-  </tr>
-  <tr>
-    <td valign="top"><b>История.</b> Настоящие минуты за неделю, месяц, год и всё время, главные артисты и часы, когда вы слушаете.</td>
-    <td valign="top"><b>Эквалайзер.</b> Десять полос одной кривой, готовые и свои пресеты, за кривой видно сам звук.</td>
+    <td valign="top"><b>History.</b> Your minutes for a week, a month, a year and all time, and your top artists and songs.</td>
+    <td valign="top"><b>Equalizer.</b> Ten bands on one curve, built-in presets and your own, with the live sound behind it.</td>
   </tr>
 </table>
 
-- **Моя волна.** Бесконечный поток под ваш вкус: «Фокус», «Энергия», «Чилл», «Ночь», «Тренировка», знакомое или открытия.
-  Если артист не нравится, скажите об этом один раз: сам он больше не заиграет.
-- **Офлайн.** Прослушанное остаётся на диске, лайки можно скачать целиком. Без сети играет то, что уже скачано.
-- **Звук.** Собственный движок на Rust: плавные переходы и пауза, выравнивание громкости, пропуск тишины, скорость и
-  тон, таймер сна, который затихает к концу.
-- **Редактор плейлистов.** Название, обложка, порядок, удаление повторов и отмена. Всё сохраняется в SoundCloud.
-- **Импорт** из Spotify и Яндекс Музыки по ссылке, а из ВКонтакте и Apple Music простым списком.
-- **Фоны и видео.** Восемь живых фонов в цветах обложки, своя картинка или клип трека за текстом песни.
-- **Discord** показывает песню, обложку, время и, если хотите, строку, которая сейчас звучит.
-- **Горячие клавиши** можно назначить и поверх других программ.
-- **Лёгкое.** Tauri вместо Electron: установщик для Windows весит меньше десяти мегабайт.
+- **My Wave.** Endless music for your taste: Focus, Energy, Chill, Night, Workout, familiar songs or discoveries. Tell it
+  once that you don't like an artist, and it won't play them on its own again.
+- **Offline.** Download all your likes and listen without a connection. Songs you have played stay on disk too, up to
+  1 GB by default.
+- **Playlists.** Change the title, cover and order, remove duplicates, undo. The changes go to SoundCloud, sometimes with
+  a delay.
+- **Import** from Spotify and Yandex Music by link, from VK and Apple Music as a plain list.
+- **Sound.** Smooth transitions, even loudness, skipped silence, speed, and a sleep timer that fades out at the end.
+- **Backgrounds.** Eight live ones in the colours of the cover, your own picture, or the song's video if it has one.
+- **Discord** shows your friends the song, the artist, the cover and the time.
+- **Your own proxy.** SOCKS5, SOCKS4 or HTTPS: all of the app's traffic goes through it.
+- **Small.** The Windows installer is 9 MB. No paid version and no analytics.
 
-### Мини-плеер
+### Mini player
 
-Три размера, в двух из них виден текст песни. Может оставаться поверх других окон.
-
-<p align="center">
-  <img src="docs/screenshots/mini-bar.webp" alt="Мини-плеер: только кнопки" width="32%" valign="top" />
-  <img src="docs/screenshots/mini-line.webp" alt="Мини-плеер: строка песни" width="32%" valign="top" />
-  <img src="docs/screenshots/mini-text.webp" alt="Мини-плеер: весь текст" width="32%" valign="top" />
-</p>
-
-### Три стиля панелей
-
-Выбираются в настройках вместе с цветом, фоном, шрифтом и масштабом.
+Three sizes, two of them with lyrics. It can stay on top of other windows.
 
 <p align="center">
-  <img src="docs/screenshots/style-gloss.webp" alt="Матовое стекло" width="32%" />
-  <img src="docs/screenshots/style-liquid.webp" alt="Liquid Glass" width="32%" />
-  <img src="docs/screenshots/style-flat.webp" alt="Просто" width="32%" />
+  <img src="docs/screenshots/en/mini-bar.webp" alt="Mini player: buttons only" width="32%" valign="top" />
+  <img src="docs/screenshots/en/mini-line.webp" alt="Mini player: one line of the song" width="32%" valign="top" />
+  <img src="docs/screenshots/en/mini-text.webp" alt="Mini player: full lyrics" width="32%" valign="top" />
 </p>
-<p align="center"><sub>Матовое стекло (по умолчанию), Liquid Glass и «Просто»</sub></p>
 
-## Установка
+### Three looks
 
-Файлы лежат на странице [последнего релиза](https://github.com/LazerProOk1/soundcloud_mod/releases/latest).
+Frosted glass, Liquid Glass or Plain. The accent colour, font and scale are up to you as well.
 
-| Система | Файл | Примечание |
+<p align="center">
+  <img src="docs/screenshots/en/home.webp" alt="Frosted glass" width="32%" />
+  <img src="docs/screenshots/en/style-liquid.webp" alt="Liquid Glass" width="32%" />
+  <img src="docs/screenshots/en/style-flat.webp" alt="Plain" width="32%" />
+</p>
+
+## Install
+
+Take the file for your system from the [latest release](https://github.com/LazerProOk1/soundcloud_mod/releases/latest).
+
+| System | File | Updates |
 |---|---|---|
-| Windows 10 и 11 | `windows-x64-setup.exe` | Обновляется сам. Если появится SmartScreen: «Подробнее», затем «Выполнить в любом случае». |
-| Windows 10 и 11 | `windows-x64-portable.zip` | Без установки, обновлять вручную. |
-| Linux | `x86_64.AppImage` | `chmod +x` и запустить. Обновляется сам. |
-| Ubuntu, Debian | `amd64.deb` | `sudo apt install ./soundcloud-mod-*.deb` |
-| Fedora, openSUSE | `x86_64.rpm` | `sudo dnf install ./soundcloud-mod-*.rpm` |
-| macOS 13 и новее | `macos-arm64.dmg` (M1 и новее), `macos-x86_64.dmg` (Intel) | Обновляется сам. Первый запуск нужно разрешить: [как это сделать](docs/macos.md). |
+| **Windows 10 and 11** | `windows-x64-setup.exe` | One press in the app |
+| Windows, no installation | `windows-x64-portable.zip` | By hand |
+| **macOS 13 and newer** | `macos-arm64.dmg` for M1 and newer, `macos-x86_64.dmg` for Intel | One press in the app |
+| **Linux** | `x86_64.AppImage`, then `chmod +x` and run | One press in the app |
+| Ubuntu 22.04+, Debian 12+ | `amd64.deb`, then `sudo apt install ./soundcloud-mod-*.deb` | By hand |
+| Fedora, openSUSE | `x86_64.rpm`, then `sudo dnf install ./soundcloud-mod-*.rpm` | By hand |
 
-Предупреждения при первом запуске появляются из-за того, что у приложения нет платной подписи. Проверить, что файл
-скачался целым, можно по `SHA256SUMS.txt` на странице релиза.
+> [!NOTE]
+> The app has no paid signature, so Windows and macOS warn you on the first launch. On Windows press “More info”, then
+> “Run anyway”.
 
-## Горячие клавиши
+<details>
+<summary><b>First launch on macOS</b></summary>
 
-| Клавиша | Действие | Клавиша | Действие |
+1. Drag the app to Applications and open it. macOS will say it cannot check the app: close that message.
+2. Open System Settings → Privacy & Security and press “Open Anyway” at the bottom.
+3. Confirm. After that the app opens as usual.
+
+</details>
+
+<details>
+<summary><b>How to check the file</b></summary>
+
+Compare it with `SHA256SUMS.txt` on the release page, or ask GitHub whether it was built from this code:
+
+```bash
+gh attestation verify <file> -R LazerProOk1/soundcloud_mod
+```
+
+</details>
+
+## Questions
+
+**Do I need a SoundCloud account?** Yes. You sign in on SoundCloud's own page in your browser, and the app never sees
+your password. Downloaded music plays without signing in.
+
+**Is it safe for my account?** The app never likes or follows anything on its own. It is unofficial, though, and its
+server keeps the access you give when you sign in. The server is run by the
+[SoundCloud-Desktop](https://github.com/zxcloli666/SoundCloud-Desktop) project, not by me.
+
+**What if the server is down?** It does get overloaded sometimes. Downloaded music and saved lists keep working; sign-in,
+search, the wave and new likes wait until it is back.
+
+**Will my new likes show up on the SoundCloud site?** Not soon. SoundCloud takes only a limited number of likes a day from
+all listeners of the app together, so it can take months. In the app they appear at once.
+
+**Where is my data?** Settings, downloaded songs and copies of your lists are on your computer. Likes, playlists,
+dislikes and listening history are also kept by the app's server.
+
+**What leaves the computer?** What you play, like and search for goes to the app's server. Songs are loaded from SoundCloud
+itself. Song titles and artists go to lyrics services, to Apple's catalogue when a cover is missing, to YouTube Music and
+Zaycev.net when SoundCloud does not play a song, and to YouTube Music when the wave looks for similar ones. With the
+voice model on, a few of the words it heard may go to the search of Yandex Music and NetEase. Discord gets the current
+song if it is running.
+
+**Is there a phone version?** No, only Windows, macOS and Linux.
+
+<details>
+<summary><b>Keyboard shortcuts</b></summary>
+
+| Key | Action | Key | Action |
 |---|---|---|---|
-| `Space` | Пауза и воспроизведение | `Q` | Очередь |
-| `←` `→` | Перемотка на 5 секунд | `L` | Текст песни |
-| `↑` `↓` | Громкость | `[` | Боковая панель |
-| `N` `P` | Следующий и предыдущий трек | `F11` | Полный экран |
-| `S` `R` | Перемешивание и повтор | `Ctrl + K` | Поиск |
-| `M` | Выключить звук | `Ctrl + /` | Все горячие клавиши |
+| `Space` | Play and pause | `Q` | Queue |
+| `←` `→` | Seek 5 seconds | `L` | Lyrics |
+| `↑` `↓` | Volume | `[` | Sidebar |
+| `N` `P` | Next and previous track | `F11` | Full screen |
+| `S` `R` | Shuffle and repeat | `Ctrl + K` | Quick commands |
+| `M` | Mute | `Ctrl + /` | All shortcuts |
 
-## Вопросы
+On a Mac, press `Cmd` instead of `Ctrl`. Play, next, like and “add to playlist” can also work while another program is in
+front, except on Wayland: [how to set it up](docs/global-playback-shortcuts.md).
 
-**Нужен ли VPN?** Нет, запросы к SoundCloud идут через прокси.
+</details>
 
-**Безопасно ли для аккаунта?** Приложение не ставит лайки и ни на кого не подписывается само, только когда нажимаете вы.
+<details>
+<summary><b>Build it yourself</b></summary>
 
-**Где хранятся данные?** На вашем компьютере. Резервную копию настроек можно сохранить в файл.
-
-**Что уходит наружу?** Чтобы найти текст, приложение отправляет название песни и имя исполнителя серверам текстов.
-
-## Сборка
-
-Tauri 2, React 19, TypeScript, Tailwind CSS 4, звук на Rust (`rodio`, Symphonia).
-Нужны Node.js 22+, pnpm 10+ и Rust stable.
+Tauri 2, React 19, TypeScript, Tailwind CSS 4, and sound in Rust (`rodio`, Symphonia).
+You need Node.js 22+, pnpm 10+ and Rust stable.
 
 ```bash
 git clone https://github.com/LazerProOk1/soundcloud_mod.git
@@ -149,27 +197,23 @@ pnpm install
 pnpm tauri dev
 ```
 
-Проверки и правила для кода описаны в [AGENTS.md](AGENTS.md). Разработка идёт в ветке `dev`, список изменений лежит в
-[CHANGELOG.md](CHANGELOG.md), планы в [docs/plan.md](docs/plan.md), идеи в [docs/ideas.md](docs/ideas.md).
+Checks and code rules are in [AGENTS.md](AGENTS.md). Development happens in the `dev` branch. In Russian:
+[CHANGELOG.md](CHANGELOG.md), the plan in [docs/plan.md](docs/plan.md), ideas in [docs/ideas.md](docs/ideas.md) and
+building on a Mac in [docs/macos.md](docs/macos.md).
 
-## Благодарности
+</details>
 
-Основано на [SoundCloud-Desktop](https://github.com/zxcloli666/SoundCloud-Desktop) (MIT). Тексты песен:
-[LRCLib](https://lrclib.net) и [Lyrics+](https://github.com/ibratabian17/lyricsplus), песню по услышанным словам
-узнаёт поиск Яндекс Музыки и NetEase. Кнопки и иконки:
-[led-ui](https://github.com/LazerProOk1/led-ui). Проект развивает один человек в свободное время.
+## Thanks
 
-## English
+Based on [SoundCloud-Desktop](https://github.com/zxcloli666/SoundCloud-Desktop) (MIT), which also runs the server. Lyrics:
+[LRCLib](https://lrclib.net) and [Lyrics+](https://github.com/ibratabian17/lyricsplus). Buttons and icons:
+[led-ui](desktop/src/ice). The project is made by one person in their spare time: if you like it, a
+star helps others find it.
 
-SoundCloud Mod is an unofficial SoundCloud desktop client for Windows, macOS and Linux. No ads, offline downloads,
-word-by-word lyrics that can align themselves to the voice, a 10-band equalizer, smooth transitions, listening
-history, a mini player, Discord status and a personal endless "My Wave". It is built with Tauri instead of Electron,
-so the Windows installer is under ten megabytes. Get it from the
-[latest release](https://github.com/LazerProOk1/soundcloud_mod/releases/latest). The app speaks English and Russian.
+## License
 
-## Лицензия
-
-[GPL-3.0](LICENSE) или новее: код можно брать и менять, но то, что сделано на его основе, тоже должно быть открытым.
-Чьи части есть внутри, написано в [NOTICE.md](NOTICE.md). Проект не связан с SoundCloud; SoundCloud является товарным знаком SoundCloud Global Limited & Co. KG.
-Снимки сделаны в самом приложении на демонстрационной медиатеке. Обложки, фотографии и названия песен принадлежат их
-правообладателям; песня на снимках с текстом выдумана.
+[GPL-3.0](LICENSE) or later: you may take and change the code, but what you build on it must be open too.
+[NOTICE.md](NOTICE.md) lists whose parts are inside. The project is not affiliated with SoundCloud; SoundCloud is a
+trademark of SoundCloud Global Limited & Co. KG. The pictures show the app's own interface with a demo library. Covers,
+photos and song titles belong to their owners; the song with lyrics is “Bella ciao”, an Italian folk song, and its words
+were timed by hand for the picture.

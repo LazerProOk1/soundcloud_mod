@@ -3,7 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { SocialIcon } from '../components/artist/socials';
 import { QrLinkSheet } from '../components/auth/QrLinkSheet';
+import { ProxyRows } from '../components/settings/ProxyRows';
+import { SettingsGroup } from '../components/settings/SettingsKit';
 import { Button } from '../components/ui/Button';
+import { Sheet } from '../components/ui/Sheet';
 import { Check, ClipboardCopy, Smartphone } from '../lib/icons';
 import { queryClient } from '../lib/query-client';
 import type { OAuthFlowError } from '../lib/use-oauth-flow';
@@ -20,6 +23,7 @@ export function Login() {
   const setOfflineBypass = useAppStatusStore((s) => s.setOfflineBypass);
   const [copied, setCopied] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+  const [proxyOpen, setProxyOpen] = useState(false);
   const [flowError, setFlowError] = useState<OAuthFlowError | null>(null);
 
   const handleEnterOffline = () => {
@@ -116,11 +120,20 @@ export function Login() {
               <Button kind="quiet" onClick={handleEnterOffline}>
                 {t('auth.continueOffline')}
               </Button>
+              {/* Where the server opens only through a proxy, it is needed before the sign-in. */}
+              <Button kind="quiet" onClick={() => setProxyOpen(true)}>
+                {t('settings.proxy')}
+              </Button>
             </div>
             <p className="login-note">{t('auth.safe')}</p>
           </>
         )}
       </div>
+      <Sheet open={proxyOpen} onOpenChange={setProxyOpen} title={t('settings.proxy')} width={680}>
+        <SettingsGroup>
+          <ProxyRows />
+        </SettingsGroup>
+      </Sheet>
       <QrLinkSheet open={qrOpen} onOpenChange={setQrOpen} mode="pull" onSuccess={onLoginSuccess} />
     </div>
   );

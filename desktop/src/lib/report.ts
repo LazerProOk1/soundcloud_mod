@@ -14,9 +14,13 @@ const recent: string[] = [];
 
 /** Query strings and tokens never leave the app: only the address part of a URL is kept. */
 function scrub(line: string): string {
-  return line
-    .replace(/(https?:\/\/[^\s?#]+)[?#][^\s]*/g, '$1')
-    .replace(/(token|session|auth|key)=\S+/gi, '$1=…');
+  return (
+    line
+      .replace(/(https?:\/\/[^\s?#]+)[?#][^\s]*/g, '$1')
+      // The key of the server on this computer.
+      .replace(/((?:127\.0\.0\.1|scproxy-\d+\.localhost):\d+\/)\w+/g, '$1…')
+      .replace(/(token|session|auth|key)=\S+/gi, '$1=…')
+  );
 }
 
 function remember(level: string, args: unknown[]) {

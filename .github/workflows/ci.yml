@@ -62,6 +62,7 @@ jobs:
           "$py" scripts/check-playlist-append.py desktop/dist
           "$py" desktop/tests/panels/check-broken-panel.py desktop/dist
           "$py" desktop/tests/lists/check-list-actions.py desktop/dist
+          "$py" desktop/tests/proxy/check-proxy.py desktop/dist
 
       - name: Install Tauri Linux system deps
         run: |

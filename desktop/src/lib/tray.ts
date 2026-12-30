@@ -6,6 +6,7 @@ import { handlePrev } from './audio';
 import { art } from './formatters';
 import { setTrackLiked } from './like-toggle';
 import { isUrnLiked } from './likes';
+import { onProxyChange } from './proxy';
 import { queryClient } from './query-client';
 import { reportProblem } from './report';
 import { getArtistDisplay, getDisplayTitle } from './track-display';
@@ -69,6 +70,7 @@ if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
     }
   });
   i18n.on('languageChanged', syncTray);
+  onProxyChange(syncTray);
   if (i18n.isInitialized) syncTray();
   else i18n.on('initialized', syncTray);
 }
