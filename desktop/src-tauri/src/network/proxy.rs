@@ -1,15 +1,17 @@
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use tokio::fs;
 
 use crate::network::image_cache::{
     cache_key, fetch_upstreams, parse_request, sniff_content_type, ImageResult,
 };
+use crate::network::outside::Outside;
 
 pub struct State {
     pub assets_dir: PathBuf,
-    pub http_client: reqwest::Client,
+    pub http_client: Arc<Outside>,
+    pub video_client: Outside,
     pub rt_handle: tokio::runtime::Handle,
 }
 
@@ -58,7 +60,7 @@ pub async fn proxy_request(encoded: &str) -> ImageResult {
     #[cfg(debug_assertions)]
     println!("[Proxy] {} -> upstream", target_url);
 
-    let (status, data) = fetch_upstreams(&state.http_client, &target_url, &upstreams).await;
+    let (status, data) = fetch_upstreams(&state.http_client.now(), &target_url, &upstreams).await;
 
     let content_type = if status == 200 && !data.is_empty() {
         sniff_content_type(&data).to_string()

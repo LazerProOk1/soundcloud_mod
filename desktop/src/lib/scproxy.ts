@@ -6,11 +6,19 @@ import {
   toImageCacheUrl,
   toScproxyUrl,
 } from './asset-url';
+import { proxyInUse } from './proxy';
 
 // Retry URLs belong to a particular source, not to the lifetime of a recycled image.
 const attempts = new WeakMap<HTMLImageElement, { expected: string; remaining: string[] }>();
 const hiddenByRecovery = new WeakMap<HTMLImageElement, string>();
 const imgSrcDesc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')!;
+
+/** The last way to a picture: from where it lies, unless that would go past the listener's proxy. */
+function lastWay(url: string): string[] {
+  if (!proxyInUse()) return [url];
+  const original = originalArtworkSize(url);
+  return original ? [toImageCacheUrl(original)] : [];
+}
 
 function restoreDisplay(img: HTMLImageElement) {
   const previous = hiddenByRecovery.get(img);
@@ -28,7 +36,7 @@ Object.defineProperty(HTMLImageElement.prototype, 'src', {
       const first = toImageCacheUrl(url);
       attempts.set(this, {
         expected: first,
-        remaining: [toImageCacheUrl(url, { bypassCache: true }), url],
+        remaining: [toImageCacheUrl(url, { bypassCache: true }), ...lastWay(url)],
       });
       imgSrcDesc.set!.call(this, first);
     } else {
@@ -39,6 +47,17 @@ Object.defineProperty(HTMLImageElement.prototype, 'src', {
     return imgSrcDesc.get!.call(this);
   },
 });
+
+// React writes the attribute and does not come through `src` above.
+const setAttribute = HTMLImageElement.prototype.setAttribute;
+HTMLImageElement.prototype.setAttribute = function (name: string, value: string) {
+  const past =
+    name === 'src' &&
+    !!proxyInUse() &&
+    String(value).startsWith('http') &&
+    !isWhitelistedAssetUrl(value);
+  setAttribute.call(this, name, past ? toImageCacheUrl(value) : value);
+};
 
 document.addEventListener(
   'error',
@@ -58,7 +77,7 @@ document.addEventListener(
         };
       } else {
         const origin = imageCacheOrigin(source);
-        if (origin) attempt = { expected: source, remaining: [origin] };
+        if (origin) attempt = { expected: source, remaining: lastWay(origin) };
       }
     }
     const next = attempt?.remaining.shift();

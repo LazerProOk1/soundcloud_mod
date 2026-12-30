@@ -77,6 +77,7 @@ before(async () => {
       },
     ],
   });
+  (await server.ssrLoadModule('/src/lib/proxy.ts')).proxyKnown();
   ({ usePlayerStore: player } = await server.ssrLoadModule('/src/stores/player.ts'));
   ({ useAppStatusStore } = await server.ssrLoadModule('/src/stores/app-status.ts'));
   ({ seek, getCurrentTime } = await server.ssrLoadModule('/src/lib/audio.ts'));
@@ -150,6 +151,36 @@ test('the time stands while a song loads, so the lyrics do not run over silence'
   answers.track_get_cache_info = saved;
   delete answers.track_ensure_cached;
   delete answers.audio_load_stream;
+});
+
+test('the clock runs evenly although the engine tells its place in steps', (t) => {
+  const from = performance.now();
+  let passed = 0;
+  t.mock.method(performance, 'now', () => from + passed);
+  const tell = (payload: number) => native.listeners.get('audio:tick')?.({ payload });
+  // The sound goes to the sound card 43 ms at a time.
+  const place = () => 30 + (Math.floor(passed / 43) * 43) / 1000;
+  let last = getCurrentTime();
+  let quickest = 0;
+  for (passed = 5; passed <= 4000; passed += 5) {
+    if (passed % 55 === 0) tell(place());
+    const now = getCurrentTime();
+    assert.ok(now > last, `${last} -> ${now} after ${passed} ms`);
+    quickest = Math.max(quickest, now - last);
+    last = now;
+  }
+  assert.ok(Math.abs(last - place()) < 0.045);
+  assert.ok(quickest < 0.006);
+
+  // The engine stands: so does the clock, a moment later.
+  passed += 400;
+  const stood = getCurrentTime();
+  assert.ok(stood - last < 0.2);
+  passed += 1000;
+  assert.equal(getCurrentTime(), stood);
+
+  tell(50);
+  assert.equal(getCurrentTime(), 50);
 });
 
 test('without the internet a broken file is kept and the next song plays', () => {

@@ -15,6 +15,7 @@ use tokio::sync::Notify;
 
 use super::{helper, weights};
 use crate::app::diagnostics::log_native;
+use crate::network::outside::Outside;
 
 /// Everything is in it or it does not exist. Another model gets another name.
 const DIR: &str = "voice-1";
@@ -201,10 +202,11 @@ async fn bring(
     ready: &Path,
 ) -> Result<(), Trouble> {
     std::fs::create_dir_all(draft)?;
-    let client = Client::builder()
-        .connect_timeout(Duration::from_secs(15))
-        .read_timeout(Duration::from_secs(30))
-        .build()?;
+    let client = Outside::new(|| {
+        Client::builder()
+            .connect_timeout(Duration::from_secs(15))
+            .read_timeout(Duration::from_secs(30))
+    });
     let total = library.size + MODEL_SIZE;
     let mut shown = 0;
     let mut progress = |done: u64| {
@@ -266,7 +268,7 @@ fn check(hash: impl AsRef<[u8]>, expected: &str) -> Result<(), Trouble> {
 /// Passes a part of a remote file on, with how much of it has come. A connection that breaks is
 /// taken up where it broke.
 async fn fetch(
-    client: &Client,
+    client: &Outside,
     url: &str,
     from: u64,
     size: u64,
@@ -278,7 +280,7 @@ async fn fetch(
     loop {
         let began = done;
         let range = format!("bytes={}-{}", from + done, from + size - 1);
-        let broke = match client.get(url).header(RANGE, range).send().await {
+        let broke = match client.now().get(url).header(RANGE, range).send().await {
             Err(error) => error,
             Ok(answer) => {
                 let mut answer = answer.error_for_status()?;

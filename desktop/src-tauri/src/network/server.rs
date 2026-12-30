@@ -89,7 +89,7 @@ mod tests {
         assert_eq!(status(*static_port, format!("{secret}/wallpapers/dunes.png")).await, 200);
         assert_eq!(status(*static_port, "wallpapers/dunes.png".into()).await, 404);
         // 400: the picture server read the address and found no picture in it.
-        for route in ["p", "img"] {
+        for route in ["p", "img", "video"] {
             assert_ne!(status(*proxy_port, format!("{secret}/{route}/x")).await, 404);
             assert_eq!(status(*proxy_port, format!("{route}/x")).await, 404);
             assert_eq!(status(*proxy_port, format!("{}/{route}/x", new_secret())).await, 404);

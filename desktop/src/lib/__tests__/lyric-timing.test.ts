@@ -68,3 +68,20 @@ test('word fill uses the audio clock precisely, including seeks backwards and re
   assert.equal(wordFill(part, 0.2, true), 0);
   assert.equal(wordFill({ text: 'А', start: 2 }, 2, false), 1);
 });
+
+test('a line keeps its word times when only its end runs into the next line', () => {
+  const starts = (lrc: string) => parseLRC(lrc)[0].words?.map((w) => [w.text, w.start, w.end]);
+  assert.deepEqual(starts('[00:10.00]<00:10.00>раз <00:11.00>два<00:12.90>\n[00:12.80]дальше'), [
+    ['раз ', 0, 1],
+    ['два', 1, 2.9],
+  ]);
+  assert.equal(starts('[00:10.00]<00:10.00>раз <00:12.90>два\n[00:12.80]дальше'), undefined);
+  // The end of a word and the start of the next one, both marked.
+  assert.deepEqual(
+    starts('[00:10.00]<00:10.00>раз<00:10.50> <00:10.50>два<00:11.00>\n[00:12.80]дальше'),
+    [
+      ['раз ', 0, 0.5],
+      ['два', 0.5, 1],
+    ],
+  );
+});

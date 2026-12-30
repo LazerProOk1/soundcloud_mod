@@ -99,6 +99,7 @@ before(async () => {
       },
     ],
   });
+  (await server.ssrLoadModule('/src/lib/proxy.ts')).proxyKnown();
 });
 after(async () => {
   await server?.close();

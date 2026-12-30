@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { fetch } from '@tauri-apps/plugin-http';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getCurrentTime, subscribe } from '../../lib/audio';
 import type { CoverLight } from '../../lib/cover-light';
 import { art, durLong } from '../../lib/formatters';
 import type { Comment } from '../../lib/hooks';
+import { fetch } from '../../lib/net';
 import { spreadPins, waveformBars, waveformUrl } from '../../lib/waveform';
 import type { Track } from '../../stores/player';
 import { LetterAvatar } from '../ui/LetterAvatar';

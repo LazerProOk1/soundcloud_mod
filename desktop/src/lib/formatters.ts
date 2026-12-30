@@ -1,9 +1,14 @@
 import { proxiedAssetUrl, resizeArtwork } from './asset-url';
 
+/** Where artwork of this size lies on the web: for those outside the app who load it themselves. */
+export function artOnWeb(url: string | null | undefined, size = 't500x500'): string | null {
+  // The grey stand-in of SoundCloud is no picture; the app prints its own.
+  return url && !url.includes('default_avatar') ? resizeArtwork(url, size) : null;
+}
+
 /** SoundCloud artwork URL: replace -large with desired size */
 export function art(url: string | null | undefined, size = 't500x500'): string | null {
-  // The grey stand-in of SoundCloud is no picture; the app prints its own.
-  return url && !url.includes('default_avatar') ? proxiedAssetUrl(resizeArtwork(url, size)) : null;
+  return proxiedAssetUrl(artOnWeb(url, size));
 }
 
 /** Format count: 1234 → "1.2K", 1234567 → "1.2M" */

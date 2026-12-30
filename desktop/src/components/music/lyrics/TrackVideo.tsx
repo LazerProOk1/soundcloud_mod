@@ -7,6 +7,7 @@ import React, {
   useSyncExternalStore,
 } from 'react';
 import { api } from '../../../lib/api';
+import { videoUrl } from '../../../lib/asset-url';
 import { getCurrentTime, readLyricsVideoClock, subscribe } from '../../../lib/audio';
 import { STORAGE_HOSTS } from '../../../lib/constants';
 import type { LyricsVideo } from '../../../lib/local-lyrics-video';
@@ -121,7 +122,7 @@ export const TrackVideo = React.memo(function TrackVideo({
     element.volume = 0;
     const stop = driveVideo({
       video: element,
-      sources: blob ? [blob] : videoSources(url ?? '', STORAGE_HOSTS),
+      sources: blob ? [blob] : videoSources(url ?? '', STORAGE_HOSTS).map(videoUrl),
       loop,
       offsetMs,
       clock: trackClock(urn),

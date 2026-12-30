@@ -10,6 +10,7 @@ import { changeAppLanguage } from './i18n';
 import { setupCacheMaintenance } from './lib/cache';
 import { setServerPorts } from './lib/constants';
 import { trackedInvoke as invoke, setupUiWatchdog } from './lib/diagnostics';
+import { setupProxy } from './lib/proxy-setup';
 import { queryClient } from './lib/query-client';
 import { startupStep, waitForHydration } from './lib/startup-runtime';
 import { initUiScale } from './lib/ui-scale';
@@ -76,6 +77,7 @@ async function bootstrap() {
     startupStep('artwork handlers', import('./lib/scproxy')),
   ]);
   setServerPorts(...ports);
+  await startupStep('proxy', setupProxy());
   await startupStep('language', changeAppLanguage(useSettingsStore.getState().language));
 
   setupIce();

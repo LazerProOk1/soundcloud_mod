@@ -1,8 +1,8 @@
-import { fetch } from '@tauri-apps/plugin-http';
 import { useAppStatusStore } from '../stores/app-status';
 import { useFoundCoversStore } from '../stores/found-covers';
 import type { Track } from '../stores/player';
 import { type CatalogSong, coverOf } from './cover-pick';
+import { fetch } from './net';
 import { createPace } from './pace';
 import { getArtistDisplay, getSong, isArtistKnown } from './track-display';
 

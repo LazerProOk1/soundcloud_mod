@@ -7,6 +7,7 @@ import {
   customPresetId,
   normalizePresetName,
 } from '../lib/eq-presets';
+import type { ProxyChoice } from '../lib/proxy';
 import { tauriStorage } from '../lib/tauri-storage';
 import type { WaveVibeId } from '../lib/wave-vibes';
 
@@ -15,7 +16,6 @@ export type StartupPage = 'home' | 'search' | 'library' | 'settings';
 export interface ThemePresetDef {
   accent: string;
   bg: string;
-  name: string;
   /** [accent, bg, card] for preview swatch */
   preview: [string, string, string];
 }
@@ -24,31 +24,26 @@ export const THEME_PRESETS: Record<Exclude<ThemePreset, 'custom'>, ThemePresetDe
   soundcloud: {
     accent: '#ff5500',
     bg: '#08080a',
-    name: 'SoundCloud',
     preview: ['#ff5500', '#08080a', '#1a1a1e'],
   },
   dark: {
     accent: '#ffffff',
     bg: '#000000',
-    name: 'Тьма',
     preview: ['#ffffff', '#000000', '#111111'],
   },
   neon: {
     accent: '#bf5af2',
     bg: '#08060f',
-    name: 'Неон',
     preview: ['#bf5af2', '#08060f', '#18102a'],
   },
   forest: {
     accent: '#22c55e',
     bg: '#050e08',
-    name: 'Лес',
     preview: ['#22c55e', '#050e08', '#0a1f10'],
   },
   crimson: {
     accent: '#ff2d55',
     bg: '#0c0507',
-    name: 'Кармин',
     preview: ['#ff2d55', '#0c0507', '#1e0a10'],
   },
 };
@@ -99,6 +94,9 @@ export interface SettingsState {
   stuckSkipSecs: number;
   sidebarCollapsed: boolean;
   startupPage: StartupPage;
+  /** Belongs to this computer: it is not a part of a backup. */
+  proxy: ProxyChoice;
+  setProxy: (change: Partial<ProxyChoice>) => void;
   discordRpcEnabled: boolean;
   discordRpcMode: DiscordRpcMode;
   discordRpcShowButton: boolean;
@@ -249,6 +247,7 @@ const DEFAULTS = {
   stuckSkipSecs: 0,
   sidebarCollapsed: false,
   startupPage: 'home' as StartupPage,
+  proxy: { on: false, kind: 'socks5', host: '127.0.0.1', port: 7897 } as ProxyChoice,
   discordRpcEnabled: true,
   discordRpcMode: 'track' as DiscordRpcMode,
   discordRpcShowButton: true,
@@ -361,6 +360,7 @@ export const useSettingsStore = create<SettingsState>()(
       setLyricsFindWords: (lyricsFindWords) => set({ lyricsFindWords }),
       setVoiceLyrics: (voiceLyrics) => set({ voiceLyrics }),
       setLyricsSize: (lyricsSize) => set({ lyricsSize }),
+      setProxy: (change) => set((s) => ({ proxy: { ...s.proxy, ...change } })),
       setLyricsSoft: (lyricsSoft) => set({ lyricsSoft }),
       setLightStrength: (lightStrength) => set({ lightStrength }),
       setLivingDim: (livingDim) => set({ livingDim }),
@@ -471,6 +471,7 @@ export const useSettingsStore = create<SettingsState>()(
         stuckSkipSecs: s.stuckSkipSecs,
         sidebarCollapsed: s.sidebarCollapsed,
         startupPage: s.startupPage,
+        proxy: s.proxy,
         discordRpcEnabled: s.discordRpcEnabled,
         discordRpcMode: s.discordRpcMode,
         discordRpcShowButton: s.discordRpcShowButton,
