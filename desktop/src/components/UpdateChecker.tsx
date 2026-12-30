@@ -5,6 +5,7 @@ import { proxiedAssetUrl } from '../lib/asset-url';
 import { APP_VERSION } from '../lib/constants';
 import { ExternalLink, Loader2 } from '../lib/icons';
 import { openExternalUrl } from '../lib/open-external';
+import { releaseNotes } from '../lib/release-notes';
 import {
   canSelfUpdate,
   type GithubRelease,
@@ -13,11 +14,6 @@ import {
 } from '../lib/update-check';
 import { Button } from './ui/Button';
 import { Sheet } from './ui/Sheet';
-
-const IMAGE = /!\[[^\]]*\]\(([^)]+)\)/;
-/** Shown when a release has no picture of its own (patch releases). */
-const DEFAULT_BANNER =
-  'https://raw.githubusercontent.com/LazerProOk1/soundcloud_mod/main/docs/banner.webp';
 
 /** **bold** and [links](url) inside one line of release notes. */
 function inline(text: string, key: string) {
@@ -53,21 +49,6 @@ function inline(text: string, key: string) {
   return parts;
 }
 
-/**
- * The release body is written for the GitHub page. In the app only "what's new" matters: the
- * banner becomes the header picture, the title is the dialog's own, and the commit list and the
- * "which file to download" section are dropped.
- */
-function parseNotes(body: string) {
-  const banner = body.match(IMAGE)?.[1] ?? DEFAULT_BANNER;
-  const cut = body.search(/<details|^###\s+(Какой файл скачать|Which file)/im);
-  const lines = (cut >= 0 ? body.slice(0, cut) : body)
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l && !IMAGE.test(l) && !/^#\s|^##\s/.test(l));
-  return { banner, lines };
-}
-
 export function UpdateChecker({
   release,
   onDismiss,
@@ -75,8 +56,11 @@ export function UpdateChecker({
   release: GithubRelease;
   onDismiss: () => void;
 }) {
-  const { t } = useTranslation();
-  const { banner, lines } = useMemo(() => parseNotes(release.body ?? ''), [release.body]);
+  const { t, i18n } = useTranslation();
+  const { banner, lines } = useMemo(
+    () => releaseNotes(release.body ?? '', i18n.language),
+    [release.body, i18n.language],
+  );
   const [selfUpdate, setSelfUpdate] = useState(false);
   // null = idle, otherwise download progress 0..1.
   const [progress, setProgress] = useState<number | null>(null);

@@ -35,7 +35,6 @@ export const IMAGE_HOSTS: readonly string[] = import.meta.env.VITE_IMAGES_BASE
 
 export const GITHUB_OWNER = 'LazerProOk1';
 export const GITHUB_REPO = 'soundcloud_mod';
-export const GITHUB_REPO_EN = 'soundcloud_mod';
 export const APP_VERSION = __APP_VERSION__;
 
 // Checks GitHub releases of this repo on start and shows the update dialog.
