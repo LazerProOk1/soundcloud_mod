@@ -78,8 +78,10 @@ The window takes its colours from a cover: the one that is playing, or the one w
 - **Playlists.** Change the title, cover and order, remove duplicates, undo. The changes go to SoundCloud, sometimes with
   a delay.
 - **Import** from Spotify and Yandex Music by link, from VK and Apple Music as a plain list.
-- **Sound.** Smooth transitions, even loudness, skipped silence, speed, and a sleep timer that fades out at the end.
+- **Sound.** Smooth transitions, one loudness for quiet and loud songs, skipped silence, speed, and a sleep timer that
+  fades out at the end.
 - **Backgrounds.** Eight live ones in the colours of the cover, your own picture, or the song's video if it has one.
+- **Tray menu** with the cover, the buttons and the heart, so the window can stay closed. Not on a Mac.
 - **Discord** shows your friends the song, the artist, the cover and the time.
 - **Your own proxy.** SOCKS5, SOCKS4 or HTTPS: all of the app's traffic goes through it.
 - **Small.** The Windows installer is 9 MB. No paid version and no analytics.
@@ -153,8 +155,9 @@ server keeps the access you give when you sign in. The server is run by the
 **What if the server is down?** It does get overloaded sometimes. Downloaded music and saved lists keep working; sign-in,
 search, the wave and new likes wait until it is back.
 
-**Will my new likes show up on the SoundCloud site?** Not soon. SoundCloud takes only a limited number of likes a day from
-all listeners of the app together, so it can take months. In the app they appear at once.
+**Will my new likes show up on the SoundCloud site?** Yes, if you sign in to SoundCloud once more on the Likes page of the
+app: they then go straight from your computer, one every few seconds. Without that, or with a proxy on, they wait in a
+queue shared by all listeners of the app, which can take months. In the app they appear at once either way.
 
 **Where is my data?** Settings, downloaded songs and copies of your lists are on your computer. Likes, playlists,
 dislikes and listening history are also kept by the app's server.
