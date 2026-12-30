@@ -10,7 +10,7 @@ use std::sync::Mutex as StdMutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use futures_util::StreamExt;
-use reqwest::{Client, Url};
+use reqwest::{Client, StatusCode, Url};
 use tauri::Emitter;
 use tokio::fs::File;
 use tokio::io::{AsyncWriteExt, BufWriter};
@@ -636,6 +636,7 @@ const RANGE_CHUNK: u64 = 4 * 1024 * 1024;
 async fn fetch_in_ranges(client: &Client, url: &str) -> Result<reqwest::Response, String> {
     use futures_util::{StreamExt, TryStreamExt};
     use reqwest::header::{CONTENT_LENGTH, CONTENT_RANGE, RANGE};
+    type Fault = Box<dyn std::error::Error + Send + Sync>;
 
     let first = client
         .get(url)
@@ -670,14 +671,18 @@ async fn fetch_in_ranges(client: &Client, url: &str) -> Result<reqwest::Response
                 .await
                 .and_then(|r| r.error_for_status());
             match part {
-                Ok(r) => Some((Ok(r.bytes_stream()), end + 1)),
-                // Stop after the error; the writer sees a short file and fails the download.
-                Err(e) => Some((Err(e), total)),
+                Ok(r) if r.status() == StatusCode::PARTIAL_CONTENT => {
+                    Some((Ok(r.bytes_stream().map_err(Fault::from)), end + 1))
+                }
+                // Stop after the error; the writer fails the download. The whole file in place of a
+                // part is an error too: it would be put behind the beginning that is already here.
+                Ok(_) => Some((Err(Fault::from("the whole file came instead of a part")), total)),
+                Err(e) => Some((Err(Fault::from(e)), total)),
             }
         }
     })
     .try_flatten();
-    let body = reqwest::Body::wrap_stream(first.bytes_stream().chain(rest));
+    let body = reqwest::Body::wrap_stream(first.bytes_stream().map_err(Fault::from).chain(rest));
     let joined = http::Response::builder()
         .status(200)
         .header(CONTENT_LENGTH, total)
@@ -2088,6 +2093,48 @@ mod tests {
 
         let html_err = b"<!DOCTYPE html><";
         assert!(!is_valid_audio(html_err, 64_000));
+    }
+
+    /// Gives a file in parts, or the whole of it whenever a later part is asked for.
+    async fn serve_file(file: Arc<Vec<u8>>, whole_again: bool) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let door = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/song", door.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut to, _)) = door.accept().await {
+                let mut asked = vec![0; 2048];
+                let n = to.read(&mut asked).await.unwrap();
+                let asked = String::from_utf8_lossy(&asked[..n]).to_lowercase();
+                let range = asked.split("bytes=").nth(1).and_then(|r| r.lines().next()).unwrap();
+                let (from, to_byte) = range.trim().split_once('-').unwrap();
+                let from: usize = from.parse().unwrap();
+                let end = to_byte.parse::<usize>().unwrap().min(file.len() - 1);
+                let (head, body) = if whole_again && from > 0 {
+                    ("200 OK\r\n".to_string(), &file[..])
+                } else {
+                    let range = format!("content-range: bytes {from}-{end}/{}\r\n", file.len());
+                    (format!("206 Partial Content\r\n{range}"), &file[from..=end])
+                };
+                let length = body.len();
+                let head = format!("HTTP/1.1 {head}content-length: {length}\r\nconnection: close\r\n\r\n");
+                // The other side may hang up as soon as it sees the wrong answer.
+                let _ = to.write_all(head.as_bytes()).await;
+                let _ = to.write_all(body).await;
+            }
+        });
+        url
+    }
+
+    #[tokio::test]
+    async fn a_whole_file_in_place_of_a_part_spoils_nothing() {
+        let file: Vec<u8> = (0..RANGE_CHUNK as usize * 2 + 5).map(|i| (i % 251) as u8).collect();
+        let file = Arc::new(file);
+        let client = Client::builder().no_proxy().build().unwrap();
+        let url = serve_file(file.clone(), false).await;
+        let joined = fetch_in_ranges(&client, &url).await.unwrap().bytes().await.unwrap();
+        assert!(joined == file[..], "the parts make up the file");
+        let url = serve_file(file, true).await;
+        assert!(fetch_in_ranges(&client, &url).await.unwrap().bytes().await.is_err());
     }
 
     #[test]
