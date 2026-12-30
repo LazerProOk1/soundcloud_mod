@@ -7,6 +7,7 @@ import {
   customPresetId,
   normalizePresetName,
 } from '../lib/eq-presets';
+import type { ProxyChoice } from '../lib/proxy';
 import { tauriStorage } from '../lib/tauri-storage';
 import type { WaveVibeId } from '../lib/wave-vibes';
 
@@ -93,6 +94,9 @@ export interface SettingsState {
   stuckSkipSecs: number;
   sidebarCollapsed: boolean;
   startupPage: StartupPage;
+  /** Belongs to this computer: it is not a part of a backup. */
+  proxy: ProxyChoice;
+  setProxy: (change: Partial<ProxyChoice>) => void;
   discordRpcEnabled: boolean;
   discordRpcMode: DiscordRpcMode;
   discordRpcShowButton: boolean;
@@ -243,6 +247,7 @@ const DEFAULTS = {
   stuckSkipSecs: 0,
   sidebarCollapsed: false,
   startupPage: 'home' as StartupPage,
+  proxy: { on: false, kind: 'socks5', host: '127.0.0.1', port: 7897 } as ProxyChoice,
   discordRpcEnabled: true,
   discordRpcMode: 'track' as DiscordRpcMode,
   discordRpcShowButton: true,
@@ -355,6 +360,7 @@ export const useSettingsStore = create<SettingsState>()(
       setLyricsFindWords: (lyricsFindWords) => set({ lyricsFindWords }),
       setVoiceLyrics: (voiceLyrics) => set({ voiceLyrics }),
       setLyricsSize: (lyricsSize) => set({ lyricsSize }),
+      setProxy: (change) => set((s) => ({ proxy: { ...s.proxy, ...change } })),
       setLyricsSoft: (lyricsSoft) => set({ lyricsSoft }),
       setLightStrength: (lightStrength) => set({ lightStrength }),
       setLivingDim: (livingDim) => set({ livingDim }),
@@ -465,6 +471,7 @@ export const useSettingsStore = create<SettingsState>()(
         stuckSkipSecs: s.stuckSkipSecs,
         sidebarCollapsed: s.sidebarCollapsed,
         startupPage: s.startupPage,
+        proxy: s.proxy,
         discordRpcEnabled: s.discordRpcEnabled,
         discordRpcMode: s.discordRpcMode,
         discordRpcShowButton: s.discordRpcShowButton,

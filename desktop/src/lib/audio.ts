@@ -17,7 +17,7 @@ import {
   streamFallbackUrls,
 } from './api';
 import { findMissingArtwork } from './artwork-fallback';
-import { proxiedAssetUrl } from './asset-url';
+import { onThisComputer, proxiedAssetUrl } from './asset-url';
 import { isTrackBlocked } from './blocked-artists';
 import {
   enforceAudioCacheLimit,
@@ -34,6 +34,7 @@ import { recordEvent } from './events';
 import { art } from './formatters';
 import { createListenMeter } from './listen-meter';
 import { rememberRecentlyPlayed, rememberTracks } from './offline-index';
+import { onProxyChange, proxyUnread } from './proxy';
 import { getUrnCluster, recordClusterFeedback } from './recsFeedback';
 import {
   isRefusal,
@@ -224,7 +225,6 @@ export function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/** Returns the current playback position in seconds, interpolated between
 /** So long the clock takes to come to the place the engine tells. */
 const CLOCK_EVENS_MS = 500;
 /** Farther than this from it (seconds of sound) is a jump, not a step of the engine. */
@@ -238,6 +238,7 @@ function setClock(at: number, lead = 0) {
   clockLead = lead;
 }
 
+/** Returns the current playback position in seconds, interpolated between
  *  Rust tick events so the value is smooth at any frame rate and correct
  *  at any playback speed. */
 export function getCurrentTime(): number {
@@ -1204,7 +1205,9 @@ function recordFullPlay() {
 
 /* ── Store subscriber ────────────────────────────────────────── */
 
-usePlayerStore.subscribe((state, prev) => {
+type PlayerState = ReturnType<typeof usePlayerStore.getState>;
+
+function followPlayer(state: PlayerState, prev: PlayerState) {
   const nextUrn = state.currentTrack?.urn ?? null;
   // The same song can stand in the queue twice in a row.
   const jumped = state.queue === prev.queue && state.queueIndex !== prev.queueIndex;
@@ -1308,6 +1311,12 @@ usePlayerStore.subscribe((state, prev) => {
     cachedPlaybackRate = rate;
     invoke('audio_set_playback_rate', { rate }).catch(console.error);
   }
+}
+
+// The saved song would be fetched past a proxy that the native side has not been told of yet.
+void Promise.resolve(proxyUnread()).then(() => {
+  usePlayerStore.subscribe(followPlayer);
+  followPlayer(usePlayerStore.getState(), usePlayerStore.getInitialState());
 });
 
 /** Combine playback rate and (manual) pitch into a single Rust-side speed value.
@@ -1340,7 +1349,7 @@ useSettingsStore.subscribe((state, prev) => {
 /* ── Native Media Controls (souvlaki: MPRIS/SMTC) ───────────── */
 
 function updateMetadata(track: Track, durationSecs?: number) {
-  const coverUrl = art(track.artwork_url, 't500x500') || undefined;
+  const coverUrl = onThisComputer(art(track.artwork_url));
   const display = getArtistDisplay(track);
   const title = getDisplayTitle(track);
   invoke('audio_set_metadata', {
@@ -1350,6 +1359,11 @@ function updateMetadata(track: Track, durationSecs?: number) {
     durationSecs: durationSecs ?? track.duration / 1000,
   }).catch(console.error);
 }
+
+onProxyChange(() => {
+  const { currentTrack } = usePlayerStore.getState();
+  if (currentTrack) updateMetadata(currentTrack);
+});
 
 function updatePlaybackState(playing: boolean) {
   invoke('audio_set_playback_state', { playing }).catch(console.error);

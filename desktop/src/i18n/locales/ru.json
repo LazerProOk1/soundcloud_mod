@@ -734,6 +734,18 @@
     "cacheLikesOnDisk": "Уже на диске: {{done}} из {{total}}",
     "offlineMode": "Офлайн-режим",
     "offlineModeDesc": "Без интернета: играет только скачанное, запросы к серверу не отправляются",
+    "proxy": "Прокси",
+    "proxyUse": "Использовать прокси",
+    "proxyDesc": "Весь трафик приложения пойдёт через прокси-сервер",
+    "proxy_checking": "Проверяю соединение…",
+    "proxy_works": "Работает: всё идёт через прокси",
+    "proxy_silent": "Через прокси нет соединения. Проверьте интернет, адрес, порт и режим",
+    "proxyHost": "Адрес прокси",
+    "proxyHostDesc": "SOCKS5, SOCKS4 или HTTPS. Изменения применяются сразу",
+    "proxyHostWrong": "Не похоже на адрес. Например: 127.0.0.1",
+    "proxyPort": "Порт",
+    "proxyPortWrong": "Число от 1 до 65535",
+    "proxyKind": "Режим",
     "feedback": "Обратная связь",
     "feedbackDesc": "Откроется страница проекта на GitHub с готовой заготовкой",
     "backupFile": "Файл с настройками",
@@ -913,6 +925,13 @@
     "toggleEq": "Переключить эквалайзер",
     "eqPrefix": "EQ",
     "themePrefix": "Тема",
+    "themes": {
+      "soundcloud": "SoundCloud",
+      "dark": "Тьма",
+      "neon": "Неон",
+      "forest": "Лес",
+      "crimson": "Кармин"
+    },
     "wallpaperPrefix": "Обои",
     "switchLanguage": "Сменить язык (RU / EN)",
     "hintNavigate": "выбор",
@@ -925,13 +944,6 @@
     "tokenPlaceholder": "Вставь токен Яндекс Музыки"
   },
   "import": {
-    "themes": {
-      "soundcloud": "SoundCloud",
-      "dark": "Тьма",
-      "neon": "Неон",
-      "forest": "Лес",
-      "crimson": "Кармин"
-    },
     "title": "Перенос музыки",
     "byLink": "По ссылке",
     "byText": "Текстом",
@@ -942,7 +954,13 @@
     "untitled": "Импорт",
     "textLabel": "Один трек в строке: Исполнитель - Название",
     "textHint": "Распознано треков: {{count}}. Сюда можно вставить список из ВКонтакте или Apple Music.",
+    "textExample": "kizaru - Bandana\nМонеточка - гори гори гори",
     "textPlaylist": "Импорт списком",
+    "sources": {
+      "yandex": "Яндекс Музыка",
+      "spotify": "Spotify",
+      "soundcloud": "SoundCloud"
+    },
     "ymToken": "Токен Яндекс Музыки",
     "tracksCount_one": "{{count}} трек",
     "tracksCount_few": "{{count}} трека",
@@ -954,13 +972,7 @@
     "refused": "SoundCloud сейчас отклоняет запросы. Импорт остановлен, попробуй позже.",
     "button": "Импорт",
     "sidebarProgress": "Импорт · {{done}} из {{total}}",
-    "textExample": "kizaru - Bandana\nМонеточка - гори гори гори",
     "sidebarDone": "Импорт · найдено {{found}} из {{total}}",
-    "sources": {
-      "yandex": "Яндекс Музыка",
-      "spotify": "Spotify",
-      "soundcloud": "SoundCloud"
-    },
     "page": {
       "gone": "Этого импорта больше нет",
       "searching": "Ищем на SoundCloud: {{done}} из {{total}} · найдено {{found}}. Можно закрыть страницу — поиск идёт в фоне.",

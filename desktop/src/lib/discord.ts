@@ -6,7 +6,7 @@ import { useSettingsStore } from '../stores/settings';
 import { getCurrentTime, subscribe as subscribeAudioTime } from './audio';
 import { trackedInvoke as invoke } from './diagnostics';
 import { type DiscordCardChoice, discordCard } from './discord-card';
-import { art } from './formatters';
+import { artOnWeb } from './formatters';
 import { getArtistDisplay, getDisplayTitle } from './track-display';
 
 let connected = false;
@@ -67,7 +67,7 @@ async function updatePresence(track: Track) {
       {
         title: getDisplayTitle(track),
         artist: getArtistDisplay(track).primary,
-        cover: art(track.artwork_url),
+        cover: artOnWeb(track.artwork_url),
         url: track.permalink_url ? track.permalink_url.replace(/\?.*$/, '') : null,
       },
       isPlaying,

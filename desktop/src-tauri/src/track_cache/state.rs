@@ -17,6 +17,7 @@ use tokio::io::{AsyncWriteExt, BufWriter};
 use tokio::sync::{Mutex, Notify, OwnedSemaphorePermit, Semaphore};
 
 use crate::app::diagnostics::log_native;
+use crate::network::outside::Outside;
 use crate::track_cache::sc_anon::{AnonClient, AnonStream, SiteEntry, SiteList, Taste};
 
 const MIN_AUDIO_SIZE: u64 = 8192;
@@ -531,8 +532,8 @@ fn collect_cached_urns(
 pub struct TrackCacheState {
     pub audio_dir: PathBuf,
     pub liked_dir: PathBuf,
-    pub client: Client,
-    pub storage_client: Client,
+    pub client: Arc<Outside>,
+    pub storage_client: Arc<Outside>,
     pub app_handle: Option<tauri::AppHandle>,
     active: Arc<Mutex<HashMap<String, ActiveDownload>>>,
     preload_limiter: Arc<Semaphore>,
@@ -552,23 +553,23 @@ pub fn init(audio_dir: PathBuf, liked_dir: PathBuf) -> TrackCacheState {
     sweep_temp_files(&audio_dir);
     sweep_temp_files(&liked_dir);
 
-    let client = Client::builder()
-        .redirect(reqwest::redirect::Policy::limited(10))
-        .tcp_nodelay(true)
-        .pool_max_idle_per_host(16)
-        .connect_timeout(Duration::from_millis(DOWNLOAD_CONNECT_TIMEOUT_MS))
-        .read_timeout(Duration::from_secs(DOWNLOAD_READ_TIMEOUT_SECS))
-        .build()
-        .expect("failed to build reqwest client");
+    let client = Arc::new(Outside::new(|| {
+        Client::builder()
+            .redirect(reqwest::redirect::Policy::limited(10))
+            .tcp_nodelay(true)
+            .pool_max_idle_per_host(16)
+            .connect_timeout(Duration::from_millis(DOWNLOAD_CONNECT_TIMEOUT_MS))
+            .read_timeout(Duration::from_secs(DOWNLOAD_READ_TIMEOUT_SECS))
+    }));
 
-    let storage_client = Client::builder()
-        .redirect(reqwest::redirect::Policy::limited(10))
-        .tcp_nodelay(true)
-        .pool_max_idle_per_host(4)
-        .connect_timeout(Duration::from_millis(STORAGE_CONNECT_TIMEOUT_MS))
-        .read_timeout(Duration::from_secs(DOWNLOAD_READ_TIMEOUT_SECS))
-        .build()
-        .expect("failed to build storage client");
+    let storage_client = Arc::new(Outside::new(|| {
+        Client::builder()
+            .redirect(reqwest::redirect::Policy::limited(10))
+            .tcp_nodelay(true)
+            .pool_max_idle_per_host(4)
+            .connect_timeout(Duration::from_millis(STORAGE_CONNECT_TIMEOUT_MS))
+            .read_timeout(Duration::from_secs(DOWNLOAD_READ_TIMEOUT_SECS))
+    }));
 
     let anon = Arc::new(AnonClient::new(client.clone()));
 
@@ -1060,7 +1061,7 @@ impl TrackCacheState {
             let Some(host) = host_of(url).filter(|h| self.storage_host_available(h)) else {
                 continue;
             };
-            let asked = self.storage_client.get(url).send();
+            let asked = self.storage_client.now().get(url).send();
             let data = match asked.await.and_then(|r| r.error_for_status()) {
                 Ok(resp) => resp.bytes().await,
                 Err(e) => Err(e),
@@ -1199,7 +1200,7 @@ impl TrackCacheState {
             .parent()
             .map(|p| p.join("bin"))
             .unwrap_or_else(|| self.audio_dir.join("bin"));
-        let bin = super::youtube::ensure_ytdlp(&bin_dir, &self.client).await?;
+        let bin = super::youtube::ensure_ytdlp(&bin_dir, &self.client.now()).await?;
         super::youtube::radio(&bin, query, duration_ms.map(|ms| ms as f64 / 1000.0), limit).await
     }
 
@@ -1239,7 +1240,7 @@ impl TrackCacheState {
         let mut found = None;
         for name in order {
             let res = match name {
-                "zaycev" => super::zaycev::find_audio_url(&self.client, artist, title, secs)
+                "zaycev" => super::zaycev::find_audio_url(&self.client.now(), artist, title, secs)
                     .await
                     .map(|u| (u, DownloadSource::Zaycev, "zaycev")),
                 "youtube" => {
@@ -1248,7 +1249,7 @@ impl TrackCacheState {
                         .parent()
                         .map(|p| p.join("bin"))
                         .unwrap_or_else(|| self.audio_dir.join("bin"));
-                    match super::youtube::ensure_ytdlp(&bin_dir, &self.client).await {
+                    match super::youtube::ensure_ytdlp(&bin_dir, &self.client.now()).await {
                         Ok(bin) => {
                             let query = format!("{artist} {title}");
                             super::youtube::find_audio_url(&bin, query.trim(), secs)
@@ -1276,9 +1277,10 @@ impl TrackCacheState {
             }
         })?;
         let resp = if matches!(source, DownloadSource::Youtube) {
-            fetch_in_ranges(&self.client, &url).await
+            fetch_in_ranges(&self.client.now(), &url).await
         } else {
             self.client
+                .now()
                 .get(&url)
                 .send()
                 .await
@@ -1415,7 +1417,7 @@ impl TrackCacheState {
 
             let headers_res = tokio::time::timeout(
                 Duration::from_millis(wait_ms),
-                self.storage_client.get(*storage_url).send(),
+                self.storage_client.now().get(*storage_url).send(),
             )
             .await;
 
@@ -1545,7 +1547,7 @@ impl TrackCacheState {
 
             let headers_res = tokio::time::timeout(
                 Duration::from_millis(STORAGE_HEADERS_TIMEOUT_MS),
-                self.client.get(&redirect_url).send(),
+                self.client.now().get(&redirect_url).send(),
             )
             .await;
 
@@ -1657,7 +1659,7 @@ impl TrackCacheState {
             }
 
             match download_api(
-                &self.client,
+                &self.client.now(),
                 target_dir,
                 urn,
                 url,

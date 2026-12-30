@@ -19,6 +19,7 @@ Run `pnpm build` in `desktop/`, then from the repository root `python <script> d
 | `scripts/check-playlist-append.py` | Adding a track never sends an incomplete playlist. |
 | `desktop/tests/panels/check-broken-panel.py` | A panel that breaks leaves the page and the player alone. |
 | `desktop/tests/lists/check-list-actions.py` | Search in a list, a song that is there twice, its name in the queue, moving it with the arrow keys, the ring of covers of the likes. |
+| `desktop/tests/proxy/check-proxy.py` | With the listener's proxy on nothing leaves the window past it; its fields; the sign-in page. |
 
 On macOS run them one at a time: Python's test server queues only five connections, so a parallel page load can hang
 on the loading screen.

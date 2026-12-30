@@ -231,7 +231,10 @@ impl AnonClient {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
+    use crate::network::outside::Outside;
     use serde_json::json;
 
     fn like(id: u64, extra: Value) -> Value {
@@ -320,7 +323,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs SoundCloud"]
     async fn site_lists_live() {
-        let client = AnonClient::new(reqwest::Client::new());
+        let client = AnonClient::new(Arc::new(Outside::new(reqwest::Client::builder)));
         for (user, list, least) in [
             (126_878_975, SiteList::Likes, 1000),
             (1_375_869_859, SiteList::Playlists, 20),

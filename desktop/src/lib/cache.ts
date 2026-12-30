@@ -1,11 +1,11 @@
 import { appCacheDir, join } from '@tauri-apps/api/path';
 import { mkdir, readDir, remove, writeFile } from '@tauri-apps/plugin-fs';
-import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import { useCachedUrnsStore } from '../stores/cached-urns';
 import { usePlayerStore } from '../stores/player';
 import { useSettingsStore } from '../stores/settings';
 import { getStaticBase } from './constants';
 import { trackedInvoke as invoke } from './diagnostics';
+import { fetch } from './net';
 import { resolveWallpaperUrl } from './wallpapers';
 
 const WALLPAPERS_DIR = 'wallpapers';
@@ -199,7 +199,7 @@ function extensionFromType(mime: string): string {
 
 /** Скачивает картинку по URL и сохраняет в wallpapers/. Возвращает имя файла. */
 export async function downloadWallpaper(url: string): Promise<string> {
-  const res = await tauriFetch(url);
+  const res = await fetch(url);
   if (!res.ok) throw new Error(`Download failed: ${res.status}`);
   const ct = res.headers.get('content-type') ?? 'image/jpeg';
   const ext = extensionFromType(ct);

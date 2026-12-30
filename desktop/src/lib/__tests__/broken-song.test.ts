@@ -77,6 +77,7 @@ before(async () => {
       },
     ],
   });
+  (await server.ssrLoadModule('/src/lib/proxy.ts')).proxyKnown();
   ({ usePlayerStore: player } = await server.ssrLoadModule('/src/stores/player.ts'));
   ({ useAppStatusStore } = await server.ssrLoadModule('/src/stores/app-status.ts'));
   ({ seek, getCurrentTime } = await server.ssrLoadModule('/src/lib/audio.ts'));
@@ -152,7 +153,6 @@ test('the time stands while a song loads, so the lyrics do not run over silence'
   delete answers.audio_load_stream;
 });
 
-test('without the internet a broken file is kept and the next song plays', () => {
 test('the clock runs evenly although the engine tells its place in steps', (t) => {
   const from = performance.now();
   let passed = 0;
@@ -183,6 +183,7 @@ test('the clock runs evenly although the engine tells its place in steps', (t) =
   assert.equal(getCurrentTime(), 50);
 });
 
+test('without the internet a broken file is kept and the next song plays', () => {
   useAppStatusStore.setState({ navigatorOnline: false });
   ended(true);
   assert.equal(playing(), first + 1);
