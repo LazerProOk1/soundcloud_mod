@@ -14,7 +14,7 @@ const state = {
   fetch: async (_url: string, _init: RequestInit): Promise<Response> => {
     throw Error('Unexpected request');
   },
-  invoke: async (_command: string): Promise<unknown> => {
+  invoke: async (_command: string, _args?: Record<string, unknown>): Promise<unknown> => {
     throw Error('Unexpected command');
   },
 };
@@ -368,6 +368,60 @@ test('a deleted playlist does not return from the site, which is not asked at ev
   assert.deepEqual(await read(), ['b']);
   assert.equal(asked, 1);
   assert.deepEqual(await copy.read(), { items: [{ urn: 'b' }], onlySite: ['b'] });
+});
+
+test('likes go to SoundCloud from here one by one and stop at a check', async () => {
+  Object.assign(globalThis, { localStorage: { getItem: () => null, setItem: () => {} } });
+  const { setSessionId } = await load('api-client');
+  const { likesReached, noteTakenBack, readSiteList } = await load('site-lists');
+  const { resumeLikes, sendLikes } = await load('like-sender');
+  const { useLikeSenderStore: store } = await server.ssrLoadModule('/src/stores/like-sender.ts');
+  const urn = (id: number) => `soundcloud:tracks:${id}`;
+  const song = (id: number) => ({ urn: urn(id), permalink_url: `https://soundcloud.com/a/${id}` });
+  const likes = [5, 4, 3, 2, 1].map(song);
+  state.owner = 'soundcloud:users:7';
+  setSessionId('soundcloud:users:7');
+  state.invoke = async () => [1, 9].map((id) => ({ at: null, item: song(id) }));
+  await readSiteList('likes', state.owner);
+  noteTakenBack('likes', urn(9), true, 'https://soundcloud.com/a/9');
+
+  let answers: string[] = [];
+  let calls: string[] = [];
+  state.invoke = async (command, args) => {
+    if (command !== 'soundcloud_like') {
+      calls.push(command);
+      return;
+    }
+    assert.equal(args?.account, 7);
+    assert.equal(args?.address, `https://soundcloud.com/a/${args?.song}`);
+    calls.push(`${args?.liked ? '+' : '-'}${args?.song}`);
+    return answers.shift();
+  };
+  await sendLikes(likes, 0);
+  assert.deepEqual(calls, [], 'nobody has signed in to SoundCloud');
+
+  store.setState({ owner: state.owner });
+  const { setProxyInUse } = await load('proxy');
+  setProxyInUse('socks5h://127.0.0.1:1080');
+  await sendLikes(likes, 0);
+  setProxyInUse(null);
+  assert.deepEqual(calls, [], 'the window of SoundCloud would go past the proxy');
+
+  answers = ['done', 'done', 'refused', 'check'];
+  await sendLikes(likes, 0);
+  // The window with the check stays open.
+  assert.deepEqual(calls, ['-9', '+2', '+3', '+4']);
+  assert.equal(store.getState().state, 'check');
+  assert.deepEqual(await likesReached(), [urn(1), urn(2)]);
+
+  calls = [];
+  await resumeLikes();
+  answers = ['already', 'done', 'gone', 'done'];
+  await sendLikes([song(6), ...likes], 0);
+  assert.deepEqual(calls, ['soundcloud_show', '+3', '+4', '+5', '+6', 'soundcloud_rest']);
+  assert.equal(store.getState().state, 'rest');
+  // A song that is gone is not tried again, once the page has proved to be the usual one.
+  assert.deepEqual((await likesReached()).sort(), [1, 2, 3, 4, 5, 6].map(urn));
 });
 
 test('a sign-in is asked for only on the host it began on', async () => {

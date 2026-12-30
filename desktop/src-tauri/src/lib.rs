@@ -237,7 +237,9 @@ pub fn run() {
         .on_window_event(|window, event| {
             let main = window.label() == "main";
             match event {
-                tauri::WindowEvent::CloseRequested { api, .. } => {
+                tauri::WindowEvent::CloseRequested { api, .. }
+                    if !app::soundcloud::owns(window.label()) =>
+                {
                     api.prevent_close();
                     let _ = window.hide();
                 }
@@ -266,6 +268,11 @@ pub fn run() {
             app::tray::tray_state,
             app::tray::tray_menu_size,
             app::tray::tray_menu_action,
+            app::soundcloud::soundcloud_sign_in,
+            app::soundcloud::soundcloud_like,
+            app::soundcloud::soundcloud_show,
+            app::soundcloud::soundcloud_rest,
+            app::soundcloud::soundcloud_forget,
             app::startup::autostart_get,
             app::startup::autostart_set,
             discord::discord_connect,
