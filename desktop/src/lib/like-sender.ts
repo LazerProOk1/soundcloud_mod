@@ -32,7 +32,7 @@ const sender = () => {
 let likes: Track[] = [];
 let running = false;
 let sentHere = 0;
-/** What SoundCloud would not take today. */
+/** What SoundCloud would not take today, or did not answer about. */
 const refused = new Set<string>();
 
 async function toSend() {
@@ -77,7 +77,8 @@ export async function sendLikes(shown: Track[], pauseMs = PAUSE_MS) {
         gone = [];
         sent++;
         sentHere++;
-      } else if (outcome === 'gone' || outcome === 'refused') {
+      } else if (['gone', 'refused', 'noButton', 'noAnswer'].includes(outcome)) {
+        // The next song shows whether it is only about this one.
         refused.add(urn);
         if (outcome === 'gone') gone.push(urn);
       }

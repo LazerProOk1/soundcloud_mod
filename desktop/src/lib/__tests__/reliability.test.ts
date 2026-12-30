@@ -416,12 +416,13 @@ test('likes go to SoundCloud from here one by one and stop at a check', async ()
 
   calls = [];
   await resumeLikes();
-  answers = ['already', 'done', 'gone', 'done'];
-  await sendLikes([song(6), ...likes], 0);
-  assert.deepEqual(calls, ['soundcloud_show', '+3', '+4', '+5', '+6', 'soundcloud_rest']);
+  answers = ['already', 'done', 'gone', 'noAnswer', 'done'];
+  await sendLikes([song(7), song(6), ...likes], 0);
+  // The song that did not answer does not hold up the one behind it.
+  assert.deepEqual(calls, ['soundcloud_show', '+3', '+4', '+5', '+6', '+7', 'soundcloud_rest']);
   assert.equal(store.getState().state, 'rest');
   // A song that is gone is not tried again, once the page has proved to be the usual one.
-  assert.deepEqual((await likesReached()).sort(), [1, 2, 3, 4, 5, 6].map(urn));
+  assert.deepEqual((await likesReached()).sort(), [1, 2, 3, 4, 5, 7].map(urn));
 });
 
 test('a sign-in is asked for only on the host it began on', async () => {
