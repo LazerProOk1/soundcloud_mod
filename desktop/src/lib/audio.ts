@@ -717,7 +717,9 @@ async function loadTrack(track: Track, leaveMs = 0) {
         }
         showStream(cached);
         // Saved while only a low copy was taken: the richer one is ready by the next play.
-        invoke('track_preload', { entries: [preloadEntry(track)] }).catch(() => {});
+        if (canDownload()) {
+          invoke('track_preload', { entries: [preloadEntry(track)] }).catch(() => {});
+        }
         await loadAnalysis(urn, cached.path, gen);
         if (gen !== loadGen) return;
         afterLoad(track, gen, rises, goOnFrom);
