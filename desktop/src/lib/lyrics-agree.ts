@@ -215,3 +215,70 @@ export function fitsLength(seconds: number | undefined, known: Made, other: Made
   );
   return near.length < pairs.length * NEARLY_ALL;
 }
+
+/** Nobody types the same time twice: lines this close were taken over from another text. */
+const TAKEN_SECS = 0.03;
+/** Farther than this it is another place of the song. */
+const SLIP_SECS = 8;
+/** A slip is seen from here on; so far apart may be those who tell of it. */
+const SEEN_SECS = 0.8;
+/**
+ * So many people have to agree. Tried on the texts of 56 songs: a text that had no say in it stood by
+ * the new time in nine cases of ten, with two of them only in three of four.
+ */
+const WITNESSES = 4;
+/** More lines than this are not slips, but another arrangement. */
+const MOST_SLIPS = 0.15;
+
+const middle = (sorted: number[]) => sorted[sorted.length >> 1];
+
+/** Whether one of two texts was made of the other: nearly all lines are as far apart as the rest. */
+function isTaken(a: (number | null)[], b: (number | null)[]): boolean {
+  const apart = a.flatMap((time, i) => {
+    const other = b[i];
+    return time === null || other === null ? [] : [other - time];
+  });
+  const usual = middle(apart.sort((x, y) => x - y));
+  const close = apart.filter((one) => Math.abs(one - usual) < TAKEN_SECS);
+  return close.length > apart.length * 0.7;
+}
+
+/**
+ * Slips of the hand that timed a text: single lines stand early or late while the rest is in its
+ * place. Gives the numbers of such lines and the time that everybody else who timed this very
+ * recording has for them.
+ */
+export function findSlips(lines: Line[], versions: Version[], seconds: number): [number, number][] {
+  const words = ({ text }: Line) => (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(' ');
+  const own = lines.map(words);
+  const asked: (number | null)[][] = [lines.map((line) => line.time)];
+  for (const version of versions) {
+    if (!version.lengths.some((length) => Math.abs(length - seconds) < SAME_SECS)) continue;
+    const by = relate(lines, version.lines);
+    if (!by) continue;
+    const theirs = version.lines.map(words);
+    const said = own.map((text, i) => {
+      // A refrain tells something only when both texts have it equally often.
+      const nth = own.slice(0, i).filter((other) => other === text).length;
+      const same = theirs.flatMap((other, at) => (other === text ? [at] : []));
+      if (!text || same.length !== own.filter((other) => other === text).length) return null;
+      const time = (version.lines[same[nth]].time - by.shift) / by.pace;
+      return Math.abs(time - lines[i].time) < SLIP_SECS ? time : null;
+    });
+    if (!asked.some((one) => isTaken(one, said))) asked.push(said);
+  }
+  const [, ...others] = asked;
+  const found = lines.flatMap(({ time }, i): [number, number][] => {
+    const said = others.flatMap((one) => one[i] ?? []).sort((a, b) => a - b);
+    if (said.length < WITNESSES || said[said.length - 1] - said[0] > SEEN_SECS) return [];
+    return Math.abs(middle(said) - time) > SEEN_SECS ? [[i, middle(said)]] : [];
+  });
+  const times = putRight(lines, found).map((line) => line.time);
+  const isInOrder = times.every((time, i) => !i || time >= times[i - 1]);
+  return found.length <= lines.length * MOST_SLIPS && isInOrder ? found : [];
+}
+
+export function putRight<T extends Line>(lines: T[], slips: [number, number][] = []): T[] {
+  const times = new Map(slips);
+  return lines.map((line, i) => ({ ...line, time: times.get(i) ?? line.time }));
+}

@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  findSlips,
   fitsLength,
   isLost,
   isOtherVersion,
   placeThrough,
+  putRight,
   relate,
   toldPlaces,
   usualLength,
@@ -90,4 +92,27 @@ test('a text made for this length goes before one with another verse, but not be
   assert.equal(fitsLength(200, { ...known, duration: 186 }, { synced: cut, duration: 186 }), false);
   // The length of a sped up song says nothing.
   assert.equal(fitsLength(undefined, known, { synced: cut, duration: 186 }), false);
+});
+
+test('a line timed wrong goes where all others have it', () => {
+  // Everybody presses the key a little differently at every line.
+  const hand = (n: number) =>
+    lines().map((line, i) => ({ ...line, time: line.time + n / 5 + ((i * (n + 3)) % 7) * 0.07 }));
+  const others = [0, 1, 2, 3].map((n) => ({ lines: hand(n), lengths: [200] }));
+  const wrong = lines().map((line, i) => (i === 5 ? { ...line, time: line.time + 2 } : line));
+  const [[at, time], ...more] = findSlips(wrong, others, 200);
+  assert.equal(at, 5);
+  near(time, lines()[5].time, 0.4);
+  assert.deepEqual(more, []);
+  assert.equal(putRight(wrong, [[at, time]])[5].time, time);
+  assert.deepEqual(findSlips(lines(), others, 200), []);
+  // Three are not enough, copies of one text are one, and another recording says nothing.
+  assert.deepEqual(findSlips(wrong, others.slice(1), 200), []);
+  const copies = [0, 0.5, 1, 1.5].map((n) => ({
+    lines: hand(0).map((line) => ({ ...line, time: line.time + n })),
+    lengths: [200],
+  }));
+  assert.deepEqual(findSlips(wrong, copies, 200), []);
+  const longer = others.map((other) => ({ ...other, lengths: [205] }));
+  assert.deepEqual(findSlips(wrong, longer, 200), []);
 });
