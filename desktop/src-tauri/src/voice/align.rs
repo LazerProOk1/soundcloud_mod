@@ -13,14 +13,13 @@ const BLANK: u8 = SIGNS as u8 - 1;
 const NOISE: f32 = 1.5;
 /// Letters this far behind the others, if hardly heard at all, are taken from what sounds next.
 const APART: usize = (0.5 / ROW_SECS) as usize;
-const FAINT: f32 = 0.3;
-/// A letter the voice swallows is taken from any sound in the silence before the word or the line,
-/// so what stands this many seconds before the rest and is hardly likelier than silence is not it.
-/// A word that is only sung softly is surer and stays: the line would light up late without it.
+pub const FAINT: f32 = 0.3;
+/// Seconds between a sound that was taken for the beginning of a line and the rest of the line.
 const BEFORE: f64 = 0.25;
-const UNHEARD: f32 = 0.1;
 /// Seconds left for each letter of a word that was not heard.
 const LETTER: f64 = 0.08;
+/// Every row that a line takes outside of the time the text gives it costs this much.
+const ASTRAY: f32 = 0.3;
 /// A line nobody sings may be left out, for this price.
 pub const SKIP: f32 = 10.0;
 const NEVER: f32 = -1e9;
@@ -35,7 +34,15 @@ pub struct Word {
     pub end: f64,
     /// How likely its letters are there, from 0 to 1.
     pub sure: f32,
-    letters: usize,
+    /// The first and the last row of every letter, and how likely it is.
+    letters: Vec<(usize, usize, f32)>,
+}
+
+/// Rows a line may be sung in.
+pub struct Room {
+    pub all: Range<usize>,
+    /// Those that the text gives it.
+    pub own: Range<usize>,
 }
 
 /// A text as the model spells it.
@@ -128,13 +135,8 @@ impl Spelled {
         self.align_near(heard, skip, &[])
     }
 
-    /// The same for lines whose places are known: `near` has the rows each one may be sung in.
-    pub fn align_near(
-        &self,
-        heard: &Heard,
-        skip: f32,
-        near: &[Range<usize>],
-    ) -> Vec<Vec<Word>> {
+    /// The same for lines whose places are known: `near` has the room of each one.
+    pub fn align_near(&self, heard: &Heard, skip: f32, near: &[Room]) -> Vec<Vec<Word>> {
         let rows = self.words.last().map_or(0, |word| word.line + 1);
         let mut lines = vec![Vec::new(); rows];
         if heard.len() == 0 || rows == 0 {
@@ -147,9 +149,14 @@ impl Spelled {
         let gates: Vec<usize> = self.begins.iter().map(|&b| 2 * b).chain([count - 1]).collect();
         let skips: Vec<bool> = (0..count).map(|s| self.may_skip(s)).collect();
         let mut rooms = vec![0..usize::MAX; count];
-        for word in &self.words {
+        let mut own = rooms.clone();
+        for (i, word) in self.words.iter().enumerate() {
             if let Some(room) = near.get(word.line) {
-                rooms[2 * word.signs.start + 1..2 * word.signs.end].fill(room.clone());
+                let (first, end) = (2 * word.signs.start + 1, 2 * word.signs.end);
+                rooms[first..end].fill(room.all.clone());
+                // With the pause before it: a short word far from its line would cost almost nothing.
+                let before = self.words[..i].last().filter(|before| before.line == word.line);
+                own[before.map_or(first, |word| 2 * word.signs.end)..end].fill(room.own.clone());
             }
         }
         // The step that led to every state in every row, and for jumps the gate they began at.
@@ -188,8 +195,10 @@ impl Spelled {
                 std::mem::swap(&mut best, &mut next);
             }
             let noise = row.iter().copied().fold(NEVER, f32::max) - NOISE;
-            for ((value, &state), room) in best.iter_mut().zip(&states).zip(&rooms) {
+            let places = states.iter().zip(rooms.iter().zip(&own));
+            for (value, (&state, (room, own))) in best.iter_mut().zip(places) {
                 *value += if room.contains(&t) { row[state as usize] } else { NEVER };
+                *value -= if own.contains(&t) { 0.0 } else { ASTRAY };
             }
             for &gate in &gates {
                 best[gate] += noise.max(row[BLANK as usize]) - row[BLANK as usize];
@@ -215,27 +224,20 @@ impl Spelled {
             state -= step as usize;
         }
         for word in &self.words {
-            let sung: Vec<_> = spans[word.signs.clone()].iter().flatten().collect();
-            let below = |sure: f32, some: &[&(usize, usize, f32)]| {
-                some.iter().map(|s| s.2).sum::<f32>() < sure * some.len() as f32
+            let mut sung: Vec<_> = spans[word.signs.clone()].iter().flatten().collect();
+            let faint = |rest: &[&(usize, usize, f32)]| {
+                rest.iter().map(|s| s.2).sum::<f32>() < FAINT * rest.len() as f32
             };
-            let gap = |i: usize| sung[i].0 - sung[i - 1].1;
-            let end = (1..sung.len()).find(|&i| gap(i) > APART && below(FAINT, &sung[i..]));
-            let end = end.unwrap_or(sung.len());
-            let early = (BEFORE / ROW_SECS) as usize;
-            let start = (1..end).rfind(|&i| gap(i) > early && below(UNHEARD, &sung[..i]));
-            let sung = &sung[start.unwrap_or(0)..end];
+            let stray = (1..sung.len()).find(|&i| sung[i].0 > sung[i - 1].1 + APART && faint(&sung[i..]));
+            sung.truncate(stray.unwrap_or(sung.len()));
             let (Some(from), Some(to)) = (sung.first(), sung.last()) else { continue };
             lines[word.line].push(Word {
                 text: word.text.clone(),
                 start: from.0 as f64 * ROW_SECS,
                 end: (to.1 + 1) as f64 * ROW_SECS,
                 sure: sung.iter().map(|s| s.2).sum::<f32>() / word.signs.len() as f32,
-                letters: word.signs.len(),
+                letters: sung.iter().map(|&&letter| letter).collect(),
             });
-        }
-        for words in &mut lines {
-            gather(words);
         }
         lines
     }
@@ -273,17 +275,31 @@ impl Spelled {
     }
 }
 
-/// Puts the words a line begins with, if they were not heard, right before the first one that was.
-fn gather(words: &mut [Word]) {
-    let unheard = words.iter().take_while(|word| word.sure < UNHEARD).count();
+/// The words of a line without what was taken for its beginning in the silence before it, where the
+/// search finds letters that the voice swallowed. Those less likely than `sure` that stand apart
+/// before the others are dropped, and such words go right before the first one that was heard.
+pub fn gather(found: &[Word], sure: f32) -> Vec<Word> {
+    let mut words = found.to_vec();
+    for word in &mut words {
+        let letters = &word.letters;
+        let rows = |i: usize| letters[i].0 - letters[i - 1].1;
+        let faint = |i: usize| letters[..i].iter().map(|l| l.2).sum::<f32>() < sure * i as f32;
+        let own = (1..letters.len()).rfind(|&i| rows(i) as f64 * ROW_SECS > BEFORE && faint(i));
+        if let Some(own) = own {
+            word.start += (letters[own].0 - letters[0].0) as f64 * ROW_SECS;
+            word.letters.drain(..own);
+        }
+    }
+    let unheard = words.iter().take_while(|word| word.sure < sure).count();
     let apart = |&i: &usize| words[i].start > words[i - 1].end + BEFORE;
     let first = (1..words.len().min(unheard + 1)).rfind(apart).unwrap_or(0);
     for i in (0..first).rev() {
         let next = words[i + 1].start;
         let word = &mut words[i];
-        word.start = word.start.max(next - LETTER * word.letters as f64);
+        word.start = word.start.max(next - LETTER * found[i].letters.len() as f64);
         word.end = next;
     }
+    words
 }
 
 pub fn likeliest(row: &[f32]) -> (usize, f32) {
@@ -404,24 +420,34 @@ pub mod tests {
         assert!((found[0][0].end - 5.0 * ROW_SECS).abs() < 1e-9, "{}", found[0][0].end);
     }
 
-    /// Where the words start when their first letter is this likely, a second before the others.
-    fn starts_after(letter: char, likely: f32, others: &str, text: &str) -> Vec<Vec<usize>> {
-        let mut heard = sung("...");
-        heard.add(&hint(letter, likely));
-        heard.add(&sung(&(".".repeat(24) + others + "..")));
-        starts(&spell([text]).align(&heard, SKIP))
-    }
-
     #[test]
     fn a_line_does_not_begin_with_a_sound_in_the_silence_before_it() {
-        // The first word was not heard, or only the first letter of it.
-        assert_eq!(starts_after('я', -4.0, "иду домой", "я иду домой"), [[26, 28, 32]]);
-        assert_eq!(starts_after('н', -4.0, "очь на дворе", "ночь на дворе"), [[28, 32, 35]]);
+        // The first letter sounds a little a second before the others.
+        let begins = |letter: char, likely: f32, others: &str, text: &str| {
+            let mut heard = sung("...");
+            heard.add(&hint(letter, likely));
+            heard.add(&sung(&(".".repeat(24) + others + "..")));
+            let found = spell([text]).align(&heard, SKIP);
+            starts(&[found[0].clone(), gather(&found[0], 0.1)])
+        };
+        let first_word = begins('я', -4.0, "иду домой", "я иду домой");
+        assert_eq!(first_word, [[3, 28, 32], [26, 28, 32]]);
+        let first_letter = begins('н', -4.0, "очь на дворе", "ночь на дворе");
+        assert_eq!(first_letter, [[3, 32, 35], [28, 32, 35]]);
+        let softly = begins('я', -1.5, "иду домой", "я иду домой");
+        assert_eq!(softly, [[3, 28, 32], [3, 28, 32]]);
     }
 
     #[test]
-    fn a_line_begins_with_a_word_that_is_sung_softly() {
-        assert_eq!(starts_after('я', -1.5, "иду домой", "я иду домой"), [[3, 28, 32]]);
+    fn a_word_that_is_not_heard_stays_in_the_time_of_its_line() {
+        let mut heard = sung("...");
+        heard.add(&hint('я', -6.0));
+        heard.add(&sung(&(".".repeat(24) + "иду домой..")));
+        let text = spell(["я иду домой"]);
+        assert_eq!(starts(&text.align(&heard, SKIP)), [[3, 28, 32]]);
+        let near = [Room { all: 0..40, own: 25..40 }];
+        let begins = starts(&text.align_near(&heard, SKIP, &near))[0][0];
+        assert!((25..28).contains(&begins), "{begins}");
     }
 
     #[test]
