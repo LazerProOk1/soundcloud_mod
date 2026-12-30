@@ -401,6 +401,12 @@ test('likes go to SoundCloud from here one by one and stop at a check', async ()
   assert.deepEqual(calls, [], 'nobody has signed in to SoundCloud');
 
   store.setState({ owner: state.owner });
+  const { setProxyInUse } = await load('proxy');
+  setProxyInUse('socks5h://127.0.0.1:1080');
+  await sendLikes(likes, 0);
+  setProxyInUse(null);
+  assert.deepEqual(calls, [], 'the window of SoundCloud would go past the proxy');
+
   answers = ['done', 'done', 'refused', 'check'];
   await sendLikes(likes, 0);
   // The window with the check stays open.

@@ -1280,6 +1280,7 @@
     "page": "The like button was not found: SoundCloud seems to have changed its page. Likes go through the server for now.",
     "offline": "SoundCloud does not answer. The app will try again in 10 minutes.",
     "signedOut": "SoundCloud has ended the sign-in. Sign in again, and the sending will go on.",
+    "proxy": "While the proxy is on, likes go through the server: the window of SoundCloud would go past the proxy, so it does not open.",
     "otherAccount": "Another account is open in that window. Sign in to the one you use in the app.",
     "button": {
       "signIn": "Sign in to SoundCloud",

@@ -91,7 +91,7 @@ export function LikedPage() {
   const queued = likesOnTheWay(useSyncQueue());
   const { state: sender } = useLikeSenderState();
   // The server counts a like that has gone from here until its own turn comes.
-  const onTheWay = sender === 'off' ? queued : 0;
+  const onTheWay = sender === 'off' || sender === 'proxy' ? queued : 0;
   const notes = [
     likes.site.isError && likes.complete && t('library.likesLate'),
     onTheWay > 0 && t('library.likesOnTheWay', { count: onTheWay }),
@@ -139,7 +139,7 @@ export function LikedPage() {
       description={notes.join('\n') || undefined}
       banner={
         <>
-          {(onTheWay > 0 || (sender !== 'off' && sender !== 'rest')) && (
+          {(onTheWay > 0 || !['off', 'proxy', 'rest'].includes(sender)) && (
             <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
               <p role="status" className="max-w-xl text-[13px] leading-relaxed text-white/70">
                 <LikeSenderText />

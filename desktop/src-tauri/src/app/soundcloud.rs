@@ -14,6 +14,7 @@ const TITLE: &str = "SoundCloud";
 const PAGE: &str = include_str!("soundcloud_page.js");
 const SIGN_IN: &str = "https://soundcloud.com/signin";
 const HOME: &str = "https://soundcloud.com/discover";
+const BLANK: &str = "about:blank";
 /// Its own store of cookies, apart from the pages of the app. macOS 13 has only one store.
 #[cfg(any(target_os = "macos", windows))]
 const PROFILE: [u8; 16] = *b"scmod-soundcloud";
@@ -123,6 +124,15 @@ fn song_url(address: &str) -> Option<Url> {
     Some(url)
 }
 
+/// The web engines know only some kinds of proxies, and macOS 13 none at all. What would go past the
+/// proxy of the listener does not go.
+fn no_proxy() -> Result<(), String> {
+    match crate::network::outside::proxy_url() {
+        Some(_) => Err("a proxy is on".into()),
+        None => Ok(()),
+    }
+}
+
 fn open(app: &AppHandle, address: &str, visible: bool) -> Result<WebviewWindow, String> {
     let url: Url = address.parse().map_err(|_| "not an address")?;
     let opener = app.clone();
@@ -136,12 +146,12 @@ fn open(app: &AppHandle, address: &str, visible: bool) -> Result<WebviewWindow, 
         .background_throttling(BackgroundThrottlingPolicy::Disabled)
         .on_new_window(move |url, features| {
             static COUNT: AtomicU32 = AtomicU32::new(0);
-            let blank = url.as_str() == "about:blank" || url.as_str().is_empty();
+            let blank = url.as_str() == BLANK || url.as_str().is_empty();
             if !blank && !url.host_str().is_some_and(|h| SIGN_IN_HOSTS.contains(&h)) {
                 return NewWindowResponse::Deny;
             }
             let label = format!("{LABEL}-{}", COUNT.fetch_add(1, Ordering::Relaxed));
-            let blank = WebviewUrl::External("about:blank".parse().unwrap());
+            let blank = WebviewUrl::External(BLANK.parse().unwrap());
             match WebviewWindowBuilder::new(&opener, label, blank)
                 .window_features(features)
                 .title(TITLE)
@@ -193,6 +203,7 @@ async fn look(window: &WebviewWindow, press: bool) -> Option<Page> {
 /// Shows the window until the listener has signed in to the account of the app or closed it.
 #[tauri::command]
 pub async fn soundcloud_sign_in(app: AppHandle, account: u64) -> Result<Outcome, String> {
+    no_proxy()?;
     close(&app);
     let window = open(&app, SIGN_IN, true)?;
     // Signed out and then not any more: the page signs in without loading anew.
@@ -236,6 +247,7 @@ pub async fn soundcloud_like(
     liked: bool,
 ) -> Result<Outcome, String> {
     let url = song_url(&address).ok_or("not a song")?;
+    no_proxy()?;
     let window = match app.get_webview_window(LABEL) {
         Some(window) => {
             let _ = window.eval("window.scModLeft = true");
@@ -293,6 +305,7 @@ async fn held(window: &WebviewWindow, liked: bool) -> Outcome {
 /// Shows the page that asks for a check and waits until the listener closes it.
 #[tauri::command]
 pub async fn soundcloud_show(app: AppHandle) -> Result<(), String> {
+    no_proxy()?;
     match app.get_webview_window(LABEL) {
         Some(window) => {
             window.show().map_err(|e| e.to_string())?;
@@ -319,7 +332,7 @@ pub async fn soundcloud_rest(app: AppHandle) {
 pub async fn soundcloud_forget(app: AppHandle) -> Result<(), String> {
     let window = match app.get_webview_window(LABEL) {
         Some(window) => window,
-        None => open(&app, HOME, false)?,
+        None => open(&app, BLANK, false)?,
     };
     forget(&window);
     close(&app);

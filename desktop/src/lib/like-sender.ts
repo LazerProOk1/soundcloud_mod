@@ -4,10 +4,12 @@ import { useAppStatusStore } from '../stores/app-status';
 import { useAuthStore } from '../stores/auth';
 import { useLikeSenderStore } from '../stores/like-sender';
 import type { Track } from '../stores/player';
+import { useSettingsStore } from '../stores/settings';
 import { trackedInvoke as invoke } from './diagnostics';
 import { useLikedTracks } from './hooks';
 import { type LikeOutcome, likesToSend, stopAfter } from './like-queue';
 import { getSessionRevision } from './live-session';
+import { proxyInUse, proxyUnread } from './proxy';
 import { likesReached, likesTakenBack, noteReached } from './site-lists';
 
 const PAUSE_MS = 4_000;
@@ -24,7 +26,7 @@ const { getState, setState } = useLikeSenderStore;
 /** The account whose likes go from this computer, if it is the one in the app. */
 const sender = () => {
   const { ownerUrn } = useAuthStore.getState();
-  return ownerUrn && getState().owner === ownerUrn ? ownerUrn : null;
+  return ownerUrn && getState().owner === ownerUrn && !proxyInUse() ? ownerUrn : null;
 };
 
 let likes: Track[] = [];
@@ -48,9 +50,11 @@ export async function sendLikes(shown: Track[], pauseMs = PAUSE_MS) {
   running = true;
   const revision = getSessionRevision();
   const outcomes: LikeOutcome[] = [];
+  await proxyUnread();
   // A page of SoundCloud that has changed may look like a song that is gone.
   let gone: string[] = [];
   let sent = 0;
+  let opened = false;
   try {
     while (sentHere < MOST) {
       const owner = sender();
@@ -59,6 +63,7 @@ export async function sendLikes(shown: Track[], pauseMs = PAUSE_MS) {
       if (revision !== getSessionRevision()) break;
       setState({ state: 'sending', sent, left: changes.length });
       const { urn, address, liked } = changes[0];
+      opened = true;
       const outcome = await invoke<LikeOutcome>(
         'soundcloud_like',
         { address, account: idOf(owner), song: idOf(urn), liked },
@@ -88,7 +93,7 @@ export async function sendLikes(shown: Track[], pauseMs = PAUSE_MS) {
     running = false;
     if (getState().state === 'sending') setState({ state: 'rest' });
     // The page that asks for a check waits for the listener.
-    if (outcomes.length > 0 && getState().state !== 'check') void invoke('soundcloud_rest');
+    if (opened && getState().state !== 'check') void invoke('soundcloud_rest');
   }
 }
 
@@ -97,15 +102,22 @@ export function useLikeSender() {
   const qc = useQueryClient();
   const { tracks, full, site } = useLikedTracks();
   const owner = useAuthStore((s) => s.ownerUrn);
-  const on = useLikeSenderStore(
+  const proxied = useSettingsStore((s) => s.proxy.on);
+  const ready = useLikeSenderStore(
     (s) => !!owner && s.owner === owner && (s.state === 'rest' || s.state === 'sending'),
   );
+  const on = ready && !proxied;
   // Only the list of the site tells what is missing there.
   const known = full && site.isSuccess;
 
   useEffect(() => {
     if (on && known) void sendLikes(tracks);
   }, [tracks, on, known]);
+
+  // The window of SoundCloud knows nothing of the proxy, so it closes at once.
+  useEffect(() => {
+    if (proxied) void invoke('soundcloud_rest');
+  }, [proxied]);
 
   const sending = useLikeSenderStore((s) => s.state === 'sending');
   useEffect(() => {
