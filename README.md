@@ -7,9 +7,9 @@
 An unofficial SoundCloud app for your computer.<br/>
 Free, no ads, and the lyrics light up word by word.
 
-<a href="https://github.com/LazerProOk1/soundcloud_mod/releases/latest"><img src="docs/readme/en/windows.webp" alt="Download for Windows 10 and 11" height="60" /></a>&nbsp;
-<a href="https://github.com/LazerProOk1/soundcloud_mod/releases/latest"><img src="docs/readme/en/macos.webp" alt="Download for macOS 13 and newer" height="60" /></a>&nbsp;
-<a href="https://github.com/LazerProOk1/soundcloud_mod/releases/latest"><img src="docs/readme/en/linux.webp" alt="Download for Linux: AppImage, deb, rpm" height="60" /></a>
+<a href="https://github.com/LazerProOk1/soundcloud_mod/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/en/windows-dark.webp" /><img src="docs/readme/en/windows.webp" alt="Download for Windows 10 and 11" height="58" /></picture></a>&nbsp;
+<a href="https://github.com/LazerProOk1/soundcloud_mod/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/en/macos-dark.webp" /><img src="docs/readme/en/macos.webp" alt="Download for macOS 13 and newer" height="58" /></picture></a>&nbsp;
+<a href="https://github.com/LazerProOk1/soundcloud_mod/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/en/linux-dark.webp" /><img src="docs/readme/en/linux.webp" alt="Download for Linux: AppImage, deb, rpm" height="58" /></picture></a>
 
 [Which file do I need?](#install) · [Questions](#questions) · [Report a problem](https://github.com/LazerProOk1/soundcloud_mod/issues)
 

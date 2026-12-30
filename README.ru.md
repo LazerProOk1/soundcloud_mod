@@ -7,9 +7,9 @@
 Неофициальное приложение SoundCloud для Windows, macOS и Linux. Работает в России без VPN.<br/>
 Бесплатно, без рекламы, на русском, а слова песен загораются по одному.
 
-<a href="https://lazerprook1.github.io/soundcloud_mod/#download"><img src="docs/readme/ru/windows.webp" alt="Скачать для Windows 10 и 11" height="60" /></a>&nbsp;
-<a href="https://lazerprook1.github.io/soundcloud_mod/#download"><img src="docs/readme/ru/macos.webp" alt="Скачать для macOS 13 и новее" height="60" /></a>&nbsp;
-<a href="https://lazerprook1.github.io/soundcloud_mod/#download"><img src="docs/readme/ru/linux.webp" alt="Скачать для Linux: AppImage, deb, rpm" height="60" /></a>
+<a href="https://lazerprook1.github.io/soundcloud_mod/#download"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/ru/windows-dark.webp" /><img src="docs/readme/ru/windows.webp" alt="Скачать для Windows 10 и 11" height="58" /></picture></a>&nbsp;
+<a href="https://lazerprook1.github.io/soundcloud_mod/#download"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/ru/macos-dark.webp" /><img src="docs/readme/ru/macos.webp" alt="Скачать для macOS 13 и новее" height="58" /></picture></a>&nbsp;
+<a href="https://lazerprook1.github.io/soundcloud_mod/#download"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/ru/linux-dark.webp" /><img src="docs/readme/ru/linux.webp" alt="Скачать для Linux: AppImage, deb, rpm" height="58" /></picture></a>
 
 [Какой файл мне нужен?](#установка) · [Вопросы](#вопросы) · [Все файлы на GitHub](https://github.com/LazerProOk1/soundcloud_mod/releases/latest) · [Сообщить о проблеме](https://github.com/LazerProOk1/soundcloud_mod/issues) · [English](README.md)
 
