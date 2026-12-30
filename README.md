@@ -200,9 +200,9 @@ pnpm install
 pnpm tauri dev
 ```
 
-Checks and code rules are in [AGENTS.md](AGENTS.md). Development happens in the `dev` branch. In Russian:
-[CHANGELOG.md](CHANGELOG.md), the plan in [docs/plan.md](docs/plan.md), ideas in [docs/ideas.md](docs/ideas.md) and
-building on a Mac in [docs/macos.md](docs/macos.md).
+Checks and code rules are in [AGENTS.md](AGENTS.md). Development happens in the `dev` branch, and the changes are listed
+in [CHANGELOG.md](CHANGELOG.md). In Russian: the plan in [docs/plan.md](docs/plan.md), ideas in
+[docs/ideas.md](docs/ideas.md) and building on a Mac in [docs/macos.md](docs/macos.md).
 
 </details>
 

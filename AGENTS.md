@@ -37,8 +37,11 @@ cargo clippy --all-targets
 - [README.md](README.md) (English) and [README.ru.md](README.ru.md) (Russian) — the same page in two languages; change both together.
   Their banner, buttons and chart are drawn from [docs/banner.html](docs/banner.html) and [docs/readme-art.html](docs/readme-art.html).
 - [SPEC.md](SPEC.md) — product boundaries and observable acceptance criteria.
-- [CHANGELOG.md](CHANGELOG.md) — what users get in the next release. Every user-visible change adds a line under
-  "Не выпущено".
+- [CHANGELOG.md](CHANGELOG.md) (English) and [CHANGELOG.ru.md](CHANGELOG.ru.md) (Russian) — what users get in the next
+  release. Every user-visible change adds a line to both, under "Unreleased" and "Не выпущено".
+- `docs/releases/vX.Y.Z.md` — the notes of a release: in Russian, then all of it in English inside
+  `<details open><summary><b>In English</b></summary>`. The update window shows the part in the language of the app
+  (`desktop/src/lib/release-notes.ts`).
 - [desktop/tests/README.md](desktop/tests/README.md) — the browser regression suites and how to run them.
 - [docs/macos.md](docs/macos.md) — building and running on macOS.
 - [docs/plan.md](docs/plan.md) and [docs/ideas.md](docs/ideas.md) — the public plan and ideas. Keep them short, without private notes.
@@ -141,7 +144,7 @@ optional body, an optional footer.
    crate you touched, when the toolchain can build it).
 2. Edited JSON (`locales/*.json`, `tauri.conf.json`, `biome.json`) parses, and both locales have the same keys.
 3. UI changes were looked at in the running app, or the summary says they were not.
-4. `CHANGELOG.md` has a line for every user-visible change.
+4. `CHANGELOG.md` and `CHANGELOG.ru.md` have a line for every user-visible change.
 5. The summary lists anything that was not verified.
 
 ## Boundaries

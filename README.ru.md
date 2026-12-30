@@ -205,7 +205,7 @@ pnpm tauri dev
 ```
 
 Проверки и правила для кода описаны в [AGENTS.md](AGENTS.md). Разработка идёт в ветке `dev`, список изменений лежит в
-[CHANGELOG.md](CHANGELOG.md), планы в [docs/plan.md](docs/plan.md), идеи в [docs/ideas.md](docs/ideas.md).
+[CHANGELOG.ru.md](CHANGELOG.ru.md), планы в [docs/plan.md](docs/plan.md), идеи в [docs/ideas.md](docs/ideas.md).
 
 </details>
 
