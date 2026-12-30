@@ -171,8 +171,11 @@ test('small words nobody heard are sung one by one after the word before them', 
 });
 
 test('a line that was not heard waits for its turn between its neighbours', () => {
-  const at = (lines: VoicePlace['lines']) => {
-    const synced = lines.map((heard, i) => ({ time: heard?.byText ?? 0, text: `строка ${i}` }));
+  const at = (lines: VoicePlace['lines'], echo = '') => {
+    const synced = lines.map((heard, i) => ({
+      time: heard?.byText ?? 0,
+      text: `строка ${i}${i === 1 ? echo : ''}`,
+    }));
     const text = { synced, plain: null };
     const place: VoicePlace = { text: 0, pace: 1, lines, again: [] };
     return heardLines(sungLines(text), place, text).map((l) => [l.text, +l.time.toFixed(2)]);
@@ -200,6 +203,13 @@ test('a line that was not heard waits for its turn between its neighbours', () =
   assert.deepEqual(at([placed(7, long), placed(9.9, []), placed(10, long)]), [
     ['строка 0', 7],
     ['строка 1', 9.7],
+    ['строка 2', 10],
+  ]);
+  // A long echo does not make it come earlier, it goes on over the next line.
+  const echo = ' (снова и снова, снова и снова)';
+  assert.deepEqual(at([placed(7, long), placed(9.9, []), placed(10, long)], echo), [
+    ['строка 0', 7],
+    [`строка 1${echo}`, 9.7],
     ['строка 2', 10],
   ]);
   // Several of them share what is left, and none stands where it would have no time at all.
