@@ -41,7 +41,8 @@
   const asked = pages.flatMap(
     (page) => page.defaultView?.performance.getEntriesByType('resource') ?? [],
   );
-  return {
+  // As text: Windows tells a number over 2147483647, as newer songs have, with a ".0" at its end.
+  return JSON.stringify({
     // Set before the window goes to the next song: such a page is the last one still.
     ready: document.readyState === 'complete' && !window.scModLeft,
     account: told('meUser')?.id ?? null,
@@ -56,5 +57,5 @@
         (f) => /^https:\/\/[\w.-]*captcha-delivery\.com\//.test(f.src) && seen(f),
       ),
     ),
-  };
+  });
 })

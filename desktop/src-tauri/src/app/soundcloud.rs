@@ -197,7 +197,12 @@ async fn look(window: &WebviewWindow, press: bool) -> Option<Page> {
         })
         .ok()?;
     let json = tokio::time::timeout(Duration::from_secs(3), told).await;
-    serde_json::from_str(&json.ok()?.ok()?).ok()
+    read(&json.ok()?.ok()?)
+}
+
+/// The script tells JSON as text, and the web engine wraps the text in JSON once more.
+fn read(told: &str) -> Option<Page> {
+    serde_json::from_str(&serde_json::from_str::<String>(told).ok()?).ok()
 }
 
 /// Shows the window until the listener has signed in to the account of the app or closed it.
@@ -428,8 +433,7 @@ mod tests {
 
     #[test]
     fn the_page_is_read_as_the_script_tells_it() {
-        let told = r#"{"ready":true,"account":7,"signedIn":true,"signedOut":false,"song":293,
-            "liked":false,"likesKnown":true,"check":false}"#;
-        assert_eq!(serde_json::from_str::<Page>(told).unwrap(), page());
+        let told = r#""{\"ready\":true,\"account\":7,\"signedIn\":true,\"signedOut\":false,\"song\":293,\"liked\":false,\"likesKnown\":true,\"check\":false}""#;
+        assert_eq!(read(told), Some(page()));
     }
 }
