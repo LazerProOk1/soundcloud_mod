@@ -100,13 +100,15 @@ function readApart(words: TimedLyricWord[], until: number): TimedLyricWord[] {
 const ASIDE_SECS = 1;
 /** A heard word is lit this much longer than it sounds. */
 const RINGS_SECS = 0.25;
+/** A line needs so much time for each of its letters to be read at all. */
+const LETTER_SECS = 0.05;
 
 /**
  * When each line lights up. One that was not heard has only the time of the text, set by hand, while
  * its neighbours stand where they are sung. It takes the place between them: before the line above is
  * over it would take the light from it, and after the line below it would never have any.
  */
-function lightUp(lines: { heard: Heard; words?: TimedLyricWord[] }[]): number[] {
+function lightUp(lines: { heard: Heard; text: string; words?: TimedLyricWord[] }[]): number[] {
   const at = lines.map(({ heard, words }) => (words ? heard.byText : heard.time));
   const isUnheard = (i: number) => !!lines[i] && !lines[i].words && !lines[i].heard.words.length;
   for (let i = 0; i < lines.length; i++) {
@@ -118,7 +120,9 @@ function lightUp(lines: { heard: Heard; words?: TimedLyricWord[] }[]): number[] 
     const first = at[i] + hurry;
     const above = lines[i - 1]?.heard.words ?? [];
     const over = above.length ? at[i - 1] + (above[above.length - 1].end ?? 0) - RINGS_SECS : first;
-    const from = Math.min(Math.max(first, over), first + ASIDE_SECS, to);
+    const letters = lines.slice(i, next).flatMap(({ text }) => text.match(/\p{L}/gu) ?? []).length;
+    const inTime = Math.max(over, to - letters * LETTER_SECS);
+    const from = Math.min(Math.max(first, over), first + ASIDE_SECS, inTime, to);
     const squeeze = to < Number.POSITIVE_INFINITY && first < to ? (to - from) / (to - first) : 1;
     for (let k = i; k < next; k++) at[k] = from + (at[k] + hurry - first) * squeeze;
     i = next;

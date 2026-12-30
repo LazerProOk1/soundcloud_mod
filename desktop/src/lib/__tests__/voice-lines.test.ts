@@ -196,6 +196,12 @@ test('a line that was not heard waits for its turn between its neighbours', () =
     ['строка 1', 11.8],
     ['строка 2', 12.2],
   ]);
+  // The text puts it so late that it would only flash before the line below.
+  assert.deepEqual(at([placed(7, long), placed(9.9, []), placed(10, long)]), [
+    ['строка 0', 7],
+    ['строка 1', 9.7],
+    ['строка 2', 10],
+  ]);
   // Several of them share what is left, and none stands where it would have no time at all.
   assert.deepEqual(at([placed(12, long, 11), placed(12, []), placed(13, []), placed(14, long)]), [
     ['строка 0', 12],
