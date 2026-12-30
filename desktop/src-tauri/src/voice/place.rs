@@ -347,9 +347,12 @@ fn settle(heard: &Heard, lines: &[Line], placed: &mut [Option<Placed>]) {
     let near: Vec<_> = on
         .iter()
         .enumerate()
-        .map(|(k, &(_, at))| {
+        .map(|(k, &(i, at))| {
             let next = on.get(k + 1).map_or(f64::INFINITY, |next| next.1);
-            row(at - ASIDE)..row(next.min(at + LONGEST) + ASIDE)
+            // `by_times` believes the voice up to `FAR` from the text, which is more than `ASIDE`.
+            let heard = placed[i].as_ref().filter(|p| !p.words.is_empty());
+            let from = heard.map_or(at, |p| p.time).min(at - ASIDE);
+            row(from)..row(next.min(at + LONGEST) + ASIDE)
         })
         .collect();
     let text = spell(on.iter().map(|&(i, _)| lines[i].text.as_str()));
@@ -886,6 +889,15 @@ mod tests {
         };
         assert!(shown("ну жа вокжал"));
         assert!(!shown("............"));
+    }
+
+    #[test]
+    fn a_line_the_text_has_too_late_stays_where_it_is_heard() {
+        let mut lines = timed(&TEXT, 1.0, 0.0);
+        lines[5].time = Some(6.24);
+        let place = find(&song(&TEXT, 25), &[lines]).unwrap();
+        let line = place.lines[5].as_ref().unwrap();
+        assert!((line.time - 6.0).abs() < 1e-9 && !line.words.is_empty(), "{}", line.time);
     }
 
     #[test]

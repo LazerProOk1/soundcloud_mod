@@ -25,7 +25,7 @@ import { useVoiceFiles } from './voice-files';
 import { agrees, heardLines, type SungLine, sungLines } from './voice-lines';
 
 /** What another model or another way of listening gave is asked for once more. */
-const VOICE = 6;
+const VOICE = 7;
 /** A place told by the beginning of the song: shown, but not kept. */
 const EARLY = 0;
 /** A mix has no text, and listening to it takes long. */
