@@ -1,7 +1,11 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, Heart, Pause, Play, Power, SkipBack, SkipForward } from '../lib/icons';
+import type { IconName } from '../ice/index.js';
+import { IceIcon } from './ui/IceIcon';
+import { Sleeve } from './ui/Sleeve';
+import './tray-menu.css';
 
 /** Mirrors `TrayState` in `src-tauri/src/app/tray.rs`. */
 interface TrayState {
@@ -23,18 +27,32 @@ interface TrayState {
 
 const act = (id: string) => void invoke('tray_menu_action', { id });
 
-/** The tray popup: its own small window, so it can look like the app instead of a Win32 menu. */
+const Row = ({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) => (
+  <button type="button" onClick={onClick} className="tray-row">
+    <IceIcon name={icon} size={18} className="text-white/65" />
+    {label}
+  </button>
+);
+
+/**
+ * The tray popup: its own small window, so it can look like the app instead of a Win32 menu. The
+ * cover lights it like it lights the mini player.
+ */
 export function TrayMenu() {
   const [s, setS] = useState<TrayState | null>(null);
+  const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     void invoke<TrayState>('tray_state').then(setS);
     const off = listen<TrayState>('tray-state', (e) => setS(e.payload));
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && act('close');
+    // The window is only hidden, never closed: the focus tells when it is on the screen.
+    const offFocus = getCurrentWindow().onFocusChanged((e) => setOpen(e.payload));
     window.addEventListener('keydown', onKey);
     return () => {
       void off.then((f) => f());
+      void offFocus.then((f) => f());
       window.removeEventListener('keydown', onKey);
     };
   }, []);
@@ -51,90 +69,80 @@ export function TrayMenu() {
   }, [s]);
 
   if (!s) return null;
-  const hasTrack = !!s.title;
-  const icon =
-    'flex h-9 w-9 items-center justify-center rounded-full text-white/70 hover:bg-white/10 hover:text-white cursor-pointer';
-  const row =
-    'flex h-9 w-full items-center gap-3 rounded-lg px-3 text-left text-[13px] font-medium text-white/80 hover:bg-white/[0.08] hover:text-white cursor-pointer';
-
+  const round =
+    'ui-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-full cursor-pointer';
+  const step = `${round} text-white/85 hover:text-white`;
   return (
-    <div ref={ref} className="w-[288px] p-2 select-none">
-      <div className="tray-pop rounded-2xl border border-white/10 bg-[rgb(22,22,26)] p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.55)]">
-        {hasTrack && (
+    <div ref={ref} className="tray-menu">
+      <div className="tray-card" data-open={open || undefined}>
+        {s.artwork && <img key={s.artwork} src={s.artwork} alt="" className="tray-light" />}
+        {s.title ? (
           <>
-            <button
-              type="button"
-              onClick={() => act('show')}
-              className="flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-white/[0.06] cursor-pointer"
-            >
-              {s.artwork ? (
-                <img
-                  src={s.artwork}
-                  alt=""
-                  className="h-11 w-11 shrink-0 rounded-lg object-cover"
-                />
-              ) : (
-                <div className="h-11 w-11 shrink-0 rounded-lg bg-white/10" />
-              )}
-              <div className="min-w-0">
-                <p className="truncate text-[13px] font-semibold text-white">{s.title}</p>
-                {s.artist && <p className="truncate text-[12px] text-white/62">{s.artist}</p>}
-              </div>
-            </button>
-            <div className="flex items-center justify-center gap-2 pb-1.5 pt-1">
+            <div className="flex items-center gap-1 p-3 pb-0">
+              <button
+                type="button"
+                onClick={() => act('show')}
+                title={s.open}
+                className="tray-song"
+              >
+                <span className="tray-cover">
+                  {s.artwork ? <img src={s.artwork} alt="" /> : <Sleeve name={s.title} />}
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-[15px] leading-tight font-bold tracking-[-0.02em]">
+                    {s.title}
+                  </span>
+                  <span className="mt-0.5 block truncate text-[13px] text-white/75">
+                    {s.artist}
+                  </span>
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-label={s.liked ? s.unlike : s.like}
+                title={s.liked ? s.unlike : s.like}
+                onClick={() => act('like')}
+                className={s.liked ? `${round} text-[var(--color-accent)]` : step}
+              >
+                <IceIcon name="heart" size={20} solid={s.liked} />
+              </button>
+            </div>
+            <div className="flex items-center justify-center gap-4 pt-1.5 pb-3">
               <button
                 type="button"
                 aria-label={s.previous}
                 onClick={() => act('prev')}
-                className={icon}
+                className={step}
               >
-                <SkipBack size={16} fill="currentColor" />
+                <IceIcon name="prev" size={20} solid />
               </button>
               <button
                 type="button"
                 aria-label={s.playing ? s.pause : s.play}
                 onClick={() => act('play_pause')}
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-black hover:scale-105 transition-transform cursor-pointer"
+                className="play-fab ui-primary flex h-12 w-12 items-center justify-center rounded-full cursor-pointer"
               >
-                {s.playing ? (
-                  <Pause size={17} fill="currentColor" />
-                ) : (
-                  <Play size={17} fill="currentColor" className="ml-0.5" />
-                )}
+                <IceIcon name={s.playing ? 'pause' : 'play'} size={23} solid />
               </button>
               <button
                 type="button"
                 aria-label={s.next}
                 onClick={() => act('next')}
-                className={icon}
+                className={step}
               >
-                <SkipForward size={16} fill="currentColor" />
-              </button>
-              <button
-                type="button"
-                aria-label={s.liked ? s.unlike : s.like}
-                onClick={() => act('like')}
-                className={`${icon} ${s.liked ? 'text-[var(--color-accent)]' : ''}`}
-              >
-                <Heart size={16} fill={s.liked ? 'currentColor' : 'none'} />
+                <IceIcon name="next" size={20} solid />
               </button>
             </div>
-            <div className="mx-2 my-1 h-px bg-white/10" />
           </>
+        ) : (
+          <div className="p-1.5 pb-0">
+            <Row icon="expand" label={s.open} onClick={() => act('show')} />
+          </div>
         )}
-        {!hasTrack && (
-          <button type="button" onClick={() => act('show')} className={row}>
-            {s.open}
-          </button>
-        )}
-        <button type="button" onClick={() => act('report')} className={row}>
-          <AlertCircle size={14} className="text-white/55" />
-          {s.report}
-        </button>
-        <button type="button" onClick={() => act('quit')} className={row}>
-          <Power size={14} className="text-white/55" />
-          {s.quit}
-        </button>
+        <div className={`p-1.5 ${s.title ? 'tray-foot' : 'pt-0'}`}>
+          <Row icon="circle-alert" label={s.report} onClick={() => act('report')} />
+          <Row icon="power" label={s.quit} onClick={() => act('quit')} />
+        </div>
       </div>
     </div>
   );
