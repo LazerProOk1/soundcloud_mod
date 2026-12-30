@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createListenMeter } from '../listen-meter.ts';
+import { createListenMeter, loadOpenPlay, saveOpenPlay } from '../listen-meter.ts';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -28,8 +28,32 @@ test('a play waits for its id, and one without an id or without a sound is not r
   meter.tick(3000);
   meter.tick(3300);
   meter.begin(Promise.resolve('silent'));
-  meter.flush();
+  meter.begin(Promise.resolve('next'));
   answer('late');
   await settle();
   assert.deepEqual(sent, [['late', 200]]);
+});
+
+test('a play cut off by the end of the program is known at the next start', async () => {
+  const disk = new Map<string, string>();
+  Object.assign(globalThis, {
+    localStorage: {
+      getItem: (key: string) => disk.get(key) ?? null,
+      setItem: (key: string, value: string) => disk.set(key, value),
+      removeItem: (key: string) => disk.delete(key),
+    },
+  });
+  const meter = createListenMeter(() => {});
+  assert.equal(meter.now(), null);
+  meter.begin(Promise.resolve('last'));
+  meter.tick(1000);
+  assert.equal(meter.now(), null);
+  await settle();
+  meter.tick(2500);
+  saveOpenPlay(meter.now());
+  assert.deepEqual(loadOpenPlay(), { id: 'last', ms: 1500 });
+  saveOpenPlay(null);
+  assert.equal(loadOpenPlay(), null);
+  disk.set('sc-open-play', '{"id":5}');
+  assert.equal(loadOpenPlay(), null);
 });

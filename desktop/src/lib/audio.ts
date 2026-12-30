@@ -32,7 +32,7 @@ import { trackedInvoke as invoke } from './diagnostics';
 import { isUrnDisliked } from './dislikes';
 import { recordEvent } from './events';
 import { art } from './formatters';
-import { createListenMeter } from './listen-meter';
+import { createListenMeter, loadOpenPlay, saveOpenPlay } from './listen-meter';
 import { rememberRecentlyPlayed, rememberTracks } from './offline-index';
 import { onProxyChange, proxyUnread } from './proxy';
 import { getUrnCluster, recordClusterFeedback } from './recsFeedback';
@@ -382,17 +382,23 @@ let recordedUrn: string | null = null;
 /** A loaded track that has not sounded yet: the one from last time is loaded at every start. */
 let unrecorded: Track | null = null;
 /** The statistics count the time that was listened, not the length of what was started. */
-const listenMeter = createListenMeter((id, listenedMs) => {
+const reportListened = (id: string, listenedMs: number) => {
+  saveOpenPlay(null);
   api(`/history/${encodeURIComponent(id)}/listened`, {
     method: 'POST',
     silent: true,
     body: JSON.stringify({ listenedMs }),
   }).catch(() => {});
-});
+};
+const listenMeter = createListenMeter(reportListened);
+/** The program was closed in the middle of this play. */
+let cutOffPlay = loadOpenPlay();
 
 /** Records to the listening history what has just begun to sound (fire-and-forget). */
 function recordPlay(track: Track) {
   unrecorded = null;
+  if (cutOffPlay) reportListened(cutOffPlay.id, cutOffPlay.ms);
+  cutOffPlay = null;
   recordedUrn = track.urn;
   const entry = api<{ id?: string } | null>('/history', {
     method: 'POST',
@@ -410,9 +416,11 @@ function recordPlay(track: Track) {
   listenMeter.begin(entry.then((saved) => saved?.id ?? null).catch(() => null));
 }
 
-/** Remembers the second for the next start of the app. */
+/** Remembers the second for the next start of the app, and how much of the song was heard. */
 function keepPlace() {
   if (!hasTrack || !currentUrn) return;
+  const play = listenMeter.now();
+  if (play) saveOpenPlay(play);
   placeSavedMs = performance.now();
   savePlace(currentUrn, cachedTime, cachedDuration);
 }
