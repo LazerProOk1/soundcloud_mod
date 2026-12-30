@@ -63,6 +63,8 @@ async function bootstrap() {
     const root = document.getElementById('root')!;
     root.style.background = 'transparent';
     const { TrayMenu } = await import('./components/TrayMenu');
+    setupIce();
+    keepAppMenus();
     ReactDOM.createRoot(root).render(<TrayMenu />);
     return;
   }
