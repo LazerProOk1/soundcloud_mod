@@ -61,6 +61,10 @@ const WHOLE: f32 = 1e6;
 const SILENT: f64 = 0.08;
 /// Below this the words of such a line are noise.
 const CLOSE_SURE: f32 = 0.1;
+/// A line without a time is looked for between its neighbours if it has at least this long there.
+/// If it is not heard even so, it is shown only with this much room.
+const TIGHT: f64 = 0.5;
+const ROOM: f64 = 1.0;
 
 #[derive(Deserialize)]
 pub struct Line {
@@ -210,7 +214,23 @@ fn place(heard: &Heard, lines: &[Line], whole: bool) -> Option<(f64, Vec<Option<
         None
     } else {
         let sure = found.iter().flatten().filter(|w| w.sure > 0.5).count();
-        (sure * 2 >= text.words()).then(|| (1.0, by_neighbours(lines, &found, secs)))
+        if sure * 2 < text.words() {
+            return None;
+        }
+        let mut placed = by_neighbours(lines, &found, secs);
+        listen_closer(heard, lines, &mut placed, whole);
+        let mut next = secs;
+        for place in placed.iter_mut().rev() {
+            let Some(line) = place else { continue };
+            // Where it stood between its neighbours was only a guess.
+            line.by_text = line.time;
+            let room = next - line.time;
+            next = line.time;
+            if line.words.is_empty() && room < ROOM {
+                *place = None;
+            }
+        }
+        Some((1.0, placed))
     }
 }
 
@@ -586,8 +606,8 @@ fn by_neighbours(lines: &[Line], found: &[Vec<Word>], secs: f64) -> Vec<Option<P
                 (end - step * count, step)
             }
         };
-        // Less than a second for a line: it is not sung here.
-        if step >= 1.0 {
+        // No room for the lines: they are not sung here.
+        if step >= TIGHT {
             for (n, &i) in missing.iter().enumerate() {
                 let time = start + step * n as f64;
                 placed[i] = Some(Placed { time, by_text: time, words: vec![], sure: 0.0 });
@@ -723,6 +743,10 @@ mod tests {
         lines.iter().enumerate().map(line).collect()
     }
 
+    fn untimed(lines: &[&str]) -> Vec<Line> {
+        lines.iter().map(|text| Line { text: text.to_string(), time: None }).collect()
+    }
+
     fn times(place: &Place) -> Vec<Option<f64>> {
         let round = |line: &Placed| (line.time * 100.0).round() / 100.0;
         place.lines.iter().map(|line| line.as_ref().map(round)).collect()
@@ -753,8 +777,7 @@ mod tests {
 
     #[test]
     fn a_text_without_times_gets_them() {
-        let mut lines: Vec<Line> =
-            TEXT.iter().map(|text| Line { text: text.to_string(), time: None }).collect();
+        let mut lines = untimed(&TEXT);
         lines.insert(4, Line { text: "эту строку никто не поет".into(), time: None });
         let place = find(&song(&TEXT, 0), &[lines]).unwrap();
         let expected: Vec<Option<f64>> = (0..4)
@@ -838,6 +861,31 @@ mod tests {
         let line = place.lines[5].as_ref().unwrap();
         assert_eq!(line.words.iter().map(|w| w.text.as_str()).collect::<String>(), TEXT[5]);
         assert!((line.time - 6.0).abs() < 0.1, "{}", line.time);
+    }
+
+    #[test]
+    fn a_line_heard_badly_is_found_in_a_text_without_times() {
+        // It comes after a break, and the line above is long over.
+        let mut heard = song(&TEXT[..5], 0);
+        heard.add(&song(&["", "", "", "ну жа вокжал"], 0));
+        heard.add(&song(&TEXT[6..], 0));
+        let place = find(&heard, &[untimed(&TEXT)]).unwrap();
+        let line = place.lines[5].as_ref().unwrap();
+        assert!((line.time - 8.0).abs() < 0.3 && !line.words.is_empty(), "{}", line.time);
+        assert_eq!(line.by_text, line.time);
+    }
+
+    #[test]
+    fn a_line_with_little_room_is_shown_only_if_it_is_heard() {
+        // Every line follows the one before after four rows, so the sixth has less than a second.
+        let shown = |sixth: &str| {
+            let mut sound = TEXT;
+            sound[5] = sixth;
+            let place = find(&sung(&(sound.join("....") + "....")), &[untimed(&TEXT)]).unwrap();
+            place.lines[5].is_some()
+        };
+        assert!(shown("ну жа вокжал"));
+        assert!(!shown("............"));
     }
 
     #[test]
