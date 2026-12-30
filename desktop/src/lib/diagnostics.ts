@@ -94,9 +94,12 @@ export async function trackAsync<T>(
   warnMs = ASYNC_WARN_MS,
 ): Promise<T> {
   const startedAt = performance.now();
-  const slowTimer = window.setTimeout(() => {
-    logWarn(`[Perf] Slow task still running: ${label} (${warnMs}ms+)`);
-  }, warnMs);
+  // A timer cannot wait for ever: with Infinity it would warn at once.
+  const slowTimer = Number.isFinite(warnMs)
+    ? window.setTimeout(() => {
+        logWarn(`[Perf] Slow task still running: ${label} (${warnMs}ms+)`);
+      }, warnMs)
+    : undefined;
 
   try {
     return await promise;
