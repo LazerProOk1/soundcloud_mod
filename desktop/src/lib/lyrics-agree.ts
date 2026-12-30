@@ -188,3 +188,30 @@ export function toldPlaces(
   tell({ pace: USUAL_PACE, shift: 0 }, most * UNTOLD);
   return told;
 }
+
+interface Made {
+  synced: Line[] | null;
+  duration?: number;
+}
+
+/** Two texts of one recording put nearly every line this close to each other. */
+const SAME_LINE_SECS = 1;
+const NEARLY_ALL = 0.9;
+
+/**
+ * Whether `known` was made for a recording this long and `other` for another version, with a verse
+ * more or less: such a text is right up to that verse, and all its lines after it are elsewhere. A
+ * version that only ends earlier has its lines in the same places.
+ */
+export function fitsLength(seconds: number | undefined, known: Made, other: Made): boolean {
+  if (!seconds || !known.duration || !known.synced || !other.synced) return false;
+  if (isOtherVersion(seconds, known.duration)) return false;
+  if (other.duration && !isOtherVersion(seconds, other.duration)) return false;
+  const pairs = commonLines(other.synced, known.synced);
+  if (pairs.length < MIN_COMMON) return false;
+  const by = relate(other.synced, known.synced);
+  const near = pairs.filter(
+    ([from, to]) => by && Math.abs(from * by.pace + by.shift - to) < SAME_LINE_SECS,
+  );
+  return near.length < pairs.length * NEARLY_ALL;
+}

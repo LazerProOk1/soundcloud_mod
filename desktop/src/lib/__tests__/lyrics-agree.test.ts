@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  fitsLength,
   isLost,
   isOtherVersion,
   placeThrough,
@@ -76,4 +77,17 @@ test('a text of another version is lost when nothing tells its place', () => {
   assert.ok(!isLost({ pace: 1.07, score: 0 }, slowed));
   assert.ok(isLost({ pace: 1.07, score: 0 }, { ...slowed, repaced: false }));
   assert.ok(isLost({ pace: 1.07, score: 0 }, { repaced: true, told: [at(1.07, 9), at(1.16, 3)] }));
+});
+
+test('a text made for this length goes before one with another verse, but not before an equal one', () => {
+  const known = { synced: lines(), duration: 200 };
+  const cut = lines((at) => (at < 80 ? at : at - 14));
+  assert.equal(fitsLength(200, known, { synced: cut, duration: 186 }), true);
+  assert.equal(fitsLength(200, known, { synced: cut }), true);
+  // It only ends earlier: every line is in its place.
+  assert.equal(fitsLength(200, known, { synced: lines(), duration: 186 }), false);
+  assert.equal(fitsLength(200, known, { synced: cut, duration: 201 }), false);
+  assert.equal(fitsLength(200, { ...known, duration: 186 }, { synced: cut, duration: 186 }), false);
+  // The length of a sped up song says nothing.
+  assert.equal(fitsLength(undefined, known, { synced: cut, duration: 186 }), false);
 });

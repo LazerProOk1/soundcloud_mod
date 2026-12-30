@@ -11,10 +11,9 @@ import {
 } from './lrclib';
 import { nameSingers } from './lyric-lines';
 import { getLyricsByTrack, type LyricsResult, searchLyricsManual, WORDLESS } from './lyrics';
-import { placeThrough, relate } from './lyrics-agree';
+import { fitsLength, placeThrough, relate } from './lyrics-agree';
 import {
   canImprove,
-  goesFirst,
   hasWords,
   isTranscribed,
   richness,
@@ -204,13 +203,14 @@ async function findLyrics(track: Track, words: boolean): Promise<Found> {
     const texts = firstSynced([...others, ...lrclib], readable);
     const found = await Promise.race([texts, wordsFirst, until]);
     const known = found && (await soon(firstSynced(lrclib), null, WORDS_WAIT_MS));
-    return known && (known.wordless || goesFirst(length, known, found)) ? known : found;
+    if (!known || known.wordless) return known || found;
+    return readable(known) && fitsLength(length, known, found) ? known : found;
   };
   const synced1 = await first([urnP], [lrcP, lrcCleanP], exactEnd);
   if (synced1?.wordless) return wordless;
   if (synced1) {
     const best = hasWords(synced1) ? synced1 : await soon(wordsP, null, WORDS_WAIT_MS);
-    const isBetter = best && hasWords(best) && readable(best) && !goesFirst(length, synced1, best);
+    const isBetter = best && hasWords(best) && readable(best) && !fitsLength(length, synced1, best);
     return done(isBetter ? best : synced1);
   }
 
@@ -330,8 +330,9 @@ function offer(track: Track, stored: LyricsResult, found: LyricsResult) {
   const mark = mine === undefined ? null : { shift: mine, pace: lyricsPace ?? 1 };
   const by = mark && stored.synced && found.synced ? relate(found.synced, stored.synced) : null;
   const length = track.duration > 0 && !isRepaced(track) ? track.duration / 1000 : undefined;
-  const isWorse = richness(found) <= richness(stored) || goesFirst(length, stored, found);
-  if ((!wrong && isWorse) || (mark && !by && found.synced)) {
+  const isBetter = richness(found) > richness(stored) || fitsLength(length, found, stored);
+  const stays = !isBetter || fitsLength(length, stored, found);
+  if ((!wrong && stays) || (mark && !by && found.synced)) {
     void noteLyrics(track.urn, asked);
     return;
   }

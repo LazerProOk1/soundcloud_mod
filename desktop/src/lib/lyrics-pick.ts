@@ -1,4 +1,4 @@
-import { isOtherVersion, placeThrough, type Relation, relate } from './lyrics-agree.ts';
+import { placeThrough, type Relation, relate } from './lyrics-agree.ts';
 import { titleKey } from './same-song.ts';
 
 /** Synced before plain, then closest in length; null when nothing is within `maxDiff`. */
@@ -73,19 +73,6 @@ export interface Timed {
 /** Whether a text gives the time of the words, not only of the lines. */
 export const hasWords = (text: Timed | null | undefined) =>
   !!text?.synced?.some((line) => line.words?.length);
-
-type Made = Timed & { duration?: number };
-
-/**
- * Whether `known`, made for a recording as long as this one, goes before `found`: a version with a
- * verse more or less is right up to that verse, and all its lines after it are elsewhere.
- */
-export const goesFirst = (seconds: number | undefined, known: Made, found: Made) =>
-  seconds !== undefined &&
-  !!known.synced?.length &&
-  known.duration !== undefined &&
-  !isOtherVersion(seconds, known.duration) &&
-  (found.duration === undefined ? !hasWords(found) : isOtherVersion(seconds, found.duration));
 
 /** How much a text can show: words, lines, no times at all, nothing. */
 export function richness(text: Timed | null | undefined): number {
@@ -219,9 +206,10 @@ const LOOK_AGAIN_MS = 3 * 24 * 60 * 60 * 1000;
 /**
  * Texts of an earlier search are looked at once more: the first took other songs with a similar
  * title, the second gave up on the time of the words when the server was slow, the third took
- * another artist's song of the same name and length, the fourth gave words to songs without any.
+ * another artist's song of the same name and length, the fourth gave words to songs without any, the
+ * fifth took the text of another version for its words although there was one of the right length.
  */
-export const SEARCH = 5;
+export const SEARCH = 6;
 
 /** Whether a stored text is worth another search. One the listener chose or aligned stays. */
 export function canImprove(
