@@ -65,7 +65,9 @@ let placeSavedMs = 0;
 const PLACE_EVERY_MS = 5000;
 let fallbackDuration = 0;
 let cachedTime = 0;
-let cachedTimeWallMs = 0; // performance.now() when cachedTime was last set by a tick
+let cachedTimeWallMs = 0; // performance.now() when cachedTime was last set
+/** How far the clock was ahead of `cachedTime` at that moment (seconds, may be negative). */
+let clockLead = 0;
 let cachedPlaybackRate = 1.0; // effective speed sent to Rust (rate * pitch multiplier)
 let cachedDuration = 0;
 let loadGen = 0;
@@ -223,13 +225,37 @@ export function subscribe(listener: () => void): () => void {
 }
 
 /** Returns the current playback position in seconds, interpolated between
+/** So long the clock takes to come to the place the engine tells. */
+const CLOCK_EVENS_MS = 500;
+/** Farther than this from it (seconds of sound) is a jump, not a step of the engine. */
+const CLOCK_JUMP_SECS = 0.2;
+/** The clock stands when the engine has not moved for so long: paused, or waiting for bytes. */
+const CLOCK_STANDS_MS = 150;
+
+function setClock(at: number, lead = 0) {
+  cachedTime = at;
+  cachedTimeWallMs = performance.now();
+  clockLead = lead;
+}
+
  *  Rust tick events so the value is smooth at any frame rate and correct
  *  at any playback speed. */
 export function getCurrentTime(): number {
   // A song that still loads does not go on: the lyrics would run ahead of the silence.
   if (!hasTrack || pendingSeek != null) return cachedTime;
-  const elapsedMs = performance.now() - cachedTimeWallMs;
-  return cachedTime + (elapsedMs / 1000) * cachedPlaybackRate;
+  const elapsedMs = Math.min(performance.now() - cachedTimeWallMs, CLOCK_STANDS_MS);
+  const lead = clockLead * (1 - elapsedMs / CLOCK_EVENS_MS);
+  return cachedTime + (elapsedMs / 1000) * cachedPlaybackRate + lead;
+}
+
+/**
+ * The engine tells its place in steps of a sound buffer, 43 ms on Windows. Taken as it is, the clock
+ * went back at most ticks, and quick lines of a text jumped to the line before and forth again.
+ */
+function heardAt(place: number) {
+  if (place === cachedTime) return;
+  const lead = getCurrentTime() - place;
+  setClock(place, Math.abs(lead) < CLOCK_JUMP_SECS * cachedPlaybackRate ? lead : 0);
 }
 
 /** Clock for decor: never use the outgoing track or advance while audio is held. */
@@ -281,8 +307,7 @@ function holdSeek(clamped: number) {
     invoke('audio_pause').catch(() => {});
   }
   pendingSeek = clamped;
-  cachedTime = clamped;
-  cachedTimeWallMs = performance.now();
+  setClock(clamped);
   seekGuardUntilMs = performance.now() + 60_000;
   lastSeekPosition = clamped;
   usePlayerStore.setState({ isBuffering: true });
@@ -331,8 +356,7 @@ export function seek(seconds: number) {
       usePlayerStore.setState({ isBuffering: false });
       if (resume && usePlayerStore.getState().isPlaying) invoke('audio_play').catch(() => {});
     });
-  cachedTime = clamped;
-  cachedTimeWallMs = performance.now();
+  setClock(clamped);
   notify();
   // Debounce the media-position update so rapid scrubbing doesn't queue many IPC calls.
   if (seekPositionTimer !== null) clearTimeout(seekPositionTimer);
@@ -628,8 +652,7 @@ async function loadTrack(track: Track, leaveMs = 0) {
 
   fallbackDuration = track.duration / 1000;
   cachedDuration = fallbackDuration;
-  cachedTime = goOnFrom;
-  cachedTimeWallMs = performance.now();
+  setClock(goOnFrom);
   usePlayerStore.setState({ downloadProgress: null, isBuffering: true });
   usePlayerStore.getState().setStream(null);
   notify();
@@ -908,8 +931,7 @@ function afterLoad(track: Track, gen: number, rises: boolean, goOnFrom: number) 
       : 0;
   if (from > 0) {
     musicFrom = from;
-    cachedTime = from;
-    cachedTimeWallMs = performance.now();
+    setClock(from);
     lastSeekPosition = from;
     seekGuardUntilMs = performance.now() + 800;
     invoke('audio_seek', { position: from, keepFades: true }).catch(console.error);
@@ -987,12 +1009,12 @@ tauriListen<number>('audio:tick', (event) => {
   if (performance.now() < seekGuardUntilMs && Math.abs(event.payload - lastSeekPosition) > 1) {
     return;
   }
-  cachedTime = event.payload;
-  cachedTimeWallMs = performance.now();
+  heardAt(event.payload);
   if (usePlayerStore.getState().isPlaying) {
     if (unrecorded) recordPlay(unrecorded);
-    listenMeter.tick(cachedTimeWallMs);
-    if (cachedTimeWallMs - placeSavedMs > PLACE_EVERY_MS) keepPlace();
+    const now = performance.now();
+    listenMeter.tick(now);
+    if (now - placeSavedMs > PLACE_EVERY_MS) keepPlace();
   }
   if (cachedDuration <= 0) cachedDuration = fallbackDuration;
   notify();
@@ -1282,8 +1304,7 @@ usePlayerStore.subscribe((state, prev) => {
     state.pitchControlMode !== prev.pitchControlMode
   ) {
     const rate = getEffectivePlaybackRate();
-    cachedTime = getCurrentTime(); // capture interpolated position before rate changes
-    cachedTimeWallMs = performance.now();
+    setClock(getCurrentTime()); // capture interpolated position before rate changes
     cachedPlaybackRate = rate;
     invoke('audio_set_playback_rate', { rate }).catch(console.error);
   }
