@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { after, before, beforeEach, test } from 'node:test';
+import { after, before, beforeEach, type TestContext, test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
@@ -133,24 +133,46 @@ test('a file that is broken again is left for the next song, even on repeat', as
   assert.equal(player.getState().isPlaying, true);
 });
 
-test('the time stands while a song loads, so the lyrics do not run over silence', async () => {
+/** The next song is not on the disk and plays while it downloads. Returns what lets it begin. */
+function streams(t: TestContext) {
   const { answers } = native;
   const { track_get_cache_info: saved } = answers;
-  let begins = (_: unknown) => {};
+  const stream = Promise.withResolvers<unknown>();
   answers.track_get_cache_info = null;
   answers.track_ensure_cached = new Promise(() => {});
-  answers.audio_load_stream = new Promise((resolve) => {
-    begins = resolve;
+  answers.audio_load_stream = stream.promise;
+  t.after(() => {
+    answers.track_get_cache_info = saved;
+    delete answers.track_ensure_cached;
+    delete answers.audio_load_stream;
   });
+  return () => stream.resolve({ streaming: true, duration_secs: 60 });
+}
+
+test('the time stands while a song loads, so the lyrics do not run over silence', async (t) => {
+  const begins = streams(t);
   player.getState().play(song(800), [song(800)]);
   await setTimeout(150);
   assert.equal(getCurrentTime(), 0);
-  begins({ streaming: true, duration_secs: 60 });
+  begins();
   await loaded();
   assert.ok(getCurrentTime() < 0.1);
-  answers.track_get_cache_info = saved;
-  delete answers.track_ensure_cached;
-  delete answers.audio_load_stream;
+});
+
+test('the bar of a download is gone once the song plays, whatever is reported later', async (t) => {
+  const begins = streams(t);
+  const { urn } = song(801);
+  const report = (progress: number) =>
+    native.listeners.get('track:download-progress')!({ payload: { urn, progress } });
+  const shown = () => player.getState().downloadProgress;
+  player.getState().play(song(801), [song(801)]);
+  while (shown() === null) await setTimeout(5);
+  report(0.4);
+  assert.equal(shown(), 0.4);
+  begins();
+  await loaded();
+  report(0.96);
+  assert.equal(shown(), null);
 });
 
 test('the clock runs evenly although the engine tells its place in steps', (t) => {

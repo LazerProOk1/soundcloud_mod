@@ -1104,7 +1104,9 @@ tauriListen<number>('audio:tick', (event) => {
 tauriListen<{ urn: string; progress: number }>('track:download-progress', (event) => {
   const { urn, progress } = event.payload;
   if (urn === currentUrn) {
-    usePlayerStore.setState({ downloadProgress: progress });
+    // Not shown any more = the song already plays, and nothing would hide the bar once again.
+    if (usePlayerStore.getState().downloadProgress !== null)
+      usePlayerStore.setState({ downloadProgress: progress });
     streamProgress = Math.max(streamProgress, progress);
     if (pendingSeek != null && canSeekTo(pendingSeek)) seek(pendingSeek);
   }
