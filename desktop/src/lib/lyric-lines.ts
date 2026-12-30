@@ -231,6 +231,24 @@ const delay = (word: LyricWord, secs: number): LyricWord => ({
   })),
 });
 
+const endOf = ({ time, words = [] }: LyricLine) => {
+  const last = words[words.length - 1];
+  return time + (last?.end ?? last?.start ?? 0);
+};
+
+/**
+ * Another voice while the line above goes on. Only one line has the light, and it would not come
+ * back to that one. What is sung in brackets may well go on over the next line.
+ */
+const isInside = (line: LyricLine, above: LyricLine) => {
+  const own = cutWords(sungWords(above.words ?? [])).lead;
+  const last = own[own.length - 1];
+  return (
+    line.time === above.time ||
+    (!!line.words?.length && !!last && endOf(line) <= above.time + last.start)
+  );
+};
+
 /** Lines of a text as the page shows them, breaks included. */
 export function layOutLyrics(lines: LyricLine[], byWord: boolean): LyricItem[] {
   type Row = {
@@ -242,8 +260,10 @@ export function layOutLyrics(lines: LyricLine[], byWord: boolean): LyricItem[] {
   };
   const rows: Row[] = [];
   let section: string | undefined;
-  for (const line of lines) {
-    if (!Number.isFinite(line.time)) continue;
+  const inOrder = lines
+    .filter((line) => Number.isFinite(line.time))
+    .sort((a, b) => a.time - b.time || endOf(b) - endOf(a));
+  for (const line of inOrder) {
     const title = SECTION.exec(line.text);
     if (title) {
       section = title[2]?.trim() ?? section;
@@ -255,11 +275,12 @@ export function layOutLyrics(lines: LyricLine[], byWord: boolean): LyricItem[] {
     const above = rows[rows.length - 1];
     if (
       pieces.length &&
-      pieces.every((piece) => piece.behind) &&
       above?.pieces.some((piece) => !piece.behind) &&
-      line.time - above.line.time < BEHIND_SECS
+      (isInside(line, above.line) ||
+        (pieces.every((piece) => piece.behind) && line.time - above.line.time < BEHIND_SECS))
     ) {
-      above.echoes.push(line);
+      // Two singers of the same words need them once.
+      if (line.time !== above.line.time || text !== above.text) above.echoes.push(line);
       continue;
     }
     rows.push({ line, text, pieces, singer: line.singer ?? mark?.[1] ?? section, echoes: [] });
@@ -293,7 +314,7 @@ export function layOutLyrics(lines: LyricLine[], byWord: boolean): LyricItem[] {
       if (Number.isFinite(end) && end - line.time >= GAP_MIN_SECS) gap(line.time, end);
       continue;
     }
-    const slot = (echoes[0]?.time ?? end) - line.time;
+    const slot = (echoes.find((echo) => echo.time > line.time)?.time ?? end) - line.time;
     let parts: { lead: LyricPart; behind: LyricPart[] };
     const words = line.words ? sungWords(line.words) : [];
     if (words.length) {
