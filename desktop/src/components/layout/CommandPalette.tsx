@@ -361,14 +361,15 @@ export const CommandPalette = React.memo(function CommandPalette({
       },
     );
 
-    for (const [id, def] of Object.entries(THEME_PRESETS)) {
+    for (const id of Object.keys(THEME_PRESETS)) {
       const presetId = id as Exclude<ThemePreset, 'custom'>;
+      const name = t(`commandPalette.themes.${presetId}`);
       list.push({
         id: `theme-${presetId}`,
         group: 'appearance',
-        title: `${t('commandPalette.themePrefix', 'Theme')}: ${def.name}`,
+        title: `${t('commandPalette.themePrefix', 'Theme')}: ${name}`,
         badge: themePreset === presetId ? 'ACTIVE' : undefined,
-        keywords: ['theme', 'color', 'accent', def.name, id, 'тема', 'цвет'],
+        keywords: ['theme', 'color', 'accent', name, id, 'тема', 'цвет'],
         icon: <Palette size={15} />,
         run: () => settings.setThemePreset(presetId),
       });

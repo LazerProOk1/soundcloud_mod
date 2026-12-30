@@ -14,9 +14,9 @@ import { Sheet } from '../ui/Sheet';
 type Tab = 'link' | 'yandex' | 'text';
 
 const SOURCES = [
-  { label: 'Яндекс Музыка', dot: '#facc15' },
-  { label: 'Spotify', dot: '#22c55e' },
-  { label: 'SoundCloud', dot: '#ff5500' },
+  { id: 'yandex', dot: '#facc15' },
+  { id: 'spotify', dot: '#22c55e' },
+  { id: 'soundcloud', dot: '#ff5500' },
 ];
 
 /** Move music in: by link (Yandex / Spotify / SoundCloud), Yandex Music likes, or a text list. */
@@ -105,7 +105,7 @@ export function ImportDialog({
           value={tab}
           options={[
             { id: 'link', label: t('import.byLink'), icon: <LinkIcon size={16} /> },
-            { id: 'yandex', label: 'Яндекс Музыка', icon: <Cloud size={16} /> },
+            { id: 'yandex', label: t('import.sources.yandex'), icon: <Cloud size={16} /> },
             { id: 'text', label: t('import.byText'), icon: <ListMusic size={16} /> },
           ]}
           onChange={(id: Tab) => {
@@ -160,9 +160,9 @@ export function ImportDialog({
               <p className="text-[14px] text-white/60">{t('import.linkHint')}</p>
               <div className="flex flex-wrap gap-x-6 gap-y-2">
                 {SOURCES.map((s) => (
-                  <span key={s.label} className="flex items-center gap-2 text-[14px] text-white/80">
+                  <span key={s.id} className="flex items-center gap-2 text-[14px] text-white/80">
                     <span className="w-2 h-2 rounded-full" style={{ background: s.dot }} />
-                    {s.label}
+                    {t(`import.sources.${s.id}`)}
                   </span>
                 ))}
               </div>
@@ -176,7 +176,7 @@ export function ImportDialog({
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={8}
-            placeholder={'kizaru - Bandana\nМонеточка - гори гори гори'}
+            placeholder={t('import.textExample')}
             className="sheet-input w-full"
           />
           <p className="text-[13px] text-white/62">

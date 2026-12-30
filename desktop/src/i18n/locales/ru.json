@@ -925,6 +925,13 @@
     "tokenPlaceholder": "Вставь токен Яндекс Музыки"
   },
   "import": {
+    "themes": {
+      "soundcloud": "SoundCloud",
+      "dark": "Тьма",
+      "neon": "Неон",
+      "forest": "Лес",
+      "crimson": "Кармин"
+    },
     "title": "Перенос музыки",
     "byLink": "По ссылке",
     "byText": "Текстом",
@@ -947,7 +954,13 @@
     "refused": "SoundCloud сейчас отклоняет запросы. Импорт остановлен, попробуй позже.",
     "button": "Импорт",
     "sidebarProgress": "Импорт · {{done}} из {{total}}",
+    "textExample": "kizaru - Bandana\nМонеточка - гори гори гори",
     "sidebarDone": "Импорт · найдено {{found}} из {{total}}",
+    "sources": {
+      "yandex": "Яндекс Музыка",
+      "spotify": "Spotify",
+      "soundcloud": "SoundCloud"
+    },
     "page": {
       "gone": "Этого импорта больше нет",
       "searching": "Ищем на SoundCloud: {{done}} из {{total}} · найдено {{found}}. Можно закрыть страницу — поиск идёт в фоне.",
