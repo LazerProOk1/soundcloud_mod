@@ -8,6 +8,7 @@ use tauri::AppHandle;
 use crate::app::diagnostics;
 use crate::audio::analyser::AnalyserBuffer;
 use crate::audio::device::{open_device_sink, OutputSink};
+use crate::audio::eq::SongGain;
 use crate::audio::mixer::Mixer;
 use crate::audio::output_policy::OutputSelection;
 use crate::audio::player::Player;
@@ -39,7 +40,7 @@ pub struct AudioState {
     pub mixer: Arc<Mutex<Mixer>>,
     pub eq_params: Arc<RwLock<EqParams>>,
     pub normalization_enabled: AtomicBool,
-    pub normalization_gain: Mutex<f32>,
+    pub normalization_gain: Mutex<SongGain>,
     pub volume: Arc<Mutex<f32>>,
     pub playback_rate: Mutex<f32>,
     /// Accumulated song content position in seconds (accounts for playback rate).
@@ -274,7 +275,7 @@ pub(super) fn state_for_output(
         mixer: shared_mixer,
         eq_params: Arc::new(RwLock::new(EqParams::default())),
         normalization_enabled: AtomicBool::new(true),
-        normalization_gain: Mutex::new(1.0),
+        normalization_gain: Mutex::default(),
         volume: Arc::new(Mutex::new(0.25)),
         playback_rate: Mutex::new(1.0),
         song_pos_secs: Mutex::new(0.0),

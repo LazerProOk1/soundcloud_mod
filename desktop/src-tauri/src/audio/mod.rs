@@ -6,6 +6,7 @@ mod device;
 mod engine;
 mod eq;
 mod limiter;
+mod loudness;
 mod lyric_fit;
 mod media_controls;
 mod mixer;

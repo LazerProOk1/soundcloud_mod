@@ -114,7 +114,6 @@ interface TrackAnalysis {
   musicStartSecs: number;
   musicEndSecs: number;
   fadeOutStartSecs: number;
-  bodyDb: number;
 }
 /** Analysis of the playing track; null until known. */
 let currentAnalysis: TrackAnalysis | null = null;
@@ -397,9 +396,9 @@ let cutOffPlay = loadOpenPlay();
 /** Records to the listening history what has just begun to sound (fire-and-forget). */
 function recordPlay(track: Track) {
   unrecorded = null;
+  recordedUrn = track.urn;
   if (cutOffPlay) reportListened(cutOffPlay.id, cutOffPlay.ms);
   cutOffPlay = null;
-  recordedUrn = track.urn;
   const entry = api<{ id?: string } | null>('/history', {
     method: 'POST',
     silent: true,
@@ -419,9 +418,9 @@ function recordPlay(track: Track) {
 /** Remembers the second for the next start of the app, and how much of the song was heard. */
 function keepPlace() {
   if (!hasTrack || !currentUrn) return;
+  placeSavedMs = performance.now();
   const play = listenMeter.now();
   if (play) saveOpenPlay(play);
-  placeSavedMs = performance.now();
   savePlace(currentUrn, cachedTime, cachedDuration);
 }
 globalThis.addEventListener?.('pagehide', keepPlace);
