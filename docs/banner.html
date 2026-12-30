@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Source of docs/banner.webp and docs/social-preview.png.
+<!-- Source of docs/banner.webp, docs/social-preview.png and, opened with ?en, docs/banner-en.webp.
      Render at 1280x640, scale 2, with any Chromium; the windows are real screenshots. -->
 <html lang="ru">
 <meta charset="utf-8" />
@@ -66,11 +66,18 @@
 </style>
 <body>
   <div class="title"><img src="../desktop/src-tauri/icons/128x128@2x.png" alt="" />SoundCloud Mod</div>
-  <p>Без рекламы и капчи. Для Windows, Linux и macOS</p>
+  <p>Бесплатно и без рекламы. Для Windows, macOS и Linux</p>
   <div class="deck">
     <img class="left" src="screenshots/home-amber.webp" alt="" />
     <img class="right" src="screenshots/home-violet.webp" alt="" />
     <img class="main" src="screenshots/home.webp" alt="" />
   </div>
+  <script>
+    if (location.search === '?en') {
+      document.querySelector('p').textContent = 'Free, with no ads. For Windows, macOS and Linux';
+      for (const img of document.querySelectorAll('.deck img'))
+        img.src = img.getAttribute('src').replace('screenshots/', 'screenshots/en/');
+    }
+  </script>
 </body>
 </html>
