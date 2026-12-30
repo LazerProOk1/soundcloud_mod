@@ -1,5 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import {
+  LikeSenderButton,
+  LikeSenderText,
+  useLikeSenderState,
+} from '../components/music/LikeSender';
 import { LikesRing, ringTracks } from '../components/music/LikesRing';
 import { TrackListPage } from '../components/music/TrackListPage';
 import { HorizontalScroll } from '../components/ui/HorizontalScroll';
@@ -83,7 +88,10 @@ export function LikedPage() {
         ? 'later'
         : undefined;
 
-  const onTheWay = likesOnTheWay(useSyncQueue());
+  const queued = likesOnTheWay(useSyncQueue());
+  const { state: sender } = useLikeSenderState();
+  // The server counts a like that has gone from here until its own turn comes.
+  const onTheWay = sender === 'off' ? queued : 0;
   const notes = [
     likes.site.isError && likes.complete && t('library.likesLate'),
     onTheWay > 0 && t('library.likesOnTheWay', { count: onTheWay }),
@@ -130,7 +138,17 @@ export function LikedPage() {
       rest={rest}
       description={notes.join('\n') || undefined}
       banner={
-        artists.length > 2 && <Faces artists={artists} chosen={artist} onChoose={setChosen} />
+        <>
+          {(onTheWay > 0 || (sender !== 'off' && sender !== 'rest')) && (
+            <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <p role="status" className="max-w-xl text-[13px] leading-relaxed text-white/70">
+                <LikeSenderText />
+              </p>
+              <LikeSenderButton />
+            </div>
+          )}
+          {artists.length > 2 && <Faces artists={artists} chosen={artist} onChoose={setChosen} />}
+        </>
       }
       footer={
         <div className="h-12 flex items-center justify-center">

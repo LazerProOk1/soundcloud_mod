@@ -24,6 +24,7 @@ import { usePlayerStore } from '../../stores/player';
 import { useSettingsStore } from '../../stores/settings';
 import { AppErrorBoundary, PageCrash } from '../AppErrorBoundary';
 import { DynamicBackground } from '../DynamicBackground/DynamicBackground';
+import { LikeSender } from '../music/LikeSender';
 import { TrackContextMenu } from '../music/track-menu/TrackContextMenu';
 import { Sheet } from '../ui/Sheet';
 import { CommandPalette } from './CommandPalette';
@@ -389,6 +390,7 @@ export const AppShell = React.memo(() => {
       </AppErrorBoundary>
       <Titlebar />
       <TrackContextMenu />
+      <LikeSender />
       <div className="flex flex-1 min-h-0 relative z-10" style={{ isolation: 'isolate' }}>
         <StandingPanel
           instead={(retry) => (

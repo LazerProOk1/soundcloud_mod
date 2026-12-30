@@ -1242,5 +1242,25 @@
     "done": "{{name}} won't come up any more",
     "doneHint": "In the search and on their own page they stay.",
     "allowed": "{{name}} is back"
+  },
+  "likeSender": {
+    "title": "Likes straight from this computer",
+    "off": "The shared queue on the server can be very long. Sign in to SoundCloud once, and likes will go straight from here, one every few seconds. The app does not see your password.",
+    "rest": "On: likes go to SoundCloud right away. The queue of the server may show them as not sent for a long time.",
+    "signingIn": "Sign in in the window that has opened, it will close by itself.",
+    "sending": "Sending likes to SoundCloud: {{sent}} of {{total}}. You can minimize the app.",
+    "check": "SoundCloud asks to confirm that you are not a robot. Pass the check and close the window, and the sending will go on.",
+    "checking": "Pass the check in the window that has opened and close it.",
+    "refused": "SoundCloud has stopped taking likes. Better wait for an hour at least. They are saved and will not get lost.",
+    "page": "The like button was not found: SoundCloud seems to have changed its page. Likes go through the server for now.",
+    "offline": "SoundCloud does not answer. The app will try again in 10 minutes.",
+    "signedOut": "SoundCloud has ended the sign-in. Sign in again, and the sending will go on.",
+    "otherAccount": "Another account is open in that window. Sign in to the one you use in the app.",
+    "button": {
+      "signIn": "Sign in to SoundCloud",
+      "turnOff": "Turn off",
+      "goOn": "Continue",
+      "openCheck": "Open the check"
+    }
   }
 }
