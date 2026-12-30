@@ -1,8 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
-import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import { check } from '@tauri-apps/plugin-updater';
-import i18n from '../i18n';
-import { APP_VERSION, GITHUB_OWNER, GITHUB_REPO, GITHUB_REPO_EN } from './constants';
+import { APP_VERSION, GITHUB_OWNER, GITHUB_REPO } from './constants';
+import { fetch } from './net';
+import { proxyInUse } from './proxy';
 import { isNewerVersion } from './semver';
 
 export interface GithubRelease {
@@ -19,34 +19,22 @@ export function stripLeadingV(version: string) {
 
 function safeFetch(url: string): Promise<Response> {
   if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
-    return tauriFetch(url);
+    return fetch(url);
   }
   return globalThis.fetch(url);
 }
 
-async function fetchRelease(repo: string): Promise<GithubRelease | null> {
-  const url = `https://api.github.com/repos/${GITHUB_OWNER}/${repo}/releases/latest`;
+async function fetchRelease(): Promise<GithubRelease | null> {
+  const url = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
   const response = await safeFetch(url);
   return response.ok ? response.json() : null;
 }
 
 export async function checkForAppUpdate(): Promise<GithubRelease | null> {
-  const primaryRelease = await fetchRelease(GITHUB_REPO).catch(() => null);
-  if (!primaryRelease) return null;
-
-  const latest = stripLeadingV(primaryRelease.tag_name);
-  const current = stripLeadingV(APP_VERSION);
-  if (!isNewerVersion(latest, current)) return null;
-
-  const prefersEnglishRelease = !i18n.language?.startsWith('ru');
-  if (prefersEnglishRelease) {
-    const englishRelease = await fetchRelease(GITHUB_REPO_EN).catch(() => null);
-    if (englishRelease && stripLeadingV(englishRelease.tag_name) === latest) {
-      return englishRelease;
-    }
-  }
-
-  return primaryRelease;
+  const release = await fetchRelease().catch(() => null);
+  if (!release) return null;
+  const newer = isNewerVersion(stripLeadingV(release.tag_name), stripLeadingV(APP_VERSION));
+  return newer ? release : null;
 }
 
 /** True when this install can update in place (NSIS install or AppImage). */
@@ -56,10 +44,13 @@ export function canSelfUpdate(): Promise<boolean> {
 
 /**
  * Downloads the signed update, installs it and restarts. Resolves false when the release has
- * no updater manifest, so the caller can fall back to the release page.
+ * no updater manifest, so the caller can fall back to the release page. So it does behind a SOCKS
+ * proxy: the updater understands HTTP ones only, and would go past it.
  */
 export async function installAppUpdate(onProgress: (fraction: number) => void): Promise<boolean> {
-  const update = await check();
+  const proxy = proxyInUse() ?? undefined;
+  if (proxy?.startsWith('socks')) return false;
+  const update = await check({ proxy });
   if (!update) return false;
   let total = 0;
   let received = 0;

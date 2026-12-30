@@ -6,6 +6,7 @@ import { changeAppLanguage } from '../../i18n';
 import { useAppStatusStore } from '../../stores/app-status';
 import { type StartupPage, useSettingsStore } from '../../stores/settings';
 import { Segmented } from '../ui/Segmented';
+import { ProxyRows } from './ProxyRows';
 import { SettingRow, SettingsGroup, SettingsSection, SwitchRow } from './SettingsKit';
 
 const LANGUAGES = [
@@ -65,7 +66,7 @@ function AutostartRows() {
   );
 }
 
-/** Language, the page the app opens on, launch at login and offline mode. */
+/** Language, the page the app opens on, offline mode, the proxy and launch at login. */
 export const GeneralSection = React.memo(function GeneralSection() {
   const { t, i18n } = useTranslation();
   const startupPage = useSettingsStore((s) => s.startupPage);
@@ -100,6 +101,9 @@ export const GeneralSection = React.memo(function GeneralSection() {
           checked={offline}
           onChange={setOffline}
         />
+      </SettingsGroup>
+      <SettingsGroup title={t('settings.proxy')}>
+        <ProxyRows />
       </SettingsGroup>
       <AutostartRows />
     </SettingsSection>

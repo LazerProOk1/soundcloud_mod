@@ -169,3 +169,76 @@ test('small words nobody heard are sung one by one after the word before them', 
     ['сто', 1, 2],
   ]);
 });
+
+test('a line that was not heard waits for its turn between its neighbours', () => {
+  const at = (lines: VoicePlace['lines'], echo = '') => {
+    const synced = lines.map((heard, i) => ({
+      time: heard?.byText ?? 0,
+      text: `строка ${i}${i === 1 ? echo : ''}`,
+    }));
+    const text = { synced, plain: null };
+    const place: VoicePlace = { text: 0, pace: 1, lines, again: [] };
+    return heardLines(sungLines(text), place, text).map((l) => [l.text, +l.time.toFixed(2)]);
+  };
+  const long = [word('слово', 0, 1.25)];
+  // The line above is still sung at the time of the text.
+  assert.deepEqual(at([placed(11.9, long, 11.6), placed(12.5, []), placed(14.1, long)]), [
+    ['строка 0', 11.9],
+    ['строка 1', 12.9],
+    ['строка 2', 14.1],
+  ]);
+  // The line above is heard later than the text puts this one.
+  assert.deepEqual(at([placed(12, long, 11.2), placed(11.9, []), placed(13.1, long)]), [
+    ['строка 0', 12],
+    ['строка 1', 12.9],
+    ['строка 2', 13.1],
+  ]);
+  // The line below is heard earlier than the text puts this one.
+  assert.deepEqual(at([placed(8, long), placed(12.5, []), placed(12.2, long, 12.9)]), [
+    ['строка 0', 8],
+    ['строка 1', 11.8],
+    ['строка 2', 12.2],
+  ]);
+  // The text puts it so late that it would only flash before the line below.
+  assert.deepEqual(at([placed(7, long), placed(9.9, []), placed(10, long)]), [
+    ['строка 0', 7],
+    ['строка 1', 9.7],
+    ['строка 2', 10],
+  ]);
+  // A long echo does not make it come earlier, it goes on over the next line.
+  const echo = ' (снова и снова, снова и снова)';
+  assert.deepEqual(at([placed(7, long), placed(9.9, []), placed(10, long)], echo), [
+    ['строка 0', 7],
+    [`строка 1${echo}`, 9.7],
+    ['строка 2', 10],
+  ]);
+  // Several of them share what is left, and none stands where it would have no time at all.
+  assert.deepEqual(at([placed(12, long, 11), placed(12, []), placed(13, []), placed(14, long)]), [
+    ['строка 0', 12],
+    ['строка 1', 13],
+    ['строка 2', 13.5],
+    ['строка 3', 14],
+  ]);
+  // Where nothing is in the way, the time of the text stands.
+  assert.deepEqual(at([placed(5, long), placed(8, []), placed(10, long)]), [
+    ['строка 0', 5],
+    ['строка 1', 8],
+    ['строка 2', 10],
+  ]);
+});
+
+test('lines with their own word times stay in order when a neighbour is heard aside', () => {
+  const own = [word('слово', 0, 0.5)];
+  const synced = [11.2, 11.9, 13].map((time, i) => ({ time, text: `строка ${i}`, words: own }));
+  const text = { synced, plain: null };
+  const place: VoicePlace = {
+    text: 0,
+    pace: 1,
+    lines: [placed(12, own, 11.2), placed(11.9, []), placed(13, own)],
+    again: [],
+  };
+  assert.deepEqual(
+    heardLines(sungLines(text), place, text).map((l) => l.time),
+    [11.2, 11.9, 13],
+  );
+});

@@ -1,4 +1,5 @@
 pub mod image_cache;
+pub mod outside;
 pub mod proxy;
 pub mod proxy_server;
 pub mod server;

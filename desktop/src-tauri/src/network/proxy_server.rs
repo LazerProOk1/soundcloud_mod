@@ -1,7 +1,40 @@
+use warp::http::StatusCode;
 use warp::{Filter, Reply};
 
 use crate::network::image_cache;
-use crate::network::proxy::{cache_control_for, proxy_request};
+use crate::network::proxy::{cache_control_for, proxy_request, STATE};
+use crate::shared::constants::is_domain_whitelisted;
+
+/// Passes on a video as it comes. The window loads videos by itself and knows nothing of the
+/// listener's proxy, so with one it asks for them here.
+async fn video(
+    encoded: String,
+    range: Option<String>,
+) -> Result<warp::reply::Response, warp::Rejection> {
+    let url = urlencoding::decode(&encoded)
+        .ok()
+        .and_then(|text| reqwest::Url::parse(&text).ok())
+        .filter(|url| url.scheme() == "https" && url.host_str().is_some_and(is_domain_whitelisted));
+    let (Some(url), Some(state)) = (url, STATE.get()) else {
+        return Ok(StatusCode::BAD_REQUEST.into_response());
+    };
+    let mut request = state.video_client.now().get(url);
+    if let Some(range) = range {
+        request = request.header("range", range);
+    }
+    let Ok(answer) = request.send().await else {
+        return Ok(StatusCode::BAD_GATEWAY.into_response());
+    };
+    let (status, headers) = (answer.status(), answer.headers().clone());
+    let mut reply = warp::reply::stream(answer.bytes_stream()).into_response();
+    *reply.status_mut() = status;
+    for name in ["content-type", "content-length", "content-range", "accept-ranges"] {
+        if let Some(value) = headers.get(name) {
+            reply.headers_mut().insert(name, value.clone());
+        }
+    }
+    Ok(reply)
+}
 
 pub fn routes(
 ) -> impl Filter<Extract = (impl Reply,), Error = warp::Rejection> + Clone + Send + Sync + 'static {
@@ -37,5 +70,11 @@ pub fn routes(
             )
         });
 
-    image_route.or(proxy_route)
+    let video_route = warp::path("video")
+        .and(warp::path::param::<String>())
+        .and(warp::path::end())
+        .and(warp::header::optional::<String>("range"))
+        .and_then(video);
+
+    image_route.or(proxy_route).or(video_route)
 }

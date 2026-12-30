@@ -206,9 +206,10 @@ const LOOK_AGAIN_MS = 3 * 24 * 60 * 60 * 1000;
 /**
  * Texts of an earlier search are looked at once more: the first took other songs with a similar
  * title, the second gave up on the time of the words when the server was slow, the third took
- * another artist's song of the same name and length, the fourth gave words to songs without any.
+ * another artist's song of the same name and length, the fourth gave words to songs without any, the
+ * fifth took the text of another version for its words although there was one of the right length.
  */
-export const SEARCH = 5;
+export const SEARCH = 6;
 
 /** Whether a stored text is worth another search. One the listener chose or aligned stays. */
 export function canImprove(

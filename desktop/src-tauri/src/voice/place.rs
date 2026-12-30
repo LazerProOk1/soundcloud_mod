@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::align::{clear, letters, spell, telling, Spelled, Word, SKIP};
+use super::align::{clear, gather, letters, spell, telling, Room, Spelled, Word, FAINT, SKIP};
 use super::helper::{Heard, ROW_SECS};
 use super::phrases::phrases;
 
@@ -61,6 +61,14 @@ const WHOLE: f32 = 1e6;
 const SILENT: f64 = 0.08;
 /// Below this the words of such a line are noise.
 const CLOSE_SURE: f32 = 0.1;
+/// A line without a time is looked for between its neighbours if it has at least this long there.
+/// If it is not heard even so, it is shown only with this much room.
+const TIGHT: f64 = 0.5;
+const LOOSE: f64 = 1.0;
+/// Below this a letter is hardly likelier than silence.
+const UNHEARD: f32 = 0.05;
+/// A line begins later than it seems only if that is this much nearer to its time in the text.
+const CLOSER: f64 = 0.2;
 
 #[derive(Deserialize)]
 pub struct Line {
@@ -188,7 +196,9 @@ fn place(heard: &Heard, lines: &[Line], whole: bool) -> Option<(f64, Vec<Option<
     let mut found = text.align(heard, SKIP);
     found.resize(lines.len(), Vec::new());
     for (line, words) in lines.iter().zip(&mut found) {
-        if !has_beginning(line, words) {
+        if has_beginning(line, words) {
+            *words = gather(words, UNHEARD);
+        } else {
             words.clear();
         }
     }
@@ -210,7 +220,21 @@ fn place(heard: &Heard, lines: &[Line], whole: bool) -> Option<(f64, Vec<Option<
         None
     } else {
         let sure = found.iter().flatten().filter(|w| w.sure > 0.5).count();
-        (sure * 2 >= text.words()).then(|| (1.0, by_neighbours(lines, &found, secs)))
+        if sure * 2 < text.words() {
+            return None;
+        }
+        let mut placed = by_neighbours(lines, &found, secs);
+        listen_closer(heard, lines, &mut placed, whole);
+        let mut next = secs;
+        for place in placed.iter_mut().rev() {
+            let Some(line) = place else { continue };
+            let room = next - line.time;
+            next = line.time;
+            if line.words.is_empty() && room < LOOSE {
+                *place = None;
+            }
+        }
+        Some((1.0, placed))
     }
 }
 
@@ -327,9 +351,13 @@ fn settle(heard: &Heard, lines: &[Line], placed: &mut [Option<Placed>]) {
     let near: Vec<_> = on
         .iter()
         .enumerate()
-        .map(|(k, &(_, at))| {
+        .map(|(k, &(i, at))| {
             let next = on.get(k + 1).map_or(f64::INFINITY, |next| next.1);
-            row(at - ASIDE)..row(next.min(at + LONGEST) + ASIDE)
+            // `by_times` believes the voice up to `FAR` from the text, which is more than `ASIDE`.
+            let heard = placed[i].as_ref().filter(|p| !p.words.is_empty());
+            let from = heard.map_or(at, |p| p.time).min(at - ASIDE);
+            let to = next.min(at + LONGEST);
+            Room { all: row(from)..row(to + ASIDE), own: row(at)..row(to) }
         })
         .collect();
     let text = spell(on.iter().map(|&(i, _)| lines[i].text.as_str()));
@@ -339,7 +367,7 @@ fn settle(heard: &Heard, lines: &[Line], placed: &mut [Option<Placed>]) {
         placed[i] = Some(if words.is_empty() {
             Placed { time: by_text, by_text, words: vec![], sure: 0.0 }
         } else {
-            Placed { by_text, ..heard_line(&lines[i], &words) }
+            heard_line(&lines[i], &words, Some(by_text))
         });
     }
 }
@@ -374,7 +402,7 @@ fn listen_closer(heard: &Heard, lines: &[Line], placed: &mut [Option<Placed>], w
             word.start += from as f64 * ROW_SECS;
             word.end += from as f64 * ROW_SECS;
         }
-        placed[i] = Some(Placed { by_text, ..heard_line(&lines[i], &words) });
+        placed[i] = Some(heard_line(&lines[i], &words, lines[i].time.and(Some(by_text))));
     }
 }
 
@@ -469,7 +497,7 @@ fn by_ear(heard: &Heard, lines: &[Line], text: &Spelled, from: usize, to: usize)
     for run in sung.chunk_by(follows).filter(tells) {
         out.extend(by_ear(heard, lines, text, at, row(run[0].1[0].start)));
         for (line, words) in run {
-            let mut placed = heard_line(&lines[*line], words);
+            let mut placed = heard_line(&lines[*line], words, None);
             placed.time += from as f64 * ROW_SECS;
             placed.by_text = placed.time;
             out.push(Again { line: *line, placed });
@@ -486,7 +514,23 @@ fn sureness(words: &[Word]) -> f32 {
     words.iter().map(|word| word.sure).sum::<f32>() / words.len().max(1) as f32
 }
 
-fn heard_line(line: &Line, words: &[Word]) -> Placed {
+/// Where a line begins if its first letters were hardly heard: a sound in the silence before it may
+/// have been taken for them, or they are sung softly. The time of the text tells which; without it
+/// only what is next to silence is dropped.
+fn begin(words: &[Word], by_text: Option<f64>) -> Vec<Word> {
+    let Some(by_text) = by_text else { return gather(words, UNHEARD) };
+    let later = gather(words, FAINT);
+    let off = |words: &[Word]| (words[0].start - by_text).abs();
+    if off(&later) + CLOSER <= off(words) {
+        later
+    } else {
+        words.to_vec()
+    }
+}
+
+/// `by_text`: where the times of the text put the line, if it has them.
+fn heard_line(line: &Line, words: &[Word], by_text: Option<f64>) -> Placed {
+    let words = begin(words, by_text);
     let time = words[0].start;
     let sung = words.iter().enumerate().map(|(i, word)| {
         // What the model does not know, such as numbers, goes with the word before it.
@@ -500,7 +544,8 @@ fn heard_line(line: &Line, words: &[Word]) -> Placed {
             end: end - time,
         }
     });
-    Placed { time, by_text: time, words: sung.collect(), sure: sureness(words) }
+    let by_text = by_text.unwrap_or(time);
+    Placed { time, by_text, words: sung.collect(), sure: sureness(&words) }
 }
 
 /// The times of the text say how far apart its lines are, so the voice only has to say where they
@@ -536,9 +581,9 @@ fn by_times(
     for i in 0..lines.len() {
         let after = known.partition_point(|&(k, _)| k < i);
         if let Some(&(_, shift)) = known.get(after).filter(|(k, _)| *k == i) {
-            let line = heard_line(&lines[i], &found[i]);
+            let line = heard_line(&lines[i], &found[i], Some(pace * times[i] + shift));
             before = line.time;
-            placed[i] = Some(Placed { by_text: pace * times[i] + shift, ..line });
+            placed[i] = Some(line);
             continue;
         }
         let gap = |k: &usize| (times[known[*k].0] - times[i]).abs();
@@ -563,7 +608,7 @@ fn by_neighbours(lines: &[Line], found: &[Vec<Word>], secs: f64) -> Vec<Option<P
     let mut placed: Vec<Option<Placed>> = lines
         .iter()
         .zip(found)
-        .map(|(line, words)| (!words.is_empty()).then(|| heard_line(line, words)))
+        .map(|(line, words)| (!words.is_empty()).then(|| heard_line(line, words, None)))
         .collect();
     let mut from = 0;
     while from < lines.len() {
@@ -586,8 +631,8 @@ fn by_neighbours(lines: &[Line], found: &[Vec<Word>], secs: f64) -> Vec<Option<P
                 (end - step * count, step)
             }
         };
-        // Less than a second for a line: it is not sung here.
-        if step >= 1.0 {
+        // No room for the lines: they are not sung here.
+        if step >= TIGHT {
             for (n, &i) in missing.iter().enumerate() {
                 let time = start + step * n as f64;
                 placed[i] = Some(Placed { time, by_text: time, words: vec![], sure: 0.0 });
@@ -688,6 +733,7 @@ fn steady(rests: &[f64]) -> Vec<f64> {
 #[cfg(test)]
 mod tests {
     use super::super::align::tests::sung;
+    use super::super::helper::SIGNS;
     use super::*;
 
     const TEXT: [&str; 12] = [
@@ -723,6 +769,10 @@ mod tests {
         lines.iter().enumerate().map(line).collect()
     }
 
+    fn untimed(lines: &[&str]) -> Vec<Line> {
+        lines.iter().map(|text| Line { text: text.to_string(), time: None }).collect()
+    }
+
     fn times(place: &Place) -> Vec<Option<f64>> {
         let round = |line: &Placed| (line.time * 100.0).round() / 100.0;
         place.lines.iter().map(|line| line.as_ref().map(round)).collect()
@@ -753,8 +803,7 @@ mod tests {
 
     #[test]
     fn a_text_without_times_gets_them() {
-        let mut lines: Vec<Line> =
-            TEXT.iter().map(|text| Line { text: text.to_string(), time: None }).collect();
+        let mut lines = untimed(&TEXT);
         lines.insert(4, Line { text: "эту строку никто не поет".into(), time: None });
         let place = find(&song(&TEXT, 0), &[lines]).unwrap();
         let expected: Vec<Option<f64>> = (0..4)
@@ -838,6 +887,63 @@ mod tests {
         let line = place.lines[5].as_ref().unwrap();
         assert_eq!(line.words.iter().map(|w| w.text.as_str()).collect::<String>(), TEXT[5]);
         assert!((line.time - 6.0).abs() < 0.1, "{}", line.time);
+    }
+
+    #[test]
+    fn a_line_heard_badly_is_found_in_a_text_without_times() {
+        // It comes after a break, and the line above is long over.
+        let mut heard = song(&TEXT[..5], 0);
+        heard.add(&song(&["", "", "", "ну жа вокжал"], 0));
+        heard.add(&song(&TEXT[6..], 0));
+        let place = find(&heard, &[untimed(&TEXT)]).unwrap();
+        let line = place.lines[5].as_ref().unwrap();
+        assert!((line.time - 8.0).abs() < 0.3 && !line.words.is_empty(), "{}", line.time);
+        assert_eq!(line.by_text, line.time);
+    }
+
+    #[test]
+    fn a_line_with_little_room_is_shown_only_if_it_is_heard() {
+        // Every line follows the one before after four rows, so the sixth has less than a second.
+        let shown = |sixth: &str| {
+            let mut sound = TEXT;
+            sound[5] = sixth;
+            let place = find(&sung(&(sound.join("....") + "....")), &[untimed(&TEXT)]).unwrap();
+            place.lines[5].is_some()
+        };
+        assert!(shown("ну жа вокжал"));
+        assert!(!shown("............"));
+    }
+
+    #[test]
+    fn the_text_tells_a_soft_word_from_a_sound_before_the_line() {
+        // The first word of the sixth line is hardly heard, a second before the others.
+        let mut words = TEXT;
+        words[5] = "я иду домой";
+        let mut heard = song(&TEXT[..5], 0);
+        let mut soft: Vec<f32> = sung("я").rows().flatten().map(|x| x - 3.0).collect();
+        soft[SIGNS - 1] = -0.1;
+        heard.add(&Heard::from_rows(soft));
+        heard.add(&song(&["", "иду домой"], 0));
+        heard.add(&song(&TEXT[6..], 0));
+        let begins = |time: f64| {
+            let mut lines = timed(&words, 1.0, 0.0);
+            for line in &mut lines[6..] {
+                line.time = line.time.map(|time| time + 1.0);
+            }
+            lines[5].time = Some(time);
+            find(&heard, &[lines]).unwrap().lines[5].as_ref().unwrap().time
+        };
+        assert!((begins(5.0) - 5.0).abs() < 0.05, "{}", begins(5.0));
+        assert!((begins(6.0) - 6.0).abs() < 0.1, "{}", begins(6.0));
+    }
+
+    #[test]
+    fn a_line_the_text_has_too_late_stays_where_it_is_heard() {
+        let mut lines = timed(&TEXT, 1.0, 0.0);
+        lines[5].time = Some(6.24);
+        let place = find(&song(&TEXT, 25), &[lines]).unwrap();
+        let line = place.lines[5].as_ref().unwrap();
+        assert!((line.time - 6.0).abs() < 1e-9 && !line.words.is_empty(), "{}", line.time);
     }
 
     #[test]

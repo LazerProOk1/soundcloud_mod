@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { after, before, beforeEach, test } from 'node:test';
+import { after, before, beforeEach, type TestContext, test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
@@ -77,6 +77,7 @@ before(async () => {
       },
     ],
   });
+  (await server.ssrLoadModule('/src/lib/proxy.ts')).proxyKnown();
   ({ usePlayerStore: player } = await server.ssrLoadModule('/src/stores/player.ts'));
   ({ useAppStatusStore } = await server.ssrLoadModule('/src/stores/app-status.ts'));
   ({ seek, getCurrentTime } = await server.ssrLoadModule('/src/lib/audio.ts'));
@@ -132,24 +133,76 @@ test('a file that is broken again is left for the next song, even on repeat', as
   assert.equal(player.getState().isPlaying, true);
 });
 
-test('the time stands while a song loads, so the lyrics do not run over silence', async () => {
+/** The next song is not on the disk and plays while it downloads. Returns what lets it begin. */
+function streams(t: TestContext) {
   const { answers } = native;
   const { track_get_cache_info: saved } = answers;
-  let begins = (_: unknown) => {};
+  const stream = Promise.withResolvers<unknown>();
   answers.track_get_cache_info = null;
   answers.track_ensure_cached = new Promise(() => {});
-  answers.audio_load_stream = new Promise((resolve) => {
-    begins = resolve;
+  answers.audio_load_stream = stream.promise;
+  t.after(() => {
+    answers.track_get_cache_info = saved;
+    delete answers.track_ensure_cached;
+    delete answers.audio_load_stream;
   });
+  return () => stream.resolve({ streaming: true, duration_secs: 60 });
+}
+
+test('the time stands while a song loads, so the lyrics do not run over silence', async (t) => {
+  const begins = streams(t);
   player.getState().play(song(800), [song(800)]);
   await setTimeout(150);
   assert.equal(getCurrentTime(), 0);
-  begins({ streaming: true, duration_secs: 60 });
+  begins();
   await loaded();
   assert.ok(getCurrentTime() < 0.1);
-  answers.track_get_cache_info = saved;
-  delete answers.track_ensure_cached;
-  delete answers.audio_load_stream;
+});
+
+test('the bar of a download is gone once the song plays, whatever is reported later', async (t) => {
+  const begins = streams(t);
+  const { urn } = song(801);
+  const report = (progress: number) =>
+    native.listeners.get('track:download-progress')!({ payload: { urn, progress } });
+  const shown = () => player.getState().downloadProgress;
+  player.getState().play(song(801), [song(801)]);
+  while (shown() === null) await setTimeout(5);
+  report(0.4);
+  assert.equal(shown(), 0.4);
+  begins();
+  await loaded();
+  report(0.96);
+  assert.equal(shown(), null);
+});
+
+test('the clock runs evenly although the engine tells its place in steps', (t) => {
+  const from = performance.now();
+  let passed = 0;
+  t.mock.method(performance, 'now', () => from + passed);
+  const tell = (payload: number) => native.listeners.get('audio:tick')?.({ payload });
+  // The sound goes to the sound card 43 ms at a time.
+  const place = () => 30 + (Math.floor(passed / 43) * 43) / 1000;
+  let last = getCurrentTime();
+  let quickest = 0;
+  for (passed = 5; passed <= 4000; passed += 5) {
+    if (passed % 55 === 0) tell(place());
+    const now = getCurrentTime();
+    assert.ok(now > last, `${last} -> ${now} after ${passed} ms`);
+    quickest = Math.max(quickest, now - last);
+    last = now;
+  }
+  assert.ok(Math.abs(last - place()) < 0.045);
+  assert.ok(quickest < 0.006);
+
+  // The engine stands: so does the clock, a moment later.
+  passed += 400;
+  const stood = getCurrentTime();
+  assert.ok(stood - last < 0.2);
+  passed += 1000;
+  assert.equal(getCurrentTime(), stood);
+
+  tell(50);
+  assert.equal(getCurrentTime(), 50);
 });
 
 test('without the internet a broken file is kept and the next song plays', () => {

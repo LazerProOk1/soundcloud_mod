@@ -1,6 +1,6 @@
 //! Track analysis: where the music really starts and ends (silence at the edges),
-//! where the ending fade-out begins, and the body loudness. Computed once per cached
-//! file in the background and stored as a small JSON next to the normalization cache.
+//! where the ending fade-out begins, and how loud it is. Computed once per cached
+//! file in the background and stored as a small JSON.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -9,8 +9,9 @@ use rodio::Source;
 use sha2::{Digest, Sha256};
 
 use crate::audio::decode::{is_ogg_opus, seekable_decoder, OpusSource};
+use crate::audio::loudness::{Loudness, Meter};
 
-const ANALYSIS_VERSION: u8 = 1;
+const ANALYSIS_VERSION: u8 = 2;
 /// Envelope resolution.
 const WINDOW_SECS: f64 = 0.05;
 /// A run of loud windows this long counts as music (ignores single clicks).
@@ -33,12 +34,13 @@ pub struct TrackAnalysis {
     pub music_end_secs: f64,
     /// Where the ending fade-out begins (== music_end when the track ends abruptly).
     pub fade_out_start_secs: f64,
-    /// Typical loudness of the track body, dBFS.
-    pub body_db: f32,
+    pub loudness: Loudness,
 }
 
-/// Loudness envelope (dBFS per window) of any rodio source, mixed to mono power.
-fn envelope<S: Source<Item = f32>>(source: S) -> (Vec<f32>, f64) {
+/// Loudness envelope (dBFS per window) of any rodio source, mixed to mono power, and the loudness of
+/// the whole.
+fn envelope<S: Source<Item = f32>>(source: S) -> (Vec<f32>, f64, Loudness) {
+    let mut meter = Meter::new(&source);
     let channels = source.channels().get() as usize;
     let rate = source.sample_rate().get() as f64;
     let per_window = ((rate * WINDOW_SECS) as usize).max(1) * channels.max(1);
@@ -46,6 +48,7 @@ fn envelope<S: Source<Item = f32>>(source: S) -> (Vec<f32>, f64) {
     let mut env = Vec::new();
     let (mut sum, mut n) = (0.0f64, 0usize);
     for s in source {
+        meter.hear(s);
         sum += (s as f64) * (s as f64);
         n += 1;
         if n == per_window {
@@ -57,7 +60,7 @@ fn envelope<S: Source<Item = f32>>(source: S) -> (Vec<f32>, f64) {
     if n > per_window / 4 {
         env.push(power_db(sum / n as f64));
     }
-    (env, window_secs)
+    (env, window_secs, meter.loudness())
 }
 
 fn power_db(mean_square: f64) -> f32 {
@@ -86,7 +89,7 @@ pub fn analyze_envelope(env: &[f32], window_secs: f64) -> TrackAnalysis {
         music_start_secs: 0.0,
         music_end_secs: duration,
         fade_out_start_secs: duration,
-        body_db: -120.0,
+        loudness: Loudness::SILENT,
     };
     // Body level: the louder part of everything that isn't digital silence.
     let mut audible: Vec<f32> = env.iter().copied().filter(|d| *d > -70.0).collect();
@@ -147,12 +150,12 @@ pub fn analyze_envelope(env: &[f32], window_secs: f64) -> TrackAnalysis {
         music_start_secs: music_start,
         music_end_secs: music_end,
         fade_out_start_secs: fade_start,
-        body_db: body,
+        loudness: Loudness::SILENT,
     }
 }
 
 fn analyze_bytes(bytes: Arc<[u8]>) -> Result<TrackAnalysis, String> {
-    let (env, window) = if is_ogg_opus(&bytes) {
+    let (env, window, loudness) = if is_ogg_opus(&bytes) {
         envelope(OpusSource::new(bytes).map_err(|e| format!("decode: {e}"))?)
     } else {
         match seekable_decoder(&bytes) {
@@ -160,7 +163,7 @@ fn analyze_bytes(bytes: Arc<[u8]>) -> Result<TrackAnalysis, String> {
             Err(_) => envelope(OpusSource::new(bytes).map_err(|e| format!("decode: {e}"))?),
         }
     };
-    Ok(analyze_envelope(&env, window))
+    Ok(TrackAnalysis { loudness, ..analyze_envelope(&env, window) })
 }
 
 fn cache_file(dir: &Path, key: &str, len: u64) -> PathBuf {
@@ -175,6 +178,11 @@ fn read_cached(dir: &Path, key: &str, len: u64) -> Option<TrackAnalysis> {
     let raw = std::fs::read(cache_file(dir, key, len)).ok()?;
     let a: TrackAnalysis = serde_json::from_slice(&raw).ok()?;
     (a.version == ANALYSIS_VERSION).then_some(a)
+}
+
+/// What to multiply a song by, if the whole of it was measured.
+pub fn measured_gain(dir: Option<&Path>, key: Option<&str>, len: u64) -> Option<f32> {
+    Some(read_cached(dir?, key?, len)?.loudness.gain())
 }
 
 /// Returns the analysis for an audio file, computing and caching it when needed.

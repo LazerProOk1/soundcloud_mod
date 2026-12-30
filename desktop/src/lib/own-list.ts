@@ -115,6 +115,8 @@ export interface SiteEntry<T> {
 export interface TakenBack {
   urn: string;
   at: number;
+  /** The page of a song, where its like can be taken back. */
+  address?: string;
 }
 
 /**

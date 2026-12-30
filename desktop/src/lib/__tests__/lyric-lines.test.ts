@@ -163,3 +163,63 @@ test('retimed lines keep their words in step', () => {
   assert.equal(moved.time, 9);
   assert.deepEqual(moved.words, [{ text: 'a', start: 0.5, end: 1 }]);
 });
+
+test('another voice inside a line goes under it and leaves it the light', () => {
+  const words = (...at: number[]) =>
+    at.map((start, i) => ({ text: `слово${i} `, start, end: start + 0.5 }));
+  const items = layOutLyrics(
+    [
+      { time: 16, text: 'дальше', words: words(0) },
+      { time: 10, text: 'длинная строка', words: words(0, 1, 2, 3, 5) },
+      { time: 12, text: 'второй голос', words: words(0, 0.3) },
+      // Here the line above only holds its last word.
+      { time: 15.1, text: 'своя строка', words: words(0) },
+    ],
+    true,
+  );
+  assert.deepEqual(
+    items.filter((i) => !i.gap).map((i) => [i.time, i.end, i.behind.map((b) => b.start)]),
+    [
+      [10, 15.1, [2]],
+      [15.1, 16, []],
+      [16, Number.POSITIVE_INFINITY, []],
+    ],
+  );
+});
+
+test('a backing voice that goes on over the next line does not take it under the first one', () => {
+  const words = [
+    { text: 'первая ', start: 0, end: 0.5 },
+    { text: 'строка ', start: 0.5, end: 1 },
+    { text: '(ещё ', start: 1, end: 2 },
+    { text: 'голос)', start: 2, end: 2.8 },
+  ];
+  const next = [{ text: 'вторая', start: 0, end: 0.7 }];
+  const items = layOutLyrics(
+    [
+      { time: 1, text: 'первая строка (ещё голос)', words },
+      { time: 2.2, text: 'вторая', words: next },
+    ],
+    true,
+  );
+  assert.deepEqual(
+    items.map((i) => i.time),
+    [1, 2.2],
+  );
+});
+
+test('of two lines with one time both are seen, and the same words only once', () => {
+  const items = layOutLyrics(
+    [line(1, 'one'), line(1, 'один'), line(4, 'two'), line(4, 'two'), line(8, 'three')],
+    false,
+  );
+  assert.deepEqual(
+    items.map((i) => [i.time, i.end, i.lead.text, i.behind.map((b) => b.text)]),
+    [
+      [1, 4, 'one', ['один']],
+      [4, 8, 'two', []],
+      [8, Number.POSITIVE_INFINITY, 'three', []],
+    ],
+  );
+  assert.ok(items[0].lead.end > 0.5, 'the line has its own time to be sung');
+});

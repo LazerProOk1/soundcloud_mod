@@ -9,7 +9,8 @@ use tokio::fs::{self, File};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Notify;
 
-use crate::shared::constants::is_domain_whitelisted;
+use crate::network::outside::{proxy_url, Outside};
+use crate::shared::constants::{is_domain_whitelisted, is_this_computer};
 
 struct InflightImage {
     notify: Notify,
@@ -26,12 +27,12 @@ static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 /// a single directory.
 pub struct ImageCache {
     pub dir: PathBuf,
-    pub http_client: reqwest::Client,
+    pub http_client: Arc<Outside>,
     inflight: std::sync::Mutex<HashMap<String, Arc<InflightImage>>>,
 }
 
 impl ImageCache {
-    pub fn new(dir: PathBuf, http_client: reqwest::Client) -> Self {
+    pub fn new(dir: PathBuf, http_client: Arc<Outside>) -> Self {
         Self {
             dir,
             http_client,
@@ -132,7 +133,8 @@ pub(crate) fn parse_request(encoded: &str) -> Result<(String, Vec<String>), Imag
         .and_then(|rest| rest.split('/').next())
         .and_then(|authority| authority.split(':').next())
         .unwrap_or("");
-    if is_domain_whitelisted(host) {
+    // The window loads these by itself, but not when there is a proxy it knows nothing of.
+    if is_this_computer(host) || (is_domain_whitelisted(host) && proxy_url().is_none()) {
         return Err(ImageResult::text(403, "whitelisted domain"));
     }
     Ok((target, payload))
@@ -247,11 +249,12 @@ pub async fn handle(encoded: &str) -> ImageResult {
     #[cfg(debug_assertions)]
     println!("[ImageCache] MISS {}", target_url);
 
-    let (mut status, mut data) = fetch_upstreams(&state.http_client, &target_url, &upstreams).await;
+    let client = state.http_client.now();
+    let (mut status, mut data) = fetch_upstreams(&client, &target_url, &upstreams).await;
 
     // All upstreams failed — fetch the target URL directly as last resort
     if status >= 500 || data.is_empty() {
-        if let Ok(resp) = state.http_client.get(&target_url).send().await {
+        if let Ok(resp) = client.get(&target_url).send().await {
             let direct_status = resp.status().as_u16();
             if let Ok(b) = resp.bytes().await {
                 if !b.is_empty() {

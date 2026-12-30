@@ -11,7 +11,7 @@ import {
 } from './lrclib';
 import { nameSingers } from './lyric-lines';
 import { getLyricsByTrack, type LyricsResult, searchLyricsManual, WORDLESS } from './lyrics';
-import { placeThrough, relate } from './lyrics-agree';
+import { fitsLength, placeThrough, relate } from './lyrics-agree';
 import {
   canImprove,
   hasWords,
@@ -170,13 +170,12 @@ async function findLyrics(track: Track, words: boolean): Promise<Found> {
   const titleCleaned = cleanTitle !== searchTitle; // did stripping change anything?
   // A sped up song is shorter than the one its text was made for: the length would only mislead.
   const repaced = isRepaced(track);
+  const length = repaced ? undefined : durationSec;
   const asked = { artist: searchArtist, title: cleanTitle, seconds: durationSec, sure, repaced };
   const readable = (text: LyricsResult) => !isTranscribed(text, searchTitle);
 
   // Round 1: words, backend by URN, lrclib exact-match (full title + cleaned title), all at once.
-  const wordsP = words
-    ? findWords(repaced ? { ...asked, seconds: undefined } : asked, glued)
-    : Promise.resolve(null);
+  const wordsP = words ? findWords({ ...asked, seconds: length }, glued) : Promise.resolve(null);
   const urnP = getLyricsByTrack(track.urn);
   const lrcP = lrclibGet(searchArtist, searchTitle, durationSec);
   const lrcCleanP = titleCleaned
@@ -204,13 +203,15 @@ async function findLyrics(track: Track, words: boolean): Promise<Found> {
     const texts = firstSynced([...others, ...lrclib], readable);
     const found = await Promise.race([texts, wordsFirst, until]);
     const known = found && (await soon(firstSynced(lrclib), null, WORDS_WAIT_MS));
-    return known?.wordless ? known : found;
+    if (!known || known.wordless) return known || found;
+    return readable(known) && fitsLength(length, known, found) ? known : found;
   };
   const synced1 = await first([urnP], [lrcP, lrcCleanP], exactEnd);
   if (synced1?.wordless) return wordless;
   if (synced1) {
     const best = hasWords(synced1) ? synced1 : await soon(wordsP, null, WORDS_WAIT_MS);
-    return done(best && hasWords(best) && readable(best) ? best : synced1);
+    const isBetter = best && hasWords(best) && readable(best) && !fitsLength(length, synced1, best);
+    return done(isBetter ? best : synced1);
   }
 
   // Round 2: backend fuzzy + lrclib fuzzy — full title + cleaned title + title-only
@@ -328,7 +329,10 @@ function offer(track: Track, stored: LyricsResult, found: LyricsResult) {
   const { lyricsOffset: mine, lyricsPace } = (!wrong && overrides[track.urn]) || {};
   const mark = mine === undefined ? null : { shift: mine, pace: lyricsPace ?? 1 };
   const by = mark && stored.synced && found.synced ? relate(found.synced, stored.synced) : null;
-  if ((!wrong && richness(found) <= richness(stored)) || (mark && !by && found.synced)) {
+  const length = track.duration > 0 && !isRepaced(track) ? track.duration / 1000 : undefined;
+  const isBetter = richness(found) > richness(stored) || fitsLength(length, found, stored);
+  const stays = !isBetter || fitsLength(length, stored, found);
+  if ((!wrong && stays) || (mark && !by && found.synced)) {
     void noteLyrics(track.urn, asked);
     return;
   }

@@ -1,0 +1,89 @@
+<!doctype html>
+<!-- Source of the README's own pictures: docs/readme/{en,ru}/{windows,macos,linux,lyrics}.webp, and the buttons for
+     the dark theme of GitHub, {windows,macos,linux}-dark.webp.
+     Open with ?en or ?ru in any Chromium, scale 2, and take each element by its id, without a background.
+     The logos come from simple-icons, so run `pnpm install` in desktop/ first. -->
+<html lang="en">
+<meta charset="utf-8" />
+<style>
+  @font-face {
+    font-family: Manrope;
+    src: url('../desktop/public/fonts/Manrope-Variable.ttf');
+    font-weight: 200 800;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1280px; font-family: Manrope, system-ui, sans-serif; color: #fff; }
+  .buttons { display: flex; gap: 20px; padding: 20px; }
+  /* The main button of the app: white on dark, and the other way round on the light theme of GitHub. */
+  .button {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    width: 244px;
+    height: 72px;
+    padding: 0 24px;
+    border-radius: 21px;
+    background: #16141a;
+  }
+  .button.dark { background: #fff; color: #141216; }
+  .button img { width: 38px; height: 38px; flex: none; filter: invert(1); }
+  .button.dark img { filter: none; }
+  .button img[src^='data'] { width: 31px; height: 31px; margin: 0 3px; }
+  .button b { display: block; font-size: 25px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; }
+  .button span { display: block; font-size: 15.5px; font-weight: 550; line-height: 1.3; opacity: 0.68; }
+  #lyrics {
+    position: relative;
+    width: 1280px;
+    height: 548px;
+    padding: 56px 64px;
+    border-radius: 32px;
+    background:
+      radial-gradient(620px 620px at 92% 30%, rgba(168, 31, 230, 0.5), transparent 74%),
+      radial-gradient(620px 420px at 100% 104%, rgba(74, 20, 230, 0.5), transparent 74%),
+      #0a090c;
+  }
+  .row + .row { margin-top: 54px; }
+  h2 { font-size: 42px; font-weight: 700; letter-spacing: -0.04em; line-height: 1.1; }
+  .bar { display: grid; grid-template-columns: 280px 1fr 110px; align-items: center; gap: 24px; margin-top: 20px; }
+  .bar span { font-size: 28px; font-weight: 500; letter-spacing: -0.02em; color: rgba(255, 255, 255, 0.76); }
+  .bar i { display: block; height: 20px; border-radius: 0 6px 6px 0; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+  .bar u { display: block; height: 100%; border-radius: 0 6px 6px 0; background: #a49cac; }
+  .bar strong { font-size: 44px; line-height: 1; font-weight: 700; letter-spacing: -0.05em; text-align: right; color: rgba(255, 255, 255, 0.8); }
+  .on span, .on strong { color: #fff; }
+  .on strong { font-size: 58px; }
+  .on u { background: #ff5a0a; }
+</style>
+<body>
+  <div class="buttons" id="light"></div>
+  <div class="buttons" id="dark"></div>
+  <div id="lyrics"></div>
+  <script>
+    const ru = location.search === '?ru';
+    const say = (en, russian) => (ru ? russian : en);
+    const logo = (name) => `../desktop/node_modules/simple-icons/icons/${name}.svg`;
+    const panes =
+      "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M0 0h11.4v11.4H0zM12.6 0H24v11.4H12.6zM0 12.6h11.4V24H0zM12.6 12.6H24V24H12.6z'/></svg>";
+    const systems = [
+      ['windows', 'Windows', panes],
+      ['macos', 'macOS', logo('apple')],
+      ['linux', 'Linux', logo('linux')],
+    ];
+    for (const [theme, end] of [['light', ''], ['dark', '-dark']]) {
+      document.getElementById(theme).innerHTML = systems
+        .map(
+          ([id, name, src]) =>
+            `<div class="button ${theme}" id="${id}${end}"><img src="${src}" alt="" /><div><span>${say('Download for', 'Скачать для')}</span><b>${name}</b></div></div>`,
+        )
+        .join('');
+    }
+    // Out of 160 random songs; the measurement is described in docs/releases/v2.1.0.md.
+    const bar = (label, songs, on) =>
+      `<div class="bar ${on ? 'on' : ''}"><span>${label}</span><i><u style="width:${(songs / 160) * 100}%"></u></i><strong>${songs}</strong></div>`;
+    const row = (title, off, on) =>
+      `<div class="row"><h2>${title}</h2>${bar(say('Model off', 'Без модели'), off)}${bar(say('Model on', 'С моделью'), on, true)}</div>`;
+    document.getElementById('lyrics').innerHTML =
+      row(say('Words light up one by one', 'Слова загораются по одному'), 53, 146) +
+      row(say('Lines sit right on the voice', 'Строки стоят точно под голосом'), 95, 142);
+  </script>
+</body>
+</html>

@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
@@ -7,14 +8,51 @@ use rodio::Source;
 
 use crate::audio::types::{ChannelCount, EqParams, SampleRate, EQ_BANDS, EQ_FREQS, EQ_Q};
 
+/// How loud one song is played. The whole of it may be measured only after it has begun, so the value
+/// can change while it sounds.
+#[derive(Clone)]
+pub struct SongGain {
+    /// The song it was found for.
+    pub key: Option<String>,
+    value: Arc<AtomicU32>,
+}
+
+impl SongGain {
+    pub fn new(key: Option<String>, gain: f32) -> Self {
+        Self { key, value: Arc::new(AtomicU32::new(gain.to_bits())) }
+    }
+
+    pub fn get(&self) -> f32 {
+        f32::from_bits(self.value.load(Ordering::Relaxed))
+    }
+
+    pub fn set(&self, gain: f32) {
+        self.value.store(gain.to_bits(), Ordering::Relaxed);
+    }
+}
+
+impl Default for SongGain {
+    fn default() -> Self {
+        Self::new(None, 1.0)
+    }
+}
+
+/// A new gain is all but reached after three times as long: too slow to be heard as a step.
+const GLIDE_SECS: f32 = 1.0;
+
 pub struct GainSource<S: Source<Item = f32>> {
     source: S,
+    goal: SongGain,
     gain: f32,
+    /// Part of the way to the goal that one sample goes.
+    pace: f32,
 }
 
 impl<S: Source<Item = f32>> GainSource<S> {
-    pub fn new(source: S, gain: f32) -> Self {
-        Self { source, gain }
+    pub fn new(source: S, goal: SongGain) -> Self {
+        let per_second = source.sample_rate().get() as f32 * f32::from(source.channels().get());
+        let pace = 1.0 - (-1.0 / (per_second * GLIDE_SECS)).exp();
+        Self { source, gain: goal.get(), goal, pace }
     }
 }
 
@@ -22,6 +60,7 @@ impl<S: Source<Item = f32>> Iterator for GainSource<S> {
     type Item = f32;
 
     fn next(&mut self) -> Option<f32> {
+        self.gain += (self.goal.get() - self.gain) * self.pace;
         self.source.next().map(|sample| sample * self.gain)
     }
 }
@@ -188,7 +227,25 @@ impl<S: Source<Item = f32>> Source for EqSource<S> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rodio::buffer::SamplesBuffer;
     use std::num::NonZero;
+
+    /// The whole song is measured while it already plays.
+    #[test]
+    fn a_new_gain_is_reached_without_a_step() {
+        let ones = SamplesBuffer::new(
+            NonZero::new(2).unwrap(),
+            NonZero::new(48_000).unwrap(),
+            vec![1.0; 48_000 * 2 * 6],
+        );
+        let gain = SongGain::new(None, 1.0);
+        let mut song = GainSource::new(ones, gain.clone());
+        assert!(song.by_ref().take(48_000).all(|s| s == 1.0));
+        gain.set(0.5);
+        let heard: Vec<f32> = song.collect();
+        assert!(heard.windows(2).all(|two| two[1] <= two[0] && two[0] - two[1] < 1e-4));
+        assert!((heard[48_000 * 2 * 4] - 0.5).abs() < 0.02, "{}", heard[48_000 * 2 * 4]);
+    }
 
     #[test]
     fn unavailable_bands_do_not_reject_or_change_low_rate_audio() {

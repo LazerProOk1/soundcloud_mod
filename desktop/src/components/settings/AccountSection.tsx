@@ -5,9 +5,11 @@ import { toast } from 'sonner';
 import { downloadProfileBackup, restoreProfileBackupFromText } from '../../lib/backup';
 import { fc, formOf } from '../../lib/formatters';
 import { Download, Upload } from '../../lib/icons';
+import { signOutOfSoundCloud } from '../../lib/like-sender';
 import { useSyncQueue } from '../../lib/sync-queue';
 import { syncState } from '../../lib/sync-state';
 import { useAuthStore } from '../../stores/auth';
+import { LikeSenderButton, LikeSenderText } from '../music/LikeSender';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { PILL_BTN } from '../ui/buttonClass';
@@ -120,6 +122,9 @@ export const AccountSection = React.memo(function AccountSection() {
     <SettingsSection id="account" title={t('settings.account')} stage={<Profile />}>
       <SettingsGroup>
         <SyncRow />
+        <SettingRow title={t('likeSender.title')} desc={<LikeSenderText />}>
+          <LikeSenderButton />
+        </SettingRow>
         <BackupRow />
         <SettingRow title={t('qrLink.transferSession')} desc={t('settings.transferDesc')}>
           <button type="button" onClick={() => setTransferOpen(true)} className={PILL_BTN}>
@@ -127,7 +132,14 @@ export const AccountSection = React.memo(function AccountSection() {
           </button>
         </SettingRow>
         <SettingRow title={t('auth.signOut')} desc={t('settings.signOutDesc')}>
-          <button type="button" onClick={logout} className={`${PILL_BTN} ui-danger`}>
+          <button
+            type="button"
+            onClick={() => {
+              signOutOfSoundCloud();
+              logout();
+            }}
+            className={`${PILL_BTN} ui-danger`}
+          >
             {t('auth.signOut')}
           </button>
         </SettingRow>

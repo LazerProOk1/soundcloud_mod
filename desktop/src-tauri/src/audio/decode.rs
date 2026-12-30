@@ -1,24 +1,17 @@
 use std::io::Cursor;
 use std::num::NonZero;
-use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use rodio::source::SeekError;
 use rodio::{Decoder, Source};
-use sha2::{Digest, Sha256};
 
 use crate::audio::analyser::{AnalyserBuffer, AnalyserSource};
-use crate::audio::eq::{EqSource, GainSource};
+use crate::audio::eq::{EqSource, GainSource, SongGain};
 use crate::audio::mixer::Mixer;
 use crate::audio::player::Player;
-use crate::audio::types::{
-    ChannelCount, EqParams, SampleRate, NORMALIZATION_ANALYSIS_SAMPLES,
-    NORMALIZATION_BLOCK_SAMPLES, NORMALIZATION_MAX_ATTENUATION_DB, NORMALIZATION_MAX_BOOST_DB,
-    NORMALIZATION_TARGET_PEAK, NORMALIZATION_TARGET_RMS,
-};
+use crate::audio::types::{ChannelCount, EqParams, SampleRate};
 
-const NORMALIZATION_CACHE_VERSION: u8 = 2;
 /// Opus always decodes at this rate, whatever the recording had.
 const OPUS_RATE: u32 = 48_000;
 
@@ -232,112 +225,6 @@ impl<R: std::io::Read + std::io::Seek> Source for OpusSource<R> {
     }
 }
 
-fn normalization_cache_file(cache_dir: &Path, cache_key: &str, bytes_len: usize) -> PathBuf {
-    let mut hasher = Sha256::new();
-    hasher.update(cache_key.as_bytes());
-    hasher.update(b":");
-    hasher.update(bytes_len.to_le_bytes());
-    let hash = hex::encode(hasher.finalize());
-    cache_dir.join(format!("{hash}.gain"))
-}
-
-pub(crate) fn read_cached_normalization_gain(
-    cache_dir: Option<&Path>,
-    cache_key: Option<&str>,
-    bytes_len: usize,
-) -> Option<f32> {
-    let path = normalization_cache_file(cache_dir?, cache_key?, bytes_len);
-    let raw = std::fs::read_to_string(path).ok()?;
-    let (version, value) = raw.trim().split_once(':')?;
-    if version != NORMALIZATION_CACHE_VERSION.to_string() {
-        return None;
-    }
-    value.parse::<f32>().ok()
-}
-
-fn write_cached_normalization_gain(
-    cache_dir: Option<&Path>,
-    cache_key: Option<&str>,
-    bytes_len: usize,
-    gain: f32,
-) {
-    let Some(cache_dir) = cache_dir else {
-        return;
-    };
-    let Some(cache_key) = cache_key else {
-        return;
-    };
-
-    if std::fs::create_dir_all(cache_dir).is_err() {
-        return;
-    }
-
-    let path = normalization_cache_file(cache_dir, cache_key, bytes_len);
-    let _ = std::fs::write(path, format!("{NORMALIZATION_CACHE_VERSION}:{gain:.6}"));
-}
-
-fn normalization_gain_from_samples<I>(samples: I) -> f32
-where
-    I: IntoIterator<Item = f32>,
-{
-    let mut peak = 0.0f64;
-    let mut count = 0usize;
-    let mut block_sum_sq = 0.0f64;
-    let mut block_count = 0usize;
-    let mut block_powers = Vec::new();
-
-    for sample in samples.into_iter().take(NORMALIZATION_ANALYSIS_SAMPLES) {
-        let value = sample as f64;
-        let abs = value.abs();
-        peak = peak.max(abs);
-        block_sum_sq += value * value;
-        block_count += 1;
-        count += 1;
-
-        if block_count >= NORMALIZATION_BLOCK_SAMPLES {
-            block_powers.push(block_sum_sq / block_count as f64);
-            block_sum_sq = 0.0;
-            block_count = 0;
-        }
-    }
-
-    if block_count > 0 {
-        block_powers.push(block_sum_sq / block_count as f64);
-    }
-
-    if count == 0 {
-        return 1.0;
-    }
-
-    if block_powers.is_empty() {
-        return 1.0;
-    }
-
-    block_powers.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    let keep_from = ((block_powers.len() as f64) * 0.4).floor() as usize;
-    let kept = &block_powers[keep_from.min(block_powers.len().saturating_sub(1))..];
-    let gated_power = kept.iter().copied().sum::<f64>() / kept.len() as f64;
-    let rms = gated_power.sqrt().max(1e-6);
-    let target_gain = NORMALIZATION_TARGET_RMS / rms;
-    let peak_safe_gain = if peak > 0.0 {
-        NORMALIZATION_TARGET_PEAK / peak
-    } else {
-        target_gain
-    };
-
-    let max_boost = 10f64.powf(NORMALIZATION_MAX_BOOST_DB / 20.0);
-    let max_attenuation = 10f64.powf(NORMALIZATION_MAX_ATTENUATION_DB / 20.0);
-    let gain = target_gain
-        .min(peak_safe_gain)
-        .clamp(max_attenuation, max_boost);
-
-    if (gain - 1.0).abs() < 0.05 {
-        1.0
-    } else {
-        gain as f32
-    }
-}
-
 /// rodio 0.22's `Decoder::new` builds a non-seekable decoder without `byte_len`,
 /// so `try_seek` fails and every seek restarts the track. Give it the length.
 /// Some broken files make rodio panic while probing ("Seek errors should not occur during
@@ -353,44 +240,18 @@ pub(crate) fn seekable_decoder(
         .unwrap_or(Err(rodio::decoder::DecoderError::UnrecognizedFormat))
 }
 
-pub fn resolve_normalization_gain(
-    bytes: &Arc<[u8]>,
-    cache_dir: Option<&Path>,
-    cache_key: Option<&str>,
-) -> Result<f32, String> {
-    let bytes_len = bytes.len();
-    if let Some(gain) = read_cached_normalization_gain(cache_dir, cache_key, bytes_len) {
-        return Ok(gain);
-    }
-
-    let gain = if is_ogg_opus(bytes) {
-        normalization_gain_from_samples(
-            OpusSource::new(Arc::clone(bytes)).map_err(|e| format!("Failed to decode: {}", e))?,
-        )
-    } else if let Ok(source) = seekable_decoder(bytes) {
-        normalization_gain_from_samples(source)
-    } else {
-        normalization_gain_from_samples(
-            OpusSource::new(Arc::clone(bytes)).map_err(|e| format!("Failed to decode: {}", e))?,
-        )
-    };
-
-    write_cached_normalization_gain(cache_dir, cache_key, bytes_len, gain);
-    Ok(gain)
-}
-
 fn start(
     source: impl Source + Send + 'static,
     mixer: &Mixer,
     volume: f32,
-    normalization_gain: f32,
+    gain: SongGain,
     paused: bool,
     eq_params: Arc<RwLock<EqParams>>,
     analyser_buffer: Arc<AnalyserBuffer>,
 ) -> (Player, Option<f64>) {
     let duration = source.total_duration().map(|d| d.as_secs_f64());
     let song = AnalyserSource::new(
-        EqSource::new(GainSource::new(source, normalization_gain), eq_params),
+        EqSource::new(GainSource::new(source, gain), eq_params),
         analyser_buffer,
     );
     (mixer.play(song, volume, paused), duration)
@@ -439,7 +300,7 @@ pub fn create_player_from_reader<R>(
     opus: bool,
     mixer: &Mixer,
     volume: f32,
-    gain: f32,
+    gain: SongGain,
     paused: bool,
     eq: Arc<RwLock<EqParams>>,
     analyser: Arc<AnalyserBuffer>,
@@ -472,7 +333,7 @@ pub fn create_player_from_bytes(
     bytes: &Arc<[u8]>,
     mixer: &Mixer,
     volume: f32,
-    gain: f32,
+    gain: SongGain,
     paused: bool,
     eq: Arc<RwLock<EqParams>>,
     analyser: Arc<AnalyserBuffer>,
@@ -611,7 +472,7 @@ mod tests {
             false,
             &mixer,
             1.0,
-            1.0,
+            SongGain::default(),
             false,
             Default::default(),
             AnalyserBuffer::new(),
@@ -643,7 +504,7 @@ mod tests {
                 &opus_bytes(),
                 &mixer,
                 1.0,
-                1.0,
+                SongGain::default(),
                 false,
                 Default::default(),
                 AnalyserBuffer::new(),

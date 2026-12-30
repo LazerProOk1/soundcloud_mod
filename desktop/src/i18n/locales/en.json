@@ -670,16 +670,14 @@
     "hostsReset": "Streaming host health reset",
     "whatsNewTitle": "What's new in v{{version}}",
     "whatsNewItems": [
-      "Words light up closer to the voice: a model listens to the song right on the computer. Turn it on under Lyrics",
-      "Lyrics are found by the title or by the words heard, and the choices are shown as a list",
-      "The equalizer bands are on their real frequencies, so the same settings will sound different",
-      "High notes no longer get lost, and loud bass does not crackle",
-      "Likes, playlists and followings also come straight from SoundCloud where the site opens",
-      "Lists on a page update by themselves, and you can see what has not reached SoundCloud yet",
-      "A calm screen for songs without words",
-      "The player no longer freezes without headphones, and a broken file is downloaded again",
-      "An error in one panel no longer closes the whole window",
-      "On a Mac the app updates itself"
+      "Likes go to SoundCloud straight from this computer. Sign in once on the page of likes",
+      "Your own proxy for everything the app loads, under General",
+      "Lyrics follow the voice more closely and no longer jerk",
+      "Every song plays at the same loudness, measured over the whole song",
+      "The tray menu looks like a mini player in the colours of the cover",
+      "On Windows the covers in the ring of liked songs can be clicked",
+      "The download bar no longer gets stuck at 96%",
+      "The last song before the app is closed counts in your history"
     ],
     "sources": "Music sources",
     "sourcesDesc": "Where tracks are downloaded from, top first. If a source has no song, the next one is tried. SoundCloud keeps likes and playlists; the rest search by artist and title.",
@@ -694,6 +692,18 @@
     "cacheLikesOnDisk": "Already on disk: {{done}} of {{total}}",
     "offlineMode": "Offline mode",
     "offlineModeDesc": "No network: only downloaded tracks play and nothing is sent to the server",
+    "proxy": "Proxy",
+    "proxyUse": "Use a proxy",
+    "proxyDesc": "All of the app's traffic goes through a proxy server",
+    "proxy_checking": "Checking the connection…",
+    "proxy_works": "Connected: everything goes through the proxy",
+    "proxy_silent": "No connection through the proxy. Check the internet, the address, the port and the mode",
+    "proxyHost": "Proxy address",
+    "proxyHostDesc": "SOCKS5, SOCKS4 or HTTPS. Changes apply at once",
+    "proxyHostWrong": "This does not look like an address. For example: 127.0.0.1",
+    "proxyPort": "Port",
+    "proxyPortWrong": "A number from 1 to 65535",
+    "proxyKind": "Mode",
     "feedback": "Feedback",
     "feedbackDesc": "Opens the project page on GitHub with a draft ready",
     "backupFile": "Settings file",
@@ -865,6 +875,13 @@
     "toggleEq": "Toggle Equalizer",
     "eqPrefix": "EQ",
     "themePrefix": "Theme",
+    "themes": {
+      "soundcloud": "SoundCloud",
+      "dark": "Dark",
+      "neon": "Neon",
+      "forest": "Forest",
+      "crimson": "Crimson"
+    },
     "wallpaperPrefix": "Wallpaper",
     "switchLanguage": "Switch Language (RU / EN)",
     "hintNavigate": "navigate",
@@ -887,7 +904,13 @@
     "untitled": "Imported",
     "textLabel": "One track per line: Artist - Title",
     "textHint": "{{count}} tracks recognised. Lists from VK or Apple Music can be pasted here.",
+    "textExample": "Daft Punk - One More Time\nkizaru - Bandana",
     "textPlaylist": "Imported list",
+    "sources": {
+      "yandex": "Yandex Music",
+      "spotify": "Spotify",
+      "soundcloud": "SoundCloud"
+    },
     "ymToken": "Yandex Music token",
     "tracksCount_one": "{{count}} track",
     "tracksCount_other": "{{count}} tracks",
@@ -1242,5 +1265,26 @@
     "done": "{{name}} won't come up any more",
     "doneHint": "In the search and on their own page they stay.",
     "allowed": "{{name}} is back"
+  },
+  "likeSender": {
+    "title": "Likes straight from this computer",
+    "off": "The shared queue on the server can be very long. Sign in to SoundCloud once, and likes will go straight from here, one every few seconds. The app does not see your password.",
+    "rest": "On: likes go to SoundCloud right away. The queue of the server may show them as not sent for a long time.",
+    "signingIn": "Sign in in the window that has opened, it will close by itself.",
+    "sending": "Sending likes to SoundCloud: {{sent}} of {{total}}. You can minimize the app.",
+    "check": "SoundCloud asks to confirm that you are not a robot. Pass the check and close the window, and the sending will go on.",
+    "checking": "Pass the check in the window that has opened and close it.",
+    "refused": "SoundCloud has stopped taking likes. Better wait for an hour at least. They are saved and will not get lost.",
+    "page": "The like button was not found: SoundCloud seems to have changed its page. Likes go through the server for now.",
+    "offline": "SoundCloud does not answer. The app will try again in 10 minutes.",
+    "signedOut": "SoundCloud has ended the sign-in. Sign in again, and the sending will go on.",
+    "proxy": "While the proxy is on, likes go through the server: the window of SoundCloud would go past the proxy, so it does not open.",
+    "otherAccount": "Another account is open in that window. Sign in to the one you use in the app.",
+    "button": {
+      "signIn": "Sign in to SoundCloud",
+      "turnOff": "Turn off",
+      "goOn": "Continue",
+      "openCheck": "Open the check"
+    }
   }
 }

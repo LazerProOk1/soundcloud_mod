@@ -187,6 +187,17 @@ interface PlayerState {
   setBuffering: (v: boolean) => void;
 }
 
+/** Where the song of a queue row stands in `list`, -1 = nowhere. It can be in both twice. */
+function sameCopy(list: Track[], queue: Track[], index: number): number {
+  const track = queue[index];
+  if (!track) return -1;
+  const at = list.indexOf(track);
+  if (at >= 0 && at === list.lastIndexOf(track)) return at;
+  // Copies that are one object, or were read from disk: the second here is the second there.
+  let before = queue.slice(0, index).filter((t) => t.urn === track.urn).length;
+  return list.findIndex((t) => t.urn === track.urn && before-- === 0);
+}
+
 export const usePlayerStore = create<PlayerState>()(
   persist(
     (set, get) => ({
@@ -362,17 +373,11 @@ export const usePlayerStore = create<PlayerState>()(
 
       removeFromQueue: (index) =>
         set((s) => {
-          const removed = s.queue[index];
           const queue = s.queue.filter((_, i) => i !== index);
           // Without the playing track the queue goes on from the one after it, not past that.
           const queueIndex = index <= s.queueIndex ? s.queueIndex - 1 : s.queueIndex;
-          let originalQueue = s.originalQueue;
-          if (originalQueue && removed) {
-            const oq = [...originalQueue];
-            const oi = oq.findIndex((t) => t.urn === removed.urn);
-            if (oi >= 0) oq.splice(oi, 1);
-            originalQueue = oq;
-          }
+          const gone = s.originalQueue ? sameCopy(s.originalQueue, s.queue, index) : -1;
+          const originalQueue = s.originalQueue?.filter((_, i) => i !== gone) ?? null;
           return { queue, queueIndex, originalQueue };
         }),
 

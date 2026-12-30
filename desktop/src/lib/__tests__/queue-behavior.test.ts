@@ -73,6 +73,30 @@ test('removing an upcoming song while shuffled stays removed when shuffle is tur
   assert.equal(player.getState().isPlaying, false);
 });
 
+test('of two copies of a song the removed one goes from the original order too', () => {
+  const left = () => player.getState().queue.map((t) => t.urn);
+  const remove = (index: number) => {
+    player.getState().removeFromQueue(index);
+    player.getState().toggleShuffle();
+  };
+  const shuffled = { currentTrack: a, queueIndex: 0, shuffle: true };
+  // One object for both copies, and objects of their own as after a restart.
+  for (const again of [b, { ...b }]) {
+    const originalQueue = [a, b, c, again];
+    player.setState({ ...shuffled, queue: [a, { ...b }, { ...b }, c], originalQueue });
+    remove(2);
+    assert.deepEqual(left(), [a.urn, b.urn, c.urn]);
+    player.setState({ ...shuffled, queue: [a, { ...b }, { ...b }, c], originalQueue });
+    remove(1);
+    assert.deepEqual(left(), [a.urn, c.urn, b.urn]);
+  }
+  // The shuffle put the last copy first: the row itself tells which one it is.
+  const last = { ...b };
+  player.setState({ ...shuffled, queue: [a, last, b, c], originalQueue: [a, b, c, last] });
+  remove(1);
+  assert.deepEqual(left(), [a.urn, b.urn, c.urn]);
+});
+
 test('removing the playing song from the queue does not skip the one after it', () => {
   player.getState().play(b, [a, b, c]);
   player.getState().removeFromQueue(1);

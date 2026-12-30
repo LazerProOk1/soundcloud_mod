@@ -6,6 +6,7 @@ use reqwest::Client;
 use serde_json::Value;
 use tauri::State;
 
+use crate::network::outside::through;
 use crate::track_cache::TrackCacheState;
 
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
@@ -30,7 +31,7 @@ pub struct LinkList {
 }
 
 fn client() -> Result<Client, String> {
-    Client::builder()
+    through(Client::builder())
         .user_agent(UA)
         .timeout(std::time::Duration::from_secs(20))
         .build()

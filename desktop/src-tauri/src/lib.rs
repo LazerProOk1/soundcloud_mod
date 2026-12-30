@@ -175,17 +175,23 @@ pub fn run() {
             let images_dir = data_dir.join("images");
             std::fs::create_dir_all(&images_dir).ok();
 
-            let http_client = reqwest::Client::builder()
-                .connect_timeout(std::time::Duration::from_secs(5))
-                .timeout(std::time::Duration::from_secs(20))
-                .build()
-                .unwrap_or_else(|_| reqwest::Client::new());
+            let http_client = Arc::new(network::outside::Outside::new(|| {
+                reqwest::Client::builder()
+                    .connect_timeout(std::time::Duration::from_secs(5))
+                    .timeout(std::time::Duration::from_secs(20))
+            }));
             let rt = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
 
             network::proxy::STATE
                 .set(network::proxy::State {
                     assets_dir,
                     http_client: http_client.clone(),
+                    // A video is read for as long as it plays: only silence ends it.
+                    video_client: network::outside::Outside::new(|| {
+                        reqwest::Client::builder()
+                            .connect_timeout(std::time::Duration::from_secs(5))
+                            .read_timeout(std::time::Duration::from_secs(30))
+                    }),
                     rt_handle: rt.handle().clone(),
                 })
                 .ok();
@@ -231,7 +237,9 @@ pub fn run() {
         .on_window_event(|window, event| {
             let main = window.label() == "main";
             match event {
-                tauri::WindowEvent::CloseRequested { api, .. } => {
+                tauri::WindowEvent::CloseRequested { api, .. }
+                    if !app::soundcloud::owns(window.label()) =>
+                {
                     api.prevent_close();
                     let _ = window.hide();
                 }
@@ -252,6 +260,7 @@ pub fn run() {
             set_window_corner_preference,
             set_window_buttons,
             network::server::get_server_ports,
+            network::outside::set_proxy,
             app::diagnostics::diagnostics_log,
             app::update::can_self_update,
             app::update::restart_app,
@@ -259,6 +268,11 @@ pub fn run() {
             app::tray::tray_state,
             app::tray::tray_menu_size,
             app::tray::tray_menu_action,
+            app::soundcloud::soundcloud_sign_in,
+            app::soundcloud::soundcloud_like,
+            app::soundcloud::soundcloud_show,
+            app::soundcloud::soundcloud_rest,
+            app::soundcloud::soundcloud_forget,
             app::startup::autostart_get,
             app::startup::autostart_set,
             discord::discord_connect,

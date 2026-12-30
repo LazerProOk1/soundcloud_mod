@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -7,10 +7,9 @@ use rodio::source::SeekError;
 use tauri::State;
 use tokio::task;
 
-use crate::audio::decode::{
-    create_player_from_bytes, create_player_from_reader, is_ogg_opus,
-    read_cached_normalization_gain, resolve_normalization_gain,
-};
+use crate::audio::analysis::measured_gain;
+use crate::audio::decode::{create_player_from_bytes, create_player_from_reader, is_ogg_opus};
+use crate::audio::eq::SongGain;
 use crate::audio::player::{Player, Seek, SeekAnswer};
 use crate::audio::state::{AudioState, Glide};
 use crate::audio::types::{AudioLoadResult, MediaCmd, StreamLoadResult, EQ_BANDS};
@@ -65,7 +64,7 @@ fn commit_loaded_track(
     state: &AudioState,
     bytes: Option<Arc<[u8]>>,
     new_player: Player,
-    normalization_gain: f32,
+    normalization_gain: SongGain,
     generation: u64,
 ) -> bool {
     apply_current_rate(state, &new_player);
@@ -245,37 +244,40 @@ fn starting_volume(state: &AudioState) -> f32 {
     }
 }
 
+/// For a song that was not measured yet: most are mastered to about -9 LUFS.
+const UNMEASURED_GAIN: f32 = 0.56;
+
+/// How loud a song begins. One that is played for the first time is taken for a usual one, and goes
+/// over to its own gain in `even_out`.
+fn first_gain(state: &AudioState, dir: Option<&Path>, key: Option<String>, len: u64) -> SongGain {
+    let gain = if state.normalization_enabled.load(Ordering::Relaxed) {
+        measured_gain(dir, key.as_deref(), len).unwrap_or(UNMEASURED_GAIN)
+    } else {
+        1.0
+    };
+    SongGain::new(key, gain)
+}
+
 async fn build_player_from_bytes(
     bytes: Arc<[u8]>,
     mixer: crate::audio::mixer::Mixer,
     volume: f32,
-    normalization_enabled: bool,
-    normalization_cache_dir: Option<PathBuf>,
-    normalization_cache_key: Option<String>,
+    gain: SongGain,
     start_paused: bool,
     eq_params: std::sync::Arc<std::sync::RwLock<crate::audio::types::EqParams>>,
     analyser_buffer: std::sync::Arc<crate::audio::analyser::AnalyserBuffer>,
-) -> Result<(Arc<[u8]>, Player, Option<f64>, f32), String> {
+) -> Result<(Arc<[u8]>, Player, Option<f64>), String> {
     task::spawn_blocking(move || {
-        let normalization_gain = if normalization_enabled {
-            resolve_normalization_gain(
-                &bytes,
-                normalization_cache_dir.as_deref(),
-                normalization_cache_key.as_deref(),
-            )?
-        } else {
-            1.0
-        };
         let (player, duration_secs) = create_player_from_bytes(
             &bytes,
             &mixer,
             volume,
-            normalization_gain,
+            gain,
             start_paused,
             eq_params,
             analyser_buffer,
         )?;
-        Ok((bytes, player, duration_secs, normalization_gain))
+        Ok((bytes, player, duration_secs))
     })
     .await
     .map_err(|e| format!("audio decode task failed: {e}"))?
@@ -326,17 +328,12 @@ pub fn reload_current_track(state: &AudioState) -> Result<(), String> {
 
     let mixer = state.mixer.lock().unwrap().clone();
     let vol = *state.volume.lock().unwrap();
-    let normalization_enabled = state.normalization_enabled.load(Ordering::Relaxed);
-    let normalization_gain = *state.normalization_gain.lock().unwrap();
+    let normalization_gain = state.normalization_gain.lock().unwrap().clone();
     let (new_player, _) = create_player_from_bytes(
         &bytes,
         &mixer,
         vol,
-        if normalization_enabled {
-            normalization_gain
-        } else {
-            1.0
-        },
+        normalization_gain,
         was_paused,
         state.eq_params.clone(),
         state.analyser_buffer.clone(),
@@ -382,8 +379,8 @@ fn replace_player(state: &AudioState, new_player: Player, generation: u64) -> bo
 
 pub async fn load_file(
     path: String,
-    normalization_cache_dir: Option<PathBuf>,
-    normalization_cache_key: Option<String>,
+    analysis_dir: Option<PathBuf>,
+    cache_key: Option<String>,
     start_paused: bool,
     state: State<'_, AudioState>,
 ) -> Result<AudioLoadResult, String> {
@@ -404,15 +401,14 @@ pub async fn load_file(
 
     let mixer = state.mixer.lock().unwrap().clone();
     let vol = starting_volume(&state);
-    let normalization_enabled = state.normalization_enabled.load(Ordering::Relaxed);
     let bytes: Arc<[u8]> = Arc::from(bytes);
-    let (bytes, new_player, duration_secs, normalization_gain) = build_player_from_bytes(
+    let gain =
+        first_gain(&state, analysis_dir.as_deref(), cache_key, bytes.len() as u64);
+    let (bytes, new_player, duration_secs) = build_player_from_bytes(
         bytes,
         mixer,
         vol,
-        normalization_enabled,
-        normalization_cache_dir,
-        normalization_cache_key,
+        gain.clone(),
         start_paused,
         state.eq_params.clone(),
         state.analyser_buffer.clone(),
@@ -424,7 +420,7 @@ pub async fn load_file(
         &state,
         Some(bytes),
         new_player,
-        normalization_gain,
+        gain,
         generation,
     );
     Ok(AudioLoadResult {
@@ -440,7 +436,7 @@ const STREAM_START_BYTES: u64 = 160 * 1024;
 /// `wait_ms`, or it already finished) — the caller then loads the cached file normally.
 pub async fn load_stream(
     urn: String,
-    normalization_cache_dir: Option<PathBuf>,
+    analysis_dir: Option<PathBuf>,
     start_paused: bool,
     wait_ms: u64,
     state: State<'_, AudioState>,
@@ -453,7 +449,6 @@ pub async fn load_stream(
 
     let mixer = state.mixer.lock().unwrap().clone();
     let vol = starting_volume(&state);
-    let normalization_enabled = state.normalization_enabled.load(Ordering::Relaxed);
     let eq = state.eq_params.clone();
     let analyser = state.analyser_buffer.clone();
     // Wait (async) for the download to register and buffer enough bytes.
@@ -477,8 +472,10 @@ pub async fn load_stream(
     };
 
     let final_path = live.final_path.clone();
+    let gain = first_gain(&state, analysis_dir.as_deref(), Some(urn), live.total());
+    let song_gain = gain.clone();
     let built = task::spawn_blocking(
-        move || -> Result<(Player, Option<f64>, f32), String> {
+        move || -> Result<(Player, Option<f64>), String> {
             let mut head = [0u8; 64];
             let head_len = {
                 use std::io::Read;
@@ -488,16 +485,6 @@ pub async fn load_stream(
             };
             let opus = is_ogg_opus(&head[..head_len]);
             let total = live.total();
-            let gain = if normalization_enabled && total > 0 {
-                read_cached_normalization_gain(
-                    normalization_cache_dir.as_deref(),
-                    Some(&urn),
-                    total as usize,
-                )
-                .unwrap_or(1.0)
-            } else {
-                1.0
-            };
             let reader =
                 live::GrowingReader::open(live).map_err(|e| format!("stream open: {e}"))?;
             let skims = reader.skims();
@@ -508,20 +495,19 @@ pub async fn load_stream(
                 opus,
                 &mixer,
                 vol,
-                gain,
+                song_gain,
                 start_paused,
                 eq,
                 analyser,
             );
             skims.store(false, Ordering::Relaxed);
-            let (player, duration) = built?;
-            Ok((player, duration, gain))
+            built
         },
     )
     .await
     .map_err(|e| format!("stream task failed: {e}"))?;
 
-    let Ok((new_player, duration_secs, gain)) = built else {
+    let Ok((new_player, duration_secs)) = built else {
         // Decoder couldn't start on the partial file — let the caller wait for the full file.
         return Ok(not_streaming);
     };
@@ -680,17 +666,12 @@ pub fn seek(position: f64, keep_fades: bool, state: &AudioState) -> Result<(), S
 
     let mixer = state.mixer.lock().unwrap().clone();
     let vol = *state.volume.lock().unwrap();
-    let normalization_enabled = state.normalization_enabled.load(Ordering::Relaxed);
-    let normalization_gain = *state.normalization_gain.lock().unwrap();
+    let normalization_gain = state.normalization_gain.lock().unwrap().clone();
     let (new_player, _) = create_player_from_bytes(
         &bytes,
         &mixer,
         vol,
-        if normalization_enabled {
-            normalization_gain
-        } else {
-            1.0
-        },
+        normalization_gain,
         was_paused,
         state.eq_params.clone(),
         state.analyser_buffer.clone(),
@@ -756,6 +737,14 @@ pub fn set_normalization(enabled: bool, state: State<'_, AudioState>) {
     state
         .normalization_enabled
         .store(enabled, Ordering::Relaxed);
+}
+
+/// The whole of a song is measured. If it plays, it goes over to the gain that was found.
+pub fn even_out(key: &str, gain: f32, state: &AudioState) {
+    let playing = state.normalization_gain.lock().unwrap();
+    if state.normalization_enabled.load(Ordering::Relaxed) && playing.key.as_deref() == Some(key) {
+        playing.set(gain);
+    }
 }
 
 pub fn set_metadata(
@@ -838,15 +827,30 @@ mod tests {
     }
 
     #[test]
+    fn only_the_song_that_was_measured_changes_its_loudness() {
+        let state = state();
+        let gain = || state.normalization_gain.lock().unwrap().get();
+        let song = SongGain::new(Some("one".into()), 0.56);
+        assert!(commit_loaded_track(&state, None, track(&state), song, 0));
+        even_out("another", 0.3, &state);
+        assert_eq!(gain(), 0.56);
+        even_out("one", 0.4, &state);
+        assert_eq!(gain(), 0.4);
+        state.normalization_enabled.store(false, Ordering::Relaxed);
+        even_out("one", 0.3, &state);
+        assert_eq!(gain(), 0.4);
+    }
+
+    #[test]
     fn the_next_track_rises_to_the_volume_without_the_window() {
         let state = state();
-        assert!(commit_loaded_track(&state, None, track(&state), 1.0, 0));
+        assert!(commit_loaded_track(&state, None, track(&state), SongGain::default(), 0));
         assert_eq!(volume(&state), 0.5);
         state.handoff_fade_ms.store(200, Ordering::Relaxed);
         state.rise_ms.store(200, Ordering::Relaxed);
         let next = track(&state);
         assert_eq!(next.volume(), 0.0);
-        assert!(commit_loaded_track(&state, None, next, 1.0, 0));
+        assert!(commit_loaded_track(&state, None, next, SongGain::default(), 0));
         assert!(volume(&state) < 0.2);
         // The listener turns the sound down meanwhile.
         *state.volume.lock().unwrap() = 0.3;
@@ -859,7 +863,7 @@ mod tests {
         let state = state();
         state.handoff_fade_ms.store(5_000, Ordering::Relaxed);
         state.rise_ms.store(200, Ordering::Relaxed);
-        assert!(commit_loaded_track(&state, None, track(&state), 1.0, 0));
+        assert!(commit_loaded_track(&state, None, track(&state), SongGain::default(), 0));
         assert_eq!(volume(&state), 0.5);
     }
 
@@ -870,7 +874,7 @@ mod tests {
     #[test]
     fn a_pause_fades_out_and_play_brings_the_sound_back() {
         let state = state();
-        assert!(commit_loaded_track(&state, None, track(&state), 1.0, 0));
+        assert!(commit_loaded_track(&state, None, track(&state), SongGain::default(), 0));
         pause(100, &state);
         assert!(!paused(&state));
         assert!(wait_for(|| paused(&state)));
@@ -892,12 +896,12 @@ mod tests {
     #[test]
     fn switching_by_hand_fades_one_track_out_and_raises_the_other() {
         let state = state();
-        assert!(commit_loaded_track(&state, None, track(&state), 1.0, 0));
+        assert!(commit_loaded_track(&state, None, track(&state), SongGain::default(), 0));
         stop(200, &state);
         assert!(state.player.lock().unwrap().is_none());
         // The thread of the leaving track holds a share of this counter.
         assert_eq!(Arc::strong_count(&state.leaving_gen), 2);
-        assert!(commit_loaded_track(&state, None, track(&state), 1.0, 1));
+        assert!(commit_loaded_track(&state, None, track(&state), SongGain::default(), 1));
         assert!(volume(&state) < 0.3);
         assert_eq!(Arc::strong_count(&state.leaving_gen), 2);
         // `play` after the load must not cut the rise short.
@@ -911,10 +915,10 @@ mod tests {
     fn a_track_that_comes_late_does_not_replace_the_chosen_one() {
         let state = state();
         state.load_gen.store(2, Ordering::Relaxed);
-        assert!(commit_loaded_track(&state, None, track(&state), 1.0, 2));
+        assert!(commit_loaded_track(&state, None, track(&state), SongGain::default(), 2));
         let late = track(&state);
         late.set_volume(0.9);
-        assert!(!commit_loaded_track(&state, None, late, 1.0, 1));
+        assert!(!commit_loaded_track(&state, None, late, SongGain::default(), 1));
         assert_eq!(volume(&state), 0.5);
         assert!(!replace_player(&state, track(&state), 1));
     }
@@ -936,7 +940,7 @@ mod tests {
     #[test]
     fn a_seek_waits_neither_for_ever_nor_with_the_player_locked() {
         let state = Arc::new(state());
-        assert!(commit_loaded_track(&state, None, track(&state), 1.0, 0));
+        assert!(commit_loaded_track(&state, None, track(&state), SongGain::default(), 0));
         *state.source_bytes.lock().unwrap() = Some(Arc::from([0u8]));
         let seeking = std::thread::spawn({
             let state = state.clone();

@@ -18,7 +18,9 @@ function timestampMs(m: string, s: string, fraction = ''): number {
   return Number(s) < 60 && Number.isSafeInteger(ms) ? ms : NaN;
 }
 
-function readBody(body: string) {
+function readBody(raw: string) {
+  // Where a word ends and the next one begins at once, both marks say the same.
+  const body = raw.replace(/(<\d+:\d{2}\.\d{1,3}>)(\s*)\1/g, '$2$1');
   const tag = /<(\d+):(\d{2})\.(\d{1,3})>/g;
   const marks = [...body.matchAll(tag)];
   if (!marks.length) return { text: body };
@@ -33,7 +35,9 @@ function readBody(body: string) {
       text: body.slice(match.index + match[0].length, marks[i + 1]?.index),
     });
   }
-  return { text, syllables };
+  // The end of the last word may be later than the start of the next line, a word may not.
+  const lastWordAt = Math.max(...syllables.filter((s) => s.text.trim()).map((s) => s.at));
+  return { text, syllables, lastWordAt };
 }
 
 /** Texts typed on an Asian keyboard have wide brackets: "（" is not "(". */
@@ -73,16 +77,12 @@ export function parseLRC(lrc: string, maxRows = Infinity): LyricLine[] {
   // In LRC a positive file offset advances the words. Clip both lines and word marks
   // to the audio clock so an early first line does not introduce a new word delay.
   const onClock = (at: number) => Math.max(0, at - offset);
-  return rows.map(({ at, body: { text, syllables } }, i) => {
+  return rows.map(({ at, body: { text, syllables, lastWordAt = 0 } }, i) => {
     const start = onClock(at);
     const plain = { time: start / 1000, text };
     // Word marks are absolute: a repeated refrain is line-only unless its own
     // occurrence actually contains these marks. Never synthesize exact word times.
-    if (
-      !syllables ||
-      syllables[0].at < at ||
-      syllables[syllables.length - 1].at > (rows[i + 1]?.at ?? Infinity)
-    )
+    if (!syllables || syllables[0].at < at || lastWordAt > (rows[i + 1]?.at ?? Infinity))
       return plain;
     const words: TimedLyricWord[] = [];
     for (const [j, syllable] of syllables.entries()) {

@@ -7,6 +7,11 @@ use crate::audio::state::AudioState;
 use crate::audio::timing;
 use crate::audio::types::{AudioLoadResult, AudioSink, StreamLoadResult};
 
+/// What was found out about the sound of each song, see `analysis`.
+fn analysis_dir(app: &AppHandle) -> Option<std::path::PathBuf> {
+    Some(app.path().app_cache_dir().ok()?.join("audio-analysis"))
+}
+
 #[tauri::command]
 pub async fn audio_load_file(
     path: String,
@@ -15,14 +20,9 @@ pub async fn audio_load_file(
     app: AppHandle,
     state: State<'_, AudioState>,
 ) -> Result<AudioLoadResult, String> {
-    let normalization_cache_dir = app
-        .path()
-        .app_cache_dir()
-        .ok()
-        .map(|dir| dir.join("audio-normalization"));
     engine::load_file(
         path,
-        normalization_cache_dir,
+        analysis_dir(&app),
         cache_key,
         start_paused,
         state,
@@ -39,19 +39,19 @@ pub async fn audio_analyze_track(
     cached_only: Option<bool>,
     app: AppHandle,
 ) -> Result<Option<crate::audio::analysis::TrackAnalysis>, String> {
-    let dir = app
-        .path()
-        .app_cache_dir()
-        .map_err(|e| e.to_string())?
-        .join("audio-analysis");
+    let dir = analysis_dir(&app).ok_or("no cache folder")?;
     let cached_only = cached_only.unwrap_or(false);
     tauri::async_runtime::spawn_blocking(move || {
-        crate::audio::analysis::analyze_file(
+        let analysis = crate::audio::analysis::analyze_file(
             std::path::Path::new(&path),
             &cache_key,
             &dir,
             cached_only,
-        )
+        )?;
+        if let Some(analysis) = &analysis {
+            engine::even_out(&cache_key, analysis.loudness.gain(), &app.state::<AudioState>());
+        }
+        Ok(analysis)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -101,14 +101,9 @@ pub async fn audio_load_stream(
     app: AppHandle,
     state: State<'_, AudioState>,
 ) -> Result<StreamLoadResult, String> {
-    let normalization_cache_dir = app
-        .path()
-        .app_cache_dir()
-        .ok()
-        .map(|dir| dir.join("audio-normalization"));
     engine::load_stream(
         urn,
-        normalization_cache_dir,
+        analysis_dir(&app),
         start_paused,
         wait_ms.unwrap_or(15_000),
         state,

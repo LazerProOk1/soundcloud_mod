@@ -1,5 +1,6 @@
 import { getProxyPort, getServerSecret, IMAGE_HOSTS } from './constants';
 import { isMac } from './platform';
+import { proxyInUse } from './proxy';
 
 const ARTWORK_HOSTS = [
   'i.sndcdn.com',
@@ -51,11 +52,9 @@ export function originalArtworkSize(url: string): string | null {
   return target.href;
 }
 
+const THIS_COMPUTER = ['localhost', '127.0.0.1'];
 const WHITELIST = [
-  'localhost',
-  '127.0.0.1',
-  'tauri.localhost',
-  'scproxy.localhost',
+  ...THIS_COMPUTER,
   'images.soundcloud.su',
   'api.soundcloud.su',
   'images.scdinternal.site',
@@ -93,10 +92,12 @@ function hashShard(value: string): number {
   return hash % LOCAL_PROXY_SHARDS;
 }
 
+/** What the window may load by itself. It knows nothing of the listener's proxy: with one, nothing. */
 export function isWhitelistedAssetUrl(url: string): boolean {
   try {
     const hostname = new URL(url).hostname;
-    return WHITELIST.some((domain) => hostname === domain || hostname.endsWith(`.${domain}`));
+    const allowed = proxyInUse() ? THIS_COMPUTER : WHITELIST;
+    return allowed.some((domain) => hostname === domain || hostname.endsWith(`.${domain}`));
   } catch {
     return true;
   }
@@ -107,7 +108,8 @@ function buildEncodedPayload(
   bypassCache: boolean,
 ): { encoded: string; target: string } {
   const target = bypassCache ? withCacheBust(url) : url;
-  const upstreams = IMAGE_HOSTS;
+  // Those who have a proxy take a picture where it lies; our servers help when it cannot be had there.
+  const upstreams = proxyInUse() ? [url, ...IMAGE_HOSTS] : IMAGE_HOSTS;
   return {
     encoded: encodeURIComponent(btoa(JSON.stringify([target, ...upstreams]))),
     target,
@@ -182,4 +184,23 @@ export function proxiedAssetUrl(
   }
 
   return toImageCacheUrl(url, { bypassCache });
+}
+
+/**
+ * A picture for the system, which loads it itself and cannot find the local server by the names that
+ * the window uses.
+ */
+export function onThisComputer(url: string | null): string | null {
+  return (
+    url?.replace(
+      /^(?:scproxy:\/\/localhost|http:\/\/scproxy-\d+\.localhost:\d+\/\w+)(?=\/)/,
+      `http://127.0.0.1:${getProxyPort()}/${getServerSecret()}`,
+    ) ?? null
+  );
+}
+
+/** The window loads a video by itself; with a proxy it has to ask the local server for it. */
+export function videoUrl(url: string): string {
+  if (!proxyInUse()) return url;
+  return `http://127.0.0.1:${getProxyPort()}/${getServerSecret()}/video/${encodeURIComponent(url)}`;
 }

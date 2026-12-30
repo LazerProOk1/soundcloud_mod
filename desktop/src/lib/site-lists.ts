@@ -16,6 +16,7 @@ export type SiteList = 'likes' | 'playlists' | 'liked-playlists' | 'followings';
 
 const takenBackOf = (list: SiteList) => `${list}-taken-back`;
 const onlySiteOf = (list: SiteList) => `${list}-only-site`;
+const REACHED = 'likes-reached';
 
 /** Every change of a playlist re-reads the lists around it: the site need not hear of each one. */
 const REST_MS = 60_000;
@@ -42,6 +43,7 @@ export async function readSiteList<T extends { urn: string }>(
   if (useAppStatusStore.getState().offlineBypass) throw new Error('Offline mode');
   const entries = await askSite<T>(list, ownerUrn);
   if (ownerUrn !== useAuthStore.getState().ownerUrn) throw new Error('Another account');
+  if (list === 'likes') await noteReached(entries.map(({ item }) => item.urn));
   const name = takenBackOf(list);
   const { items } = withoutTakenBack(entries, await getOfflineList<TakenBack>(name));
   void changeList<TakenBack>(name, (now) => withoutTakenBack(entries, now).left);
@@ -49,12 +51,24 @@ export async function readSiteList<T extends { urn: string }>(
 }
 
 /** Until SoundCloud hears of a removal, its page still has the item: it must not come back. */
-export function noteTakenBack(list: SiteList, urn: string, takenBack: boolean) {
+export function noteTakenBack(list: SiteList, urn: string, takenBack: boolean, address?: string) {
   void changeList<TakenBack>(takenBackOf(list), (now) => [
     ...now.filter((it) => it.urn !== urn),
-    ...(takenBack ? [{ urn, at: Date.now() }] : []),
+    ...(takenBack ? [{ urn, at: Date.now(), address }] : []),
   ]);
 }
+
+export const likesTakenBack = () => getOfflineList<TakenBack>(takenBackOf('likes'));
+
+/** Songs whose like SoundCloud has got at some time, wherever it was put. */
+export const likesReached = () => getOfflineList<string>(REACHED);
+
+export const noteReached = (urns: string[], reached = true) =>
+  changeList<string>(REACHED, (now) => {
+    const all = new Set(now);
+    for (const urn of urns) reached ? all.add(urn) : all.delete(urn);
+    return [...all];
+  });
 
 /** Where the device keeps a list of the listener. */
 export interface KeptCopy<T> {
