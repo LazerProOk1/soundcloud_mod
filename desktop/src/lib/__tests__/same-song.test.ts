@@ -5,6 +5,7 @@ import {
   isWordless,
   leadArtist,
   mostNamed,
+  plainTitle,
   sameArtist,
   sameTitle,
   withoutArtist,
@@ -113,4 +114,92 @@ test('the song that most searches name goes first', () => {
   ];
   assert.deepEqual(mostNamed([[other, river], [live], []]), [river, other]);
   assert.deepEqual(mostNamed([]), []);
+});
+
+test('plainTitle leaves the name whatever a re-release adds', () => {
+  for (const added of [
+    ...[' (Live)', ' [Remix]', ' - Remastered 2011', ' - 2011 Remaster', ' - Radio Edit'],
+    ...[' - Single Version', ' - Original Mix', ' - Live at Wembley', ' - Mono', ' - Stereo'],
+    ...[' feat. Bo', ' ft. Bo', ' ft Bo', ' prod. Bo', ' lyrics', ' текст песни', ' – live'],
+    ' (Live) - Remastered 2011',
+  ])
+    assert.equal(plainTitle(`Quiet Rooms${added}`), 'Quiet Rooms', added);
+  for (const title of ['Alive - Again', 'Feature Film', 'Lyrics of Fury', '(Interlude)'])
+    assert.equal(plainTitle(title), title);
+});
+
+test('the first of several performers, however they are joined', () => {
+  for (const and of [
+    ...[', ', '; ', ' & ', '/', ' • ', ' + ', ' feat. ', ' feat ', ' ft. ', ' ft ', ' x ', ' х '],
+    ...[' vs ', ' vs. ', ' and ', ' и '],
+  ]) {
+    assert.equal(leadArtist(`Mara${and}Bo`), 'Mara', and);
+    assert.ok(sameArtist(`Mara${and}Bohdan`, 'Bohdan'), and);
+  }
+  for (const one of ['Max Vsx', 'Sandand', '& Sons', 'Lil Nas X'])
+    assert.equal(leadArtist(one), one);
+});
+
+test('a name inside another one is the same only when it is long enough', () => {
+  assert.ok(sameArtist('Mara Quill', 'Mara'));
+  assert.ok(!sameArtist('Bob Marley', 'Bob'));
+  assert.ok(sameArtist('Bob', 'BOB'));
+  assert.ok(!sameArtist(undefined, undefined) && !sameArtist('Mara', undefined));
+  // How names sound abroad.
+  for (const [own, abroad] of [
+    ['Феникс', 'Phoenix'],
+    ['Михаил', 'Mikhail'],
+    ['Мартин', 'Marthin'],
+    ['Кости', 'Costi'],
+    ['Филипп', 'Filip'],
+  ])
+    assert.ok(sameArtist(own, abroad), abroad);
+});
+
+test('the limits of what one length can say', () => {
+  const asked = song('Nobody', 'Some Channel', 180);
+  const found = (seconds: number | undefined, title = 'Nobody', artist = 'Mara') =>
+    song(title, artist, seconds);
+  assert.ok(isSameSong(asked, found(182)) && isSameSong(asked, found(178)));
+  assert.ok(!isSameSong(asked, found(182.1)) && !isSameSong(asked, found(undefined)));
+  assert.ok(!isSameSong({ ...asked, seconds: undefined }, found(180)));
+  // Fourteen letters are hardly ever shared by two songs, thirteen may be.
+  assert.ok(isSameSong(song('Abcdefg hijklmn', 'x'), song('Abcdefg hijklmn', 'y')));
+  assert.ok(!isSameSong(song('Abcdefg hijklm', 'x'), song('Abcdefg hijklm', 'y')));
+  // One title inside the other: the artist and five seconds.
+  const part = song('Quiet Rooms 1', 'Mara', 180);
+  assert.ok(isSameSong(part, found(185, 'Quiet Rooms')));
+  assert.ok(!isSameSong(part, found(185.1, 'Quiet Rooms')));
+  assert.ok(!isSameSong(part, found(180, 'Quiet Rooms', 'Somebody')));
+  // Another script: the artist and two seconds.
+  const own = song('Тихие комнаты', 'Mara', 180);
+  assert.ok(isSameSong(own, found(182, 'Quiet Rooms')));
+  assert.ok(!isSameSong(own, found(183, 'Quiet Rooms')));
+  assert.ok(!isSameSong(own, found(180, 'Quiet Rooms', 'Somebody')));
+  // Two titles in one script that have nothing in common.
+  assert.ok(!isSameSong(song('Silver', 'Mara', 180), song('Gold', 'Mara', 180)));
+});
+
+test('four of five entries make a song wordless, three of four do not', () => {
+  const asked = { title: 'Quiet Rooms', artist: 'Mara', seconds: 200 };
+  const entries = (marked: number, sung: number) =>
+    Array.from({ length: marked + sung }, (_, i) => ({ ...asked, instrumental: i < marked }));
+  assert.ok(isWordless(asked, entries(4, 1)));
+  assert.ok(!isWordless(asked, entries(3, 1)));
+  assert.ok(!isWordless(asked, entries(0, 5)));
+});
+
+test('a song named first twice goes before one that is named second three times', () => {
+  const [a, b, c] = [song('One', 'A'), song('Two', 'B'), song('Three', 'C')];
+  assert.deepEqual(
+    mostNamed([
+      [a, b],
+      [a, b],
+      [c, b],
+    ]),
+    [a, b, c],
+  );
+  // Of the copies of one song the first that came stays.
+  const live = song('One (Live)', 'A');
+  assert.deepEqual(mostNamed([[live], [a]]), [live]);
 });
