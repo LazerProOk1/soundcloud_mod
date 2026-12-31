@@ -8,11 +8,13 @@ use tauri::State;
 use tokio::task;
 
 use crate::audio::analysis::measured_gain;
-use crate::audio::decode::{create_player_from_bytes, create_player_from_reader, is_ogg_opus};
+use crate::audio::decode::{
+    create_player_from_bytes, create_player_from_reader, is_ogg_opus, open_bytes,
+};
 use crate::audio::eq::SongGain;
 use crate::audio::player::{Player, Seek, SeekAnswer};
-use crate::audio::state::{AudioState, Glide};
-use crate::audio::types::{AudioLoadResult, MediaCmd, StreamLoadResult, EQ_BANDS};
+use crate::audio::state::{AudioState, Glide, NextSong};
+use crate::audio::types::{Advanced, AudioLoadResult, MediaCmd, StreamLoadResult, EQ_BANDS};
 use crate::track_cache::live;
 
 const ENDED_SUPPRESS_MS: u64 = 1200;
@@ -80,6 +82,7 @@ fn commit_loaded_track(
     let mut rise_ms = state.rise_ms.swap(0, Ordering::Relaxed);
     let curve = state.handoff_curve.load(Ordering::Relaxed);
     let old = player_guard.take();
+    forget_next(state);
     end_glide(state, old.as_ref());
     let overlaps =
         fade_ms > 0 && old.as_ref().is_some_and(|old| !old.is_paused() && !old.empty());
@@ -365,6 +368,7 @@ fn replace_player(state: &AudioState, new_player: Player, generation: u64) -> bo
         return false;
     }
     if let Some(old) = player.take() {
+        forget_next(state);
         // Paused or resumed while the new player was being built.
         if old.is_paused() {
             new_player.pause();
@@ -425,6 +429,92 @@ pub async fn load_file(
     );
     Ok(AudioLoadResult {
         duration_secs: duration_secs.filter(|_| started),
+    })
+}
+
+/// Opens a song ahead and puts it right behind the playing one, so that an album goes on without a
+/// pause. False when it cannot stand there; it is then loaded after the end, like any other.
+pub async fn set_next(
+    path: String,
+    analysis_dir: Option<PathBuf>,
+    cache_key: String,
+    state: &AudioState,
+) -> Result<bool, String> {
+    let wish = forget_next(state);
+    let generation = state.load_gen.load(Ordering::Relaxed);
+    let bytes = task::spawn_blocking(move || {
+        std::fs::read(&path).map_err(|e| format!("Failed to read {path}: {e}"))
+    })
+    .await
+    .map_err(|e| format!("audio file read task failed: {e}"))??;
+    let bytes: Arc<[u8]> = Arc::from(bytes);
+    let gain =
+        first_gain(state, analysis_dir.as_deref(), Some(cache_key), bytes.len() as u64);
+    let song = task::spawn_blocking({
+        let bytes = bytes.clone();
+        let gain = gain.clone();
+        let before = state.normalization_gain.lock().unwrap().get();
+        let eq = state.eq_params.clone();
+        let analyser = state.analyser_buffer.clone();
+        move || open_bytes(&bytes, gain, Some(before), eq, analyser)
+    })
+    .await
+    .map_err(|e| format!("audio decode task failed: {e}"))??;
+
+    let player = state.player.lock().unwrap();
+    if state.load_gen.load(Ordering::Relaxed) != generation
+        || state.next_gen.load(Ordering::Relaxed) != wish
+    {
+        return Ok(false);
+    }
+    // After the end the page already loads the next song itself.
+    let Some(place) = player.as_ref().filter(|p| !p.empty()).and_then(|p| p.put_behind(song.sound))
+    else {
+        return Ok(false);
+    };
+    *state.next_song.lock().unwrap() = Some(NextSong {
+        place,
+        bytes,
+        gain,
+        duration_secs: song.duration_secs,
+        from_secs: song.from_secs,
+        generation,
+    });
+    Ok(true)
+}
+
+/// The song that stands ready will not be played. Returns the number of this wish.
+pub fn forget_next(state: &AudioState) -> u64 {
+    if let Some(next) = state.next_song.lock().unwrap().take() {
+        next.place.call_off();
+    }
+    state.next_gen.fetch_add(1, Ordering::Relaxed) + 1
+}
+
+/// Changes over to the song that stood ready, once it has begun.
+pub fn advance(state: &AudioState) -> Option<Advanced> {
+    let mut player = state.player.lock().unwrap();
+    let next = state.next_song.lock().unwrap().take_if(|next| next.place.began())?;
+    // Another song was asked for meanwhile, or the output was changed: that goes on instead.
+    state
+        .load_gen
+        .compare_exchange(
+            next.generation,
+            next.generation + 1,
+            Ordering::Relaxed,
+            Ordering::Relaxed,
+        )
+        .ok()?;
+    player.as_mut()?.go_on_with(&next.place);
+    let key = next.gain.key.clone();
+    *state.stream_final_path.lock().unwrap() = None;
+    *state.source_bytes.lock().unwrap() = Some(next.bytes);
+    *state.normalization_gain.lock().unwrap() = next.gain;
+    *state.song_pos_secs.lock().unwrap() = next.from_secs;
+    *state.last_wall_pos_secs.lock().unwrap() = 0.0;
+    Some(Advanced {
+        key,
+        duration_secs: next.duration_secs,
     })
 }
 
@@ -583,6 +673,7 @@ pub fn stop(fade_ms: u64, state: &AudioState) {
     let old = {
         let mut guard = state.player.lock().unwrap();
         let old = guard.take();
+        forget_next(state);
         end_glide(state, old.as_ref());
         old
     };
@@ -605,6 +696,10 @@ pub fn stop(fade_ms: u64, state: &AudioState) {
 
 /// `keep_fades`: the jump to the first sound of a track that is just rising.
 pub fn seek(position: f64, keep_fades: bool, state: &AudioState) -> Result<(), String> {
+    // The next song has just begun, and the page does not know yet: the place was in the last one.
+    if state.next_song.lock().unwrap().as_ref().is_some_and(|next| next.place.began()) {
+        return Ok(());
+    }
     suppress_ended_temporarily(state);
     state.wake_output();
     let generation = state.load_gen.load(Ordering::Relaxed);
@@ -739,11 +834,17 @@ pub fn set_normalization(enabled: bool, state: State<'_, AudioState>) {
         .store(enabled, Ordering::Relaxed);
 }
 
-/// The whole of a song is measured. If it plays, it goes over to the gain that was found.
+/// The whole of a song is measured. If it plays or comes next, it goes over to the gain that was found.
 pub fn even_out(key: &str, gain: f32, state: &AudioState) {
-    let playing = state.normalization_gain.lock().unwrap();
-    if state.normalization_enabled.load(Ordering::Relaxed) && playing.key.as_deref() == Some(key) {
-        playing.set(gain);
+    if !state.normalization_enabled.load(Ordering::Relaxed) {
+        return;
+    }
+    let playing = state.normalization_gain.lock().unwrap().clone();
+    let next = state.next_song.lock().unwrap().as_ref().map(|next| next.gain.clone());
+    for song in [Some(playing), next].into_iter().flatten() {
+        if song.key.as_deref() == Some(key) {
+            song.set(gain);
+        }
     }
 }
 
@@ -934,6 +1035,113 @@ mod tests {
         silence_leaving(&state);
         assert!(wait_for(|| Arc::strong_count(&leaving) == 2));
         assert!(started.elapsed() < Duration::from_secs(2));
+    }
+
+    /// A short song that plays, one of the same kind behind it, and the output they go to.
+    fn album() -> (AudioState, crate::audio::mixer::MixerOutput) {
+        let state = state();
+        let rate = NonZeroU32::new(8_000).unwrap();
+        let (mixer, mut output) = crate::audio::mixer::mixer(NonZeroU16::MIN, rate);
+        let song = |samples| rodio::source::Zero::new_samples(NonZeroU16::MIN, rate, samples);
+        let playing = mixer.play(song(800), 0.5, false);
+        *state.mixer.lock().unwrap() = mixer;
+        let one = SongGain::new(Some("one".into()), 0.5);
+        assert!(commit_loaded_track(&state, None, playing, one, 0));
+        *state.stream_final_path.lock().unwrap() = Some("one".into());
+        *state.song_pos_secs.lock().unwrap() = 0.1;
+        let place = state.player.lock().unwrap().as_ref().unwrap().put_behind(song(80_000));
+        *state.next_song.lock().unwrap() = Some(NextSong {
+            place: place.unwrap(),
+            bytes: Arc::from([7u8]),
+            gain: SongGain::new(Some("two".into()), 0.5),
+            duration_secs: Some(10.0),
+            from_secs: 0.04,
+            generation: 0,
+        });
+        output.sample();
+        (state, output)
+    }
+
+    fn play_on(output: &mut crate::audio::mixer::MixerOutput) {
+        for _ in 0..1_600 {
+            output.sample();
+        }
+    }
+
+    #[test]
+    fn the_state_changes_over_once_the_next_song_has_begun() {
+        let (state, mut output) = album();
+        assert!(advance(&state).is_none());
+        // Measured while it waits.
+        even_out("two", 0.4, &state);
+        play_on(&mut output);
+        // The page does not know yet, and still means the song before.
+        seek(0.05, false, &state).unwrap();
+        let now = advance(&state).expect("the next song plays");
+        assert_eq!((now.key.as_deref(), now.duration_secs), (Some("two"), Some(10.0)));
+        assert_eq!(state.source_bytes.lock().unwrap().as_deref(), Some(&[7u8][..]));
+        assert!(state.stream_final_path.lock().unwrap().is_none());
+        assert_eq!(state.normalization_gain.lock().unwrap().get(), 0.4);
+        assert_eq!(*state.song_pos_secs.lock().unwrap(), 0.04);
+        // What still loads for the song before comes too late.
+        assert_eq!(state.load_gen.load(Ordering::Relaxed), 1);
+        assert!(advance(&state).is_none());
+    }
+
+    /// One second of a mono WAV file.
+    fn recording(rate: u32) -> Vec<u8> {
+        let bytes = rate * 2;
+        let mut wav = b"RIFF".to_vec();
+        wav.extend((36 + bytes).to_le_bytes());
+        wav.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
+        wav.extend(rate.to_le_bytes());
+        wav.extend(bytes.to_le_bytes());
+        wav.extend(b"\x02\0\x10\0data");
+        wav.extend(bytes.to_le_bytes());
+        wav.resize(44 + bytes as usize, 0);
+        wav
+    }
+
+    #[test]
+    fn a_song_from_the_disk_stands_behind_when_it_fits() {
+        let dir = std::env::temp_dir();
+        for (rate, fits) in [(8_000, true), (11_025, false)] {
+            let path = dir.join(format!("set-next-{}-{rate}.wav", std::process::id()));
+            std::fs::write(&path, recording(rate)).unwrap();
+            let (state, mut output) = album();
+            let path = path.to_string_lossy().into_owned();
+            let asked = set_next(path.clone(), None, "three".into(), &state);
+            assert_eq!(tauri::async_runtime::block_on(asked), Ok(fits));
+            std::fs::remove_file(path).unwrap();
+            play_on(&mut output);
+            let key = advance(&state).and_then(|now| now.key);
+            assert_eq!(key.as_deref(), fits.then_some("three"));
+            // Without one the player ends, and the page loads the next song itself.
+            assert_eq!(state.player.lock().unwrap().as_ref().unwrap().empty(), !fits);
+        }
+        let (state, _output) = album();
+        let missing = set_next("nowhere.wav".into(), None, "three".into(), &state);
+        assert!(tauri::async_runtime::block_on(missing).is_err());
+    }
+
+    #[test]
+    fn another_wish_takes_the_place_of_the_next_song() {
+        let (state, mut output) = album();
+        forget_next(&state);
+        play_on(&mut output);
+        assert!(state.player.lock().unwrap().as_ref().unwrap().empty());
+        assert!(advance(&state).is_none());
+
+        // Another song already loads when this one begins.
+        let (state, mut output) = album();
+        state.load_gen.store(1, Ordering::Relaxed);
+        play_on(&mut output);
+        assert!(advance(&state).is_none());
+        assert_eq!(state.normalization_gain.lock().unwrap().key.as_deref(), Some("one"));
+
+        let (state, _output) = album();
+        stop(0, &state);
+        assert!(state.next_song.lock().unwrap().is_none());
     }
 
     /// Headphones pulled out, a computer that has just woken up: nobody takes the sound.

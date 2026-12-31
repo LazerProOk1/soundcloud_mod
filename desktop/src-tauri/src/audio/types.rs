@@ -1,6 +1,8 @@
 use std::num::NonZero;
 use std::sync::mpsc::Sender;
+use std::sync::Mutex;
 
+use crate::audio::eq::Filters;
 use crate::audio::mixer::Mixer;
 
 pub const EQ_BANDS: usize = 10;
@@ -16,6 +18,8 @@ pub type SampleRate = NonZero<u32>;
 pub struct EqParams {
     pub enabled: bool,
     pub gains: [f64; EQ_BANDS],
+    /// Where the filters stood at the end of the last song, for one that follows without a pause.
+    pub left: Mutex<Option<Filters>>,
 }
 
 impl Default for EqParams {
@@ -23,6 +27,7 @@ impl Default for EqParams {
         Self {
             enabled: false,
             gains: [0.0; EQ_BANDS],
+            left: Mutex::new(None),
         }
     }
 }
@@ -58,6 +63,13 @@ pub struct StreamLoadResult {
 
 #[derive(serde::Serialize)]
 pub struct AudioLoadResult {
+    pub duration_secs: Option<f64>,
+}
+
+/// The song that stood ready behind the last one plays now.
+#[derive(serde::Serialize, Clone)]
+pub struct Advanced {
+    pub key: Option<String>,
     pub duration_secs: Option<f64>,
 }
 

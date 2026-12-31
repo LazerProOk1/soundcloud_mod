@@ -281,6 +281,8 @@ pub fn run() {
             discord::discord_clear_activity,
             audio::audio_load_file,
             audio::audio_load_stream,
+            audio::audio_set_next,
+            audio::audio_clear_next,
             audio::audio_play,
             audio::audio_pause,
             audio::audio_stop,

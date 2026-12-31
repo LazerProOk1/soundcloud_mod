@@ -11,7 +11,7 @@ use crate::audio::device::{open_device_sink, OutputSink};
 use crate::audio::eq::SongGain;
 use crate::audio::mixer::Mixer;
 use crate::audio::output_policy::OutputSelection;
-use crate::audio::player::Player;
+use crate::audio::player::{Following, Player};
 use crate::audio::types::{
     AudioThreadCmd, EqParams, LyricsTimingLine, MediaCmd, REST_AFTER_MS,
 };
@@ -27,6 +27,18 @@ pub struct Glide {
     /// False once it is over or was called off. While true, the volume belongs to it.
     pub alive: Arc<AtomicBool>,
     pub pausing: bool,
+}
+
+/// The next song of an album, opened ahead. It is in the player already; the rest of the state changes
+/// over once it begins.
+pub struct NextSong {
+    pub place: Following,
+    pub bytes: Arc<[u8]>,
+    pub gain: SongGain,
+    pub duration_secs: Option<f64>,
+    pub from_secs: f64,
+    /// `load_gen` of the song it stands behind.
+    pub generation: u64,
 }
 
 /// When the output was last needed, and whether it rests since.
@@ -69,6 +81,9 @@ pub struct AudioState {
     pub media_tx: Mutex<Option<std::sync::mpsc::Sender<MediaCmd>>>,
     pub audio_tx: std::sync::mpsc::Sender<AudioThreadCmd>,
     pub source_bytes: Mutex<Option<Arc<[u8]>>>,
+    pub next_song: Mutex<Option<NextSong>>,
+    /// Raised by every wish about the next song: one that is still being opened comes too late then.
+    pub next_gen: AtomicU64,
     /// Streamed track: cache file it will be saved to (used to rebuild on seek/reload).
     pub stream_final_path: Mutex<Option<std::path::PathBuf>>,
     pub follow_default_output: AtomicBool,
@@ -294,6 +309,8 @@ pub(super) fn state_for_output(
         media_tx: Mutex::new(None),
         audio_tx: cmd_tx,
         source_bytes: Mutex::new(None),
+        next_song: Mutex::new(None),
+        next_gen: AtomicU64::new(0),
         stream_final_path: Mutex::new(None),
         follow_default_output: AtomicBool::new(true),
         last_known_default_output: Mutex::new(None),

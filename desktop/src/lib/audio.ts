@@ -215,6 +215,65 @@ function sameAlbum(a: Track | undefined | null, b: Track | undefined | null) {
   return !!x && x === album(b) && a?.user?.urn === b?.user?.urn;
 }
 
+/* ── Albums without pauses ───────────────────────────────────── */
+
+/** So long before the end the next song of an album is opened. */
+const OPEN_AHEAD_SECS = 20;
+/** The song that is to stand right behind the playing one; its file, once the engine was asked. */
+let behind: { urn: string; info: TrackCacheInfo | null } | null = null;
+/** Set while the queue moves on to a song that sounds already. */
+let begun: { info: TrackCacheInfo; secs: number | null } | null = null;
+
+/** Disliked tracks and artists not to be played are left out when the queue moves on by itself. An
+ *  album of such an artist goes on: its first song played because it was asked for. */
+function isUnwanted(track: Track, before: Track | null) {
+  const { blockedArtists } = useLibraryLocalStore.getState();
+  return (
+    isUrnDisliked(track.urn) ||
+    (isTrackBlocked(track, blockedArtists) && !(before && isTrackBlocked(before, blockedArtists)))
+  );
+}
+
+/** The next song, when it goes on from this one without a pause or a transition. */
+function nextOfAlbum(): Track | null {
+  const { queue, queueIndex, repeat, currentTrack } = usePlayerStore.getState();
+  const { crossfadeDuration, crossfadeKeepAlbums } = useSettingsStore.getState();
+  const next = queue[queueIndex + 1];
+  if (!sameAlbum(currentTrack, next) || isUnwanted(next, currentTrack)) return null;
+  if (repeat === 'one' || useSleepTimer.getState().afterTrack) return null;
+  return crossfadeDuration > 0 && !crossfadeKeepAlbums ? null : next;
+}
+
+/** Has the next song of an album opened ahead, and takes it back when something else is to come. */
+function keepNextReady() {
+  const left = (cachedDuration - cachedTime) / cachedPlaybackRate;
+  const next = hasTrack && left < OPEN_AHEAD_SECS ? nextOfAlbum() : null;
+  if (next?.urn === behind?.urn) return;
+  if (behind?.info) invoke('audio_clear_next').catch(console.error);
+  behind = null;
+  if (next) void openAhead(next);
+}
+
+async function openAhead(next: Track) {
+  const wish: NonNullable<typeof behind> = { urn: next.urn, info: null };
+  behind = wish;
+  const info = await getCacheInfo(next.urn).catch(() => null);
+  if (behind !== wish) return;
+  if (!info?.path || isOlderUpload(next, info)) {
+    // It may still be on its way to the disk: asked again in a moment.
+    setTimeout(() => {
+      if (behind === wish) behind = null;
+    }, 1000);
+    return;
+  }
+  wish.info = info;
+  await invoke('audio_set_next', { path: info.path, cacheKey: next.urn }).catch((e) =>
+    console.warn('[Audio] The next song did not open ahead:', e),
+  );
+  // Taken back while the file was being opened.
+  if (!behind) invoke('audio_clear_next').catch(console.error);
+}
+
 function notify() {
   for (const l of listeners) l();
 }
@@ -623,6 +682,49 @@ function showStream({ bytes, codec, source }: TrackCacheInfo) {
 const FLICK_MS = 350;
 let lastLoadMs = Number.NEGATIVE_INFINITY;
 
+/** Forgets all that was known of the last track. */
+function beginTrack(track: Track, at: number) {
+  streamingPartial = false;
+  streamProgress = 0;
+  pendingSeek = null;
+  resumeAfterPendingSeek = false;
+  seekNeedsFullFile = false;
+  currentAnalysis = null;
+  musicFrom = 0;
+  upcomingAnalyzedFor = null;
+  behind = null;
+  currentUrn = track.urn;
+  lastPlace = null;
+
+  // Reset seek guards on new track load
+  seekGuardUntilMs = 0;
+  lastSeekWallMs = 0;
+  lastSeekPosition = 0;
+
+  fallbackDuration = track.duration / 1000;
+  cachedDuration = fallbackDuration;
+  setClock(at);
+}
+
+/** The next song of an album has begun by itself: nothing is loaded, only the page goes over to it. */
+function goOnWith(track: Track, { info, secs }: NonNullable<typeof begun>) {
+  const gen = ++loadGen;
+  beginTrack(track, 0);
+  if (secs) {
+    fallbackDuration = secs;
+    cachedDuration = secs;
+    updateMetadata(track, secs);
+  }
+  usePlayerStore.setState({ downloadProgress: null });
+  showStream(info);
+  notify();
+  void hydrateTrackMetadata(track, gen);
+  useCachedUrnsStore.getState().markCached(track.urn);
+  void markTrackPlayed(track.urn).catch(() => {});
+  void loadAnalysis(track.urn, info.path, gen);
+  afterLoad(track, gen, false, 0);
+}
+
 /** `leaveMs`: the track that plays fades out over this long, and this one rises. */
 async function loadTrack(track: Track, leaveMs = 0) {
   const gen = ++loadGen;
@@ -640,27 +742,9 @@ async function loadTrack(track: Track, leaveMs = 0) {
     endHandoff();
     stopTrack(leaveMs);
   }
-  streamingPartial = false;
-  streamProgress = 0;
-  pendingSeek = null;
-  resumeAfterPendingSeek = false;
-  seekNeedsFullFile = false;
-  currentAnalysis = null;
-  musicFrom = 0;
-  upcomingAnalyzedFor = null;
-  currentUrn = track.urn;
   const urn = track.urn;
   const goOnFrom = lastPlace?.urn === urn ? lastPlace.at : 0;
-  lastPlace = null;
-
-  // Reset seek guards on new track load
-  seekGuardUntilMs = 0;
-  lastSeekWallMs = 0;
-  lastSeekPosition = 0;
-
-  fallbackDuration = track.duration / 1000;
-  cachedDuration = fallbackDuration;
-  setClock(goOnFrom);
+  beginTrack(track, goOnFrom);
   usePlayerStore.setState({ downloadProgress: null, isBuffering: true });
   usePlayerStore.getState().setStream(null);
   notify();
@@ -1064,6 +1148,8 @@ tauriListen<number>('audio:tick', (event) => {
     return;
   }
 
+  keepNextReady();
+
   // ── Crossfade: start the next track while this one is still playing ──
   // Rust keeps the old track on the mixer and fades it out; the new one fades in.
   if (
@@ -1128,6 +1214,25 @@ function recheckEndedLater() {
     }
   }, 1300);
 }
+
+tauriListen<{ key: string | null; duration_secs: number | null }>('audio:advanced', (event) => {
+  if (handoffPending) return;
+  const { key, duration_secs: secs } = event.payload;
+  recordFullPlay();
+  const info = behind?.urn === key ? behind?.info : null;
+  if (!info || nextOfAlbum()?.urn !== key || !usePlayerStore.getState().isPlaying) {
+    // Something else was chosen in the last moment.
+    stopTrack();
+    handleTrackEnd();
+    return;
+  }
+  hasTrack = false;
+  // The same song can stand in the queue twice in a row.
+  currentUrn = null;
+  begun = { info, secs };
+  usePlayerStore.getState().next();
+  begun = null;
+});
 
 /** Tracks whose file was thrown out. Once in a run: the source itself may give nothing better. */
 const takenAnew = new Set<string>();
@@ -1246,22 +1351,16 @@ function followPlayer(state: PlayerState, prev: PlayerState) {
     lastEndedUrn = null;
 
     if (state.currentTrack) {
-      // Disliked tracks and artists not to be played are skipped without loading, but only when the
-      // queue moves on by itself (same queue, next index). One you pick yourself (from Dislikes, a
-      // list or the queue) plays: skipping it turned every pick into a chain of skips and froze the
-      // UI. An album of such an artist goes on too: its first song played because it was asked for.
-      // The skip runs on the next tick, not inside this listener (it used to recurse until the
-      // stack overflowed), and a full lap of skips stops playback.
+      // Unwanted tracks are skipped without loading, but only when the queue moves on by itself
+      // (same queue, next index). One you pick yourself (from Dislikes, a list or the queue) plays:
+      // skipping it turned every pick into a chain of skips and froze the UI. The skip runs on the
+      // next tick, not inside this listener (it used to recurse until the stack overflowed), and a
+      // full lap of skips stops playback.
       const advanced =
         state.queue === prev.queue &&
         (state.queueIndex === prev.queueIndex + 1 ||
           (state.queueIndex === 0 && prev.queueIndex === state.queue.length - 1));
-      const { blockedArtists } = useLibraryLocalStore.getState();
-      const unwanted =
-        isUrnDisliked(state.currentTrack.urn) ||
-        (isTrackBlocked(state.currentTrack, blockedArtists) &&
-          !(prev.currentTrack && isTrackBlocked(prev.currentTrack, blockedArtists)));
-      if (advanced && unwanted) {
+      if (advanced && isUnwanted(state.currentTrack, prev.currentTrack)) {
         currentUrn = null;
         fallbackDuration = 0;
         cachedDuration = 0;
@@ -1282,7 +1381,8 @@ function followPlayer(state: PlayerState, prev: PlayerState) {
       dislikedSkips = 0;
       updateMetadata(state.currentTrack);
       // Switched by hand while playing: neither track starts or ends with a jolt.
-      void loadTrack(state.currentTrack, prev.isPlaying ? byHand(SKIP_FADE_MS) : 0);
+      if (begun) goOnWith(state.currentTrack, begun);
+      else void loadTrack(state.currentTrack, prev.isPlaying ? byHand(SKIP_FADE_MS) : 0);
     } else {
       stopTrack();
       currentUrn = null;

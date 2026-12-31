@@ -142,6 +142,66 @@ mod tests {
         assert!((hear(&mut output, 1_000) - 0.02).abs() < 0.001);
     }
 
+    /// A piece of one long ramp.
+    fn ramp(from: u32, to: u32, rate: u32) -> rodio::buffer::SamplesBuffer {
+        let samples: Vec<f32> = (from..to).map(|n| n as f32 / 20_000.0).collect();
+        rodio::buffer::SamplesBuffer::new(
+            ChannelCount::MIN,
+            SampleRate::new(rate).unwrap(),
+            samples,
+        )
+    }
+
+    #[test]
+    fn an_album_goes_on_with_the_very_next_sample() {
+        let (mixer, mut output) = eight_khz();
+        let mut player = mixer.play(ramp(1, 4_001, RATE), 1.0, false);
+        let next = player.put_behind(ramp(4_001, 10_001, RATE)).unwrap();
+        hear(&mut output, 400);
+        assert!(!next.began());
+        assert!(player.get_pos() > Duration::from_millis(350));
+        let heard: Vec<f32> = (0..1_600).map(|_| output.sample()).collect();
+        let step = 1.0 / 20_000.0;
+        assert!(heard.windows(2).all(|two| (two[1] - two[0] - step).abs() < 1e-5));
+        assert!(next.began() && player.len() == 1);
+        assert!(player.get_pos() < Duration::from_millis(150), "the clock begins anew");
+        player.go_on_with(&next);
+        // A jump goes to the song that plays.
+        let answer = player.try_seek(Duration::from_millis(500));
+        hear(&mut output, 50);
+        assert!(matches!(answer.wait(), Seek::Done));
+        assert!((output.sample() - (4_001.0 + 4_000.0 + 400.0) / 20_000.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_song_that_was_called_off_does_not_begin() {
+        let (mixer, mut output) = eight_khz();
+        let player = mixer.play(ramp(1, 801, RATE), 1.0, false);
+        let next = player.put_behind(WHOLE).unwrap();
+        next.call_off();
+        hear(&mut output, 200);
+        assert!(player.empty() && !next.began());
+        assert_eq!(hear(&mut output, 1_500), 0.0);
+    }
+
+    /// It is downloaded again and goes on from there: the next one must not take its place.
+    #[test]
+    fn nothing_follows_a_song_that_broke() {
+        let (mixer, mut output) = eight_khz();
+        let player = mixer.play(Seconds { at: 0, hole: RATE }, 1.0, false);
+        let next = player.put_behind(WHOLE).unwrap();
+        hear(&mut output, 1_500);
+        assert!(player.empty() && player.broke() && !next.began());
+    }
+
+    #[test]
+    fn a_song_at_another_rate_does_not_stand_behind() {
+        let (mixer, _output) = eight_khz();
+        let player = mixer.play(WHOLE, 1.0, false);
+        assert!(player.put_behind(ramp(0, 100, 2 * RATE)).is_none());
+        assert_eq!(player.len(), 1);
+    }
+
     #[test]
     fn a_seek_into_the_hole_ends_the_song() {
         let (mixer, mut output) = eight_khz();
