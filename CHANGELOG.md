@@ -2,6 +2,19 @@
 
 In Russian, with every version since 2.0: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## Unreleased
+
+### Fixed
+
+- The import of playlists tells a remix, a cover, a sped up or slowed song, a karaoke and an instrumental from the
+  original in Russian titles too, and it knows Daycore, Type Beat, acoustic and demo versions.
+- Songs such as «Счастье» and «Диверсия» keep their names: the app no longer takes «часть» and «версия» inside a word
+  for a version. «Ускорение» and «Минус один» are no longer taken for a sped up song and an instrumental.
+- The name of a slowed song keeps its last word when it is "Up", "Down" or "Bass", so its lyrics are found:
+  "Hurry Up slowed" is "Hurry Up" and not "Hurry".
+- One name typed in two ways (with an accent or without, «ё» or «е») is one song for the import, the wave and the search
+  for copies in a playlist.
+
 ## 2.2.0
 
 Likes straight from your computer, your own proxy, lyrics closer to the voice, and one loudness for every song.
