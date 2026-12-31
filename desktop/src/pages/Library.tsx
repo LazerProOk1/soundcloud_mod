@@ -20,6 +20,7 @@ import {
   useDislikedCount,
   useDislikedTracks,
   useDislikesKnown,
+  useKeptDislikes,
 } from '../lib/dislikes';
 import { art } from '../lib/formatters';
 import {
@@ -49,7 +50,6 @@ import { listSearch } from '../lib/list-search';
 import { useAuthStore } from '../stores/auth';
 import { useCachedUrnsStore } from '../stores/cached-urns';
 import { importCounts, useImportsStore } from '../stores/imports';
-import { useLibraryLocalStore } from '../stores/library-local';
 import type { Track } from '../stores/player';
 
 type Kind = 'playlist' | 'artist' | 'album' | 'import';
@@ -430,7 +430,7 @@ function Shortcuts() {
     [likes.tracks, saved],
   );
   // The server's count once its ids are in; the device's own list until then (or offline).
-  const local = useLibraryLocalStore((s) => s.disliked);
+  const local = useKeptDislikes();
   const dislikes = Math.max(useDislikedCount(), local.length);
   const dislikesKnown = useDislikesKnown() || dislikes > 0;
   const covers = (tracks: { artwork_url: string | null }[]) =>
@@ -576,7 +576,7 @@ function DislikesView() {
   const qc = useQueryClient();
   // The server keeps every dislike (from any client on this account); this device's own list
   // fills in while it loads or without a connection. Removed ones drop out of both.
-  const local = useLibraryLocalStore((s) => s.disliked);
+  const local = useKeptDislikes();
   const server = useDislikedTracks();
   const tracks = useMemo(() => {
     const seen = new Set<string>();

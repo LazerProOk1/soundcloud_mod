@@ -128,17 +128,11 @@ pub fn autostart_set(enabled: bool, minimized: bool) -> Result<(), String> {
                 _ => Ok(()),
             };
         }
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        }
         let entry = format!(
             "[Desktop Entry]\nType=Application\nName={ENTRY_NAME}\nExec={}\nX-GNOME-Autostart-enabled=true\n",
             launch_command(minimized)?
         );
-        // Written whole through a temporary file, so a crash never leaves half an entry.
-        let tmp = path.with_extension("desktop.tmp");
-        std::fs::write(&tmp, entry).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+        crate::shared::atomic_file::write_now(&path, entry.as_bytes()).map_err(|e| e.to_string())
     }
     #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {

@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Reviews of pull requests by CodeRabbit, free for public repositories. The rules of the project come
+# from AGENTS.md, which it reads by itself.
+reviews:
+  # The description belongs to the author: the summary goes into the comment instead.
+  high_level_summary: false
+  high_level_summary_in_walkthrough: true
+  suggested_labels: false
+  suggested_reviewers: false
+  in_progress_fortune: false
+  auto_review:
+    # Without this only pull requests into the default branch, `main`, are reviewed.
+    base_branches: [dev]
+  path_filters:
+    # An unchanged copy of another project, and a list made by a script.
+    - '!desktop/src/ice/**'
+    - '!docs/licenses.md'
