@@ -114,6 +114,8 @@ second copy of an existing helper is the most common mistake here. Known buildin
 - Release: merge `dev` into `main` with a merge commit (never squash, or the next `dev` → `main` diff repeats old
   changes), tag `main`, then fast-forward `dev`.
 - `gh-pages` is the website. It shares no files with the app; never merge it anywhere.
+- GitHub protects both branches: changes come through a pull request with a green CI. `main` takes merge commits only.
+  The owner may push to `dev` past this, which is meant only for the fast-forward after a release.
 - Never force-push `main` or `dev`. An abandoned experiment becomes an `archive/<name>` tag before its branch is deleted.
 - The app is GPL-3.0-or-later. Code under MIT, BSD, ISC, Apache-2.0, MPL-2.0 or GPL-3.0 may be reused: check the license
   at the source revision, keep its copyright notice and add the source to `NOTICE.md`. GPL-2.0-only code and code
