@@ -243,7 +243,7 @@ impl Swells {
         let lead = score(ratio) - own;
         if lead < if proved { -PROVED_LEAD } else { 0.0 } || !proved && (ratio - 1.0).abs() > 0.1 {
             let stays = Fit { shift: 0.0, pace: 1.0, score: own };
-            return Some(stays).filter(|_| own >= STAYS_SCORE);
+            return (own >= STAYS_SCORE).then_some(stays);
         }
         let heard = told.first().filter(|fit| fit.pace != 1.0 && fit.score >= HEARD_SCORE);
         Some(heard.copied().unwrap_or(Fit { shift: 0.0, pace: ratio, score: 0.0 }))

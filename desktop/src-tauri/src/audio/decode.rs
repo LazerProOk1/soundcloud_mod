@@ -311,6 +311,7 @@ impl<S: Source> Source for Onward<S> {
 
 /// Same chain as `create_player_from_bytes`, but over a reader (e.g. a file that is still
 /// downloading). `byte_len` (0 = unknown) makes the decoder seekable.
+#[allow(clippy::too_many_arguments)]
 pub fn create_player_from_reader<R>(
     reader: R,
     byte_len: u64,

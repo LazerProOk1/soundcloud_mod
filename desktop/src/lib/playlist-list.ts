@@ -1,4 +1,5 @@
 import type { Track } from '../stores/player';
+import { lettersOf } from './plain-text.ts';
 
 /** A playlist may hold one song twice: its places are told apart by their number. */
 export interface Place {
@@ -79,15 +80,13 @@ export function reorder(
   }
 }
 
-const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-
 /** Later copies of a song: the same upload, or the same title and artist of the same length. */
 export function copiesIn(places: Place[], artistOf: (track: Track) => string): Set<string> {
   const urns = new Set<string>();
   const lengths = new Map<string, number[]>();
   const copies = new Set<string>();
   for (const { id, track } of places) {
-    const key = `${plain(track.title)}|${plain(artistOf(track))}`;
+    const key = `${lettersOf(track.title)}|${lettersOf(artistOf(track))}`;
     const same = lengths.get(key) ?? [];
     if (urns.has(track.urn) || same.some((ms) => Math.abs(ms - track.duration) <= 3000)) {
       copies.add(id);

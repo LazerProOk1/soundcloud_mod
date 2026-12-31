@@ -11,6 +11,17 @@ In Russian, with every version since 2.0: [CHANGELOG.ru.md](CHANGELOG.ru.md).
   are kept the same way.
 - Songs of one album play without a pause between them. The next one is opened ahead, and the silence that every file has
   around the music is left out. It has to be downloaded by then: over a slow connection there can still be a pause.
+- The import of playlists tells a remix, a cover, a sped up or slowed song, a karaoke and an instrumental from the
+  original in Russian titles too, and it knows Daycore, Type Beat, acoustic and demo versions.
+- Songs such as «Счастье» and «Диверсия» keep their names: the app no longer takes «часть» and «версия» inside a word
+  for a version. «Ускорение» and «Минус один» are no longer taken for a sped up song and an instrumental.
+- The name of a slowed song keeps its last word when it is "Up", "Down" or "Bass", so its lyrics are found:
+  "Hurry Up slowed" is "Hurry Up" and not "Hurry".
+- One name typed in two ways (with an accent or without, «ё» or «е») is one song for the import, the wave and the search
+  for copies in a playlist.
+- After signing in to another account the app no longer skips the songs that the previous one disliked, and it loads the
+  dislikes of the new account at once. Before, both needed a restart. The list of dislikes no longer shows those of
+  another account either; dislikes kept by older versions have no account noted and stay visible in all of them.
 
 ## 2.2.0
 

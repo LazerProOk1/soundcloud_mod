@@ -1,23 +1,20 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use sha2::{Digest, Sha256};
-use tokio::fs::{self, File};
-use tokio::io::AsyncWriteExt;
+use tokio::fs;
 use tokio::sync::Notify;
 
 use crate::network::outside::{proxy_url, Outside};
+use crate::shared::atomic_file;
 use crate::shared::constants::{is_domain_whitelisted, is_this_computer};
 
 struct InflightImage {
     notify: Notify,
     result: std::sync::Mutex<Option<ImageResult>>,
 }
-
-static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// Permanent on-disk image cache.
 ///
@@ -90,26 +87,6 @@ pub(crate) fn sniff_content_type(data: &[u8]) -> &'static str {
     } else {
         "application/octet-stream"
     }
-}
-
-/// Atomic write: tmp -> flush -> rename. Survives crashes — we either have
-/// the old file or the fully-written new one, never a partial blob.
-async fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).await?;
-    }
-    let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let tmp = path.with_extension(format!("tmp-{}-{seq}", std::process::id()));
-    {
-        let mut f = File::create(&tmp).await?;
-        f.write_all(data).await?;
-        f.flush().await?;
-    }
-    if let Err(e) = fs::rename(&tmp, path).await {
-        let _ = fs::remove_file(&tmp).await;
-        return Err(e);
-    }
-    Ok(())
 }
 
 /// Decodes `base64(json([target, ...upstreams]))` and rejects whitelisted targets.
@@ -275,7 +252,7 @@ pub async fn handle(encoded: &str) -> ImageResult {
         let path_clone = path.clone();
         let data_clone = data.clone();
         tokio::spawn(async move {
-            if let Err(e) = write_atomic(&path_clone, &data_clone).await {
+            if let Err(e) = atomic_file::write(&path_clone, &data_clone).await {
                 #[cfg(debug_assertions)]
                 eprintln!("[ImageCache] write failed: {}", e);
                 let _ = e;

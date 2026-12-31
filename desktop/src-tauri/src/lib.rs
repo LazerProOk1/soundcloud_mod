@@ -210,9 +210,9 @@ pub fn run() {
             });
 
             app.manage(Arc::new(servers));
-            app::diagnostics::install_panic_hook(&app.handle());
-            app::diagnostics::mark_session_started(&app.handle());
-            app::diagnostics::start_linux_fd_monitor(&app.handle());
+            app::diagnostics::install_panic_hook(app.handle());
+            app::diagnostics::mark_session_started(app.handle());
+            app::diagnostics::start_linux_fd_monitor(app.handle());
             app.manage(Arc::new(DiscordState {
                 client: Mutex::new(None),
             }));
@@ -230,7 +230,7 @@ pub fn run() {
             audio::start_fft_thread(app.handle().clone(), analyser_buffer);
 
             app::tray::setup_tray(app).expect("failed to setup tray");
-            app::diagnostics::log_native(&app.handle(), "INFO", "[Startup] ready");
+            app::diagnostics::log_native(app.handle(), "INFO", "[Startup] ready");
 
             Ok(())
         })

@@ -10,6 +10,7 @@ use tokio::process::Command;
 use tokio::sync::Mutex;
 
 use crate::network::outside::proxy_url;
+use crate::shared::atomic_file;
 
 const YTDLP_URL: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe";
 const RUN_TIMEOUT: Duration = Duration::from_secs(40);
@@ -39,9 +40,6 @@ pub async fn ensure_ytdlp(dir: &Path, client: &Client) -> Result<PathBuf, String
     if bin.exists() {
         return Ok(bin);
     }
-    tokio::fs::create_dir_all(dir)
-        .await
-        .map_err(|e| format!("yt-dlp dir: {e}"))?;
     let resp = client
         .get(YTDLP_URL)
         .send()
@@ -52,11 +50,7 @@ pub async fn ensure_ytdlp(dir: &Path, client: &Client) -> Result<PathBuf, String
         .bytes()
         .await
         .map_err(|e| format!("yt-dlp download: {e}"))?;
-    let tmp = dir.join("yt-dlp.exe.part");
-    tokio::fs::write(&tmp, &bytes)
-        .await
-        .map_err(|e| format!("yt-dlp write: {e}"))?;
-    tokio::fs::rename(&tmp, &bin)
+    atomic_file::write(&bin, &bytes)
         .await
         .map_err(|e| format!("yt-dlp install: {e}"))?;
     println!("[YouTube] installed yt-dlp ({} KB)", bytes.len() / 1024);

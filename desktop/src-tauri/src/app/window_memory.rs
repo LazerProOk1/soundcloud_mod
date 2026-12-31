@@ -10,6 +10,8 @@ use tauri::{
     WebviewWindow, Window,
 };
 
+use crate::shared::atomic_file;
+
 const FILE: &str = "window.json";
 /// This much of the window has to be on a screen, or it could not be dragged back.
 const REACHABLE: f64 = 120.0;
@@ -171,13 +173,7 @@ pub fn save(app: &tauri::AppHandle) {
     let (Some(path), Ok(bytes)) = (file(app), serde_json::to_vec(&place)) else {
         return;
     };
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let draft = path.with_extension("json.tmp");
-    if std::fs::write(&draft, bytes).is_ok() {
-        let _ = std::fs::rename(&draft, &path);
-    }
+    let _ = atomic_file::write_now(&path, &bytes);
 }
 
 #[cfg(test)]

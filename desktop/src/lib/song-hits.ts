@@ -8,6 +8,7 @@ import {
   type Timed,
   trusted,
 } from './lyrics-pick.ts';
+import { lettersOf } from './plain-text.ts';
 import { sameArtist, sameTitle } from './same-song.ts';
 
 /** What the listener looks for, and what is known of the recording that plays. */
@@ -33,11 +34,9 @@ export interface Song<T extends Timed = Timed> {
 /** Copies of a song differ in length by less than this, other versions of it by more. */
 const SAME_LENGTH_SECS = 4;
 
-/** Two titles that are spelled alike, whatever stands in brackets. */
-const plain = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 /** A name that is not typed to the end is a name already. */
 const byArtist = (wanted: string, artist: string) =>
-  !!wanted && (sameArtist(wanted, artist) || plain(artist).includes(plain(wanted)));
+  !!wanted && (sameArtist(wanted, artist) || lettersOf(artist).includes(lettersOf(wanted)));
 
 const off = ({ seconds: wanted }: Wanted, { seconds }: { seconds?: number }) =>
   wanted && seconds ? Math.abs(wanted - seconds) : Number.POSITIVE_INFINITY;
@@ -49,7 +48,7 @@ export function inOrder<T extends Timed>(songs: Song<T>[], wanted: Wanted): Song
     -Number(song.own),
     Number(isTranscribed(song.text, wanted.title)),
     -Math.min(2, richness(song.text)),
-    -Number(plain(song.title) === plain(wanted.title)),
+    -Number(lettersOf(song.title) === lettersOf(wanted.title)),
     Math.min(off(wanted, song), 1e6),
   ];
   return songs
@@ -73,8 +72,8 @@ export function songsOf<T extends Timed>(
   for (const hit of inOrder(all, wanted)) {
     const copy = songs.some(
       (song) =>
-        (plain(song.artist) === plain(hit.artist) || sameArtist(song.artist, hit.artist)) &&
-        (plain(song.title) === plain(hit.title) ||
+        (lettersOf(song.artist) === lettersOf(hit.artist) || sameArtist(song.artist, hit.artist)) &&
+        (lettersOf(song.title) === lettersOf(hit.title) ||
           (sameTitle(song.title, hit.title) &&
             Math.abs((song.seconds ?? 0) - (hit.seconds ?? 0)) < SAME_LENGTH_SECS)),
     );
