@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, mock } from 'node:test';
 import type { ImportJob } from '../../stores/imports.ts';
 import type { Track } from '../../stores/player.ts';
-import { startApp } from './fixtures/app.ts';
+import { app, later, startApp } from './fixtures/app.ts';
 import { withKnownBugs } from './fixtures/known-bugs.ts';
 
 let running: Awaited<ReturnType<typeof startApp>>;
@@ -28,6 +28,9 @@ const row = (artist: string, title: string, urn?: string) => ({ artist, title, u
 const job = (id: string) => imports.useImportsStore.getState().jobs.find((it) => it.id === id);
 
 const check = withKnownBugs({
+  'hydrate() of cached-urns replaces what was marked while the disk was being read': [
+    'a song saved while the disk is being read is known as saved',
+  ],
   'the id of an import is the millisecond it was added in': [
     'two imports added at the same moment do not share anything',
   ],
@@ -211,6 +214,57 @@ check('a draft that is closed is not brought back by a late answer', () => {
   settle(LIST, { title: 'New' });
   change(LIST, { title: 'New' });
   assert.equal(draft(), undefined);
+});
+
+/** The part of the app that knows which songs are on the disk, started anew. */
+let starts = 0;
+async function songsOnDisk(list: () => Promise<string[]>) {
+  Object.assign(globalThis, { window: Object.assign(globalThis, { __TAURI_INTERNALS__: {} }) });
+  app.invoke = async (command) => (command === 'track_list_cached' ? list() : null);
+  const { useCachedUrnsStore } = await running.load<typeof import('../../stores/cached-urns.ts')>(
+    `/src/stores/cached-urns.ts?start=${++starts}`,
+  );
+  return useCachedUrnsStore;
+}
+
+check('a song saved while the disk is being read is known as saved', async () => {
+  const gate = later<string[]>();
+  const store = await songsOnDisk(() => gate.promise);
+  const reading = store.getState().hydrate();
+  store.getState().markCached('soundcloud:tracks:2');
+  store.getState().markManyCached(['soundcloud:tracks:3', '']);
+  gate.resolve(['soundcloud:tracks:1']);
+  await reading;
+  assert.deepEqual([...store.getState().urns].sort(), [
+    'soundcloud:tracks:1',
+    'soundcloud:tracks:2',
+    'soundcloud:tracks:3',
+  ]);
+});
+
+check('the disk is read once, and what cannot be read leaves an empty list', async () => {
+  let asked = 0;
+  const store = await songsOnDisk(async () => {
+    asked++;
+    return ['soundcloud:tracks:1', 'soundcloud:tracks:1'];
+  });
+  await Promise.all([store.getState().hydrate(), store.getState().hydrate()]);
+  await store.getState().hydrate();
+  assert.equal(asked, 1);
+  assert.deepEqual([...store.getState().urns], ['soundcloud:tracks:1']);
+  // The same news twice does not draw every list of songs again.
+  const { urns } = store.getState();
+  store.getState().markCached('soundcloud:tracks:1');
+  store.getState().markManyCached(['soundcloud:tracks:1']);
+  store.getState().removeCached('soundcloud:tracks:9');
+  assert.equal(store.getState().urns, urns);
+  store.getState().removeCached('soundcloud:tracks:1');
+  assert.deepEqual([...store.getState().urns], []);
+  assert.equal(urns.size, 1);
+
+  const broken = await songsOnDisk(() => Promise.reject(new Error('No disk')));
+  await broken.getState().hydrate();
+  assert.deepEqual([broken.getState().hydrated, broken.getState().urns.size], [true, 0]);
 });
 
 check.done();
