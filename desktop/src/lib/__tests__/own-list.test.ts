@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { joinOwnList, withoutTakenBack } from '../own-list.ts';
+import { dice } from './fixtures/dice.ts';
 
 const songs = (names: string, from = 'site') => [...names].map((urn) => ({ urn, from }));
 const names = (items: { urn: string }[]) => items.map((item) => item.urn).join('');
@@ -135,15 +136,6 @@ test('an unlike in the app holds until SoundCloud knows it, a newer like on the 
   assert.equal(names(items), 'againother');
   assert.deepEqual(left, [{ urn: 'gone', at }]);
 });
-
-/** The same numbers every time, so that a failure can be repeated. */
-function dice(seed: number) {
-  let state = seed;
-  return () => {
-    state = (state * 48271) % 2147483647;
-    return state / 2147483647;
-  };
-}
 
 /** Every mix of what a server, the site and the device may know of ten songs. */
 function* worlds({ mixed = false } = {}) {

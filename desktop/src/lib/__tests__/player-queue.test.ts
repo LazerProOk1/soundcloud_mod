@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { beforeEach } from 'node:test';
 import { player, resetPlayer, song } from '../../../tests/independent/player-fixture.ts';
 import type { Track } from '../../stores/player.ts';
+import { dice } from './fixtures/dice.ts';
 import { withKnownBugs } from './fixtures/known-bugs.ts';
 
 const [a, b, c, d, e, f, g] = [1, 2, 3, 4, 5, 6, 7].map(song);
@@ -14,15 +15,6 @@ const names = (tracks: Track[] | null) => (tracks ?? []).map((track) => track.id
 const sorted = (tracks: Track[] | null) => names(tracks).sort((x, y) => x - y);
 const placeInQueue = (track: Track) => now().queue.findIndex((it) => it.urn === track.urn);
 beforeEach(resetPlayer);
-
-/** The same numbers every time, so that a failure can be repeated. */
-function dice(seed: number) {
-  let state = seed;
-  return (sides: number) => {
-    state = (state * 48271) % 2147483647;
-    return state % sides;
-  };
-}
 
 /** What a listener can do to the queue, and what has to be in it afterwards. */
 const ACTIONS: Record<string, { act: () => void; left: Track[] }> = {
@@ -93,7 +85,8 @@ for (const [action, { act, left }] of Object.entries(ACTIONS)) {
 check('whatever is done in whatever order, the queue and its first order hold the same', () => {
   for (let seed = 1; seed <= 300; seed++) {
     resetPlayer();
-    const roll = dice(seed);
+    const random = dice(seed);
+    const roll = (sides: number) => Math.floor(random() * sides);
     let next = 10;
     const history: string[] = [];
     const deeds: Record<string, () => void> = {

@@ -11,6 +11,7 @@ import {
   toldPlaces,
   usualLength,
 } from '../lyrics-agree.ts';
+import { dice } from './fixtures/dice.ts';
 
 const WORDS = 'red blue green grey pink black white brown gold teal lime plum'.split(' ');
 /** A made up text: a line every ten seconds, timed by `time`. */
@@ -115,4 +116,182 @@ test('a line timed wrong goes where all others have it', () => {
   assert.deepEqual(findSlips(wrong, copies, 200), []);
   const longer = others.map((other) => ({ ...other, lengths: [205] }));
   assert.deepEqual(findSlips(wrong, longer, 200), []);
+});
+
+/** A number between two others. */
+function between(seed: number) {
+  const roll = dice(seed);
+  return (a: number, b: number) => a + roll() * (b - a);
+}
+
+/** A song with a refrain: lines of two to six words, one to six seconds apart. */
+function madeUp(seed: number, count = 40) {
+  const from = between(seed);
+  const verse = () =>
+    Array.from({ length: Math.round(from(2, 6)) }, () => `w${Math.floor(from(0, 300))}`).join(' ');
+  const refrain = [verse(), verse(), verse()];
+  let time = from(1, 20);
+  return Array.from({ length: count }, (_, i) => {
+    time += from(1, 6);
+    return { time, text: i % 10 < 3 ? refrain[i % 10] : verse(), roll: from(0, 1) };
+  });
+}
+
+test('finds the place of any text, whoever timed it and however the lines are broken', () => {
+  for (let seed = 1; seed <= 150; seed++) {
+    const from = between(seed * 7);
+    const [pace, shift] = [from(0.7, 1.4), from(-8, 20)];
+    const text = madeUp(seed);
+    const other = text
+      // One line in eight is not there, and every line is a little early or late.
+      .filter((line) => line.roll > 0.12)
+      .map((line) => ({
+        time: line.time * pace + shift + from(-0.25, 0.25),
+        text: line.roll > 0.5 ? line.text.toUpperCase() : `${line.text.replaceAll(' ', ', ')}!`,
+      }));
+    const by = relate(text, other);
+    assert.ok(by, `seed ${seed}`);
+    for (const { time } of [text[0], text[20], text[39]])
+      near(time * by.pace + by.shift, time * pace + shift, 0.4);
+    // The way back leads to the same place.
+    const back = relate(other, text);
+    assert.ok(back, `seed ${seed}`);
+    near((text[20].time * by.pace + by.shift) * back.pace + back.shift, text[20].time, 0.4);
+  }
+});
+
+test('a text stands where it stands in itself', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const by = relate(madeUp(seed), madeUp(seed));
+    assert.equal(by?.pace, 1);
+    near(by?.shift ?? 9, 0, 1e-9);
+  }
+  // The letter that Russian texts leave out.
+  const russian = (word: string) =>
+    lines().map((line) => ({ ...line, text: `${word} ${line.text}` }));
+  near(relate(russian('Ещё'), russian('еще'))?.shift ?? 9, 0, 1e-9);
+});
+
+test('texts of different songs are never related', () => {
+  for (let seed = 1; seed <= 150; seed++)
+    assert.equal(relate(madeUp(seed), madeUp(seed + 1000)), null, `seed ${seed}`);
+});
+
+test('a text with a verse more is not the same recording', () => {
+  // The first half is in its place, the second half comes 40 seconds later.
+  const longer = lines((at) => (at > 65 ? at + 40 : at));
+  assert.equal(relate(lines(), longer), null);
+  // With the verse close to the end, most of the text agrees.
+  const late = lines((at) => (at > 95 ? at + 40 : at));
+  near(relate(lines(), late)?.shift ?? 9, 0);
+});
+
+test('eight lines in common are enough, seven are not', () => {
+  const common = (count: number) => lines().slice(0, count);
+  assert.equal(relate(lines(), common(7)), null);
+  near(relate(lines(), common(8))?.pace ?? 0, 1);
+  assert.equal(relate([], []), null);
+  assert.equal(relate(lines(), []), null);
+  assert.equal(
+    relate(
+      lines(),
+      lines().map((line) => ({ ...line, text: '♪ …' })),
+    ),
+    null,
+  );
+});
+
+test('lines that all stand at one time tell no speed', () => {
+  assert.equal(
+    relate(
+      lines(),
+      lines(() => 0),
+    ),
+    null,
+  );
+  assert.equal(
+    relate(
+      lines(() => 0),
+      lines(),
+    ),
+    null,
+  );
+  // Nobody plays a song three times as fast.
+  assert.equal(
+    relate(
+      lines(),
+      lines((at) => at * 3),
+    ),
+    null,
+  );
+});
+
+test('the usual length does not depend on the order of the copies, nor changes their list', () => {
+  const lengths = [139.4, 128, 140, 600, 95, 140.6];
+  for (let turn = 0; turn < lengths.length; turn++) {
+    const turned = [...lengths.slice(turn), ...lengths.slice(0, turn)];
+    const was = [...turned];
+    near(usualLength(lines(), turned) ?? 0, 140, 0.7);
+    assert.deepEqual(turned, was);
+  }
+  // Exactly at the last line is still possible; a minute of silence after it is not.
+  assert.equal(usualLength(lines(), [120]), 120);
+  assert.equal(usualLength(lines(), [180]), undefined);
+  assert.equal(usualLength([], [30]), 30);
+  assert.equal(usualLength(lines(), []), undefined);
+});
+
+test('a text that all agree with has no slips, and a slip needs four who tell of it', () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const from = between(seed * 13);
+    const text = madeUp(seed);
+    // Everyone timed the song on their own: a little off, each in another way.
+    const versions = Array.from({ length: 5 }, () => {
+      const shift = from(-2, 2);
+      return {
+        lengths: [240],
+        lines: text.map(({ time, text: words }) => ({
+          time: time + shift + from(-0.15, 0.15),
+          text: words,
+        })),
+      };
+    });
+    assert.deepEqual(findSlips(text, versions, 240), [], `seed ${seed}`);
+    const at = 5 + Math.floor(from(0, 25));
+    const gap = Math.min(3, text[at + 1].time - text[at].time);
+    if (gap < 1.5) continue;
+    const slipped = text.map((line, i) => (i === at ? { ...line, time: line.time + gap } : line));
+    const slips = findSlips(slipped, versions, 240);
+    assert.deepEqual(
+      slips.map(([line]) => line),
+      [at],
+      `seed ${seed}`,
+    );
+    near(putRight(slipped, slips)[at].time, text[at].time, 0.4);
+    assert.deepEqual(findSlips(slipped, versions.slice(0, 3), 240), [], `seed ${seed}`);
+    // Texts for a recording of another length have no say.
+    const others = versions.map((version) => ({ ...version, lengths: [250] }));
+    assert.deepEqual(findSlips(slipped, others, 240), [], `seed ${seed}`);
+  }
+});
+
+test('nothing is told of a text that no release has', () => {
+  assert.deepEqual(
+    toldPlaces(lines(), [], 140).map(({ pace, shift }) => [pace, shift]),
+    [
+      [1, 0],
+      [0.981, 0],
+    ],
+  );
+  // A release that ends before the last line belongs to something else.
+  const short = [{ lines: lines((at) => at + 5), lengths: [100] }];
+  assert.equal(toldPlaces(lines(), short, 140).length, 2);
+});
+
+test('a length told twice speaks twice as loud', () => {
+  const versions = [{ lines: lines(), lengths: [140, 140.2, 160] }];
+  const told = toldPlaces(lines(), versions, 140);
+  const votes = (pace: number) => told.find((one) => Math.abs(one.pace - pace) < 0.002)?.votes;
+  assert.equal(votes(1), 2 + 2 / 8);
+  assert.equal(votes(140 / 160), 1);
 });
