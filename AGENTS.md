@@ -36,7 +36,7 @@ cargo clippy --all-targets
 
 - [README.md](README.md) (English) and [README.ru.md](README.ru.md) (Russian) — the same page in two languages; change both together.
   Their banner, buttons and chart are drawn from [docs/banner.html](docs/banner.html) and [docs/readme-art.html](docs/readme-art.html).
-- [SPEC.md](SPEC.md) — product boundaries and observable acceptance criteria.
+- [docs/SPEC.md](docs/SPEC.md) — product boundaries and observable acceptance criteria.
 - [CHANGELOG.md](CHANGELOG.md) (English) and [CHANGELOG.ru.md](CHANGELOG.ru.md) (Russian) — what users get in the next
   release. Every user-visible change adds a line to both, under "Unreleased" and "Не выпущено".
 - `docs/releases/vX.Y.Z.md` — the notes of a release: in Russian, then all of it in English inside
