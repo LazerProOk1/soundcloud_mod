@@ -104,6 +104,31 @@ jobs:
         working-directory: desktop/src-tauri
         run: cargo test --lib
 
+  # Apart from the checks: a new advisory turns this red without any change in the code.
+  audit:
+    if: "!contains(github.event.head_commit.message, '!release')"
+    name: Known vulnerabilities
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: npm dependencies
+        working-directory: desktop
+        run: pnpm audit --prod
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
+      # Fails on vulnerabilities only; unmaintained and yanked crates are listed as warnings.
+      - name: Rust dependencies
+        run: cargo audit --file desktop/src-tauri/Cargo.lock
+
   desktop:
     if: "!contains(github.event.head_commit.message, '!release')"
     name: Desktop (${{ matrix.job_name }})
