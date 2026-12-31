@@ -70,6 +70,22 @@ const BORDERS: Record<string, string> = {
     export const rename=async(a,b)=>{t.disk.set(b,t.disk.get(a));t.disk.delete(a)};`,
 };
 
+/**
+ * One component of a page that the page keeps to itself ("Page.tsx?part=Name"): its own code and
+ * the imports it uses. The whole page would bring the player and half of the app along.
+ */
+function partOf(code: string, name: string) {
+  const start = code.indexOf(`const ${name} = `);
+  const end = code.indexOf('\n);\n', start);
+  if (start < 0 || end < 0) throw new Error(`There is no ${name} on this page`);
+  const part = code.slice(start, end + 3);
+  const used = (word: string) => new RegExp(`\\b${word}\\b`).test(part);
+  const imports = [...code.matchAll(/^import (?!type)([^;]+?) from '[^']+';/gm)]
+    .filter(([, names]) => names.match(/\w+/g)?.some(used))
+    .map(([line]) => line);
+  return [...imports, part, `export { ${name} };`].join('\n');
+}
+
 /** `borders`: more modules to replace; `t` in their text is `app` with everything put into it. */
 export async function startApp(borders: Record<string, string> = {}) {
   const kept = new Map<string, string>();
@@ -97,6 +113,10 @@ export async function startApp(borders: Record<string, string> = {}) {
         resolveId: (id) => (Object.hasOwn(all, id) ? `\0border:${id}` : null),
         load: (id) =>
           id.startsWith('\0border:') ? `const t=globalThis.__app;\n${all[id.slice(8)]}` : null,
+        transform: (code, id) => {
+          const name = id.split('?part=')[1];
+          return name && partOf(code, name);
+        },
       },
     ],
   });
@@ -129,7 +149,13 @@ export function later<T = unknown>() {
   return { promise, resolve, reject };
 }
 
-/** Lets everything run that does not wait for a timer. */
-export const settled = async () => {
-  for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+/** The clock of a test may be made up; this one always goes. */
+const realTimeout = setTimeout;
+
+/** Lets everything run that does not wait for long. */
+export const settled = async (turns = 1) => {
+  for (let i = 0; i < turns; i++) {
+    for (let j = 0; j < 20; j++) await new Promise((resolve) => setImmediate(resolve));
+    if (turns > 1) await new Promise((resolve) => realTimeout(resolve, 1));
+  }
 };
