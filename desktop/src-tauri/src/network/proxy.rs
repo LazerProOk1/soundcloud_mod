@@ -7,6 +7,7 @@ use crate::network::image_cache::{
     cache_key, fetch_upstreams, parse_request, sniff_content_type, ImageResult,
 };
 use crate::network::outside::Outside;
+use crate::shared::atomic_file;
 
 pub struct State {
     pub assets_dir: PathBuf,
@@ -16,21 +17,6 @@ pub struct State {
 }
 
 pub static STATE: OnceLock<State> = OnceLock::new();
-
-async fn write_cached_asset(cache_path: PathBuf, data: Vec<u8>) {
-    let tmp = PathBuf::from(format!(
-        "{}.tmp-{}",
-        cache_path.display(),
-        std::process::id()
-    ));
-    if fs::write(&tmp, &data).await.is_err() {
-        let _ = fs::remove_file(&tmp).await;
-        return;
-    }
-    if fs::rename(&tmp, &cache_path).await.is_err() {
-        let _ = fs::remove_file(&tmp).await;
-    }
-}
 
 pub async fn proxy_request(encoded: &str) -> ImageResult {
     let Some(state) = STATE.get() else {
@@ -73,7 +59,7 @@ pub async fn proxy_request(encoded: &str) -> ImageResult {
         let data_clone = data.clone();
         let path = cache_path.clone();
         tokio::spawn(async move {
-            write_cached_asset(path, data_clone).await;
+            let _ = atomic_file::write(&path, &data_clone).await;
         });
     }
 

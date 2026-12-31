@@ -18,6 +18,7 @@ use tokio::sync::{Mutex, Notify, OwnedSemaphorePermit, Semaphore};
 
 use crate::app::diagnostics::log_native;
 use crate::network::outside::Outside;
+use crate::shared::atomic_file;
 use crate::track_cache::sc_anon::{AnonClient, AnonStream, SiteEntry, SiteList, Taste};
 
 const MIN_AUDIO_SIZE: u64 = 8192;
@@ -615,16 +616,9 @@ async fn write_cache_metadata(path: &Path, meta: &TrackCacheMetadata) {
         Err(_) => return,
     };
 
-    let final_path = cache_metadata_path(path);
-    let temp_path = PathBuf::from(format!("{}.tmp", final_path.display()));
-    if tokio::fs::write(&temp_path, raw).await.is_err() {
-        tokio::fs::remove_file(&temp_path).await.ok();
-        return;
-    }
-
-    if tokio::fs::rename(&temp_path, &final_path).await.is_err() {
-        tokio::fs::remove_file(&temp_path).await.ok();
-    }
+    atomic_file::write(&cache_metadata_path(path), &raw)
+        .await
+        .ok();
 }
 
 /// Size of one ranged request in [`fetch_in_ranges`].
@@ -1097,13 +1091,7 @@ impl TrackCacheState {
     }
 
     async fn replace_cached(&self, path: &Path, urn: &str, data: &[u8]) {
-        let temp = temp_file_path(path.parent().unwrap_or(&self.audio_dir), urn);
-        let swapped = match tokio::fs::write(&temp, data).await {
-            Ok(()) => tokio::fs::rename(&temp, path).await,
-            Err(e) => Err(e),
-        };
-        if let Err(e) = swapped {
-            cleanup_temp_file(&temp).await;
+        if let Err(e) = atomic_file::write(path, data).await {
             self.diag("WARN", format!("[TrackCache] {urn} kept its low copy: {e}"));
             return;
         }
@@ -1741,11 +1729,11 @@ impl TrackCacheState {
             Ok(bytes) => bytes,
             Err(_) => return false,
         };
-        if tokio::fs::write(&liked, &bytes).await.is_err() {
+        if atomic_file::write(&liked, &bytes).await.is_err() {
             return false;
         }
         if let Ok(meta_bytes) = tokio::fs::read(&audio_meta).await {
-            tokio::fs::write(&liked_meta, &meta_bytes).await.ok();
+            atomic_file::write(&liked_meta, &meta_bytes).await.ok();
             tokio::fs::remove_file(&audio_meta).await.ok();
         }
         tokio::fs::remove_file(&audio).await.ok();
