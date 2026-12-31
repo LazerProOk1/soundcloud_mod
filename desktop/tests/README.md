@@ -30,6 +30,20 @@ Run `pnpm dev --port 1439` in `desktop/`, then with `SC_TEST_URL=http://127.0.0.
 `tests/lyrics-preferences/` (lyrics animation, LRC files, profiles) and `tests/lyrics-video/` (local video background;
 `verify.py` makes its clip with FFmpeg, or takes the MP4 in `SC_VIDEO_FILE`).
 
+## Unit tests with made-up borders
+
+`src/lib/__tests__/` runs the real modules of the app; `fixtures/app.ts` puts a made-up network, disk and native part
+around them, and `fixtures/mount.ts` presses one button without a page.
+
+A test marked `todo` (in Rust `#[ignore]`) holds the right behaviour of something that is still wrong; the mark says what.
+It does not fail the run. Whoever corrects the mistake takes the mark off in the same change:
+
+```bash
+node --experimental-strip-types --test --test-reporter=tap src/lib/__tests__/*.test.ts | grep "TODO"
+```
+
+A line that begins with `ok` there is a mistake that is already corrected.
+
 ## Other
 
 - `independent/` — queue and sleep timer contracts, plain Node tests ([README](independent/README.md)).
