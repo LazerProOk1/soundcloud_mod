@@ -1,12 +1,15 @@
 import type { Track } from '../stores/player';
+import { plainText } from './plain-text.ts';
+import { wholeWords, wordsOfKinds } from './version-words.ts';
 
 /**
  * Fan "versions" that flood SoundCloud recommendations: slowed / sped up / nightcore /
  * reverb edits, 8D, bass boosted, phonk-remix reuploads, karaoke and so on.
  * Matched as whole words in the title, the uploader name or the credited artist.
  */
-const VARIANT_RE =
-  /(^|[^\p{L}\p{N}])(slowed|sped[\s-]*up|speed[\s-]*up|spedup|super\s*slowed|ultra\s*slowed|reverb(?:ed)?|nightcore|daycore|8d(?:\s*audio)?|bass[\s-]*boost(?:ed)?|tiktok\s*(?:version|remix)|1\s*hour|10\s*hours?|remix(?:es)?|rmx|mashup|bootleg|karaoke|instrumental|минус|ремикс|караоке|замедл[её]н\p{L}*|ускор[её]н\p{L}*)(?=[^\p{L}\p{N}]|$)/iu;
+const VARIANT_RE = wholeWords(
+  `${wordsOfKinds('pace', 'sound', 'remix', 'wordless', 'karaoke', 'minus')}|${String.raw`tiktok\s*(?:version|remix)|1\s*hour|10\s*hours?`}`,
+);
 
 /** Words that only mean "a version" inside brackets: "Song (Cover)" yes, "Cover Me Up" no. */
 const BRACKET_RE = /[([][^)\]]*(cover|кавер)[^)\]]*[)\]]|(^|\s)cover\s+by\s/iu;
@@ -21,11 +24,12 @@ function haystack(track: Pick<Track, 'title' | 'user' | 'publisher_metadata'>) {
 
 /** Is this a fan version (slowed, sped up, remix, cover…) rather than the original? */
 export function isVariant(track: Pick<Track, 'title' | 'user' | 'publisher_metadata'>): boolean {
-  return VARIANT_RE.test(haystack(track)) || BRACKET_RE.test(track.title ?? '');
+  return VARIANT_RE.test(haystack(track)) || BRACKET_RE.test(track.title ?? '') || isRepaced(track);
 }
 
-const REPACED_RE =
-  /(^|[^\p{L}\p{N}])(slowed|sped[\s-]*up|speed[\s-]*up|spedup|speed\s*\+\s*\p{L}+|\p{L}+\s*\+\s*speed|nightcore|daycore|замедл[её]н\p{L}*|ускор[её]н\p{L}*)(?=[^\p{L}\p{N}]|$)/iu;
+const REPACED_RE = wholeWords(
+  `${wordsOfKinds('pace')}|${String.raw`speed\s*\+\s*\p{L}+|\p{L}+\s*\+\s*speed`}`,
+);
 
 /** "s l o w e d": a word written with spaces between its letters. */
 const SPACED_RE = /(^|[^\p{L}\p{N}])(\p{L}(?: \p{L}){3,})(?![\p{L}\p{N}])/gu;
@@ -39,16 +43,25 @@ export function isRepaced(track: Pick<Track, 'title'>): boolean {
   return REPACED_RE.test(title);
 }
 
-const WORDLESS_RE =
-  /(^|[^\p{L}\p{N}])(instrumentals?|type\s+beat|инструментал\p{L}*|минусовк\p{L}*)(?=[^\p{L}\p{N}]|$)/iu;
+const WORDLESS_RE = wholeWords(wordsOfKinds('wordless', 'beat'));
 
-/** Does the title itself say that nobody sings here? */
+/** Does the title itself say that nobody sings here? «Минус» says so only in brackets. */
 export function isCalledWordless(track: Pick<Track, 'title'>): boolean {
-  return WORDLESS_RE.test(track.title ?? '');
+  const title = track.title ?? '';
+  return WORDLESS_RE.test(title) || /[([]\s*минус\s*[)\]]/iu.test(title);
 }
 
-const PACE_TAIL =
-  /[\s,+&|/-]+(?:(?:super|ultra|perfect(?:ly)?|slowed|sped|speed|spedup|up|down|nightcore|daycore|re[vw]erb(?:ed)?|grave|bass|boost(?:ed)?|tiktok|version|and|n|замедл[её]н\p{L}*|ускор[её]н\p{L}*|\+|&|,|\||\/|-)(?:\s+|$))+$/iu;
+/** What the tail of a sped up song begins with; a lone "sped" is left when "up" does not follow. */
+const PACE_START = String.raw`${wordsOfKinds('pace')}|sped(?![\s-]*up)|speed(?![\s-]*up)|super|ultra|perfect(?:ly)?|re[vw]erb(?:ed)?|grave|bass(?=[\s-]*boost)|tiktok`;
+/**
+ * What may follow: at the beginning these belong to the name, as in "Hurry Up slowed". No word may
+ * fit two pieces of the pattern: a long title would be tried in every way.
+ */
+const PACE_MORE = String.raw`up|down|bass(?![\s-]*boost)|boost(?:ed)?|version|версия|and|n|[+&,|/-]`;
+const PACE_TAIL = new RegExp(
+  String.raw`[\s,+&|/-]+(?:${PACE_START})(?:\s+|$)(?:(?:${PACE_START}|${PACE_MORE})(?:\s+|$))*$`,
+  'iu',
+);
 
 /** "Song slowed + reverb", "Nightcore - Song": the song itself, by which its text is known. */
 export function withoutPace(title: string): string {
@@ -59,15 +72,11 @@ export function withoutPace(title: string): string {
 
 /** Title without brackets, "feat." and punctuation — the same song from different uploaders. */
 export function songKey(track: Pick<Track, 'title' | 'user' | 'publisher_metadata'>): string {
-  let title = (track.title ?? '').toLowerCase().replace(/ё/g, 'е');
+  let title = (track.title ?? '').toLowerCase();
   // "Artist - Title" uploads: keep only the title part.
   const dash = title.search(/\s[-–—]\s/);
   if (dash > 0) title = title.slice(dash + 3);
-  return title
-    .replace(/\(.*?\)|\[.*?\]/g, ' ')
-    .replace(/\s(feat|ft|prod)\.?\s.*$/, ' ')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim();
+  return plainText(title.replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/\s(feat|ft|prod)\.?\s.*$/, ' '));
 }
 
 type SongLike = Pick<Track, 'title' | 'user' | 'publisher_metadata' | 'duration'>;
@@ -78,12 +87,8 @@ function artistOf(track: SongLike): string {
 
 /** Words of the full title, brackets included: "World Cup (Champions)" → world, cup, champions. */
 function titleWords(track: SongLike): Set<string> {
-  const words = (track.title ?? '')
-    .toLowerCase()
-    .replace(/ё/g, 'е')
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((w) => w.length >= 5);
-  return new Set(words);
+  const words = plainText(track.title ?? '').split(' ');
+  return new Set(words.filter((w) => w.length >= 5));
 }
 
 /**

@@ -4,6 +4,7 @@
  */
 
 import { withoutPace } from './track-variants.ts';
+import { ALL_WORDS, wholeWords } from './version-words.ts';
 
 export interface SongName {
   title: string;
@@ -40,8 +41,9 @@ const wordsOf = (name: string): string[] =>
     .replace(/(\p{L})[.'’](?=\p{L})/gu, '$1')
     .match(/[\p{L}\p{N}]+/gu) ?? [];
 
-const VERSION =
-  /\b(slowed|sped|speed|reverb|remix|edit|cover|mix|version|instrumental|acoustic|live|demo|bootleg|mashup|nightcore|8d|extended|flip|vip|remaster(?:ed)?|part|pt|vol)\b|ремикс|кавер|минус|версия|часть/iu;
+const VERSION = wholeWords(
+  `${ALL_WORDS}|sped|speed|version|версия|extended|vip|remaster(?:ed)?|part|часть|pt|vol`,
+);
 /** "SLOWED", "sped up + reverb": nothing but the way a song was altered. */
 const ONLY_VERSION =
   /^[\s([{]*(?:(?:super|ultra|slowed|sped|speed|up|reverb|remix|instrumental|cover|edit|live|and|n|[+&,])[\s)\]}]*)+$/i;

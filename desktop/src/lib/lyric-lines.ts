@@ -1,6 +1,7 @@
 /** How a text is laid out: who sings a line, what is sung behind it, and when each part is lit. */
 import { flowsBackwards, type LyricWord, sungWords, weight } from './lyric-motion.ts';
 import type { LyricLine } from './lyric-timing.ts';
+import { lettersOf } from './plain-text.ts';
 
 /** An instrumental break at least this long gets countdown dots. */
 export const GAP_MIN_SECS = 3;
@@ -105,8 +106,6 @@ export const SECTION = /^\s*\[([^\]:]+)(?::\s*([^\]]+))?\]\s*$/;
 export const MARK = /^\s*(v\d+|[MFD]|男|女|合)\s*[:：]\s*/;
 const TOGETHER = /^(D|合)$|[&,+]|\b(both|all|and)\b|вместе|\sи\s/iu;
 
-const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-
 /**
  * Gives the lines of a timed text the singers that another text of the same song names in its
  * section titles ("[Куплет 2: Toxi$]"). Texts that do not match stay as they are.
@@ -118,14 +117,14 @@ export function nameSingers(lines: LyricLine[], sections: string | null): LyricL
   for (const row of sections.split(/\r?\n/)) {
     const title = SECTION.exec(row);
     if (title) singer = title[2]?.trim();
-    else if (letters(row)) known.push({ key: letters(row), singer });
+    else if (lettersOf(row)) known.push({ key: lettersOf(row), singer });
   }
   let at = 0;
   let met = 0;
   let sung = 0;
   let last: string | undefined;
   const named = lines.map((line) => {
-    const key = letters(line.text);
+    const key = lettersOf(line.text);
     if (!key) return line;
     sung++;
     // Not far ahead: a chorus must not carry the search to the end of the song.
