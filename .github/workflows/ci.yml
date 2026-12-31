@@ -86,13 +86,19 @@ jobs:
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
 
       - name: Rust cache (checks)
         uses: swatinem/rust-cache@v2
         with:
           workspaces: |
             desktop/src-tauri -> target
-          key: ubuntu-checks
+          key: ubuntu-checks-clippy
+
+      - name: Clippy
+        working-directory: desktop/src-tauri
+        run: cargo clippy --all-targets --locked -- -D warnings
 
       - name: Tauri Rust tests
         working-directory: desktop/src-tauri
