@@ -5,13 +5,15 @@ import {
   signOutOfSoundCloud,
   useLikeSender,
 } from '../../lib/like-sender';
+import { useUnsentLikeSender } from '../../lib/like-toggle';
 import { useAuthStore } from '../../stores/auth';
 import { useLikeSenderStore } from '../../stores/like-sender';
 import { useSettingsStore } from '../../stores/settings';
 import { PILL_BTN } from '../ui/buttonClass';
 
-/** Keeps the likes going to SoundCloud whatever page is open. */
+/** Keeps the likes going to the server and to SoundCloud whatever page is open. */
 export function LikeSender() {
+  useUnsentLikeSender();
   useLikeSender();
   return null;
 }

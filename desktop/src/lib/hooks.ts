@@ -16,6 +16,7 @@ import type { Track } from '../stores/player';
 import { usePlayerStore } from '../stores/player';
 import { usePlaylistDraftStore } from '../stores/playlist-draft';
 import { useSettingsStore } from '../stores/settings';
+import { unsentLikes, useUnsentLikes } from '../stores/unsent-likes';
 import { api } from './api';
 import { isTrackBlocked } from './blocked-artists';
 import { initLikedUrns } from './likes';
@@ -36,6 +37,7 @@ import {
   type SiteList,
 } from './site-lists';
 import { tracksByUrn } from './tracks-by-urn';
+import { withUnsent } from './unsent-likes';
 
 /* ── Types ─────────────────────────────────────────────────────── */
 
@@ -582,7 +584,9 @@ export function useLikedTracks() {
     staleTime: SHORT_CACHE_MS,
     autoFetchAll: true,
   });
-  const { items: tracks, complete } = query;
+  const { items, complete } = query;
+  const unsent = useUnsentLikes();
+  const tracks = useMemo(() => withUnsent(items, unsent), [items, unsent]);
 
   useEffect(() => {
     if (tracks.length > 0 || complete) initLikedUrns(tracks, complete);
@@ -664,7 +668,7 @@ export function fetchAllLikedTracks(
       onlySite: kept.onlySite,
     });
     keptLikes.write(items, onlySite);
-    return items;
+    return withUnsent(items, unsentLikes());
   })();
 
   if (!onPage) {

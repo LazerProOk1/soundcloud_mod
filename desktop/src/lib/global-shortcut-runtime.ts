@@ -12,8 +12,9 @@ import {
   type ShortcutAction,
   ShortcutBindings,
 } from './global-playback-shortcuts';
-import { invalidateAllLikesCache, type PagedResponse, type Playlist } from './hooks';
-import { isUrnLiked, optimisticToggleLike } from './likes';
+import type { PagedResponse, Playlist } from './hooks';
+import { setTrackLiked } from './like-toggle';
+import { isUrnLiked } from './likes';
 import { getSessionRevision } from './live-session';
 import { queryClient } from './query-client';
 
@@ -175,14 +176,9 @@ async function perform(action: ShortcutAction) {
   try {
     if (action === 'like') {
       if (isUrnLiked(currentTrack.urn) || currentTrack.user_favorite) return;
-      await api(`/likes/tracks/${encodeURIComponent(currentTrack.urn)}`, {
-        method: 'POST',
-        silent: true,
-      });
-      if (getSessionRevision() !== revision) return;
-      optimisticToggleLike(queryClient, currentTrack, true);
-      invalidateAllLikesCache();
-      toast.success(i18n.t('shortcuts.liked'));
+      if (await setTrackLiked(queryClient, currentTrack, true)) {
+        toast.success(i18n.t('shortcuts.liked'));
+      }
     } else {
       const destination = useGlobalShortcuts.getState().destination;
       if (!destination || destination.ownerUrn !== user.urn) {

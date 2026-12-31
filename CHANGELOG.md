@@ -2,6 +2,14 @@
 
 In Russian, with every version since 2.0: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## Unreleased
+
+### Fixed
+
+- A like no longer goes out by itself when the server does not answer or there is no internet. It is kept on this
+  computer, stays in the list of liked songs, also after a restart, and is sent once the server answers. Removed likes
+  are kept the same way.
+
 ## 2.2.0
 
 Likes straight from your computer, your own proxy, lyrics closer to the voice, and one loudness for every song.

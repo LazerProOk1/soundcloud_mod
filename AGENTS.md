@@ -89,7 +89,8 @@ second copy of an existing helper is the most common mistake here. Known buildin
   `backdrop-filter` until the animation ends. Write `-webkit-backdrop-filter` before `backdrop-filter`: the release
   build keeps only the last one, and with the prefixed one last there is no blur on Windows and Linux.
 - **Data**: `api()` (`lib/api.ts`), React Query hooks in `lib/hooks.ts` (`useLikedTracks`, `useHistory`,
-  `useMyPlaylists`…) and `lib/discover.ts`; dislikes in `lib/dislikes.ts`.
+  `useMyPlaylists`…) and `lib/discover.ts`; dislikes in `lib/dislikes.ts`. A like is changed only with `setTrackLiked`
+  (`lib/like-toggle.ts`): it is kept on the device until the server takes it.
 - **Covers**: `CoverArt` for a card, `Avatar` / `LetterAvatar` for a person; a missing picture is printed by `Sleeve`,
   never left as an empty box.
 - **Playlist edits**: `stores/playlist-draft.ts` holds the draft, `lib/playlist-save.ts` writes it to SoundCloud at once.
