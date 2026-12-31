@@ -135,3 +135,100 @@ test('an unlike in the app holds until SoundCloud knows it, a newer like on the 
   assert.equal(names(items), 'againother');
   assert.deepEqual(left, [{ urn: 'gone', at }]);
 });
+
+/** The same numbers every time, so that a failure can be repeated. */
+function dice(seed: number) {
+  let state = seed;
+  return () => {
+    state = (state * 48271) % 2147483647;
+    return state / 2147483647;
+  };
+}
+
+/** Every mix of what a server, the site and the device may know of ten songs. */
+function* worlds({ mixed = false } = {}) {
+  for (let seed = 1; seed <= 2000; seed++) {
+    const roll = dice(seed);
+    const some = (from: string) => {
+      const known = songs('abcdefghij', from).filter(() => roll() < 0.6);
+      return mixed ? known.sort(() => roll() - 0.5) : known;
+    };
+    const kept = some('device');
+    const known = {
+      server: some('server'),
+      whole: roll() < 0.6,
+      site: roll() < 0.5 ? some('site') : null,
+      kept,
+      onlySite: kept.filter(() => roll() < 0.3).map((song) => song.urn),
+      serverLeads: roll() < 0.5,
+    };
+    yield { known, told: `seed ${seed}: ${JSON.stringify(known)}` };
+  }
+}
+
+test('whatever is known, a song comes once, and nothing of the server is left out', () => {
+  // The order of the server and of the site need not agree.
+  for (const { known, told } of [...worlds(), ...worlds({ mixed: true })]) {
+    const { items, onlySite } = joinOwnList(known);
+    const urns = items.map((item) => item.urn);
+    assert.equal(new Set(urns).size, urns.length, told);
+    for (const { urn } of known.server) assert.ok(urns.includes(urn), told);
+    // While the server is still answering, nothing that was shown goes away.
+    if (!known.whole) for (const { urn } of known.kept) assert.ok(urns.includes(urn), told);
+    // Nothing comes from nowhere.
+    const all = [...known.server, ...(known.site ?? []), ...known.kept].map((item) => item.urn);
+    for (const urn of urns) assert.ok(all.includes(urn), told);
+    // What the server has is told by its own object, and is never "only on the site".
+    for (const item of items) {
+      const given = known.server.find((it) => it.urn === item.urn);
+      if (given) assert.equal(item, given, told);
+    }
+    for (const urn of onlySite) {
+      assert.ok(urns.includes(urn), told);
+      assert.ok(!known.server.some((it) => it.urn === urn), told);
+    }
+  }
+});
+
+test('a list that is read again without news stays as it was', () => {
+  for (const { known, told } of worlds()) {
+    const first = joinOwnList(known);
+    const again = joinOwnList({ ...known, kept: first.items, onlySite: first.onlySite });
+    // Until the server is done, songs that no two lists have in common may still find their place.
+    const shown = (items: { urn: string }[]) =>
+      known.whole ? names(items) : [...names(items)].sort().join('');
+    assert.equal(shown(again.items), shown(first.items), told);
+    assert.deepEqual([...again.onlySite].sort(), [...first.onlySite].sort(), told);
+  }
+});
+
+test('a new like is seen at once, whichever of the two hears of it', () => {
+  for (const { known, told } of worlds()) {
+    const { items, onlySite } = joinOwnList(known);
+    const kept = { kept: items, onlySite };
+    const liked = { urn: 'new', from: 'news' };
+    const server = joinOwnList({ ...known, ...kept, server: [liked, ...known.server] });
+    assert.ok(names(server.items).includes('new'), told);
+    if (!known.site) continue;
+    const site = joinOwnList({ ...known, ...kept, site: [liked, ...known.site] });
+    assert.equal(names(site.items).slice(0, 3), 'new', told);
+  }
+});
+
+test('a song taken back is hidden only while the site is older than that', () => {
+  const at = Date.parse('2026-05-05T12:00:00Z');
+  const entry = (urn: string, date: string | null) => ({ at: date, item: { urn } });
+  const back = [{ urn: 'a', at, address: 'https://soundcloud.invalid/a' }];
+  const read = (date: string | null) => {
+    const { items, left } = withoutTakenBack([entry('a', date), entry('b', null)], back);
+    return [names(items), left.length];
+  };
+  assert.deepEqual(read('2026-05-05T11:59:59Z'), ['b', 1]);
+  assert.deepEqual(read('2026-05-05T12:00:00Z'), ['b', 1]);
+  assert.deepEqual(read('2026-05-05T12:00:01Z'), ['ab', 0]);
+  // The site may not say when it was: then it is not news.
+  assert.deepEqual(read(null), ['b', 1]);
+  // The site has forgotten it: there is nothing to wait for.
+  assert.deepEqual(withoutTakenBack([entry('b', null)], back), { items: [{ urn: 'b' }], left: [] });
+  assert.deepEqual(withoutTakenBack([], back), { items: [], left: [] });
+});
