@@ -166,7 +166,7 @@ impl GrowingReader {
             match self.live.state.load(Ordering::Acquire) {
                 DONE => return Ok(have),
                 FAILED => {
-                    return Err(io::Error::new(io::ErrorKind::Other, "download failed"));
+                    return Err(io::Error::other("download failed"));
                 }
                 _ => {}
             }

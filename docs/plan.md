@@ -30,8 +30,10 @@
 ## Надёжность
 
 - [ ] Защита от ошибок (`PanelGuard.tsx`) для мини-плеера: он рисуется отдельно от остального окна.
-- [ ] Больше проверок на GitHub: `cargo clippy`, `tests/independent`, `tests/lyrics-preferences`, `tests/lyrics-video` и поиск известных
-  уязвимостей в библиотеках.
+- [x] Больше проверок на GitHub: `cargo clippy`, `tests/independent`, поиск известных уязвимостей в библиотеках и их обновления раз
+  в неделю.
+- [ ] Проверки текста песен и видео: на GitHub идут `cold_restart.py` и `storage.py`. Остальные в `tests/lyrics-preferences` и
+  `tests/lyrics-video` отстали от приложения.
 
 ## Одно в одном месте
 

@@ -31,5 +31,5 @@ pub fn is_this_computer(host: &str) -> bool {
 }
 
 pub fn is_domain_whitelisted(host: &str) -> bool {
-    DOMAIN_WHITELIST.iter().any(|&w| host == w)
+    DOMAIN_WHITELIST.contains(&host)
 }

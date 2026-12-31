@@ -1,0 +1,51 @@
+# Weekly updates, one pull request per ecosystem. `lockfile-only` stays inside the ranges of
+# Cargo.toml and package.json: a new major version is a decision, not a routine update.
+# GitHub reads this file from the default branch only.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /desktop/src-tauri
+    target-branch: dev
+    schedule:
+      interval: weekly
+    versioning-strategy: lockfile-only
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: build(deps)
+    groups:
+      rust:
+        patterns: ['*']
+    ignore:
+      # `tauri build` stops when a crate and its npm package differ in the minor version, and the
+      # npm ones are pinned: these move together by hand.
+      - dependency-name: 'tauri*'
+        update-types: ['version-update:semver-minor', 'version-update:semver-major']
+
+  - package-ecosystem: npm
+    directory: /desktop
+    target-branch: dev
+    schedule:
+      interval: weekly
+    versioning-strategy: lockfile-only
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: build(deps)
+    groups:
+      npm:
+        patterns: ['*']
+    ignore:
+      # A new minor version of the linter brings new rules, and with them edits all over the code.
+      - dependency-name: '@biomejs/biome'
+        update-types: ['version-update:semver-minor', 'version-update:semver-major']
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: ci(deps)
+    groups:
+      actions:
+        patterns: ['*']
