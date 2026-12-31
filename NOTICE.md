@@ -42,3 +42,22 @@ SOFTWARE.
 
 Папка [desktop/src/ice](desktop/src/ice) — копия `led-ui`, © 2026 LazerProOk1, лицензия MIT. Откуда взяты движения и
 значки, написано в [SOURCES.md](desktop/src/ice/SOURCES.md), тексты их лицензий лежат рядом.
+
+## Шрифт Manrope
+
+Файл `desktop/public/fonts/Manrope-Variable.ttf`, © 2019 The Manrope Project Authors, лицензия SIL OFL 1.1. Её текст лежит
+рядом: [Manrope-LICENSE.txt](desktop/public/fonts/Manrope-LICENSE.txt).
+
+## Библиотеки
+
+Приложение собрано из нескольких сотен чужих библиотек. Все они и тексты их лицензий перечислены в
+[docs/licenses.md](docs/licenses.md).
+
+## Что приложение скачивает само
+
+В установщике этого нет, файлы приходят со страниц авторов:
+
+- модель [GigaAM](https://github.com/salute-developers/GigaAM) в виде
+  [gigaam-v4-onnx](https://huggingface.co/istupakov/gigaam-v4-onnx), лицензия MIT: слышит, где поют слова;
+- [ONNX Runtime](https://github.com/microsoft/onnxruntime), лицензия MIT: запускает эту модель;
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp), условия на его странице.

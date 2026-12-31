@@ -46,6 +46,9 @@ cargo clippy --all-targets
 - [docs/macos.md](docs/macos.md) — building and running on macOS.
 - [docs/duplicates.md](docs/duplicates.md) — the same thing written in several places: what differs, what goes wrong, in
   what order to merge it. Look there before touching likes, dislikes, playlists or the matching of titles.
+- [docs/licenses.md](docs/licenses.md) — every library in the app with the text of its license. Made by
+  `node scripts/licenses.mjs`; run it after adding or updating a dependency. Code, fonts and models taken from elsewhere
+  are in [NOTICE.md](NOTICE.md).
 - [docs/plan.md](docs/plan.md) and [docs/ideas.md](docs/ideas.md) — the public plan and ideas. Keep them short, without private notes.
 - [docs/research/](docs/research/take-report.md) — code, libraries and APIs of other projects that may be reused, with
   files and licenses. Check the license again at the source revision before copying.
