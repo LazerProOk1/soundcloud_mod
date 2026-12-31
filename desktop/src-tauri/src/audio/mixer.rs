@@ -63,7 +63,7 @@ mod tests {
         fn next(&mut self) -> Option<f32> {
             assert!(self.at < self.hole, "a hole in the file");
             self.at += 1;
-            (self.at <= 10 * RATE).then(|| (self.at / RATE) as f32 / 100.0)
+            (self.at <= 10 * RATE).then_some((self.at / RATE) as f32 / 100.0)
         }
     }
 

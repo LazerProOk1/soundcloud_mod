@@ -27,6 +27,7 @@ impl Default for EqParams {
     }
 }
 
+#[allow(clippy::enum_variant_names)]
 pub enum MediaCmd {
     SetMetadata {
         title: String,

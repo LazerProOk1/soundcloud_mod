@@ -474,10 +474,11 @@ fn sweep_temp_files(dir: &Path) {
     let mut removed = 0u32;
     for entry in entries.flatten() {
         let path = entry.path();
-        if entry.metadata().map(|m| m.is_file()).unwrap_or(false) && is_temp_cache_file(&path) {
-            if std::fs::remove_file(&path).is_ok() {
-                removed += 1;
-            }
+        if entry.metadata().map(|m| m.is_file()).unwrap_or(false)
+            && is_temp_cache_file(&path)
+            && std::fs::remove_file(&path).is_ok()
+        {
+            removed += 1;
         }
     }
     if removed > 0 {
@@ -2020,7 +2021,7 @@ impl TrackCacheState {
         }
 
         let before = total;
-        files.sort_by(|a, b| a.2.cmp(&b.2));
+        files.sort_by_key(|(_, _, used)| *used);
 
         let mut removed = 0u32;
         for (path, size, _) in files {

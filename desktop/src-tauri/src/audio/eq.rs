@@ -172,7 +172,7 @@ impl<S: Source<Item = f32>> Iterator for EqSource<S> {
     fn next(&mut self) -> Option<f32> {
         let sample = self.source.next()?;
         let ch = self.current_channel;
-        self.current_channel = (ch + 1) % self.channels.get();
+        self.current_channel = (ch + 1) % self.channels;
 
         let snapshot = self.params.try_read().ok().map(|p| (p.enabled, p.gains));
         if let Some((enabled, gains)) = snapshot {
