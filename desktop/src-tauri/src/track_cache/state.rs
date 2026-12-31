@@ -2280,4 +2280,334 @@ mod tests {
         assert_eq!(parsed_snake.storage_urls, vec!["https://c".to_string()]);
         assert_eq!(parsed_snake.session_id.as_deref(), Some("sid2"));
     }
+
+    /// Audio of `len` bytes that all are `fill`, apart from the beginning.
+    fn audio(len: usize, fill: u8) -> Vec<u8> {
+        [b"OggS".as_slice(), &vec![fill; len - 4]].concat()
+    }
+
+    fn folders(label: &str) -> (TempDirGuard, TrackCacheState) {
+        let root = TempDirGuard::new(label);
+        let (audio, liked) = (root.0.join("audio"), root.0.join("liked"));
+        std::fs::create_dir_all(&audio).unwrap();
+        std::fs::create_dir_all(&liked).unwrap();
+        let state = init(audio, liked);
+        (root, state)
+    }
+
+    fn names(dir: &Path) -> Vec<String> {
+        let mut names: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|it| it.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    const SONG: &str = "soundcloud:tracks:1";
+    const FILE: &str = "soundcloud_tracks_1.audio";
+    const META: &str = "soundcloud_tracks_1.audio.meta.json";
+    const FROM_STORAGE: TrackCacheMetadata = TrackCacheMetadata {
+        source: Some(DownloadSource::Storage),
+    };
+
+    #[test]
+    fn a_start_throws_out_drafts_and_nothing_else() {
+        let root = TempDirGuard::new("sweep");
+        let (audio_dir, liked_dir) = (root.0.join("audio"), root.0.join("liked"));
+        for dir in [&audio_dir, &liked_dir] {
+            std::fs::create_dir_all(dir.join("folder.tmp")).unwrap();
+            for name in [FILE, META, "cover.jpg"] {
+                std::fs::write(dir.join(name), audio(9_000, 1)).unwrap();
+            }
+            std::fs::write(dir.join(format!("{FILE}.123.part")), b"half").unwrap();
+            std::fs::write(dir.join(format!("{META}.tmp")), b"{").unwrap();
+        }
+        init(audio_dir.clone(), liked_dir.clone());
+        for dir in [&audio_dir, &liked_dir] {
+            assert_eq!(names(dir), ["cover.jpg", "folder.tmp", FILE, META]);
+        }
+        // The folders may not be there yet.
+        init(root.0.join("no"), root.0.join("nor"));
+    }
+
+    #[tokio::test]
+    async fn a_liked_song_moves_to_the_protected_folder_with_what_is_known_of_it() {
+        let (_root, state) = folders("promote");
+        std::fs::write(state.file_path(SONG), audio(9_000, 1)).unwrap();
+        write_cache_metadata(&state.file_path(SONG), &FROM_STORAGE).await;
+        assert!(state.promote_to_liked(SONG).await);
+        assert_eq!(names(&state.audio_dir), Vec::<String>::new());
+        assert_eq!(names(&state.liked_dir), [FILE, META]);
+        let entry = state.get_cache_entry(SONG).unwrap();
+        assert_eq!((entry.bytes, entry.source), (9_000, Some("storage")));
+        // Asked again, it is there already.
+        assert!(state.promote_to_liked(SONG).await);
+        assert!(!state.promote_to_liked("soundcloud:tracks:2").await);
+    }
+
+    #[tokio::test]
+    async fn a_song_that_cannot_be_moved_stays_where_it_was() {
+        let (_root, state) = folders("stuck");
+        std::fs::write(state.file_path(SONG), audio(9_000, 1)).unwrap();
+        // A folder with something in it stands where the file should be.
+        std::fs::create_dir_all(state.liked_file_path(SONG).join("inside")).unwrap();
+        assert!(!state.promote_to_liked(SONG).await);
+        assert_eq!(std::fs::read(state.file_path(SONG)).unwrap(), audio(9_000, 1));
+        assert!(state.is_cached(SONG));
+    }
+
+    #[tokio::test]
+    async fn a_broken_song_is_not_moved_and_a_whole_one_is_not_replaced_by_it() {
+        let (_root, state) = folders("halves");
+        std::fs::write(state.file_path(SONG), b"OggS, and here it broke off").unwrap();
+        assert!(!state.promote_to_liked(SONG).await);
+        assert!(!state.file_path(SONG).exists());
+        // The protected copy is the broken one: the whole one takes its place.
+        std::fs::write(state.liked_file_path(SONG), vec![0; 9_000]).unwrap();
+        std::fs::write(state.file_path(SONG), audio(9_000, 2)).unwrap();
+        assert!(state.promote_to_liked(SONG).await);
+        assert_eq!(std::fs::read(state.liked_file_path(SONG)).unwrap(), audio(9_000, 2));
+    }
+
+    #[test]
+    fn of_two_copies_the_protected_one_plays_and_a_broken_one_is_thrown_out() {
+        let (_root, state) = folders("resolve");
+        std::fs::write(state.liked_file_path(SONG), audio(9_000, 1)).unwrap();
+        std::fs::write(state.file_path(SONG), audio(9_100, 1)).unwrap();
+        assert_eq!(state.resolve_path(SONG), Some(state.liked_file_path(SONG)));
+        // A page with an error in place of the song, and a file that is too short to be one.
+        for broken in [vec![b'<'; 9_000], audio(8_191, 1), Vec::new()] {
+            std::fs::write(state.liked_file_path(SONG), broken).unwrap();
+            std::fs::write(cache_metadata_path(&state.liked_file_path(SONG)), b"{}").unwrap();
+            assert_eq!(state.resolve_path(SONG), Some(state.file_path(SONG)));
+            assert_eq!(names(&state.liked_dir), Vec::<String>::new());
+        }
+        std::fs::remove_file(state.file_path(SONG)).unwrap();
+        assert!(!state.is_cached(SONG) && state.get_cache_entry(SONG).is_none());
+    }
+
+    #[test]
+    fn a_list_of_songs_names_each_once_and_no_other_files() {
+        let (_root, state) = folders("list");
+        for dir in [&state.liked_dir, &state.audio_dir] {
+            std::fs::write(dir.join(FILE), audio(9_000, 1)).unwrap();
+            std::fs::write(dir.join("cover.jpg"), b"picture").unwrap();
+            std::fs::write(dir.join(format!("{FILE}.9.part")), b"half").unwrap();
+        }
+        std::fs::write(state.file_path("soundcloud:tracks:2"), audio(9_000, 1)).unwrap();
+        std::fs::write(state.file_path("soundcloud:tracks:3"), b"broken").unwrap();
+        let mut urns = state.list_cached_urns();
+        urns.sort();
+        assert_eq!(urns, [SONG, "soundcloud:tracks:2"]);
+        assert!(!state.file_path("soundcloud:tracks:3").exists());
+        assert!(state.audio_dir.join("cover.jpg").exists());
+    }
+
+    #[test]
+    fn each_folder_is_cleared_by_itself() {
+        let (_root, state) = folders("clear");
+        for dir in [&state.liked_dir, &state.audio_dir] {
+            for name in [FILE, META, "soundcloud_tracks_1.audio.9.part", "cover.jpg"] {
+                std::fs::write(dir.join(name), audio(9_000, 1)).unwrap();
+            }
+        }
+        assert_eq!((state.cache_size(), state.liked_cache_size()), (9_000, 9_000));
+        state.clear_cache();
+        assert_eq!(names(&state.audio_dir), ["cover.jpg"]);
+        assert_eq!(names(&state.liked_dir).len(), 4);
+        state.clear_liked_cache();
+        assert_eq!(names(&state.liked_dir), ["cover.jpg"]);
+        assert_eq!((state.cache_size(), state.liked_cache_size()), (0, 0));
+    }
+
+    /// Songs of 400 KiB each, played so many minutes ago.
+    fn played(state: &TrackCacheState, minutes: &[u64]) -> Vec<PathBuf> {
+        let put = |(id, ago): (usize, &u64)| {
+            let path = state.file_path(&format!("soundcloud:tracks:{id}"));
+            std::fs::write(&path, audio(400 * 1024, 1)).unwrap();
+            let at = SystemTime::now() - Duration::from_secs(ago * 60);
+            let times = FileTimes::new().set_accessed(at).set_modified(at);
+            let file = OpenOptions::new().write(true).open(&path).unwrap();
+            file.set_times(times).unwrap();
+            path
+        };
+        minutes.iter().enumerate().map(put).collect()
+    }
+
+    #[test]
+    fn a_full_cache_loses_what_was_played_longest_ago_and_no_more_than_it_must() {
+        let (_root, state) = folders("limit");
+        let songs = played(&state, &[10, 40, 20, 30]);
+        std::fs::write(state.liked_file_path(SONG), audio(2 << 20, 1)).unwrap();
+        // Four songs are 1600 KiB; two have to go.
+        state.enforce_limit(0, &[]);
+        assert_eq!(names(&state.audio_dir).len(), 4, "zero is no limit");
+        state.enforce_limit(2, &[]);
+        assert_eq!(names(&state.audio_dir).len(), 4, "they fit");
+        state.enforce_limit(1, &[]);
+        let left: Vec<_> = songs.iter().map(|path| path.exists()).collect();
+        assert_eq!(left, [true, false, true, false]);
+        assert!(state.liked_file_path(SONG).exists());
+    }
+
+    #[test]
+    fn a_song_that_was_just_played_outlives_the_others() {
+        let (_root, state) = folders("played");
+        let songs = played(&state, &[40, 30, 20]);
+        state.mark_played("soundcloud:tracks:0");
+        state.enforce_limit(1, &[]);
+        let left: Vec<_> = songs.iter().map(|path| path.exists()).collect();
+        assert_eq!(left, [true, false, true]);
+    }
+
+    #[test]
+    fn a_download_that_goes_on_keeps_its_draft() {
+        let (_root, state) = folders("drafts");
+        let (old, new) = (state.audio_dir.join("a.1.part"), state.audio_dir.join("b.2.part"));
+        for path in [&old, &new] {
+            std::fs::write(path, b"half").unwrap();
+        }
+        let file = OpenOptions::new().write(true).open(&old).unwrap();
+        file.set_modified(SystemTime::now() - Duration::from_secs(31 * 60)).unwrap();
+        drop(file);
+        state.enforce_limit(1, &[]);
+        assert_eq!(names(&state.audio_dir), ["b.2.part"]);
+    }
+
+    #[tokio::test]
+    async fn one_song_written_many_times_at_once_is_whole() {
+        let (_root, state) = folders("race");
+        let writes = (1..=8_u8).map(|fill| {
+            let dir = state.audio_dir.clone();
+            tokio::spawn(async move {
+                let data = audio(300_000, fill);
+                write_bytes_to_cache(&dir, SONG, &data, DownloadSource::Storage, None).await
+            })
+        });
+        for write in writes.collect::<Vec<_>>() {
+            assert!(write.await.unwrap().is_ok());
+        }
+        let data = std::fs::read(state.file_path(SONG)).unwrap();
+        assert_eq!(data.len(), 300_000);
+        assert!(data[4..].iter().all(|byte| *byte == data[4]), "of one write only");
+        assert_eq!(names(&state.audio_dir), [FILE, META]);
+        assert_eq!(state.get_cache_entry(SONG).unwrap().source, Some("storage"));
+    }
+
+    #[tokio::test]
+    async fn a_whole_song_is_not_written_over_and_a_broken_one_is() {
+        let (_root, state) = folders("again");
+        let write = |data: Vec<u8>| {
+            let dir = state.audio_dir.clone();
+            async move { write_bytes_to_cache(&dir, SONG, &data, DownloadSource::Storage, None).await }
+        };
+        std::fs::write(state.file_path(SONG), vec![0; 20_000]).unwrap();
+        assert!(write(audio(9_000, 1)).await.is_ok());
+        assert!(write(audio(9_500, 2)).await.is_ok());
+        assert_eq!(std::fs::read(state.file_path(SONG)).unwrap(), audio(9_000, 1));
+        // What is not a song leaves no trace, not even next to a whole one.
+        assert!(write(vec![b'<'; 9_000]).await.is_err());
+        assert!(write(Vec::new()).await.is_err());
+        assert_eq!(names(&state.audio_dir), [FILE, META]);
+    }
+
+    #[test]
+    fn a_song_plays_without_what_is_known_of_it() {
+        let (_root, state) = folders("meta");
+        std::fs::write(state.file_path(SONG), audio(9_000, 1)).unwrap();
+        // Written by a newer version, broken off, empty.
+        for meta in ["", "{", r#"{"source":"carrier-pigeon"}"#, r#"{"more":1}"#, "null"] {
+            std::fs::write(state.audio_dir.join(META), meta).unwrap();
+            let entry = state.get_cache_entry(SONG).unwrap();
+            assert_eq!((entry.source, entry.codec), (None, Some("Opus")), "{meta}");
+        }
+    }
+
+    /// Another program has the file open and lets nobody read it, as a virus scanner may.
+    fn hold(path: &Path) -> impl Drop {
+        struct Held {
+            #[cfg(windows)]
+            _file: std::fs::File,
+            #[cfg(unix)]
+            path: PathBuf,
+        }
+        impl Drop for Held {
+            fn drop(&mut self) {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    std::fs::set_permissions(&self.path, PermissionsExt::from_mode(0o600)).ok();
+                }
+            }
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            const FILE_SHARE_DELETE: u32 = 4;
+            let mut open = OpenOptions::new();
+            let _file = open.read(true).share_mode(FILE_SHARE_DELETE).open(path).unwrap();
+            Held { _file }
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(path, PermissionsExt::from_mode(0)).unwrap();
+            Held { path: path.to_path_buf() }
+        }
+    }
+
+    #[test]
+    fn a_song_that_cannot_be_read_for_a_moment_is_not_thrown_out_when_it_is_asked_for() {
+        let (_root, state) = folders("held");
+        std::fs::write(state.liked_file_path(SONG), audio(9_000, 1)).unwrap();
+        let held = hold(&state.liked_file_path(SONG));
+        state.is_cached(SONG);
+        drop(held);
+        assert!(state.is_cached(SONG));
+    }
+
+    #[tokio::test]
+    #[ignore = "liked_has_file, promote_to_liked and collect_cached_urns throw out a song they cannot open"]
+    async fn a_song_that_cannot_be_read_for_a_moment_is_never_thrown_out() {
+        let (_root, state) = folders("held-everywhere");
+        let check = |what: &str, path: &Path| {
+            assert!(path.exists(), "{what}");
+        };
+        let liked = state.liked_file_path(SONG);
+        std::fs::write(&liked, audio(9_000, 1)).unwrap();
+        let held = hold(&liked);
+        state.list_cached_urns();
+        drop(held);
+        check("a list of the songs", &liked);
+        let held = hold(&liked);
+        state.promote_to_liked(SONG).await;
+        drop(held);
+        check("all likes are being saved", &liked);
+        let other = state.file_path("soundcloud:tracks:2");
+        std::fs::write(&other, audio(9_000, 1)).unwrap();
+        let held = hold(&other);
+        state.promote_to_liked("soundcloud:tracks:2").await;
+        drop(held);
+        check("a song moves to the likes", &other);
+    }
+
+    #[test]
+    fn a_storage_that_fails_twice_is_left_alone_until_it_answers() {
+        let (_root, state) = folders("storage");
+        let (one, two) = ("one.invalid", "two.invalid");
+        state.mark_storage_host_failed(one);
+        assert!(state.storage_host_available(one), "once is no reason");
+        state.mark_storage_host_failed(one);
+        assert!(!state.storage_host_available(one));
+        assert!(state.storage_host_available(two));
+        // A minute later it is asked again, and one more failure is enough to stop.
+        let minute_ago = now_secs() - STORAGE_COOLDOWN_SECS;
+        state.storage_cooldowns.lock().unwrap().get_mut(one).unwrap().1 = minute_ago;
+        assert!(state.storage_host_available(one));
+        state.mark_storage_host_failed(one);
+        assert!(!state.storage_host_available(one));
+        state.mark_storage_host_ok(one);
+        assert!(state.storage_host_available(one));
+    }
 }
