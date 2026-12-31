@@ -44,6 +44,8 @@ cargo clippy --all-targets
   (`desktop/src/lib/release-notes.ts`).
 - [desktop/tests/README.md](desktop/tests/README.md) — the browser regression suites and how to run them.
 - [docs/macos.md](docs/macos.md) — building and running on macOS.
+- [docs/duplicates.md](docs/duplicates.md) — the same thing written in several places: what differs, what goes wrong, in
+  what order to merge it. Look there before touching likes, dislikes, playlists or the matching of titles.
 - [docs/plan.md](docs/plan.md) and [docs/ideas.md](docs/ideas.md) — the public plan and ideas. Keep them short, without private notes.
 - [docs/research/](docs/research/take-report.md) — code, libraries and APIs of other projects that may be reused, with
   files and licenses. Check the license again at the source revision before copying.
