@@ -2,6 +2,14 @@
 
 In Russian, with every version since 2.0: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## Unreleased
+
+### Fixed
+
+- After signing in to another account the app no longer skips the songs that the previous one disliked, and it loads the
+  dislikes of the new account at once. Before, both needed a restart. The list of dislikes no longer shows those of
+  another account either; dislikes kept by older versions have no account noted and stay visible in all of them.
+
 ## 2.2.0
 
 Likes straight from your computer, your own proxy, lyrics closer to the voice, and one loudness for every song.

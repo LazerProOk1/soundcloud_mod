@@ -1,19 +1,29 @@
 import { type QueryClient, useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { useLibraryLocalStore } from '../stores/library-local';
+import { useAuthStore } from '../stores/auth';
+import { dislikesOf, useLibraryLocalStore } from '../stores/library-local';
 import type { Track } from '../stores/player';
 import { api } from './api';
 import { recordEvent } from './events';
-import { getSessionRevision } from './live-session';
+import { getSessionRevision, subscribeSession } from './live-session';
 import { untilAnswered } from './server-busy';
 
 const _dislikedUrns = new Map<string, boolean>();
+const _inflightStatus = new Map<string, Promise<boolean>>();
 let _bulkLoaded = false;
 const _listeners = new Set<() => void>();
 
 function notify() {
   for (const l of _listeners) l();
 }
+
+// Songs that one account dislikes must not be skipped for the next one.
+subscribeSession(() => {
+  _dislikedUrns.clear();
+  _inflightStatus.clear();
+  _bulkLoaded = false;
+  notify();
+});
 
 export function setDislikedUrn(urn: string, disliked: boolean) {
   if (disliked) {
@@ -37,6 +47,13 @@ const subscribe = (cb: () => void) => {
 export const useDislikedCount = (): number =>
   useSyncExternalStore(subscribe, () => _dislikedUrns.size);
 
+/** The dislikes this device keeps for the account that is open. */
+export function useKeptDislikes(): Track[] {
+  const owner = useAuthStore((s) => s.ownerUrn);
+  const kept = useLibraryLocalStore((s) => s.disliked);
+  return useMemo(() => dislikesOf(kept, owner), [kept, owner]);
+}
+
 /** Whether the server's full list is in: until then a zero may be wrong. */
 export const useDislikesKnown = (): boolean => useSyncExternalStore(subscribe, () => _bulkLoaded);
 
@@ -51,8 +68,9 @@ interface DislikesPage {
  * SoundCloud-Desktop client (MIT).
  */
 export function useDislikedTracks() {
+  const revision = useSyncExternalStore(subscribeSession, getSessionRevision);
   const query = useInfiniteQuery({
-    queryKey: ['me', 'dislikes'],
+    queryKey: ['me', 'dislikes', revision],
     queryFn: async ({ pageParam }) => {
       const page = await api<DislikesPage>(`/dislikes${pageParam}`);
       for (const track of page.collection) _dislikedUrns.set(track.urn, true);
@@ -74,8 +92,6 @@ export function useDislikedTracks() {
   );
   return { ...query, tracks };
 }
-
-const _inflightStatus = new Map<string, Promise<boolean>>();
 
 /** Fetch dislike status once per URN session-wide. Result is cached in the global store. */
 export async function fetchDislikeStatus(urn: string): Promise<boolean> {
@@ -138,8 +154,11 @@ export async function toggleDislike(
   track: Track,
   nowDisliked: boolean,
 ): Promise<void> {
+  const revision = getSessionRevision();
+  const { ownerUrn } = useAuthStore.getState();
+  const { rememberDislike } = useLibraryLocalStore.getState();
   setDislikedUrn(track.urn, nowDisliked);
-  useLibraryLocalStore.getState().rememberDislike(track, nowDisliked);
+  rememberDislike(track, nowDisliked, ownerUrn);
   if (nowDisliked) recordEvent('dislike', track.urn);
 
   try {
@@ -153,7 +172,7 @@ export async function toggleDislike(
     }
     qc.invalidateQueries({ queryKey: ['me', 'dislikes'] });
   } catch {
-    setDislikedUrn(track.urn, !nowDisliked);
-    useLibraryLocalStore.getState().rememberDislike(track, !nowDisliked);
+    if (revision === getSessionRevision()) setDislikedUrn(track.urn, !nowDisliked);
+    rememberDislike(track, !nowDisliked, ownerUrn);
   }
 }
