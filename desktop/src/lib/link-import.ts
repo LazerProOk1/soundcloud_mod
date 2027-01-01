@@ -12,6 +12,7 @@ import {
   PlaylistAppendError,
   readOwnedTracks,
 } from './playlist-append';
+import { isPlaylistUrn } from './playlist-list';
 import { queryClient } from './query-client';
 import { isBusy } from './server-busy';
 
@@ -86,6 +87,7 @@ async function findOnSoundCloud(item: ImportItem): Promise<Track | null> {
   }
 }
 
+/** Null while SoundCloud is still making it: the number it has until then is good for nothing. */
 async function createPlaylist(title: string, urns: string[]): Promise<string | null> {
   const created = await api<{ urn?: string }>('/playlists', {
     method: 'POST',
@@ -93,7 +95,7 @@ async function createPlaylist(title: string, urns: string[]): Promise<string | n
       playlist: { title, sharing: 'private', tracks: urns.map((urn) => ({ urn })) },
     }),
   });
-  return created?.urn ?? null;
+  return created?.urn && isPlaylistUrn(created.urn) ? created.urn : null;
 }
 
 /**
@@ -117,7 +119,7 @@ async function saveToPlaylists(
   const result = [...owned];
   const note = (part: string[]) => {
     for (const urn of part) done.add(urn);
-    if (result.length > 0) keep(result, [...done]);
+    if (done.size > 0) keep(result, [...done]);
   };
   note([]);
   let left = urns.filter((u) => !done.has(u));
@@ -129,14 +131,11 @@ async function saveToPlaylists(
     left = left.slice(part.length);
     queryClient.invalidateQueries({ queryKey: ['playlist', urn] }).catch(() => undefined);
   }
-  while (left.length > 0) {
-    const n = result.length;
+  for (let n = result.length; left.length > 0; n++) {
     const part = left.slice(0, PLAYLIST_LIMIT);
     const created = await createPlaylist(n === 0 ? title : `${title} (${n + 1})`, part);
-    if (created) {
-      result.push(created);
-      note(part);
-    }
+    if (created) result.push(created);
+    note(part);
     left = left.slice(PLAYLIST_LIMIT);
   }
   queryClient.invalidateQueries({ queryKey: ['me', 'playlists'] }).catch(() => undefined);
@@ -197,7 +196,7 @@ export async function runImport(id: string): Promise<void> {
     const urns = foundUrns(job);
     // A search run again on a saved import adds to its playlists instead of making new ones.
     const owned = [job.playlistUrn, ...(job.extraPlaylistUrns ?? [])].filter(
-      (u): u is string => !!u,
+      (u): u is string => !!u && isPlaylistUrn(u),
     );
     if (urns.length > 0) {
       await saveToPlaylists(

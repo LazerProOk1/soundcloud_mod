@@ -11,6 +11,7 @@ import {
 } from '../../lib/hooks';
 import { Check, Globe, Loader2, Lock, Plus } from '../../lib/icons';
 import { PlaylistAppendError } from '../../lib/playlist-append';
+import { isBeingMade } from '../../lib/playlist-list';
 import { Button } from '../ui/Button';
 import { Sheet } from '../ui/Sheet';
 import { Skeleton } from '../ui/Skeleton';
@@ -105,8 +106,8 @@ const CreatePlaylistForm = React.memo(function CreatePlaylistForm({
     createPlaylist.mutate(
       { title, sharing: isPrivate ? 'private' : 'public', trackUrns },
       {
-        onSuccess: () => {
-          toast.success(t('playlist.created'));
+        onSuccess: (made) => {
+          toast.success(t(made ? 'playlist.created' : 'playlist.createdSoon'));
           onCreated();
         },
       },
@@ -178,6 +179,10 @@ function PlaylistChoice({ trackUrns, onDone }: { trackUrns: string[]; onDone: ()
 
   const handleSelect = (playlist: Playlist) => {
     if (addToPlaylist.isPending || normalizedTrackUrns.length === 0) return;
+    if (isBeingMade(playlist.urn)) {
+      toast.info(t('playlist.stillMaking'));
+      return;
+    }
     addToPlaylist.mutate(
       { playlistUrn: playlist.urn, newTrackUrns: normalizedTrackUrns },
       {

@@ -30,7 +30,8 @@ const KINDS = {
     changes: () => [['me', 'likes', 'playlists']],
   },
 } as const;
-const kindOf = (urn: string) => KINDS[urn.split(':')[1] as keyof typeof KINDS];
+const kindOf = (urn: string) =>
+  urn.startsWith('soundcloud:users:') ? KINDS.users : KINDS.playlists;
 
 const markKey = (urn: string, me: string | null) => ['mark', me, urn];
 

@@ -10,6 +10,7 @@ import {
   rememberList,
 } from './offline-index';
 import { type SiteEntry, type TakenBack, withoutTakenBack } from './own-list';
+import { isBeingMade } from './playlist-list';
 
 /** The lists of the listener that everybody sees on an open profile. */
 export type SiteList = 'likes' | 'playlists' | 'liked-playlists' | 'followings';
@@ -100,7 +101,8 @@ const keptCopy = <T extends { urn: string }>(
     return { items: items.filter((item) => !gone.has(item.urn)), onlySite };
   },
   write: (items, onlySite) => {
-    void writeItems(items);
+    // The number of a playlist that is still being made is gone as soon as it has a real one.
+    void writeItems(items.filter((item) => !isBeingMade(item.urn)));
     void rememberList(onlySiteOf(list), onlySite);
   },
 });

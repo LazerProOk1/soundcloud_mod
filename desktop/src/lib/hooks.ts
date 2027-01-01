@@ -1179,11 +1179,19 @@ export function useAddToPlaylist() {
   });
 }
 
+/** When to look whether SoundCloud has made a new playlist. */
+const MADE_CHECKS_MS = [5_000, 20_000, 60_000];
+
+/** Returns null while SoundCloud is still making the playlist: nothing can be done with it until then. */
 export function useCreatePlaylist() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (params: { title: string; sharing?: 'public' | 'private'; trackUrns?: string[] }) =>
-      api<Playlist>('/playlists', {
+    mutationFn: async (params: {
+      title: string;
+      sharing?: 'public' | 'private';
+      trackUrns?: string[];
+    }) => {
+      const made = await api<Playlist | null>('/playlists', {
         method: 'POST',
         body: JSON.stringify({
           playlist: {
@@ -1194,11 +1202,15 @@ export function useCreatePlaylist() {
               : {}),
           },
         }),
-      }),
+      });
+      return made?.urn && isPlaylistUrn(made.urn) ? made : null;
+    },
     onSuccess: (made) => {
+      const reread = () => qc.invalidateQueries({ queryKey: ['me', 'playlists'] });
+      void reread();
       // Its page opens at once; the server may be a moment behind.
-      if (made?.urn && made.title) qc.setQueryData(['playlist', made.urn], made);
-      qc.invalidateQueries({ queryKey: ['me', 'playlists'] });
+      if (made?.title) qc.setQueryData(['playlist', made.urn], made);
+      if (!made) for (const ms of MADE_CHECKS_MS) setTimeout(reread, ms);
     },
   });
 }

@@ -50,6 +50,8 @@ In Russian, with every version since 2.0: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 - The playlist editor opens also while the server has not read the songs: the name, the description, the cover and the
   access can be changed at once, and the songs as soon as the whole list is known. Before, it showed "0 tracks" and
   nothing could be changed.
+- A playlist that SoundCloud is still making no longer opens in an editor that cannot save anything: the app says that it
+  will appear later. The import does not make such a playlist a second time.
 
 ## 2.2.0
 

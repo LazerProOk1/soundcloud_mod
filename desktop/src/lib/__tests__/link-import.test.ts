@@ -16,6 +16,8 @@ const cloud = {
   playlists: new Map<string, string[]>(),
   /** Tracks of a playlist the server has read so far; all of them when not set. */
   known: null as number | null,
+  /** SoundCloud only queues new playlists: they have a number for the time being. */
+  queues: false,
   /** Asked before every request; a number is the status to refuse it with. */
   refuse: (_method: string, _path: string): number | null => null,
   writes: [] as string[],
@@ -29,6 +31,7 @@ const cloud = {
     if (init?.method) cloud.writes.push(`${init.method} ${tracks.length}`);
     if (init?.method === 'POST') {
       const made = `soundcloud:playlists:${cloud.playlists.size + 1}`;
+      if (cloud.queues) return { urn: 'new:5f3c' };
       cloud.playlists.set(made, tracks);
       return { urn: made };
     }
@@ -51,6 +54,7 @@ const modules: Record<string, string> = {
   sonner: 'export const toast={success:()=>{},error:()=>{}}',
   '../i18n': 'export default {t:(key)=>key}',
   './query-client': 'export const queryClient={invalidateQueries:async()=>{}}',
+  './site-lists': "export const readSitePlaylist=async()=>{throw new Error('HTTP 404')}",
   './live-session': "export const getSessionRevision=()=>1, getSessionId=()=>'fixture'",
   '../stores/auth': `const now=()=>({sessionId:'fixture',user:t.user&&{urn:t.user}});
      export const useAuthStore={getState:now,subscribe:(cb)=>{t.signedIn=()=>cb(now());return()=>{t.signedIn=()=>{}}}}`,
@@ -103,6 +107,7 @@ after(() => server?.close());
 beforeEach(() => {
   cloud.playlists.clear();
   cloud.known = null;
+  cloud.queues = false;
   cloud.refuse = () => null;
   cloud.writes.length = 0;
   store.setState({ jobs: [] });
@@ -156,6 +161,20 @@ test('an import left in the middle waits until the account is known', async () =
   cloud.user = user;
   cloud.signedIn();
   while (job().status === 'running') await setTimeout(5);
+  assert.equal(job().status, 'done');
+  assert.deepEqual(cloud.writes, ['POST 2']);
+});
+
+test('a playlist that SoundCloud has only queued is not made a second time', async () => {
+  const id = add([1, 2]);
+  cloud.queues = true;
+  await runImport(id);
+  assert.equal(job().status, 'done');
+  assert.equal(job().playlistUrn, undefined);
+  await runImport(id);
+  // An earlier version kept the number for the time being as if it were the playlist.
+  store.getState().update(id, { playlistUrn: 'new:5f3c' });
+  await runImport(id);
   assert.equal(job().status, 'done');
   assert.deepEqual(cloud.writes, ['POST 2']);
 });

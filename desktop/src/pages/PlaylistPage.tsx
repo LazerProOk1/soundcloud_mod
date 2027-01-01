@@ -41,6 +41,7 @@ import { Heart, ListMusic, ListPlus, Loader2, Pencil } from '../lib/icons';
 import { setMark, useMark } from '../lib/marks';
 import { getOfflinePlaylist, rememberPlaylist } from '../lib/offline-index';
 import { PLAYLIST_LIMIT } from '../lib/playlist-append';
+import { isBeingMade } from '../lib/playlist-list';
 import { saveFailure } from '../lib/playlist-save';
 import { getAppMode } from '../stores/app-status';
 import { useAuthStore } from '../stores/auth';
@@ -185,6 +186,7 @@ export const PlaylistPage = React.memo(() => {
     // The saved copy stays until the server has read more than it holds.
     !(late && (saved?.tracks.length ?? 0) > playlistTracks.length);
   const isOwner = !!playlist && !!myUrn && playlist.user.urn === myUrn;
+  const making = !!playlist && isBeingMade(playlist.urn);
 
   const serverTracks: Track[] = React.useMemo(() => {
     if (onlineReady && livePlaylist) {
@@ -195,10 +197,10 @@ export const PlaylistPage = React.memo(() => {
 
   // Save the full list once every page is in, for the next (possibly offline) visit.
   useEffect(() => {
-    if (!onlineReady || !livePlaylist || hasNextPage || late || tracksFailed) return;
+    if (!onlineReady || !livePlaylist || making || hasNextPage || late || tracksFailed) return;
     const list = playlistTracks.length > 0 ? playlistTracks : (livePlaylist.tracks ?? []);
     if (list.length > 0) void rememberPlaylist(livePlaylist, list);
-  }, [onlineReady, livePlaylist, playlistTracks, hasNextPage, late, tracksFailed]);
+  }, [onlineReady, livePlaylist, making, playlistTracks, hasNextPage, late, tracksFailed]);
 
   // Local track order for DnD
   const [localTracks, setLocalTracks] = useState<Track[]>([]);
@@ -246,7 +248,7 @@ export const PlaylistPage = React.memo(() => {
   const rest =
     pagesCome && (onlineReady || !saved) ? 'soon' : pagesCome || late ? 'later' : undefined;
   // Reorder/remove submits the entire list; partial results must remain read-only.
-  const canEditTracks = isOwner && onlineReady && tracksReady && !hasNextPage && !late;
+  const canEditTracks = isOwner && !making && onlineReady && tracksReady && !hasNextPage && !late;
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -319,8 +321,8 @@ export const PlaylistPage = React.memo(() => {
       },
       {
         onSuccess: (made) => {
-          toast.success(t(made?.urn ? 'playlist.copied' : 'playlist.createdSoon'));
-          if (made?.urn) navigate(`/playlist/${encodeURIComponent(made.urn)}`);
+          toast.success(t(made ? 'playlist.copied' : 'playlist.createdSoon'));
+          if (made) navigate(`/playlist/${encodeURIComponent(made.urn)}`);
         },
       },
     );
@@ -367,8 +369,15 @@ export const PlaylistPage = React.memo(() => {
           }
           description={playlist.description ?? undefined}
           tracks={tracks}
-          isLoading={tracksLoading}
-          late={late}
+          isLoading={tracksLoading && !making}
+          late={making ? null : late}
+          banner={
+            making && (
+              <p role="status" className="text-[14px] text-white/70">
+                {t('playlist.stillMaking')}
+              </p>
+            )
+          }
           // The server may not have counted the songs that came past it.
           totalCount={Math.max(playlist.track_count ?? 0, tracks.length)}
           onRetry={tracksFailed && !isFetchNextPageError ? () => void refetchTracks() : undefined}
@@ -381,10 +390,13 @@ export const PlaylistPage = React.memo(() => {
           rest={rest}
           actions={
             <>
-              <PlaylistLikeBtn playlistUrn={playlist.urn} count={playlist.likes_count} />
+              {!making && (
+                <PlaylistLikeBtn playlistUrn={playlist.urn} count={playlist.likes_count} />
+              )}
               <CopyIconAction url={playlist.permalink_url} variant="round" />
               {isOwner ? (
-                livePlaylist && (
+                livePlaylist &&
+                !making && (
                   <Button
                     className="ml-1 px-4"
                     icon={<Pencil size={17} />}
