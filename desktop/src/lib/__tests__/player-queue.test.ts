@@ -49,11 +49,7 @@ const ACTIONS: Record<string, { act: () => void; left: Track[] }> = {
   'a row of the queue is clicked': { act: () => now().playFromQueue(3), left: [a, b, c, d, e] },
 };
 
-const check = withKnownBugs({
-  'moveInQueue puts a hole into the queue for a row that is not there': [
-    'a row that is no longer there is not moved',
-  ],
-});
+const check = withKnownBugs({});
 
 for (const [action, { act, left }] of Object.entries(ACTIONS)) {
   check(`${action}: the queue has what it should have`, () => {
@@ -243,8 +239,17 @@ check('whatever is done to copies of a few songs, none is taken for another', ()
 
 check('a row that is no longer there is not moved', () => {
   now().play(a, [a, b, c]);
-  now().moveInQueue(7, 1);
-  assert.deepEqual(names(now().queue), [1, 2, 3]);
+  for (const [from, to] of [
+    [7, 1],
+    [3, 0],
+    [-1, 1],
+    [0, 3],
+    [0, -1],
+  ]) {
+    now().moveInQueue(from, to);
+    assert.deepEqual(names(now().queue), [1, 2, 3], `${from} to ${to}`);
+    assert.equal(now().queueIndex, 0);
+  }
 });
 
 check('a row that is no longer there is not removed', () => {

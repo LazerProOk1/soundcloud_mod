@@ -399,6 +399,8 @@ export const usePlayerStore = create<PlayerState>()(
 
       moveInQueue: (from, to) =>
         set((s) => {
+          // The queue can get shorter while a row is dragged.
+          if (!s.queue[from] || !s.queue[to]) return s;
           const queue = [...s.queue];
           const [item] = queue.splice(from, 1);
           queue.splice(to, 0, item);
