@@ -149,3 +149,105 @@ test('a title that says that nobody sings', () => {
   for (const title of ['Instrumentality', 'Beat It', 'Минус один', 'Your Type'])
     assert.ok(!isCalledWordless({ title }), title);
 });
+
+test('every word that means a fan version, with any space or dash inside', () => {
+  for (const mark of [
+    ...['slowed', 'super slowed', 'ultra slowed', 'superslowed', 'sped up', 'sped-up', 'spedup'],
+    ...['speed up', 'speed-up', 'reverb', 'reverbed', 'nightcore', 'daycore', '8d', '8d audio'],
+    ...['bass boost', 'bass boosted', 'bass-boosted', 'tiktok version', 'tiktok remix', '1 hour'],
+    ...['10 hours', 'remix', 'remixes', 'rmx', 'mashup', 'bootleg', 'karaoke', 'instrumental'],
+    ...['минус', 'ремикс', 'караоке', 'замедленно', 'замедлённая', 'ускоренно', 'ускоренная'],
+  ])
+    for (const title of [`Song ${mark}`, `Song (${mark})`, `${mark.toUpperCase()} Song`, mark])
+      assert.equal(isVariant(tr(title)), true, title);
+  for (const title of ['Song (кавер)', 'Song [acoustic cover]', 'cover by Mara', 'Song cover by X'])
+    assert.equal(isVariant(tr(title)), true, title);
+  // The names of who uploaded it and of who is credited tell it too.
+  assert.equal(
+    isVariant(tr('Song', 'x', { publisher_metadata: { artist: 'Mara Remixes' } })),
+    true,
+  );
+  assert.equal(isVariant({ title: 'Song' } as never), false);
+  assert.equal(isVariant({} as never), false);
+  // The end of one name and the beginning of the next do not make a word.
+  assert.equal(isVariant(tr('Speed', 'Up')), false);
+});
+
+test('a speed is named in many ways', () => {
+  for (const title of ['Song spedup', 'Song grave + speed', 'speed + bass Song', 'Song daycore'])
+    assert.equal(isRepaced(tr(title)), true, title);
+  assert.equal(isRepaced({} as never), false);
+  for (const [upload, song] of [
+    ['Song ultra slowed', 'Song'],
+    ['Song perfectly slowed', 'Song'],
+    ['Song slowed down', 'Song'],
+    ['Song (Live) speed up + bass boosted', 'Song (Live)'],
+    ['Song tiktok version sped up', 'Song'],
+    ['Song slowed & reverb', 'Song'],
+    ['Song slowed and reverb', 'Song'],
+    ["Song slowed n' reverb", "Song slowed n' reverb"],
+    ['Song slowed n reverb', 'Song'],
+    ['Song | slowed / reverb', 'Song'],
+    ['Song, sped up', 'Song'],
+    ['Song slowed grave', 'Song'],
+    ['Daycore: Song', 'Song'],
+    // Words of the tail without a word about the speed.
+    ['Bass Down', 'Bass Down'],
+    ['Song version', 'Song version'],
+  ])
+    assert.equal(withoutPace(upload), song, upload);
+});
+
+test('songKey takes away who sings along and who made it', () => {
+  for (const title of ['Song Name feat. X', 'Song Name ft X', 'Song Name prod. Y', 'song   name!'])
+    assert.equal(songKey(tr(title)), 'song name', title);
+  assert.equal(songKey(tr('Song Name [prod. Y] (feat. X)')), 'song name');
+  // Words that only begin like that stay.
+  assert.equal(songKey(tr('Feather')), 'feather');
+  assert.equal(songKey(tr('My Feature Song')), 'my feature song');
+  assert.equal(songKey({} as never), '');
+});
+
+test('one song of one artist: the limits of the length and of the shared word', () => {
+  const by = (title: string, duration: number, username = 'Mara') =>
+    ({ title, duration, user: { username } }) as never;
+  const song = by('World Cup (Champions)', 180_000);
+  assert.ok(sameSong(song, by('Champions', 183_000)));
+  assert.ok(!sameSong(song, by('Champions', 183_001)));
+  assert.ok(sameSong(song, by('champions!', 177_000, 'MARA ')));
+  assert.ok(!sameSong(song, by('Champions', 180_000, 'Other')));
+  assert.ok(!sameSong(by('Champions', 180_000, ''), by('Champions', 180_000, '')));
+  assert.ok(!sameSong(song, by('Champions', 0)) && !sameSong(by('Champions', 0), song));
+  // Four letters are too few to tell a song, five are enough.
+  assert.ok(!sameSong(by('Four (One)', 9_000), by('Four (Two)', 9_000)));
+  assert.ok(sameSong(by('Seven (One)', 9_000), by('Seven (Two)', 9_000)));
+  // The credited artist goes before the uploader.
+  const credited = { title: 'Champions', duration: 180_000, user: { username: 'Label' } };
+  assert.ok(sameSong(song, { ...credited, publisher_metadata: { artist: 'mara' } } as never));
+  assert.ok(sameSong(by('Тёплый вечер', 9_000), by('Теплый дом', 9_000)));
+});
+
+test('of equally played uploads the first stays, wherever the most played stands', () => {
+  const at = (urn: string, playback_count?: number, username = urn) =>
+    tr('Bandana', username, { urn, playback_count, duration: 180_000 });
+  const urns = (list: unknown[]) => list.map((it) => (it as { urn: string }).urn).join('');
+  assert.equal(urns(dedupeSongs([at('a', 5), at('b', 5)])), 'a');
+  assert.equal(urns(dedupeSongs([at('a'), at('b', 0)])), 'a');
+  for (const order of ['abc', 'cab', 'bca']) {
+    const plays: Record<string, number> = { a: 1, b: 3, c: 2 };
+    const list = [...order].map((urn) => at(urn, plays[urn]));
+    assert.equal(urns(dedupeSongs(list)), 'b');
+    assert.equal(urns(foldUploads(list)), 'b');
+  }
+  assert.equal(urns(foldUploads([at('a', 5), at('b', 5)])), 'a');
+  assert.equal(urns(foldUploads([at('a'), at('b')])), 'a');
+  assert.equal(urns(foldUploads([at('a'), at('b', 1)])), 'b');
+  assert.deepEqual([dedupeSongs([]), foldUploads([])], [[], []]);
+  // Retitled by the artist: the more played one takes the place of the other.
+  const named = (title: string, urn: string, playback_count: number) =>
+    tr(title, 'Mara', { urn, playback_count, duration: 180_000 });
+  assert.equal(
+    urns(dedupeSongs([named('Champions', 'a', 9), named('Cup (Champions)', 'b', 1)])),
+    'a',
+  );
+});

@@ -351,3 +351,123 @@ pub async fn image_cache_clear() -> Result<(), String> {
     fs::create_dir_all(&dir).await.map_err(|e| e.to_string())?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn encoded(payload: &str) -> String {
+        urlencoding::encode(&BASE64.encode(payload)).into_owned()
+    }
+
+    #[test]
+    fn a_request_names_a_picture_and_where_to_ask_for_it() {
+        let asked = encoded(r#"["https://pictures.invalid/a.jpg","https://one.invalid","https://two.invalid"]"#);
+        let (target, upstreams) = parse_request(&asked).ok().unwrap();
+        assert_eq!(target, "https://pictures.invalid/a.jpg");
+        assert_eq!(upstreams, ["https://one.invalid", "https://two.invalid"]);
+    }
+
+    #[test]
+    fn a_request_that_makes_no_sense_is_refused() {
+        let refused = |asked: &str| parse_request(asked).err().map(|answer| answer.status);
+        for asked in ["", "%%%", "not base64!"] {
+            assert_eq!(refused(asked), Some(400), "{asked}");
+        }
+        for payload in [
+            "",
+            "{}",
+            "[]",
+            "[1]",
+            r#"[""]"#,
+            r#"["","https://one.invalid"]"#,
+            r#"["https://pictures.invalid/a.jpg"]"#,
+        ] {
+            assert_eq!(refused(&encoded(payload)), Some(400), "{payload}");
+        }
+    }
+
+    #[test]
+    fn nothing_of_this_computer_is_given_through_the_cache() {
+        for host in ["localhost", "127.0.0.1", "localhost:1420", "127.0.0.1:80"] {
+            let asked = encoded(&format!(r#"["http://{host}/secret","https://one.invalid"]"#));
+            let status = parse_request(&asked).err().map(|answer| answer.status);
+            assert_eq!(status, Some(403), "{host}");
+        }
+    }
+
+    #[test]
+    fn a_picture_is_known_by_its_first_bytes() {
+        let kinds: [(&[u8], &str); 11] = [
+            (b"\xFF\xD8\xFF\xE0", "image/jpeg"),
+            (b"\x89PNG\r\n\x1a\n", "image/png"),
+            (b"RIFF\0\0\0\0WEBPVP8 ", "image/webp"),
+            (b"GIF87a", "image/gif"),
+            (b"GIF89a", "image/gif"),
+            (b"\0\0\0\x1cftypavif", "image/avif"),
+            (b"\0\0\0\x1cftypavis", "image/avif"),
+            (b"<svg xmlns", "image/svg+xml"),
+            (b"<?xml version", "image/svg+xml"),
+            (b"\0\0\x01\0\x01", "image/x-icon"),
+            (b"RIFF\0\0\0\0WAVE", "application/octet-stream"),
+        ];
+        for (data, kind) in kinds {
+            assert_eq!(sniff_content_type(data), kind);
+        }
+        // A page with an error, a video, a picture that broke off at once, nothing at all.
+        for data in [&b"<!DOCTYPE html>"[..], b"\0\0\0\x18ftypmp42", b"\x89PNG", b"\xFF\xD8", b""] {
+            assert_eq!(sniff_content_type(data), "application/octet-stream");
+        }
+    }
+
+    #[test]
+    fn every_picture_has_a_file_of_its_own_inside_the_folder() {
+        let dir = Path::new("images");
+        let path = |url: &str| cache_path(dir, &cache_key(url));
+        let one = path("https://pictures.invalid/a.jpg?size=1");
+        assert_ne!(one, path("https://pictures.invalid/a.jpg?size=2"));
+        assert_eq!(one, path("https://pictures.invalid/a.jpg?size=1"));
+        for url in ["", "../../secret", "C:\\secret", "https://pictures.invalid/../../secret"] {
+            let path = path(url);
+            assert!(path.starts_with(dir) && path.components().count() == 3, "{path:?}");
+        }
+    }
+
+    /// A server that answers everything with one status and one body.
+    async fn server(status: u16, body: &'static [u8]) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let door = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", door.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut to, _)) = door.accept().await {
+                let mut asked = [0; 2048];
+                let _ = to.read(&mut asked).await;
+                let length = body.len();
+                let head = format!("HTTP/1.1 {status} X\r\ncontent-length: {length}\r\nconnection: close\r\n\r\n");
+                let _ = to.write_all(head.as_bytes()).await;
+                let _ = to.write_all(body).await;
+            }
+        });
+        url
+    }
+
+    #[tokio::test]
+    async fn the_next_server_is_asked_only_when_one_is_down() {
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let down = "http://127.0.0.1:1/".to_string();
+        let (broken, missing, good) =
+            (server(503, b"busy").await, server(404, b"no").await, server(200, b"yes").await);
+        let ask = |upstreams: &[&String]| {
+            let upstreams: Vec<String> = upstreams.iter().map(|it| it.to_string()).collect();
+            let client = client.clone();
+            async move { fetch_upstreams(&client, "https://pictures.invalid/a.jpg", &upstreams).await }
+        };
+        assert_eq!(ask(&[&down, &broken, &good]).await, (200, b"yes".to_vec()));
+        // "There is no such picture" is an answer.
+        assert_eq!(ask(&[&missing, &good]).await, (404, b"no".to_vec()));
+        assert_eq!(ask(&[&good, &missing]).await, (200, b"yes".to_vec()));
+        assert_eq!(ask(&[&broken, &down]).await, (503, b"busy".to_vec()));
+        assert_eq!(ask(&[&down]).await, (502, Vec::new()));
+        assert_eq!(ask(&[]).await, (502, Vec::new()));
+    }
+}

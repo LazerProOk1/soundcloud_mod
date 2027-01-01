@@ -28,3 +28,32 @@ test('a song nobody knows the artist of is told by its title and its length', ()
   assert.equal(coverOf(asked, found), 'Sati Kazanova & Arsenium/До рассвета/600x600bb.jpg');
   assert.equal(coverOf(asked, found.slice(0, 1)), null);
 });
+
+test('of several songs of that name the closest in length is taken, ten seconds off at most', () => {
+  const asked = { artist: 'Artist', title: 'Song', seconds: 200 };
+  const cover = (...seconds: number[]) =>
+    coverOf(
+      asked,
+      seconds.map((length) => song(`Other ${length}`, 'Song', length)),
+    )?.split('/')[0];
+  assert.equal(cover(209, 193, 206), 'Other 206');
+  assert.equal(cover(190), 'Other 190');
+  assert.equal(cover(210.5), undefined);
+});
+
+test('the artist is right, the length is another: a cut of the same song', () => {
+  const asked = { artist: 'Artist', title: 'Song', seconds: 200 };
+  const found = [song('Other', 'Song', 90), song('Artist', 'Song', 90)];
+  assert.equal(coverOf(asked, found), 'Artist/Song/600x600bb.jpg');
+  // The name of the song is not there, but the length is, and the artist was asked for.
+  assert.equal(coverOf(asked, [song('Artist', 'Another', 200)]), 'Artist/Another/600x600bb.jpg');
+});
+
+test('a song without a picture, a length or a name is passed by', () => {
+  const asked = { artist: 'Artist', title: 'Song', seconds: 200 };
+  const bare = { ...song('Artist', 'Song', 200), artworkUrl100: undefined };
+  assert.equal(coverOf(asked, [bare, song('Artist', 'Song', 205)]), 'Artist/Song/600x600bb.jpg');
+  assert.equal(coverOf(asked, [bare]), null);
+  assert.equal(coverOf(asked, []), null);
+  assert.equal(coverOf(asked, [{ artworkUrl100: 'x/100x100bb.jpg' }]), null);
+});
