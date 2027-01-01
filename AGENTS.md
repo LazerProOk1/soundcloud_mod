@@ -61,12 +61,13 @@ cargo clippy --all-targets
 - `main` is what is released or ready to be. It only moves by merging `dev` (or an urgent fix) through a pull request, with a
   merge commit.
 - `dev` is everything finished since the last release. Pull requests target `dev`; CI runs on them and on every push.
-- GitHub protects both: changes come through a pull request with a green CI. The owner may push to `dev` past this, and work the
-  owner has asked for goes there directly, without a branch: first the whole definition of done on this computer, then the push.
-  When CI fails after it, that is repaired before anything else. Never force-push `main` or `dev`.
-- What this computer cannot check still goes through a pull request: builds and libraries of another system, the CI itself. So do
-  changes of other contributors. Such work happens on `feat/<short-name>` or `fix/<short-name>`, branched from `dev` and deleted
-  after the merge. No long-lived `integration/*` or `review/*` branches on top of each other.
+- GitHub protects both: changes come through a pull request with a green CI. The owner may push to `dev` past this, which is meant
+  for two things only: the fast-forward after a release, and documents (`*.md` and the files in `docs/`) that the owner has asked
+  for. Those go there directly, without a branch. Never force-push `main` or `dev`.
+- Everything else goes through a pull request and is merged when its checks are green, however small it is: code, tests, texts of
+  the app, scripts, dependencies, the CI. So do all changes of other contributors. Such work happens on `feat/<short-name>` or
+  `fix/<short-name>`, branched from `dev` and deleted after the merge. No long-lived `integration/*` or `review/*` branches on
+  top of each other.
 - An abandoned experiment becomes an `archive/<name>` tag before its branch is deleted. `gh-pages` is the website: it shares no
   files with the app, never merge it anywhere.
 
