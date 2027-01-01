@@ -153,7 +153,7 @@ pub fn audio_seek(
 
 #[tauri::command]
 pub fn audio_set_volume(volume: f64, state: State<'_, AudioState>) {
-    engine::set_volume(volume, state);
+    engine::set_volume(volume, &state);
 }
 
 /// Arms an overlapping crossfade for the next track load (one-shot).
