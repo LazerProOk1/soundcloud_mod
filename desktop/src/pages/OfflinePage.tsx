@@ -9,8 +9,10 @@ import { RotateCcw } from '../lib/icons';
 import { getOfflineLikedTracks, getOfflineTracksByUrns } from '../lib/offline-index';
 import { useSyncQueue } from '../lib/sync-queue';
 import { syncState } from '../lib/sync-state';
+import { withUnsent } from '../lib/unsent-likes';
 import { useAppStatusStore } from '../stores/app-status';
 import type { Track } from '../stores/player';
+import { unsentLikes } from '../stores/unsent-likes';
 
 interface OfflineLibraryState {
   cachedTracks: Track[];
@@ -85,7 +87,11 @@ export const OfflinePage = React.memo(() => {
         const cachedTracks = await getOfflineTracksByUrns(cachedUrns);
         if (cancelled) return;
 
-        setState({ likedTracks, cachedTracks, cachedUrns: cachedSet });
+        setState({
+          likedTracks: withUnsent(likedTracks, unsentLikes()),
+          cachedTracks,
+          cachedUrns: cachedSet,
+        });
       } catch (error) {
         console.warn('[Offline] Failed to load local cache:', error);
         if (cancelled) return;

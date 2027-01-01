@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 import { useAuthStore } from '../stores/auth';
 import type { Track } from '../stores/player';
+import { unsentLikes } from '../stores/unsent-likes';
 import { recordEvent } from './events';
 import { getSessionRevision, subscribeSession } from './live-session';
 import { noteReached, noteTakenBack } from './site-lists';
@@ -59,6 +60,12 @@ export function setLikedUrn(urn: string, liked: boolean) {
   notify();
 }
 
+/** Lights the heart of a track the server calls liked, unless that was taken back here since. */
+export function seedLiked(urn: string, favorite: boolean | undefined) {
+  if (!favorite || unsentLikes().some((it) => !it.liked && it.track.urn === urn)) return;
+  setLikedUrn(urn, true);
+}
+
 /** Check if a track URN is liked */
 export function isUrnLiked(urn: string): boolean {
   return _likedUrns.has(urn);
@@ -95,12 +102,30 @@ export function optimisticToggleLike(qc: QueryClient, track: Track, nowLiked: bo
     });
   }
 
-  // Update all liked tracks infinite queries
+  showInLikes(qc, track, nowLiked);
+
+  // Update single track query
+  qc.setQueryData<Track>(['track', track.urn], (old) => {
+    if (!old) return old;
+    return { ...old, user_favorite: nowLiked };
+  });
+
+  // Delayed refetch for single track (eventual consistency).
+  // Liked tracks list is NOT invalidated — the optimistic cache update above
+  // is already correct, and SC API is eventually consistent so early refetch
+  // would overwrite optimistic data with stale results.
+  setTimeout(() => {
+    qc.invalidateQueries({ queryKey: ['track', track.urn], exact: true });
+  }, 5000);
+}
+
+/** Puts a track on top of the loaded lists of likes, or takes it out of them. */
+export function showInLikes(qc: QueryClient, track: Track, liked: boolean) {
   qc.setQueriesData<{ pages: PagedTracks[]; pageParams: unknown[] }>(
     { queryKey: ['me', 'likes', 'tracks', getSessionRevision()] },
     (old) => {
       if (!old?.pages) return old;
-      if (nowLiked) {
+      if (liked) {
         const pages = [...old.pages];
         pages[0] = {
           ...pages[0],
@@ -117,18 +142,4 @@ export function optimisticToggleLike(qc: QueryClient, track: Track, nowLiked: bo
       };
     },
   );
-
-  // Update single track query
-  qc.setQueryData<Track>(['track', track.urn], (old) => {
-    if (!old) return old;
-    return { ...old, user_favorite: nowLiked };
-  });
-
-  // Delayed refetch for single track (eventual consistency).
-  // Liked tracks list is NOT invalidated — the optimistic cache update above
-  // is already correct, and SC API is eventually consistent so early refetch
-  // would overwrite optimistic data with stale results.
-  setTimeout(() => {
-    qc.invalidateQueries({ queryKey: ['track', track.urn], exact: true });
-  }, 5000);
 }

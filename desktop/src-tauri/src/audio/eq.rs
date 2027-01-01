@@ -54,6 +54,13 @@ impl<S: Source<Item = f32>> GainSource<S> {
         let pace = 1.0 - (-1.0 / (per_second * GLIDE_SECS)).exp();
         Self { source, gain: goal.get(), goal, pace }
     }
+
+    /// Goes on from the loudness of the song before: one step between two songs that are one piece
+    /// of music would be heard.
+    pub fn after(mut self, gain: Option<f32>) -> Self {
+        self.gain = gain.unwrap_or(self.gain);
+        self
+    }
 }
 
 impl<S: Source<Item = f32>> Iterator for GainSource<S> {
@@ -87,15 +94,23 @@ impl<S: Source<Item = f32>> Source for GainSource<S> {
     }
 }
 
+/// The filters of one song, with the last samples that went through them.
+#[derive(Clone, Copy)]
+pub struct Filters {
+    left: [DirectForm1<f64>; EQ_BANDS],
+    right: [DirectForm1<f64>; EQ_BANDS],
+    gains: [f64; EQ_BANDS],
+}
+
 pub struct EqSource<S: Source<Item = f32>> {
     source: S,
     params: Arc<RwLock<EqParams>>,
-    filters_l: [DirectForm1<f64>; EQ_BANDS],
-    filters_r: [DirectForm1<f64>; EQ_BANDS],
+    filters: Filters,
+    /// Takes the filters of the song before with its first sample.
+    follows: bool,
     channels: ChannelCount,
     sample_rate: SampleRate,
     current_channel: u16,
-    cached_gains: [f64; EQ_BANDS],
     cached_enabled: bool,
 }
 
@@ -120,13 +135,39 @@ impl<S: Source<Item = f32>> EqSource<S> {
         Self {
             source,
             params,
-            filters_l: make_filters(),
-            filters_r: make_filters(),
+            filters: Filters {
+                left: make_filters(),
+                right: make_filters(),
+                gains: [0.0; EQ_BANDS],
+            },
+            follows: false,
             channels,
             sample_rate,
             current_channel: 0,
-            cached_gains: [0.0; EQ_BANDS],
             cached_enabled: false,
+        }
+    }
+
+    /// `follows`: the song begins on the sample after the last one of another. Filters that start anew
+    /// there are heard as a click.
+    pub fn following(mut self, follows: bool) -> Self {
+        self.follows = follows;
+        self
+    }
+
+    fn take_over(&mut self) {
+        self.follows = false;
+        if let Ok(params) = self.params.try_read() {
+            if let Some(filters) = params.left.lock().unwrap().take() {
+                self.filters = filters;
+                self.cached_enabled = true;
+            }
+        }
+    }
+
+    fn leave(&self) {
+        if let Ok(params) = self.params.try_read() {
+            *params.left.lock().unwrap() = self.cached_enabled.then_some(self.filters);
         }
     }
 
@@ -134,7 +175,7 @@ impl<S: Source<Item = f32>> EqSource<S> {
         let highest = f64::from(self.sample_rate.get()) / 2.0;
         for i in 0..EQ_BANDS {
             if EQ_FREQS[i] >= highest
-                || (gains[i] - self.cached_gains[i]).abs() < 0.01
+                || (gains[i] - self.filters.gains[i]).abs() < 0.01
             {
                 continue;
             }
@@ -157,12 +198,12 @@ impl<S: Source<Item = f32>> EqSource<S> {
                 Coefficients::<f64>::from_normalized_params(filter_type, EQ_FREQS[i] / highest, q)
             {
                 // Only the numbers change: a filter that starts anew is heard as a click.
-                self.filters_l[i].update_coefficients(coeffs);
-                self.filters_r[i].update_coefficients(coeffs);
+                self.filters.left[i].update_coefficients(coeffs);
+                self.filters.right[i].update_coefficients(coeffs);
             }
         }
 
-        self.cached_gains = *gains;
+        self.filters.gains = *gains;
     }
 }
 
@@ -170,13 +211,19 @@ impl<S: Source<Item = f32>> Iterator for EqSource<S> {
     type Item = f32;
 
     fn next(&mut self) -> Option<f32> {
-        let sample = self.source.next()?;
+        if self.follows {
+            self.take_over();
+        }
+        let Some(sample) = self.source.next() else {
+            self.leave();
+            return None;
+        };
         let ch = self.current_channel;
         self.current_channel = (ch + 1) % self.channels;
 
         let snapshot = self.params.try_read().ok().map(|p| (p.enabled, p.gains));
         if let Some((enabled, gains)) = snapshot {
-            if enabled != self.cached_enabled || gains != self.cached_gains {
+            if enabled != self.cached_enabled || gains != self.filters.gains {
                 if enabled {
                     self.update_coefficients(&gains);
                 }
@@ -190,9 +237,9 @@ impl<S: Source<Item = f32>> Iterator for EqSource<S> {
 
         let mut out = sample as f64;
         let filters = if ch == 0 {
-            &mut self.filters_l
+            &mut self.filters.left
         } else {
-            &mut self.filters_r
+            &mut self.filters.right
         };
         for filter in filters.iter_mut() {
             out = Biquad::run(filter, out);
@@ -300,6 +347,29 @@ mod tests {
             let away = lift(if band == 0 { 125.0 } else { EQ_FREQS[band] / 4.0 });
             assert!(away.abs() < 1.0, "{band}: {away} dB far from it");
         }
+    }
+
+    /// Two songs of an album that are one piece of music sound like one.
+    #[test]
+    fn a_song_that_follows_goes_on_with_the_filters_of_the_last_one() {
+        let part = |from: usize, to: usize| {
+            let tone = |n| (std::f64::consts::TAU * 55.0 * n as f64 / 48_000.0).sin() as f32;
+            rodio::buffer::SamplesBuffer::new(
+                NonZero::new(1).unwrap(),
+                NonZero::new(48_000).unwrap(),
+                (from..to).map(tone).collect::<Vec<_>>(),
+            )
+        };
+        let mut settings = EqParams { enabled: true, ..EqParams::default() };
+        settings.gains[1] = 9.0;
+        let settings = Arc::new(RwLock::new(settings));
+        let whole: Vec<f32> = EqSource::new(part(0, 20_000), settings.clone()).collect();
+        let first = EqSource::new(part(0, 7_001), settings.clone());
+        let second = EqSource::new(part(7_001, 20_000), settings.clone()).following(true);
+        assert_eq!(first.chain(second).collect::<Vec<f32>>(), whole);
+        // One that is chosen by hand begins from silence.
+        let alone = EqSource::new(part(0, 20_000), settings).collect::<Vec<f32>>();
+        assert_eq!(alone, whole);
     }
 
     /// Every new filter began in silence, and that was a click for each step of a dragged band.

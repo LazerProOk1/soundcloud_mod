@@ -43,6 +43,7 @@ let server: Awaited<ReturnType<typeof createServer>>;
 let player: typeof import('../../stores/player.ts').usePlayerStore;
 let seek: typeof import('../audio.ts').seek;
 let getCurrentTime: typeof import('../audio.ts').getCurrentTime;
+let settings: typeof import('../../stores/settings.ts').useSettingsStore;
 let useAppStatusStore: typeof import('../../stores/app-status.ts').useAppStatusStore;
 
 before(async () => {
@@ -79,6 +80,7 @@ before(async () => {
   });
   (await server.ssrLoadModule('/src/lib/proxy.ts')).proxyKnown();
   ({ usePlayerStore: player } = await server.ssrLoadModule('/src/stores/player.ts'));
+  ({ useSettingsStore: settings } = await server.ssrLoadModule('/src/stores/settings.ts'));
   ({ useAppStatusStore } = await server.ssrLoadModule('/src/stores/app-status.ts'));
   ({ seek, getCurrentTime } = await server.ssrLoadModule('/src/lib/audio.ts'));
 });
@@ -131,6 +133,70 @@ test('a file that is broken again is left for the next song, even on repeat', as
   ended(true);
   assert.equal(playing(), first + 1);
   assert.equal(player.getState().isPlaying, true);
+});
+
+/** Three songs of one album; the first one is ten seconds from its end. */
+async function albumNearItsEnd(id: number) {
+  const songs = [id, id + 1, id + 2].map(
+    (n) =>
+      ({ ...song(n), publisher_metadata: { album_title: 'Album' }, user: { urn: 'a' } }) as Track,
+  );
+  player.getState().play(songs[0], songs);
+  await loaded();
+  native.asked.length = 0;
+  await tickAt(50);
+  return songs;
+}
+const tickAt = async (payload: number) => {
+  native.listeners.get('audio:tick')!({ payload });
+  await setTimeout(20);
+};
+const advanced = (key: string) =>
+  native.listeners.get('audio:advanced')!({ payload: { key, duration_secs: 61 } });
+const askedFor = (...commands: string[]) =>
+  native.asked.filter(([command]) => commands.includes(command));
+
+test('an album goes on with the song that was opened ahead', async () => {
+  const songs = await albumNearItsEnd(700);
+  await tickAt(50.1);
+  assert.deepEqual(askedFor('audio_set_next'), [
+    ['audio_set_next', { path: '/song', cacheKey: songs[1].urn }],
+  ]);
+  advanced(songs[1].urn);
+  assert.equal(playing(), 701);
+  assert.equal(player.getState().isBuffering, false);
+  assert.ok(getCurrentTime() < 0.1);
+  await tickAt(51);
+  assert.equal(askedFor('audio_set_next').length, 2, 'the third one is opened too');
+  assert.deepEqual(askedFor('audio_load_file', 'audio_stop', 'audio_pause'), []);
+});
+
+test('a song that is not to follow is taken back', async () => {
+  const songs = await albumNearItsEnd(710);
+
+  player.setState({ repeat: 'one' });
+  await tickAt(50.1);
+  assert.equal(askedFor('audio_clear_next').length, 1);
+  player.setState({ repeat: 'off' });
+  await tickAt(50.2);
+  assert.equal(askedFor('audio_set_next').length, 2);
+  // Too late to take it back: the song that was put in between plays all the same.
+  player.getState().addToQueueNext([song(719)]);
+  advanced(songs[1].urn);
+  await loaded();
+  assert.equal(playing(), 719);
+  assert.equal(askedFor('audio_stop').length > 0, true);
+  assert.equal(askedFor('audio_load_file').length, 1);
+});
+
+test('only songs of one album, and without a transition between them, are joined', async () => {
+  seek(0);
+  await tickAt(50);
+  assert.deepEqual(askedFor('audio_set_next'), []);
+  settings.setState({ crossfadeKeepAlbums: false });
+  await albumNearItsEnd(730);
+  settings.setState({ crossfadeKeepAlbums: true });
+  assert.deepEqual(askedFor('audio_set_next'), []);
 });
 
 /** The next song is not on the disk and plays while it downloads. Returns what lets it begin. */

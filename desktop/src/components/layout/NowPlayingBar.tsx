@@ -16,10 +16,10 @@ import {
 } from '../../lib/audio';
 import { toggleDislike, useDislikeStatus } from '../../lib/dislikes';
 import { formatTime } from '../../lib/formatters';
-import { invalidateAllLikesCache, useCurrentTrackHydration } from '../../lib/hooks';
+import { useCurrentTrackHydration } from '../../lib/hooks';
 import { Heart, MicVocal, Moon, Pencil, slidersHorizontal16, ThumbsDown, X } from '../../lib/icons';
-import { setTrackDisliked } from '../../lib/like-toggle';
-import { optimisticToggleLike, setLikedUrn, useLiked } from '../../lib/likes';
+import { setTrackDisliked, setTrackLiked } from '../../lib/like-toggle';
+import { seedLiked, useLiked } from '../../lib/likes';
 import { getSleepTimerRemaining, useSleepTimer } from '../../lib/sleep-timer';
 import { useTrackCover } from '../../lib/track-cover';
 import { getArtistDisplay, useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
@@ -404,7 +404,8 @@ function useTrackReactions(trackUrn: string) {
   return trackData;
 }
 
-function LikeButton({ trackUrn }: { trackUrn: string }) {
+function LikeButton({ track }: { track: Track }) {
+  const trackUrn = track.urn;
   const { t } = useTranslation();
   const qc = useQueryClient();
   const trackData = useTrackReactions(trackUrn);
@@ -413,29 +414,15 @@ function LikeButton({ trackUrn }: { trackUrn: string }) {
   // The shared state, so this heart and the one in the list never disagree.
   const isLiked = useLiked(trackUrn);
   useEffect(() => {
-    if (trackData?.user_favorite) setLikedUrn(trackUrn, true);
+    seedLiked(trackUrn, trackData?.user_favorite);
   }, [trackUrn, trackData?.user_favorite]);
   const ref = useRef<HTMLButtonElement>(null);
   useBurst(ref, isLiked);
 
-  const toggle = async () => {
-    const next = !isLiked;
-    const show = (on: boolean) =>
-      trackData ? optimisticToggleLike(qc, trackData, on) : setLikedUrn(trackUrn, on);
-    show(next);
-    invalidateAllLikesCache();
-
-    if (next && disliked && trackData) {
+  const toggle = () => {
+    void setTrackLiked(qc, track, !isLiked);
+    if (!isLiked && disliked && trackData) {
       toggleDislike(qc, trackData, false);
-    }
-
-    try {
-      await api(`/likes/tracks/${encodeURIComponent(trackUrn)}`, {
-        method: next ? 'POST' : 'DELETE',
-      });
-      qc.invalidateQueries({ queryKey: ['track', trackUrn, 'favoriters'] });
-    } catch {
-      show(!next);
     }
   };
 
@@ -1202,7 +1189,7 @@ const TrackInfoBody = React.memo(function TrackInfoBody({
       <span className="hidden min-[900px]:inline-flex">
         <NowBarDislikeButton trackUrn={track.urn} />
       </span>
-      <LikeButton trackUrn={track.urn} />
+      <LikeButton track={track} />
       <PlaybackQualityBadge />
     </div>
   );

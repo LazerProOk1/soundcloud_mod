@@ -11,6 +11,7 @@ mod lyric_fit;
 mod media_controls;
 mod mixer;
 mod output_policy;
+mod padding;
 mod player;
 mod resample;
 mod state;

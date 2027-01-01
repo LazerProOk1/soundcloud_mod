@@ -21,6 +21,7 @@ import { getArtistDisplay } from '../lib/track-display';
 import { useAuthStore } from '../stores/auth';
 import { orderLikes, useLibraryLocalStore } from '../stores/library-local';
 import type { Track } from '../stores/player';
+import { useUnsentLikes } from '../stores/unsent-likes';
 
 const artistOf = (track: Track) => getArtistDisplay(track).primary;
 
@@ -88,7 +89,7 @@ export function LikedPage() {
         ? 'later'
         : undefined;
 
-  const queued = likesOnTheWay(useSyncQueue());
+  const queued = likesOnTheWay(useSyncQueue()) + useUnsentLikes().length;
   const { state: sender } = useLikeSenderState();
   // The server counts a like that has gone from here until its own turn comes.
   const onTheWay = sender === 'off' || sender === 'proxy' ? queued : 0;

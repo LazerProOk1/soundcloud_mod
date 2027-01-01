@@ -30,6 +30,21 @@ pub async fn audio_load_file(
     .await
 }
 
+#[tauri::command]
+pub async fn audio_set_next(
+    path: String,
+    cache_key: String,
+    app: AppHandle,
+    state: State<'_, AudioState>,
+) -> Result<bool, String> {
+    engine::set_next(path, analysis_dir(&app), cache_key, &state).await
+}
+
+#[tauri::command]
+pub fn audio_clear_next(state: State<'_, AudioState>) {
+    engine::forget_next(&state);
+}
+
 /// Silence at the edges and the ending fade-out of an audio file (cached per file).
 /// `cached_only`: return only an existing result, never decode (safe right before playback).
 #[tauri::command]

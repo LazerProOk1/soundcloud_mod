@@ -1,11 +1,23 @@
-import type { QueryClient } from '@tanstack/react-query';
+import { type QueryClient, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { toast } from 'sonner';
+import i18n from '../i18n';
+import { useAppStatusStore } from '../stores/app-status';
+import { useAuthStore } from '../stores/auth';
 import { type Track, usePlayerStore } from '../stores/player';
+import { dropUnsent, keepUnsent, unsentLikes, useUnsentLikes } from '../stores/unsent-likes';
 import { api } from './api';
 import { toggleDislike } from './dislikes';
 import { invalidateAllLikesCache } from './hooks';
-import { optimisticToggleLike } from './likes';
+import { optimisticToggleLike, showInLikes } from './likes';
+import { answerTo, type UnsentLike } from './unsent-likes';
 
-/** Optimistically (un)likes a track; rolls the cache back and returns false on failure. */
+const TRY_AGAIN_MS = 60_000;
+
+/**
+ * (Un)likes a track. The heart changes at once and stays so: without an answer from the server the
+ * change waits on this device. False only when the server will not have it, and it is undone.
+ */
 export async function setTrackLiked(
   qc: QueryClient,
   track: Track,
@@ -13,15 +25,76 @@ export async function setTrackLiked(
 ): Promise<boolean> {
   optimisticToggleLike(qc, track, liked);
   invalidateAllLikesCache();
-  try {
-    await api(`/likes/tracks/${encodeURIComponent(track.urn)}`, {
-      method: liked ? 'POST' : 'DELETE',
+  const like = keepUnsent(track, liked);
+  return !(await sendUnsentLikes(qc)).includes(like);
+}
+
+let running: Promise<UnsentLike<Track>[]> | null = null;
+
+/** Sends what waits, one by one, so that two wishes about one song never overtake each other. */
+export function sendUnsentLikes(qc: QueryClient) {
+  if (!running) {
+    running = send(qc);
+    void running.finally(() => {
+      running = null;
     });
-    return true;
-  } catch {
-    optimisticToggleLike(qc, track, !liked);
-    return false;
   }
+  return running;
+}
+
+/** Returns what the server has refused. */
+async function send(qc: QueryClient) {
+  const refused: UnsentLike<Track>[] = [];
+  const stumbled = new Set<UnsentLike<Track>>();
+  while (!useAppStatusStore.getState().offlineBypass) {
+    const like = unsentLikes().find((it) => !stumbled.has(it));
+    if (!like) break;
+    const { track, liked, owner } = like;
+    let answer: ReturnType<typeof answerTo> = 'done';
+    let failure: unknown;
+    try {
+      await api(`/likes/tracks/${encodeURIComponent(track.urn)}`, {
+        method: liked ? 'POST' : 'DELETE',
+        body: liked ? JSON.stringify(track) : undefined,
+        silent: true,
+      });
+    } catch (error) {
+      failure = error;
+      // Nobody to keep it for.
+      answer = owner ? answerTo(error, liked) : 'refused';
+    }
+    if (answer === 'stop') break;
+    if (answer === 'later') {
+      stumbled.add(like);
+    } else if (dropUnsent(like)) {
+      if (answer === 'done') {
+        // The list may have been read anew while the like was on its way.
+        showInLikes(qc, track, liked);
+        void qc.invalidateQueries({ queryKey: ['track', track.urn, 'favoriters'] });
+      } else {
+        refused.push(like);
+        optimisticToggleLike(qc, track, !liked);
+        const { status } = failure as { status?: number };
+        if (status) toast.error(i18n.t('errors.request', { status }));
+      }
+    }
+  }
+  return refused;
+}
+
+/** Keeps trying while the app is open and something waits. */
+export function useUnsentLikeSender() {
+  const qc = useQueryClient();
+  const waiting = useUnsentLikes().length > 0;
+  const online = useAppStatusStore((s) => s.navigatorOnline && !s.offlineBypass);
+  const signedIn = useAuthStore((s) => !!s.sessionId);
+  const ready = waiting && online && signedIn;
+  useEffect(() => {
+    if (!ready) return;
+    void sendUnsentLikes(qc);
+    const timer = setInterval(() => void sendUnsentLikes(qc), TRY_AGAIN_MS);
+    return () => clearInterval(timer);
+  }, [qc, ready]);
 }
 
 /** Dislikes or un-dislikes a track. Disliking also unlikes it and skips it if it is playing. */

@@ -9,6 +9,7 @@ use rodio::{Decoder, Source};
 use crate::audio::analyser::{AnalyserBuffer, AnalyserSource};
 use crate::audio::eq::{EqSource, GainSource, SongGain};
 use crate::audio::mixer::Mixer;
+use crate::audio::padding::{padding, Padding, Trimmed};
 use crate::audio::player::Player;
 use crate::audio::types::{ChannelCount, EqParams, SampleRate};
 
@@ -240,21 +241,37 @@ pub(crate) fn seekable_decoder(
         .unwrap_or(Err(rodio::decoder::DecoderError::UnrecognizedFormat))
 }
 
-fn start(
+/// A song ready to be heard.
+pub struct OpenSong {
+    pub sound: Box<dyn Source + Send>,
+    pub duration_secs: Option<f64>,
+    /// The place in the file it begins at.
+    pub from_secs: f64,
+}
+
+/// `after`: the song goes on from another one without a pause, which sounds at this gain.
+fn open(
     source: impl Source + Send + 'static,
-    mixer: &Mixer,
-    volume: f32,
+    silence: Padding,
     gain: SongGain,
-    paused: bool,
+    after: Option<f32>,
     eq_params: Arc<RwLock<EqParams>>,
     analyser_buffer: Arc<AnalyserBuffer>,
-) -> (Player, Option<f64>) {
-    let duration = source.total_duration().map(|d| d.as_secs_f64());
-    let song = AnalyserSource::new(
-        EqSource::new(GainSource::new(source, gain), eq_params),
-        analyser_buffer,
-    );
-    (mixer.play(song, volume, paused), duration)
+) -> OpenSong {
+    let duration_secs = source.total_duration().map(|d| d.as_secs_f64());
+    let mut music = Trimmed::new(source, silence.end);
+    let from_secs = if after.is_some() && music.skip_start(silence.start) {
+        silence.start as f64 / f64::from(music.sample_rate().get())
+    } else {
+        0.0
+    };
+    let evened = GainSource::new(music, gain).after(after);
+    let equalized = EqSource::new(evened, eq_params).following(after.is_some());
+    OpenSong {
+        sound: Box::new(AnalyserSource::new(equalized, analyser_buffer)),
+        duration_secs,
+        from_secs,
+    }
 }
 
 /// A song that can only be played on. After a jump back in a file of unknown length the decoder
@@ -309,10 +326,13 @@ pub fn create_player_from_reader<R>(
 where
     R: std::io::Read + std::io::Seek + Send + Sync + 'static,
 {
+    let start = |song: OpenSong| (mixer.play(song.sound, volume, paused), song.duration_secs);
+    // Where the sound ends is told at the end of the file, which is not there yet.
+    let silence = Padding::default();
     if opus {
         let source =
             OpusSource::from_reader(reader).map_err(|e| format!("Failed to decode: {e}"))?;
-        return Ok(start(source, mixer, volume, gain, paused, eq, analyser));
+        return Ok(start(open(source, silence, gain, None, eq, analyser)));
     }
     let mut builder = Decoder::builder().with_data(reader);
     if byte_len > 0 {
@@ -325,9 +345,9 @@ where
         .map_err(|_| "Failed to decode: stream ended during probe".to_string())?
         .map_err(|e| format!("Failed to decode: {e}"))?;
     if byte_len == 0 {
-        return Ok(start(Onward(source), mixer, volume, gain, paused, eq, analyser));
+        return Ok(start(open(Onward(source), silence, gain, None, eq, analyser)));
     }
-    Ok(start(source, mixer, volume, gain, paused, eq, analyser))
+    Ok(start(open(source, silence, gain, None, eq, analyser)))
 }
 
 pub fn create_player_from_bytes(
@@ -339,16 +359,28 @@ pub fn create_player_from_bytes(
     eq: Arc<RwLock<EqParams>>,
     analyser: Arc<AnalyserBuffer>,
 ) -> Result<(Player, Option<f64>), String> {
+    let song = open_bytes(bytes, gain, None, eq, analyser)?;
+    Ok((mixer.play(song.sound, volume, paused), song.duration_secs))
+}
+
+/// See `open` for `after`.
+pub fn open_bytes(
+    bytes: &Arc<[u8]>,
+    gain: SongGain,
+    after: Option<f32>,
+    eq: Arc<RwLock<EqParams>>,
+    analyser: Arc<AnalyserBuffer>,
+) -> Result<OpenSong, String> {
     let opus = || OpusSource::new(Arc::clone(bytes));
     if is_ogg_opus(bytes) {
         let source = opus().map_err(|e| format!("Failed to decode: {e}"))?;
-        return Ok(start(source, mixer, volume, gain, paused, eq, analyser));
+        return Ok(open(source, Padding::default(), gain, after, eq, analyser));
     }
     match seekable_decoder(bytes) {
-        Ok(source) => Ok(start(source, mixer, volume, gain, paused, eq, analyser)),
+        Ok(source) => Ok(open(source, padding(bytes), gain, after, eq, analyser)),
         Err(error) => {
             let source = opus().map_err(|e| format!("Failed to decode: {error}; {e}"))?;
-            Ok(start(source, mixer, volume, gain, paused, eq, analyser))
+            Ok(open(source, Padding::default(), gain, after, eq, analyser))
         }
     }
 }

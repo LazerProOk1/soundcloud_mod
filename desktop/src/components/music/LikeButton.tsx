@@ -1,10 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import React, { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api } from '../../lib/api';
-import { invalidateAllLikesCache } from '../../lib/hooks';
 import { Heart } from '../../lib/icons';
-import { optimisticToggleLike, setLikedUrn, useLiked } from '../../lib/likes';
+import { setTrackLiked } from '../../lib/like-toggle';
+import { seedLiked, useLiked } from '../../lib/likes';
 import type { Track } from '../../stores/player';
 import { useBurst } from '../ui/useBurst';
 
@@ -27,24 +26,14 @@ export const LikeButton = React.memo(function LikeButton({
 
   // Seed from API data when available
   useEffect(() => {
-    if (track.user_favorite) setLikedUrn(track.urn, true);
+    seedLiked(track.urn, track.user_favorite);
   }, [track.urn, track.user_favorite]);
 
   const qc = useQueryClient();
 
-  const toggle = async (e: React.MouseEvent) => {
+  const toggle = (e: React.MouseEvent) => {
     e.stopPropagation();
-    const next = !liked;
-    optimisticToggleLike(qc, track, next);
-    invalidateAllLikesCache();
-    try {
-      await api(`/likes/tracks/${encodeURIComponent(track.urn)}`, {
-        method: next ? 'POST' : 'DELETE',
-        body: next ? JSON.stringify(track) : undefined,
-      });
-    } catch {
-      optimisticToggleLike(qc, track, !next);
-    }
+    void setTrackLiked(qc, track, !liked);
   };
 
   if (variant === 'overlay') {

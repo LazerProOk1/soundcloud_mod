@@ -6,6 +6,11 @@ In Russian, with every version since 2.0: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
 ### Fixed
 
+- A like no longer goes out by itself when the server does not answer or there is no internet. It is kept on this
+  computer, stays in the list of liked songs, also after a restart, and is sent once the server answers. Removed likes
+  are kept the same way.
+- Songs of one album play without a pause between them. The next one is opened ahead, and the silence that every file has
+  around the music is left out. It has to be downloaded by then: over a slow connection there can still be a pause.
 - The import of playlists tells a remix, a cover, a sped up or slowed song, a karaoke and an instrumental from the
   original in Russian titles too, and it knows Daycore, Type Beat, acoustic and demo versions.
 - Songs such as «Счастье» and «Диверсия» keep their names: the app no longer takes «часть» and «версия» inside a word

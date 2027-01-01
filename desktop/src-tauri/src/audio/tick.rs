@@ -52,6 +52,10 @@ pub fn start_tick_emitter(app: &AppHandle) {
                     continue;
                 }
 
+                if let Some(advanced) = engine::advance(&state) {
+                    handle.emit("audio:advanced", advanced).ok();
+                }
+
                 // Snapshot the decoder state under the player lock and release it right
                 // away: emitting events, taking other mutexes and logging used to happen
                 // while holding `player`, so seek/play/rate changes could wait a whole tick.

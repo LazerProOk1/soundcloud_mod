@@ -69,20 +69,11 @@ beforeEach(async () => {
 });
 
 const check = withKnownBugs({
-  'setTrackLiked undoes its own change without looking whether a newer one came': [
-    'three quick presses, the first one refused late: the heart is as the server has it',
-  ],
-  'setTrackLiked undoes a change of the old account in the hearts of the new one': [
-    'a like that is on its way when the account changes does not touch the new account',
-  ],
   'setTrackDisliked asks the song it was given and not the hearts of the app': [
     'a dislike takes the like back, also when the song does not say that it is liked',
   ],
   'setTrackLiked leaves the dislike; only the heart in the bar takes it back': [
     'a like takes the dislike back',
-  ],
-  'NowPlayingBar, LikeButton, TrackHero and the shortcut send likes by themselves': [
-    'a like is sent from one place only',
   ],
   'SoundWavePage calls toggleDislike, which leaves the like': [
     'a dislike is given from one place only',

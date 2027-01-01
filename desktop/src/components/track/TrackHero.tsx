@@ -3,9 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { api } from '../../lib/api';
 import { dateFormatted, fc, formOf } from '../../lib/formatters';
-import { invalidateAllLikesCache } from '../../lib/hooks';
 import {
   Check,
   Download,
@@ -16,7 +14,8 @@ import {
   Loader2,
   MicVocal,
 } from '../../lib/icons';
-import { optimisticToggleLike, setLikedUrn, useLiked } from '../../lib/likes';
+import { setTrackLiked } from '../../lib/like-toggle';
+import { seedLiked, useLiked } from '../../lib/likes';
 import { openExternalUrl } from '../../lib/open-external';
 import { cleanPermalink } from '../../lib/permalink';
 import { saveTrackFile } from '../../lib/track-actions';
@@ -52,23 +51,10 @@ const LikeAction = React.memo(function LikeAction({ track }: { track: Track }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: a fresh number already counts the like
   useEffect(() => setMine(0), [track.favoritings_count, track.likes_count]);
 
-  const set = (next: boolean) => {
-    setMine((n) => n + (next ? 1 : -1));
-    optimisticToggleLike(qc, track, next);
-  };
   const toggle = async () => {
-    const next = !liked;
-    set(next);
-    invalidateAllLikesCache();
-    try {
-      await api(`/likes/tracks/${encodeURIComponent(track.urn)}`, {
-        method: next ? 'POST' : 'DELETE',
-        body: next ? JSON.stringify(track) : undefined,
-      });
-      void qc.invalidateQueries({ queryKey: ['track', track.urn, 'favoriters'] });
-    } catch {
-      set(!next);
-    }
+    const step = liked ? -1 : 1;
+    setMine((n) => n + step);
+    if (!(await setTrackLiked(qc, track, !liked))) setMine((n) => n - step);
   };
   const count = Math.max(0, (track.favoritings_count ?? track.likes_count ?? 0) + mine);
 
@@ -186,7 +172,7 @@ export const TrackHero = React.memo(function TrackHero({
   const mine = useAuthStore((s) => s.user?.urn === track.user.urn);
 
   useEffect(() => {
-    if (track.user_favorite) setLikedUrn(track.urn, true);
+    seedLiked(track.urn, track.user_favorite);
   }, [track.urn, track.user_favorite]);
 
   const facts: Array<[number | undefined, string]> = [

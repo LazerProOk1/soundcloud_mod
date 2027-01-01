@@ -4,7 +4,7 @@
 
 use std::ops::Deref;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
 use std::time::Duration;
@@ -49,6 +49,30 @@ pub struct Player {
     inner: rodio::Player,
     seeks: Sender<SeekOrder>,
     broke: Arc<AtomicBool>,
+    kind: (ChannelCount, SampleRate),
+}
+
+const WAITS: u8 = 0;
+const BEGAN: u8 = 1;
+const CALLED_OFF: u8 = 2;
+
+/// A song that stands right behind the playing one: it begins on the sample after the last.
+pub struct Following {
+    turn: Arc<AtomicU8>,
+    broke: Arc<AtomicBool>,
+}
+
+impl Following {
+    pub fn began(&self) -> bool {
+        self.turn.load(Ordering::Acquire) == BEGAN
+    }
+
+    /// It will not begin any more, unless it already has.
+    pub fn call_off(&self) {
+        self.turn
+            .compare_exchange(WAITS, CALLED_OFF, Ordering::AcqRel, Ordering::Acquire)
+            .ok();
+    }
 }
 
 impl Player {
@@ -63,16 +87,19 @@ impl Player {
         if paused {
             inner.pause();
         }
+        let kind = (song.channels(), song.sample_rate());
         let broke = Arc::new(AtomicBool::new(false));
         inner.append(Guarded {
             song,
             broke: broke.clone(),
+            waits: None,
         });
         let (seeks, orders) = std::sync::mpsc::channel();
         let player = Self {
             inner,
             seeks,
             broke,
+            kind,
         };
         (player, sound, SeekOrders(orders))
     }
@@ -84,6 +111,32 @@ impl Player {
         // Without an output nobody is there to take it; the answer then ends at once.
         self.seeks.send(SeekOrder { to, answer }).ok();
         SeekAnswer(answered)
+    }
+
+    /// Puts a song behind the playing one. None when they do not fit: the output learns of another
+    /// sample rate a little late, and the first moment would play at the wrong pitch.
+    pub fn put_behind(&self, song: impl Source + Send + 'static) -> Option<Following> {
+        if self.kind != (song.channels(), song.sample_rate()) {
+            return None;
+        }
+        let following = Following {
+            turn: Arc::new(AtomicU8::new(WAITS)),
+            broke: Arc::default(),
+        };
+        self.inner.append(Guarded {
+            song,
+            broke: following.broke.clone(),
+            waits: Some(Turn {
+                turn: following.turn.clone(),
+                before: self.broke.clone(),
+            }),
+        });
+        Some(following)
+    }
+
+    /// From now on this is the playing song.
+    pub fn go_on_with(&mut self, following: &Following) {
+        self.broke = following.broke.clone();
     }
 
     /// The song could not be read to its end.
@@ -167,6 +220,23 @@ impl<S: Source> Source for Seekable<S> {
 struct Guarded<S> {
     song: S,
     broke: Arc<AtomicBool>,
+    waits: Option<Turn>,
+}
+
+struct Turn {
+    turn: Arc<AtomicU8>,
+    /// A song that breaks is taken anew and goes on from there: nothing follows it yet.
+    before: Arc<AtomicBool>,
+}
+
+impl Turn {
+    fn comes(&self) -> bool {
+        !self.before.load(Ordering::Relaxed)
+            && self
+                .turn
+                .compare_exchange(WAITS, BEGAN, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+    }
 }
 
 impl<S> Guarded<S> {
@@ -187,6 +257,12 @@ impl<S: Source> Iterator for Guarded<S> {
     type Item = f32;
 
     fn next(&mut self) -> Option<f32> {
+        if let Some(turn) = &self.waits {
+            if !turn.comes() {
+                return None;
+            }
+            self.waits = None;
+        }
         self.guard(S::next).flatten()
     }
 
