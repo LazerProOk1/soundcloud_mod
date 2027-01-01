@@ -187,15 +187,26 @@ interface PlayerState {
   setBuffering: (v: boolean) => void;
 }
 
+/** Gives a row that repeats an object one of its own: copies of a song are told apart by it. */
+function ownRows(tracks: Track[], queue: Track[] = []): Track[] {
+  const seen = new Set(queue);
+  return tracks.map((track) => {
+    const row = seen.has(track) ? { ...track } : track;
+    seen.add(row);
+    return row;
+  });
+}
+
 /** Where the song of a queue row stands in `list`, -1 = nowhere. It can be in both twice. */
 function sameCopy(list: Track[], queue: Track[], index: number): number {
   const track = queue[index];
   if (!track) return -1;
-  const at = list.indexOf(track);
-  if (at >= 0 && at === list.lastIndexOf(track)) return at;
-  // Copies that are one object, or were read from disk: the second here is the second there.
-  let before = queue.slice(0, index).filter((t) => t.urn === track.urn).length;
-  return list.findIndex((t) => t.urn === track.urn && before-- === 0);
+  const shared = list.includes(track);
+  // Lists read from disk share no objects: of such copies the second here is the second there.
+  const alike = (t: Track, other: Track[]) =>
+    shared ? t === track : t.urn === track.urn && !other.includes(t);
+  let before = queue.slice(0, index).filter((t) => alike(t, list)).length;
+  return list.findIndex((t) => alike(t, queue) && before-- === 0);
 }
 
 export const usePlayerStore = create<PlayerState>()(
@@ -223,12 +234,13 @@ export const usePlayerStore = create<PlayerState>()(
           const realIdx = Math.max(0, placeOf(queue, track, at));
 
           if (shuffle) {
-            const original = [...queue];
-            const rest = [...queue.slice(0, realIdx), ...queue.slice(realIdx + 1)];
+            const original = ownRows(queue);
+            const row = original[realIdx] ?? track;
+            const rest = original.filter((t) => t !== row);
             shuffleArray(rest);
             set({
               currentTrack: track,
-              queue: [track, ...rest],
+              queue: [row, ...rest],
               queueIndex: 0,
               isPlaying: true,
               originalQueue: original,
@@ -341,33 +353,35 @@ export const usePlayerStore = create<PlayerState>()(
 
       addToQueue: (tracks) =>
         set((s) => {
+          const rows = ownRows(tracks, s.queue);
           if (s.shuffle && s.queueIndex >= 0) {
             // Insert new tracks at random positions after current index
             const queue = [...s.queue];
-            for (const track of tracks) {
+            for (const track of rows) {
               const pos =
                 s.queueIndex + 1 + Math.floor(Math.random() * (queue.length - s.queueIndex));
               queue.splice(pos, 0, track);
             }
             return {
               queue,
-              originalQueue: s.originalQueue ? [...s.originalQueue, ...tracks] : null,
+              originalQueue: s.originalQueue ? [...s.originalQueue, ...rows] : null,
             };
           }
           return {
-            queue: [...s.queue, ...tracks],
-            originalQueue: s.originalQueue ? [...s.originalQueue, ...tracks] : null,
+            queue: [...s.queue, ...rows],
+            originalQueue: s.originalQueue ? [...s.originalQueue, ...rows] : null,
           };
         }),
 
       addToQueueNext: (tracks) =>
         set((s) => {
+          const rows = ownRows(tracks, s.queue);
           const queue = [...s.queue];
           const insertIndex = s.queueIndex >= 0 ? s.queueIndex + 1 : 0;
-          queue.splice(insertIndex, 0, ...tracks);
+          queue.splice(insertIndex, 0, ...rows);
           return {
             queue,
-            originalQueue: s.originalQueue ? [...s.originalQueue, ...tracks] : null,
+            originalQueue: s.originalQueue ? [...s.originalQueue, ...rows] : null,
           };
         }),
 
@@ -410,33 +424,23 @@ export const usePlayerStore = create<PlayerState>()(
         const { shuffle, queue, queueIndex, currentTrack } = get();
         if (!shuffle) {
           // ON: save original order, shuffle everything after current track
-          const original = [...queue];
-          const after = [...queue.slice(queueIndex + 1)];
+          const original = ownRows(queue);
+          const after = original.slice(queueIndex + 1);
           shuffleArray(after);
           set({
             shuffle: true,
             originalQueue: original,
-            queue: [...queue.slice(0, queueIndex + 1), ...after],
+            queue: [...original.slice(0, queueIndex + 1), ...after],
           });
         } else {
           // OFF: restore original order
           const { originalQueue } = get();
           if (originalQueue && currentTrack) {
-            // A preserved prefix (e.g. Clear Upcoming) already points at the right
-            // occurrence of a repeated song. Don't jump to its first occurrence.
-            const samePrefix =
-              queueIndex >= 0 &&
-              queueIndex < originalQueue.length &&
-              queue
-                .slice(0, queueIndex + 1)
-                .every((track, i) => track.urn === originalQueue[i]?.urn);
-            const idx = samePrefix
-              ? queueIndex
-              : originalQueue.findIndex((t) => t.urn === currentTrack.urn);
             set({
               shuffle: false,
               queue: originalQueue,
-              queueIndex: idx >= 0 ? idx : 0,
+              // By its row: looked for by the song, the first copy would be found.
+              queueIndex: sameCopy(originalQueue, queue, queueIndex),
               originalQueue: null,
             });
           } else {
@@ -463,8 +467,14 @@ export const usePlayerStore = create<PlayerState>()(
 
           if (!queueHasTrack && !origHasTrack && !currentMatches) return s;
 
-          const mergeTrack = (item: Track) =>
-            item.urn === track.urn ? { ...item, ...track } : item;
+          // A row is the same object in both lists and has to stay so: see `sameCopy`.
+          const merged = new Map<Track, Track>();
+          const mergeTrack = (item: Track) => {
+            if (item.urn !== track.urn) return item;
+            const row = merged.get(item) ?? { ...item, ...track };
+            merged.set(item, row);
+            return row;
+          };
 
           return {
             currentTrack: currentMatches ? { ...s.currentTrack!, ...track } : s.currentTrack,
