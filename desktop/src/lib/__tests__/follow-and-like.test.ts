@@ -22,6 +22,8 @@ let meanwhile: (asked: Asked) => unknown = () => undefined;
 let lagging = false;
 
 let running: Awaited<ReturnType<typeof startApp>>;
+let marks: typeof import('../marks.ts');
+let unsent: typeof import('../../stores/unsent-likes.ts').unsentMarks;
 let qc: QueryClient;
 let mounted: ReturnType<typeof mount>[] = [];
 const components: Record<string, unknown> = {};
@@ -46,6 +48,7 @@ const BUTTONS = {
   },
 };
 type Kind = keyof typeof BUTTONS;
+const isOnHeart = BUTTONS.heart.isOn;
 
 const target = (path: string) => decodeURIComponent(path.split('/').at(-1) ?? '');
 const answer = async (asked: Asked) => {
@@ -78,6 +81,10 @@ before(async () => {
     '/src/pages/PlaylistPage.tsx?part=PlaylistLikeBtn',
   );
   components.heart = PlaylistLikeBtn;
+  marks = await running.load('/src/lib/marks.ts');
+  ({ unsentMarks: unsent } = await running.load<typeof import('../../stores/unsent-likes.ts')>(
+    '/src/stores/unsent-likes.ts',
+  ));
 });
 after(async () => {
   await running?.close();
@@ -88,6 +95,8 @@ beforeEach(async () => {
   cloud = new Set();
   lagging = false;
   meanwhile = () => undefined;
+  unsent.useStore.setState({ likes: [] });
+  app.toasts = [];
   qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   await running.signIn('anna');
   app.answer = answer;
@@ -103,11 +112,7 @@ async function open(kind: Kind, name: string) {
 const settled = () => settle(4);
 const sent = () => app.writes().map((it) => it.replace(/\/[^/]+$/, '/'));
 
-const check = withKnownBugs({
-  'PlaylistLikeBtn takes one like off for a press that a later one has already undone': [
-    'heart: pressed before the first press was answered, it ends as the server',
-  ],
-});
+const check = withKnownBugs({});
 
 for (const kind of ['follow', 'heart'] as const) {
   const { of, isOn, writes, status } = BUTTONS[kind];
@@ -126,7 +131,7 @@ for (const kind of ['follow', 'heart'] as const) {
     meanwhile = ({ method }) => (method === 'GET' ? undefined : gate.promise);
     assert.ok(it.press());
     assert.deepEqual(sent(), [on]);
-    if (kind === 'heart') assert.equal(isOn(it), true);
+    assert.equal(isOn(it), true);
     gate.resolve(undefined);
     await settled();
     assert.equal(isOn(it), true);
@@ -138,8 +143,32 @@ for (const kind of ['follow', 'heart'] as const) {
     assert.equal(cloud.size, 0);
   });
 
-  check(`${kind}: a refusal or no answer puts it back`, async () => {
-    for (const failure of [new Refusal(500), new Refusal(403), new Error('Timeout')]) {
+  check(`${kind}: a refusal puts it back and says so`, async () => {
+    for (const was of [false, true]) {
+      cloud = new Set(was ? [of('boris')] : []);
+      qc.clear();
+      const it = await open(kind, 'boris');
+      meanwhile = ({ method }) => {
+        if (method !== 'GET') throw new Refusal(403);
+      };
+      app.toasts = [];
+      it.press();
+      await settled();
+      assert.equal(isOn(it), was);
+      assert.deepEqual(app.toasts, ['error: errors.request']);
+      if (kind === 'heart') assert.equal(it.text, '10');
+      meanwhile = () => undefined;
+      // And it can be pressed again.
+      assert.ok(it.press());
+      await settled();
+      assert.equal(isOn(it), !was);
+      assert.equal(cloud.has(of('boris')), !was);
+      it.leave();
+    }
+  });
+
+  check(`${kind}: without an answer it stays and goes to the server later`, async () => {
+    for (const failure of [new Refusal(500), new Refusal(503), new Error('Timeout')]) {
       for (const was of [false, true]) {
         cloud = new Set(was ? [of('boris')] : []);
         qc.clear();
@@ -149,16 +178,39 @@ for (const kind of ['follow', 'heart'] as const) {
         };
         it.press();
         await settled();
-        assert.equal(isOn(it), was, `${failure.message}, was ${was}`);
-        meanwhile = () => undefined;
-        // And it can be pressed again.
-        assert.ok(it.press());
-        await settled();
-        assert.equal(isOn(it), !was);
-        assert.equal(cloud.has(of('boris')), !was);
+        assert.equal(isOn(it), !was, `${failure.message}, was ${was}`);
         it.leave();
+        // Opened anew, it does not ask the server what it has just heard from the listener.
+        const again = await open(kind, 'boris');
+        assert.equal(isOn(again), !was);
+        meanwhile = () => undefined;
+        await marks.sendUnsentMarks(qc);
+        await settled();
+        assert.equal(isOn(again), !was);
+        assert.equal(cloud.has(of('boris')), !was);
+        assert.deepEqual(unsent.all(), []);
+        again.leave();
       }
     }
+    assert.deepEqual(app.toasts, []);
+  });
+
+  check(`${kind}: what waits belongs to the account that pressed`, async () => {
+    const it = await open(kind, 'boris');
+    meanwhile = ({ method }) => {
+      if (method !== 'GET') throw new Error('Timeout');
+    };
+    it.press();
+    await settled();
+    it.leave();
+    meanwhile = () => undefined;
+    await running.signIn('clara');
+    assert.equal(isOn(await open(kind, 'boris')), false);
+    await marks.sendUnsentMarks(qc);
+    assert.deepEqual(sent(), []);
+    await running.signIn('anna');
+    await marks.sendUnsentMarks(qc);
+    assert.deepEqual(sent(), [on]);
   });
 
   check(`${kind}: when the server does not say what is on, it can be switched on`, async () => {
@@ -226,7 +278,19 @@ check('follow: nothing can be pressed until the server has said what is on', asy
   gate.resolve(undefined);
   await settled();
   assert.ok(it.press());
-  assert.equal(it.press(), false, 'and while the change is on its way');
+});
+
+check('heart: an answer that was asked for before the press does not take it back', async () => {
+  const gate = later();
+  meanwhile = ({ method }) => (method === 'GET' ? gate.promise : undefined);
+  lagging = true;
+  const it = await open('heart', 'boris');
+  assert.ok(it.press());
+  await settled();
+  assert.deepEqual(unsent.all(), []);
+  gate.resolve(undefined);
+  await settled();
+  assert.equal(isOnHeart(it), true);
 });
 
 check('heart: the number of likes goes with the heart', async () => {

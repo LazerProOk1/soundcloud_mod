@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -100,7 +100,7 @@ fn commit_loaded_track(
     if let Some(old) = old {
         if overlaps {
             silence_leaving(state);
-            fade_out_and_stop(old, fade_ms, curve, state.leaving_gen.clone());
+            fade_out_and_stop(old, fade_ms, curve, state);
         } else {
             old.stop();
         }
@@ -134,10 +134,13 @@ pub fn fade_out_gain(t: f32, curve: u8) -> f32 {
 
 /// Keeps the previous track playing on the mixer while it fades out, then stops it.
 /// This is what makes the crossfade an actual overlap rather than fade-out → fade-in.
-fn fade_out_and_stop(old: Player, fade_ms: u64, curve: u8, leaving_gen: Arc<AtomicU64>) {
+fn fade_out_and_stop(old: Player, fade_ms: u64, curve: u8, state: &AudioState) {
+    let leaving_gen = state.leaving_gen.clone();
+    let volume = state.volume.clone();
     let mine = leaving_gen.load(Ordering::Relaxed);
+    let mut from = share(state, &old);
     std::thread::spawn(move || {
-        let mut start_vol = old.volume();
+        let mut now = from;
         let mut started = std::time::Instant::now();
         let mut total = Duration::from_millis(fade_ms);
         let mut hurried = false;
@@ -145,7 +148,7 @@ fn fade_out_and_stop(old: Player, fade_ms: u64, curve: u8, leaving_gen: Arc<Atom
             // Paused or moved elsewhere: the leaving track goes too, softly enough not to click.
             if !hurried && leaving_gen.load(Ordering::Relaxed) != mine {
                 hurried = true;
-                start_vol = old.volume();
+                from = now;
                 started = std::time::Instant::now();
                 total = Duration::from_millis(60);
             }
@@ -153,8 +156,9 @@ fn fade_out_and_stop(old: Player, fade_ms: u64, curve: u8, leaving_gen: Arc<Atom
             if elapsed >= total || old.empty() {
                 break;
             }
-            let t = elapsed.as_secs_f32() / total.as_secs_f32();
-            old.set_volume(start_vol * fade_out_gain(t, curve));
+            now = from * fade_out_gain(elapsed.as_secs_f32() / total.as_secs_f32(), curve);
+            // Read anew at each step: "mute" means this track too.
+            old.set_volume(*volume.lock().unwrap() * now);
             std::thread::sleep(FADE_STEP);
         }
         old.stop();
@@ -228,13 +232,14 @@ fn silence_leaving(state: &AudioState) {
     state.leaving_gen.fetch_add(1, Ordering::Relaxed);
 }
 
-/// Share of the listener's volume the player sounds at now.
+/// Share of the listener's volume the player sounds at now. While it is muted that cannot be told,
+/// and all of it is taken: the sound may be turned on again.
 fn share(state: &AudioState, player: &Player) -> f32 {
     let volume = *state.volume.lock().unwrap();
     if volume > 0.0 {
         (player.volume() / volume).clamp(0.0, 1.0)
     } else {
-        0.0
+        1.0
     }
 }
 
@@ -686,7 +691,7 @@ pub fn stop(fade_ms: u64, state: &AudioState) {
     }
     if let Some(old) = old {
         if fade_ms > 0 && !old.is_paused() && !old.empty() {
-            fade_out_and_stop(old, fade_ms, 0, state.leaving_gen.clone());
+            fade_out_and_stop(old, fade_ms, 0, state);
         } else {
             old.stop();
         }
@@ -789,16 +794,11 @@ pub fn seek(position: f64, keep_fades: bool, state: &AudioState) -> Result<(), S
     Ok(())
 }
 
-pub fn set_volume(volume: f64, state: State<'_, AudioState>) {
+pub fn set_volume(volume: f64, state: &AudioState) {
     let vol = volume_to_rodio(volume);
     *state.volume.lock().unwrap() = vol;
-    // A crossfade is armed: the playing track belongs to the fade-out now; the value
-    // is for the incoming track, which picks it up from `state.volume` when it's built.
-    if state.handoff_fade_ms.load(Ordering::Relaxed) > 0 {
-        return;
-    }
     let player = state.player.lock().unwrap();
-    // A gliding track takes the new value at its next step.
+    // A gliding track takes the new value at its next step, and so does a leaving one.
     if state.glide.lock().unwrap().alive.load(Ordering::Relaxed) {
         return;
     }
@@ -1024,13 +1024,60 @@ mod tests {
         assert!(!replace_player(&state, track(&state), 1));
     }
 
+    /// A loud track and the output it goes to. The next ones are silent: only the loud one is heard.
+    fn heard() -> (AudioState, impl FnMut() -> f32) {
+        let state = state();
+        let rate = NonZeroU32::new(8_000).unwrap();
+        let (mixer, mut output) = crate::audio::mixer::mixer(NonZeroU16::MIN, rate);
+        let tone = rodio::buffer::SamplesBuffer::new(NonZeroU16::MIN, rate, vec![0.5; 800_000]);
+        let loud = mixer.play(tone, 0.5, false);
+        *state.mixer.lock().unwrap() = mixer;
+        assert!(commit_loaded_track(&state, None, loud, SongGain::default(), 0));
+        // A moment for the fade to set the volume, and the sound after it.
+        let listen = move || {
+            std::thread::sleep(Duration::from_millis(30));
+            (0..400).fold(0.0, |_, _| output.sample())
+        };
+        (state, listen)
+    }
+
+    #[test]
+    fn the_volume_acts_on_the_leaving_track_too() {
+        let (state, mut listen) = heard();
+        assert!(listen() > 0.2);
+        // The next track is on its way, and may be for a while.
+        state.handoff_fade_ms.store(10_000, Ordering::Relaxed);
+        state.rise_ms.store(10_000, Ordering::Relaxed);
+        set_volume(0.0, &state);
+        assert_eq!(listen(), 0.0, "muted before the transition");
+        // Muted when the transition begins, and heard again in the middle of it.
+        assert!(commit_loaded_track(&state, None, track(&state), SongGain::default(), 0));
+        assert_eq!(listen(), 0.0);
+        set_volume(50.0, &state);
+        assert!(listen() > 0.2, "it comes back");
+        set_volume(0.0, &state);
+        assert_eq!(listen(), 0.0, "muted in the transition");
+        set_volume(25.0, &state);
+        let quiet = listen();
+        assert!(quiet > 0.1 && quiet < 0.15, "{quiet}");
+    }
+
+    #[test]
+    fn mute_silences_a_track_that_was_skipped_by_hand() {
+        let (state, mut listen) = heard();
+        stop(10_000, &state);
+        assert!(listen() > 0.2);
+        set_volume(0.0, &state);
+        assert_eq!(listen(), 0.0);
+    }
+
     #[test]
     fn ending_the_transition_silences_the_leaving_track() {
         let state = state();
         let leaving = state.leaving_gen.clone();
         let old = track(&state);
         let started = Instant::now();
-        fade_out_and_stop(old, 10_000, 0, leaving.clone());
+        fade_out_and_stop(old, 10_000, 0, &state);
         assert_eq!(Arc::strong_count(&leaving), 3);
         silence_leaving(&state);
         assert!(wait_for(|| Arc::strong_count(&leaving) == 2));

@@ -60,18 +60,6 @@ interface OfflineIndex {
   updatedAt: number | null;
 }
 
-const EMPTY_INDEX: OfflineIndex = {
-  likedUrns: [],
-  likedOwnerUrn: null,
-  followingUrns: [],
-  recentlyPlayedUrns: [],
-  tracksByUrn: {},
-  lyricsByUrn: {},
-  playlistsByUrn: {},
-  listsByName: {},
-  updatedAt: null,
-};
-
 let indexCache: OfflineIndex | null = null;
 let loadPromise: Promise<OfflineIndex> | null = null;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
@@ -121,47 +109,51 @@ function cloneTrack(track: Track): Track {
   };
 }
 
-async function readLyricsFile(): Promise<OfflineIndex['lyricsByUrn'] | null> {
-  try {
-    if (!(await exists(LYRICS_PATH, { baseDir: BASE_DIR }))) return null;
-    return JSON.parse(await readTextFile(LYRICS_PATH, { baseDir: BASE_DIR }));
-  } catch {
-    return null;
-  }
-}
-
 /** The index is about to be written without them, so they go to their own file with it. */
 function oldTexts(texts: OfflineIndex['lyricsByUrn'] = {}) {
   lyricsChanged = true;
   return texts;
 }
 
-async function readIndexFile(): Promise<OfflineIndex> {
+/** `whole`: false when a file is there and did not open, as when another program holds it. */
+async function readIndexFile(): Promise<{ index: OfflineIndex; whole: boolean }> {
   await ensureDir();
-
-  try {
-    if (!(await exists(INDEX_PATH, { baseDir: BASE_DIR }))) {
-      return EMPTY_INDEX;
+  let whole = true;
+  /** Undefined when there is no such file, or what it holds is broken. */
+  const read = async <T>(path: string): Promise<T | undefined> => {
+    let raw: string;
+    try {
+      if (!(await exists(path, { baseDir: BASE_DIR }))) return undefined;
+      raw = await readTextFile(path, { baseDir: BASE_DIR });
+    } catch (error) {
+      console.warn(`[OfflineIndex] ${path} did not open:`, error);
+      whole = false;
+      return undefined;
     }
+    try {
+      return JSON.parse(raw) ?? undefined;
+    } catch (error) {
+      console.warn(`[OfflineIndex] ${path} is broken:`, error);
+      return undefined;
+    }
+  };
 
-    const raw = await readTextFile(INDEX_PATH, { baseDir: BASE_DIR });
-    const parsed = JSON.parse(raw) as Partial<OfflineIndex>;
-    return {
-      likedOwnerUrn: typeof parsed.likedOwnerUrn === 'string' ? parsed.likedOwnerUrn : null,
-      likedUrns: Array.isArray(parsed.likedUrns) ? parsed.likedUrns : [],
-      followingUrns: Array.isArray(parsed.followingUrns) ? parsed.followingUrns : [],
-      recentlyPlayedUrns: Array.isArray(parsed.recentlyPlayedUrns) ? parsed.recentlyPlayedUrns : [],
-      tracksByUrn: parsed.tracksByUrn ?? {},
-      // Older versions kept the texts here.
-      lyricsByUrn: (await readLyricsFile()) ?? oldTexts(parsed.lyricsByUrn),
-      // Older index files have no playlists yet.
-      playlistsByUrn: parsed.playlistsByUrn ?? {},
-      listsByName: parsed.listsByName ?? {},
-      updatedAt: parsed.updatedAt ?? null,
-    };
-  } catch {
-    return EMPTY_INDEX;
-  }
+  const parsed = (await read<Partial<OfflineIndex>>(INDEX_PATH)) ?? {};
+  const texts = await read<OfflineIndex['lyricsByUrn']>(LYRICS_PATH);
+  const index: OfflineIndex = {
+    likedOwnerUrn: typeof parsed.likedOwnerUrn === 'string' ? parsed.likedOwnerUrn : null,
+    likedUrns: Array.isArray(parsed.likedUrns) ? parsed.likedUrns : [],
+    followingUrns: Array.isArray(parsed.followingUrns) ? parsed.followingUrns : [],
+    recentlyPlayedUrns: Array.isArray(parsed.recentlyPlayedUrns) ? parsed.recentlyPlayedUrns : [],
+    tracksByUrn: parsed.tracksByUrn ?? {},
+    // Older versions kept the texts here.
+    lyricsByUrn: texts ?? oldTexts(parsed.lyricsByUrn),
+    // Older index files have no playlists yet.
+    playlistsByUrn: parsed.playlistsByUrn ?? {},
+    listsByName: parsed.listsByName ?? {},
+    updatedAt: parsed.updatedAt ?? null,
+  };
+  return { index, whole };
 }
 
 async function loadIndex(): Promise<OfflineIndex> {
@@ -171,9 +163,11 @@ async function loadIndex(): Promise<OfflineIndex> {
 
   if (!loadPromise) {
     loadPromise = readIndexFile()
-      .then((parsed) => {
-        indexCache = parsed;
-        return parsed;
+      .then(({ index, whole }) => {
+        // Only the cache is ever written. Half of it would go over a full file, so it serves this
+        // one call, and the next one reads the files again.
+        if (whole) indexCache = index;
+        return index;
       })
       .finally(() => {
         loadPromise = null;
@@ -208,7 +202,11 @@ function schedulePersist() {
       persistPromise = persistPromise
         .then(() => ensureDir())
         .then(() => replaceFile(LYRICS_PATH, texts))
-        .catch((error) => console.warn('[OfflineIndex] Failed to save lyrics:', error));
+        .catch((error) => {
+          // They go with the next save.
+          lyricsChanged = true;
+          console.warn('[OfflineIndex] Failed to save lyrics:', error);
+        });
     }
     persistPromise = persistPromise
       .then(() => ensureDir())

@@ -9,6 +9,21 @@ In Russian, with every version since 2.0: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 - A like no longer goes out by itself when the server does not answer or there is no internet. It is kept on this
   computer, stays in the list of liked songs, also after a restart, and is sent once the server answers. Removed likes
   are kept the same way.
+- A like takes the dislike back and a dislike takes the like back, wherever you press them: in the menu, on the page of
+  the song, in the wave and by the shortcut. Before, only the heart in the player at the bottom did so.
+- Following somebody and liking a playlist no longer go out by themselves when there is no answer from the server. They
+  are kept on this computer and sent later, like the likes of songs, also after a restart.
+- Quick presses on a dislike end as you left it: a late answer from the server no longer undoes the last press.
+- Downloaded songs, the lists kept for the time without internet and saved lyrics are no longer lost when another program,
+  such as an antivirus, holds their file for a moment. Lyrics that did not fit on the disk are saved again later.
+- The global shortcut that adds the song to a playlist no longer shortens a playlist that the server has not read to its
+  end. It also works for playlists with songs that are closed in your country, and says when the playlist is full.
+- A backup with wrong values in it no longer breaks the settings: what the app cannot have is left out, and the setting
+  in use stays. Speed and pitch from a backup stay within what the player can do.
+- "Mute" and the volume act on both songs during a transition. Before, the one that was ending played on as loud as it
+  was, also while the next one was still loading.
+- A song that was asked for twice at the same moment, by the player and by the download ahead, no longer loads for ever.
+- Songs saved while the app was starting are marked as downloaded at once, and deleting one import never deletes another.
 - An artist you asked not to play is passed over also when several of their songs stand in a row. A song of theirs, or one
   you dislike, plays when you pick it yourself, even if it is the very next one.
 - Songs of one album play without a pause between them. The next one is opened ahead, and the silence that every file has
@@ -24,6 +39,9 @@ In Russian, with every version since 2.0: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 - After signing in to another account the app no longer skips the songs that the previous one disliked, and it loads the
   dislikes of the new account at once. Before, both needed a restart. The list of dislikes no longer shows those of
   another account either; dislikes kept by older versions have no account noted and stay visible in all of them.
+- When shuffle is turned off, a song that stands in the queue twice goes on from the copy that plays, not from the first
+  one, and a song started from a comment on its page stays in the queue. Dragging a song that has just left the queue no
+  longer breaks the queue.
 
 ## 2.2.0
 

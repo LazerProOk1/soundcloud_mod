@@ -55,8 +55,8 @@ mistake here.
   `CopyLinkButton`, `ShelfSkeleton`. Settings rows: `SettingsSection` / `SettingRow` (`components/settings/SettingsKit.tsx`).
 - **Style classes** (`index.css`): `ui-primary`, `bar-control`, `ui-card`, `ui-float`, `app-surface`, `liquid-panel-heavy`.
 - **Data**: `api()` (`lib/api.ts`), React Query hooks in `lib/hooks.ts` (`useLikedTracks`, `useHistory`, `useMyPlaylists`…) and
-  `lib/discover.ts`; dislikes in `lib/dislikes.ts`. A like is changed only with `setTrackLiked` (`lib/like-toggle.ts`): it is
-  kept on the device until the server takes it.
+  `lib/discover.ts`; dislikes in `lib/dislikes.ts`. A like is changed only with `setTrackLiked` (`lib/like-toggle.ts`), a
+  follow or the like of a playlist with `setMark` (`lib/marks.ts`): they are kept on the device until the server takes them.
 - **Covers**: `CoverArt` for a card, `Avatar` / `LetterAvatar` for a person; a missing picture is printed by `Sleeve`, never
   left as an empty box. A clicked cover flies to the element with `data-cover-target` on the next page
   (`lib/cover-flight.ts`).

@@ -48,6 +48,8 @@ function slim(track: Track): Track {
   return { id, urn, title, artwork_url, duration, user, permalink_url, access } as Track;
 }
 
+const importId = (time: number) => `imp-${time.toString(36)}`;
+
 const patchJob = (jobs: ImportJob[], id: string, fn: (j: ImportJob) => ImportJob) =>
   jobs.map((j) => (j.id === id ? fn(j) : j));
 
@@ -57,10 +59,13 @@ const patchJob = (jobs: ImportJob[], id: string, fn: (j: ImportJob) => ImportJob
  */
 export const useImportsStore = create<ImportsState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       jobs: [],
       add: (title, items) => {
-        const id = `imp-${Date.now().toString(36)}`;
+        // Two can be added in the same millisecond, and each needs an id of its own.
+        let time = Date.now();
+        while (get().jobs.some((j) => j.id === importId(time))) time++;
+        const id = importId(time);
         // The same song listed twice in the source is imported once.
         const seen = new Set<string>();
         items = items.filter((it) => {

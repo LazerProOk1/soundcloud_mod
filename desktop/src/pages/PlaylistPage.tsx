@@ -29,7 +29,6 @@ import { Sheet } from '../components/ui/Sheet';
 import { Sleeve } from '../components/ui/Sleeve';
 import { useBurst } from '../components/ui/useBurst';
 import { Nothing, PageWait } from '../components/ui/Waiting';
-import { api } from '../lib/api';
 import { art, dateFormatted, fc } from '../lib/formatters';
 import {
   useCreatePlaylist,
@@ -39,10 +38,10 @@ import {
   useUpdatePlaylistTracks,
 } from '../lib/hooks';
 import { Heart, ListMusic, ListPlus, Loader2, Pencil } from '../lib/icons';
+import { setMark, useMark } from '../lib/marks';
 import { getOfflinePlaylist, rememberPlaylist } from '../lib/offline-index';
 import { PLAYLIST_LIMIT } from '../lib/playlist-append';
 import { saveFailure } from '../lib/playlist-save';
-import { noteTakenBack } from '../lib/site-lists';
 import { getAppMode } from '../stores/app-status';
 import { useAuthStore } from '../stores/auth';
 import type { Track } from '../stores/player';
@@ -53,41 +52,19 @@ import { usePlaylistDraftStore } from '../stores/playlist-draft';
 const PlaylistLikeBtn = React.memo(
   ({ playlistUrn, count }: { playlistUrn: string; count?: number }) => {
     const { t } = useTranslation();
-    const { data: likeStatus } = useQuery({
-      queryKey: ['likes', 'playlist', playlistUrn],
-      queryFn: () => api<{ liked: boolean }>(`/likes/playlists/${encodeURIComponent(playlistUrn)}`),
-      staleTime: 1000 * 60 * 5,
-    });
-
-    const [liked, setLiked] = useState(false);
-    const [localCount, setLocalCount] = useState(count ?? 0);
     const qc = useQueryClient();
-
-    useEffect(() => {
-      if (likeStatus) setLiked(likeStatus.liked);
-    }, [likeStatus]);
-    useEffect(() => {
-      setLocalCount(count ?? 0);
-    }, [count]);
+    const { on: liked } = useMark(playlistUrn);
+    /** What the listener's own like adds to the number that came with the page. */
+    const [mine, setMine] = useState(0);
+    // biome-ignore lint/correctness/useExhaustiveDependencies: a fresh number already counts the like
+    useEffect(() => setMine(0), [count]);
 
     const toggle = async () => {
-      const next = !liked;
-      setLiked(next);
-      setLocalCount((c) => c + (next ? 1 : -1));
-      try {
-        await api(`/likes/playlists/${encodeURIComponent(playlistUrn)}`, {
-          method: next ? 'POST' : 'DELETE',
-        });
-        noteTakenBack('liked-playlists', playlistUrn, !next);
-        setTimeout(() => {
-          qc.invalidateQueries({ queryKey: ['likes', 'playlist', playlistUrn] });
-          qc.invalidateQueries({ queryKey: ['me', 'likes', 'playlists'] });
-        }, 3000);
-      } catch {
-        setLiked(!next);
-        setLocalCount((c) => c + (next ? -1 : 1));
-      }
+      const step = liked ? -1 : 1;
+      setMine((n) => n + step);
+      if (!(await setMark(qc, playlistUrn, !liked))) setMine((n) => n - step);
     };
+    const likes = (count ?? 0) + mine;
 
     const ref = useRef<HTMLButtonElement>(null);
     useBurst(ref, liked);
@@ -105,7 +82,7 @@ const PlaylistLikeBtn = React.memo(
         }`}
       >
         <Heart size={22} fill={liked ? 'currentColor' : 'none'} />
-        {localCount > 0 && <span>{fc(localCount)}</span>}
+        {likes > 0 && <span>{fc(likes)}</span>}
       </button>
     );
   },

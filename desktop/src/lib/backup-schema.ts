@@ -1,85 +1,123 @@
+import type {
+  CrossfadeCurve,
+  LyricsSize,
+  MusicSourceId,
+  PanelStyle,
+  StartupPage,
+  ThemePreset,
+} from '../stores/settings';
 import { type BlockedArtist, readBlocked } from './blocked-artists.ts';
+import type { DiscordRpcMode, DiscordRpcStatus } from './discord-card.ts';
 import { normalizePresetName } from './eq-presets.ts';
 import { EQ_BAND_COUNT, EQ_MAX_GAIN, EQ_MIN_GAIN } from './equalizer.ts';
+import { WAVE_VIBES, type WaveMode } from './wave-vibes.ts';
 
 export const BACKUP_FORMAT = 'soundcloud-mod-backup' as const;
 export const BACKUP_VERSION = 1 as const;
 
-export const SETTINGS_BACKUP_KEYS = [
-  'nowPlayingPanel',
-  'uiScale',
-  'customFontName',
-  'customFontFile',
-  'accentColor',
-  'bgPrimary',
-  'themePreset',
-  'backgroundImage',
-  'backgroundOpacity',
-  'backgroundBlur',
-  'audioCacheLimitMB',
-  'language',
-  'eqEnabled',
-  'eqGains',
-  'eqPreset',
-  'eqCustomPresets',
-  'musicSources',
-  'normalizeVolume',
-  'highQualityStreaming',
-  'skipSilence',
-  'stuckSkipSecs',
-  'sidebarCollapsed',
-  'startupPage',
-  'discordRpcEnabled',
-  'discordRpcMode',
-  'discordRpcShowButton',
-  'discordRpcStatus',
-  'discordRpcCover',
-  'discordRpcTime',
-  'discordRpcHidePaused',
-  'soundwaveLanguages',
-  'soundwaveMode',
-  'soundwaveVibe',
-  'soundwaveHideLiked',
-  'soundwaveHideVariants',
-  'soundwaveYtm',
-  'lyricsVisualizer',
-  'lyricsWordMode',
-  'lyricsFindWords',
-  'lyricsSize',
-  'lyricsSoft',
-  'lightStrength',
-  'livingDim',
-  'miniOnTop',
-  'videoEnabled',
-  'videoPlace',
-  'videoDarkness',
-  'cacheListenedTracks',
-  'crossfadeDuration',
-  'crossfadeSmart',
-  'crossfadeCurve',
-  'crossfadeOnSkip',
-  'crossfadeKeepAlbums',
-  'artistWaveCollapsed',
-  'panelStyle',
-  'sidebarLikedPlaylists',
-] as const;
+type Check = (value: unknown) => boolean;
 
-const BOOLEAN_PRESENTATION_KEYS = new Set([
-  'lyricsWordMode',
-  'lyricsFindWords',
-  'lyricsSoft',
-  'miniOnTop',
-  'videoEnabled',
-  'lyricsVisualizer',
-  'soundwaveHideVariants',
-  'crossfadeSmart',
-  'discordRpcCover',
-  'discordRpcTime',
-  'discordRpcHidePaused',
-  'crossfadeOnSkip',
-  'crossfadeKeepAlbums',
-  'sidebarLikedPlaylists',
-]);
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+const isFlag: Check = (value) => typeof value === 'boolean';
+const isText: Check = (value) => typeof value === 'string';
+const isHexColor: Check = (value) => typeof value === 'string' && /^#[\da-f]{6}$/i.test(value);
+const between =
+  (min: number, max: number): Check =>
+  (value) =>
+    typeof value === 'number' && value >= min && value <= max;
+const oneOf =
+  <T extends string>(...values: T[]): Check =>
+  (value) =>
+    values.includes(value as T);
+const isGains: Check = (value) =>
+  Array.isArray(value) &&
+  value.length === EQ_BAND_COUNT &&
+  value.every(between(EQ_MIN_GAIN, EQ_MAX_GAIN));
+const isPresetList: Check = (value) =>
+  Array.isArray(value) &&
+  value.every(
+    (p) =>
+      isPlainObject(p) &&
+      typeof p.id === 'string' &&
+      p.id.startsWith('custom:') &&
+      typeof p.name === 'string' &&
+      normalizePresetName(p.name) !== null &&
+      isGains(p.gains),
+  );
+const isSourceId = oneOf<MusicSourceId>('soundcloud', 'zaycev', 'youtube');
+const isSourceList: Check = (value) =>
+  Array.isArray(value) &&
+  value.length > 0 &&
+  value.every((s) => isPlainObject(s) && isSourceId(s.id) && isFlag(s.enabled)) &&
+  new Set(value.map((s) => s.id)).size === value.length;
+
+/**
+ * The settings of a backup, each with what it can be. A file may come from another version or from
+ * somebody's hands: a wrong value is left out, and the setting in use stays.
+ */
+const SETTING_CHECKS = {
+  nowPlayingPanel: isFlag,
+  uiScale: between(80, 130),
+  customFontName: isText,
+  customFontFile: isText,
+  accentColor: isHexColor,
+  bgPrimary: isHexColor,
+  themePreset: oneOf<ThemePreset>('soundcloud', 'dark', 'neon', 'forest', 'crimson', 'custom'),
+  backgroundImage: isText,
+  backgroundOpacity: between(0, 1),
+  backgroundBlur: between(0, 40),
+  audioCacheLimitMB: between(0, Number.MAX_SAFE_INTEGER),
+  language: isText,
+  eqEnabled: isFlag,
+  eqGains: isGains,
+  eqPreset: isText,
+  eqCustomPresets: isPresetList,
+  musicSources: isSourceList,
+  normalizeVolume: isFlag,
+  highQualityStreaming: isFlag,
+  skipSilence: isFlag,
+  stuckSkipSecs: between(0, 60),
+  sidebarCollapsed: isFlag,
+  startupPage: oneOf<StartupPage>('home', 'search', 'library', 'settings'),
+  discordRpcEnabled: isFlag,
+  discordRpcMode: oneOf<DiscordRpcMode>('track', 'artist', 'activity'),
+  discordRpcShowButton: isFlag,
+  discordRpcStatus: oneOf<DiscordRpcStatus>('app', 'artist', 'track'),
+  discordRpcCover: isFlag,
+  discordRpcTime: isFlag,
+  discordRpcHidePaused: isFlag,
+  soundwaveLanguages: (value) => Array.isArray(value) && value.every(isText),
+  soundwaveMode: oneOf<WaveMode>('similar', 'diverse'),
+  soundwaveVibe: oneOf(...WAVE_VIBES.map((vibe) => vibe.id)),
+  soundwaveHideLiked: isFlag,
+  soundwaveHideVariants: isFlag,
+  soundwaveYtm: isFlag,
+  lyricsVisualizer: isFlag,
+  lyricsWordMode: isFlag,
+  lyricsFindWords: isFlag,
+  lyricsSize: oneOf<LyricsSize>('s', 'm', 'l'),
+  lyricsSoft: isFlag,
+  lightStrength: between(0, 100),
+  livingDim: between(0, 90),
+  miniOnTop: isFlag,
+  videoEnabled: isFlag,
+  videoPlace: oneOf('background', 'cover'),
+  videoDarkness: between(0, 100),
+  cacheListenedTracks: isFlag,
+  crossfadeDuration: between(0, 12),
+  crossfadeSmart: isFlag,
+  crossfadeCurve: oneOf<CrossfadeCurve>('equal', 'linear', 'scurve'),
+  crossfadeOnSkip: isFlag,
+  crossfadeKeepAlbums: isFlag,
+  artistWaveCollapsed: isFlag,
+  panelStyle: oneOf<PanelStyle>('flat', 'gloss', 'liquid'),
+  sidebarLikedPlaylists: isFlag,
+} satisfies Record<string, Check>;
+
+export const SETTINGS_BACKUP_KEYS = Object.keys(SETTING_CHECKS) as (keyof typeof SETTING_CHECKS)[];
 
 export interface ProfileBackupPayload {
   format: typeof BACKUP_FORMAT;
@@ -100,10 +138,6 @@ export interface ProfileBackupPayload {
     shuffle?: boolean;
     repeat?: 'off' | 'all' | 'one';
   };
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 export function buildProfileBackupPayload(input: {
@@ -143,68 +177,10 @@ export function parseProfileBackupPayload(raw: unknown): ProfileBackupPayload | 
   if (raw.format !== BACKUP_FORMAT || raw.version !== BACKUP_VERSION) return null;
   if (!isPlainObject(raw.settings) || !isPlainObject(raw.libraryLocal)) return null;
 
-  const allowedKeys = new Set<string>(SETTINGS_BACKUP_KEYS);
   const settings: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(raw.settings)) {
-    if (allowedKeys.has(key) && typeof value !== 'function') {
-      if (BOOLEAN_PRESENTATION_KEYS.has(key) && typeof value !== 'boolean') continue;
-      if (
-        key === 'crossfadeCurve' &&
-        value !== 'equal' &&
-        value !== 'linear' &&
-        value !== 'scurve'
-      ) {
-        continue;
-      }
-      if (key === 'discordRpcStatus' && value !== 'app' && value !== 'artist' && value !== 'track')
-        continue;
-      if (key === 'videoPlace' && value !== 'background' && value !== 'cover') continue;
-      if (key === 'lyricsSize' && value !== 's' && value !== 'm' && value !== 'l') continue;
-      if (key === 'lightStrength' && !(typeof value === 'number' && value >= 0 && value <= 100)) {
-        continue;
-      }
-      if (key === 'livingDim' && !(typeof value === 'number' && value >= 0 && value <= 90)) {
-        continue;
-      }
-      if (key === 'videoDarkness' && !(typeof value === 'number' && value >= 0 && value <= 100)) {
-        continue;
-      }
-      // A malformed optional field must not replace the usable value in the settings store.
-      if (
-        key === 'eqCustomPresets' &&
-        !(
-          Array.isArray(value) &&
-          value.every(
-            (p) =>
-              isPlainObject(p) &&
-              typeof p.id === 'string' &&
-              p.id.startsWith('custom:') &&
-              typeof p.name === 'string' &&
-              normalizePresetName(p.name) &&
-              Array.isArray(p.gains) &&
-              p.gains.length === EQ_BAND_COUNT &&
-              p.gains.every((g) => typeof g === 'number' && g >= EQ_MIN_GAIN && g <= EQ_MAX_GAIN),
-          )
-        )
-      )
-        continue;
-      if (
-        key === 'musicSources' &&
-        !(
-          Array.isArray(value) &&
-          value.length > 0 &&
-          value.every(
-            (s) =>
-              isPlainObject(s) &&
-              (s.id === 'soundcloud' || s.id === 'zaycev' || s.id === 'youtube') &&
-              typeof s.enabled === 'boolean',
-          ) &&
-          new Set(value.map((s) => s.id)).size === value.length
-        )
-      )
-        continue;
-      settings[key] = value;
-    }
+  for (const key of SETTINGS_BACKUP_KEYS) {
+    const value = raw.settings[key];
+    if (SETTING_CHECKS[key](value)) settings[key] = value;
   }
 
   const lib = raw.libraryLocal;
@@ -224,10 +200,10 @@ export function parseProfileBackupPayload(raw: unknown): ProfileBackupPayload | 
     playerPreferences.volume = Math.round(Math.max(0, Math.min(200, prefsRaw.volume)));
   }
   if (typeof prefsRaw.playbackRate === 'number' && Number.isFinite(prefsRaw.playbackRate)) {
-    playerPreferences.playbackRate = Math.max(0.25, Math.min(3, prefsRaw.playbackRate));
+    playerPreferences.playbackRate = prefsRaw.playbackRate;
   }
   if (typeof prefsRaw.pitchSemitones === 'number' && Number.isFinite(prefsRaw.pitchSemitones)) {
-    playerPreferences.pitchSemitones = Math.max(-12, Math.min(12, prefsRaw.pitchSemitones));
+    playerPreferences.pitchSemitones = prefsRaw.pitchSemitones;
   }
   if (prefsRaw.pitchControlMode === 'auto' || prefsRaw.pitchControlMode === 'manual') {
     playerPreferences.pitchControlMode = prefsRaw.pitchControlMode;
