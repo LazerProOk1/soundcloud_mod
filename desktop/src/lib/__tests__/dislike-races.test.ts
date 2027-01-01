@@ -93,9 +93,7 @@ test('the last of quick clicks wins when all of them get through', async () => {
   assert.ok(isDisliked(song) && isKept(song));
 });
 
-test('an old click that fails late does not undo a newer one', {
-  todo: 'toggleDislike undoes its own change without looking whether a newer one came',
-}, async () => {
+test('an old click that fails late does not undo a newer one', async () => {
   const song = newSong();
   const first = later();
   let n = 0;
@@ -107,6 +105,30 @@ test('an old click that fails late does not undo a newer one', {
   await slow;
   // The server has taken the third click.
   assert.ok(isDisliked(song) && isKept(song));
+});
+
+test('of quick clicks the server hears one at a time, and the last one in any case', async () => {
+  const song = newSong();
+  const first = later();
+  app.answer = () => first.promise;
+  const slow = toggle(song, true);
+  await toggle(song, false);
+  assert.deepEqual(app.writes(), [`POST /dislikes/${song.urn}`]);
+  // The dislike may have got there, although nobody has said so.
+  app.answer = () => ({});
+  first.reject(new Error('Timeout'));
+  await slow;
+  assert.deepEqual(app.writes(), [`POST /dislikes/${song.urn}`, `DELETE /dislikes/${song.urn}`]);
+  assert.ok(!isDisliked(song) && !isKept(song));
+
+  // Both fail: it is as it was before them.
+  app.answer = () => {
+    throw new Refusal(500);
+  };
+  const both = toggle(song, true);
+  await toggle(song, false);
+  await both;
+  assert.ok(!isDisliked(song) && !isKept(song));
 });
 
 test('a change on its way when the account changes says nothing about the next account', async () => {
@@ -157,9 +179,7 @@ test('a status of the old account does not get to the new one', async () => {
   assert.ok(!isDisliked(song));
 });
 
-test('a status asked for before a dislike was taken back does not bring it back', {
-  todo: 'fetchDislikeStatus believes an answer that is older than the click',
-}, async () => {
+test('a status asked for before a dislike was taken back does not bring it back', async () => {
   const song = newSong();
   const status = later();
   app.answer = ({ method }: Asked) => (method === 'GET' ? status.promise : {});
@@ -169,6 +189,20 @@ test('a status asked for before a dislike was taken back does not bring it back'
   status.resolve({ disliked: true });
   await asked;
   assert.ok(!isDisliked(song));
+});
+
+test('a whole list asked for before a dislike was taken back does not bring it back', async () => {
+  const [pressed, other] = [newSong(), newSong()];
+  // The list is read once for an account.
+  await running.signIn('clara');
+  await toggle(pressed, true);
+  const list = later();
+  app.answer = ({ method }: Asked) => (method === 'GET' ? list.promise : {});
+  const loading = dislikes.loadAllDislikedIds();
+  await toggle(pressed, false);
+  list.resolve({ ids: [pressed.urn, other.urn] });
+  await loading;
+  assert.ok(!isDisliked(pressed) && isDisliked(other));
 });
 
 test('all dislikes: a failure is asked again, numbers and names are the same songs', async () => {
