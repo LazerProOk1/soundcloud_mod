@@ -33,7 +33,7 @@ export const AboutSection = React.memo(function AboutSection() {
         toast.success(t('settings.upToDate', { version: APP_VERSION }));
       }
     } catch {
-      toast.error(t('common.error'));
+      toast.error(t('settings.updateCheckFailed'));
     } finally {
       setChecking(false);
     }

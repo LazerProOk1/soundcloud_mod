@@ -24,15 +24,16 @@ function safeFetch(url: string): Promise<Response> {
   return globalThis.fetch(url);
 }
 
-async function fetchRelease(): Promise<GithubRelease | null> {
+async function fetchRelease(): Promise<GithubRelease> {
   const url = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
   const response = await safeFetch(url);
-  return response.ok ? response.json() : null;
+  if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
+  return response.json();
 }
 
+/** The newer release, or null if this is the latest one. Throws when that could not be found out. */
 export async function checkForAppUpdate(): Promise<GithubRelease | null> {
-  const release = await fetchRelease().catch(() => null);
-  if (!release) return null;
+  const release = await fetchRelease();
   const newer = isNewerVersion(stripLeadingV(release.tag_name), stripLeadingV(APP_VERSION));
   return newer ? release : null;
 }

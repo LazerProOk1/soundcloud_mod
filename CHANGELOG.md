@@ -54,6 +54,7 @@ In Russian, with every version since 2.0: [CHANGELOG.ru.md](CHANGELOG.ru.md).
   will appear later. The import does not make such a playlist a second time.
 - After a click on the progress bar the arrow keys move from where the song is playing, and change the volume without a
   jump. Before, the first arrow threw the song back to where you had clicked.
+- "Check for updates" no longer says that you are on the latest version when it could not find that out.
 
 ## 2.2.0
 
