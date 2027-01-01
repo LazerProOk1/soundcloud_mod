@@ -325,6 +325,7 @@ pub fn run() {
             track_cache::track_cache_from_fallback,
             track_cache::wave_ytm_radio,
             track_cache::site_list,
+            track_cache::site_playlist,
             track_cache::track_mark_played,
             track_cache::track_enforce_cache_limit,
             track_cache::track_cache_likes,

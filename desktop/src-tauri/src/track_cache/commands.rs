@@ -91,12 +91,23 @@ pub async fn site_list(
     list: SiteList,
     state: State<'_, TrackCacheState>,
 ) -> Result<Vec<SiteEntry>, String> {
-    let user_id = user_urn
-        .rsplit(':')
-        .next()
-        .and_then(|id| id.parse().ok())
-        .ok_or("not a user")?;
+    let user_id = id_of(&user_urn).ok_or("not a user")?;
     state.site_list(user_id, list).await
+}
+
+/// All songs of an open playlist as its page on SoundCloud has them. Fails where the site is blocked
+/// and for a private playlist.
+#[tauri::command]
+pub async fn site_playlist(
+    playlist_urn: String,
+    state: State<'_, TrackCacheState>,
+) -> Result<Vec<String>, String> {
+    let id = id_of(&playlist_urn).ok_or("not a playlist")?;
+    state.site_playlist(id).await
+}
+
+fn id_of(urn: &str) -> Option<u64> {
+    urn.rsplit(':').next()?.parse().ok()
 }
 
 #[tauri::command]

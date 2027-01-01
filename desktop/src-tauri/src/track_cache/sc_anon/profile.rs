@@ -1,8 +1,9 @@
 //! The lists of a listener, as SoundCloud shows them to everybody on the profile page.
 
+use std::future::Future;
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{AnonClient, SC_API_V2};
@@ -187,36 +188,52 @@ fn is_profile_url(url: &str) -> bool {
 impl AnonClient {
     /// A whole list of an open profile, newest first. Needs no sign-in.
     pub async fn site_list(&self, user_id: u64, list: SiteList) -> Result<Vec<SiteEntry>, String> {
+        self.read_site(
+            &format!("{list:?}"),
+            self.read_site_list(user_id, list),
+            Vec::len,
+        )
+        .await
+    }
+
+    /// Reads `what` past the server, unless the site has just kept silent, and remembers how it went.
+    pub(super) async fn read_site<T>(
+        &self,
+        what: &str,
+        read: impl Future<Output = Result<T, String>>,
+        count: impl Fn(&T) -> usize,
+    ) -> Result<T, String> {
         if self.in_cooldown() {
             return Err("soundcloud.com does not answer".into());
         }
-        let result = self.read_site_list(user_id, list).await;
+        let result = read.await;
         match &result {
-            Ok(entries) => {
+            Ok(items) => {
                 self.note_success();
-                self.log(
-                    "INFO",
-                    format!("{list:?} of the site: {} read", entries.len()),
-                );
+                self.log("INFO", format!("{what} of the site: {} read", count(items)));
             }
             Err(error) => {
                 // A refusal is an answer too: the site opens.
                 if !error.starts_with("HTTP") {
                     self.note_failure();
                 }
-                self.log("WARN", format!("{list:?} of the site: {error}"));
+                self.log("WARN", format!("{what} of the site: {error}"));
             }
         }
         result
+    }
+
+    pub(super) async fn site_page<T: DeserializeOwned>(&self, url: &str) -> Result<T, String> {
+        tokio::time::timeout(PAGE_TIMEOUT, self.fetch_api(url))
+            .await
+            .map_err(|_| "no answer in time".to_string())?
     }
 
     async fn read_site_list(&self, user_id: u64, list: SiteList) -> Result<Vec<SiteEntry>, String> {
         let mut url = format!("{SC_API_V2}/users/{user_id}/{}", list.path());
         let mut entries = Vec::new();
         for _ in 0..MAX_PAGES {
-            let page = tokio::time::timeout(PAGE_TIMEOUT, self.fetch_api::<Page>(&url))
-                .await
-                .map_err(|_| "no answer in time".to_string())??;
+            let page: Page = self.site_page(&url).await?;
             entries.extend(page.collection.into_iter().filter_map(|it| list.read(it)));
             match page.next_href {
                 Some(next) if is_profile_url(&next) => url = next,
