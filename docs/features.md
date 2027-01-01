@@ -206,7 +206,11 @@ already.
 - **Tray menu as a small player** in the colours of the cover. `src/components/TrayMenu.tsx`
 - **Notes of an update in the language of the app.** `src/lib/release-notes.ts`
 
-In `dev`, not released yet: songs of one album play without a pause between them. `rust/audio/engine.rs`
+In `dev`, not released yet:
+
+- **Songs of one album play without a pause** between them. `rust/audio/engine.rs`
+- **Songs of an open playlist read straight from SoundCloud** while the app's server has not read them, and so are the
+  lists on your own profile. Private playlists wait for the server. `rust/track_cache/sc_anon/playlist.rs`
 
 ## Limits worth knowing
 
