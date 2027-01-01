@@ -480,8 +480,8 @@ For Windows, macOS and Linux together: one system gets a part of them.
 | [xkeysym](https://github.com/notgull/xkeysym) | 0.2.1 | MIT OR Apache-2.0 OR Zlib |
 | [yoke](https://github.com/unicode-org/icu4x) | 0.8.1 | Unicode-3.0 |
 | [yoke-derive](https://github.com/unicode-org/icu4x) | 0.8.1 | Unicode-3.0 |
-| [zbus](https://github.com/z-galaxy/zbus/) | 5.19.1 | MIT |
-| [zbus_macros](https://github.com/z-galaxy/zbus/) | 5.19.2 | MIT |
+| [zbus](https://github.com/z-galaxy/zbus/) | 5.19.3 | MIT |
+| [zbus_macros](https://github.com/z-galaxy/zbus/) | 5.19.3 | MIT |
 | [zbus_names](https://github.com/z-galaxy/zbus/) | 4.3.5 | MIT |
 | [zcheapstr](https://github.com/z-galaxy/zcheapstr/) | 1.4.0 | MIT |
 | [zerofrom](https://github.com/unicode-org/icu4x) | 0.1.6 | Unicode-3.0 |
