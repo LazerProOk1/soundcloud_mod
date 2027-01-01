@@ -3,7 +3,7 @@
  * change both, so all of them go through the same questions here.
  */
 import assert from 'node:assert/strict';
-import { beforeEach } from 'node:test';
+import { beforeEach, mock } from 'node:test';
 import { player, resetPlayer, song } from '../../../tests/independent/player-fixture.ts';
 import type { Track } from '../../stores/player.ts';
 import { dice } from './fixtures/dice.ts';
@@ -14,7 +14,10 @@ const now = () => player.getState();
 const names = (tracks: Track[] | null) => (tracks ?? []).map((track) => track.id);
 const sorted = (tracks: Track[] | null) => names(tracks).sort((x, y) => x - y);
 const placeInQueue = (track: Track) => now().queue.findIndex((it) => it.urn === track.urn);
-beforeEach(resetPlayer);
+beforeEach(() => {
+  mock.restoreAll();
+  resetPlayer();
+});
 
 /** What a listener can do to the queue, and what has to be in it afterwards. */
 const ACTIONS: Record<string, { act: () => void; left: Track[] }> = {
@@ -46,17 +49,7 @@ const ACTIONS: Record<string, { act: () => void; left: Track[] }> = {
   'a row of the queue is clicked': { act: () => now().playFromQueue(3), left: [a, b, c, d, e] },
 };
 
-const check = withKnownBugs({
-  'play() without a list does not add the song to originalQueue': [
-    'a song is put on by itself: nothing is lost when shuffle is turned off',
-  ],
-  'toggleShuffle looks for the playing song by its urn and finds the first copy': [
-    'the second copy of a song goes on from its own place when shuffle is turned off',
-  ],
-  'moveInQueue puts a hole into the queue for a row that is not there': [
-    'a row that is no longer there is not moved',
-  ],
-});
+const check = withKnownBugs({});
 
 for (const [action, { act, left }] of Object.entries(ACTIONS)) {
   check(`${action}: the queue has what it should have`, () => {
@@ -94,6 +87,7 @@ check('whatever is done in whatever order, the queue and its first order hold th
         const list = Array.from({ length: 1 + roll(6) }, () => song(next++));
         now().play(list[roll(list.length)], list);
       },
+      alone: () => now().play(song(next++)),
       add: () => now().addToQueue([song(next++), song(next++)]),
       playNext: () => now().addToQueueNext([song(next++)]),
       remove: () => {
@@ -141,10 +135,121 @@ check('the second copy of a song goes on from its own place when shuffle is turn
   }
 });
 
+check('a copy added, moved or renewed while shuffled goes on from its own place', () => {
+  // A song added to the end of a shuffled queue then comes right after the playing one.
+  mock.method(Math, 'random', () => 0);
+  for (const news of [false, true]) {
+    const unshuffled = () => {
+      if (news) now().replaceTrackMetadata({ ...b, title: 'New name' });
+      now().toggleShuffle();
+      return now().queueIndex;
+    };
+    for (const add of [now().addToQueue, now().addToQueueNext]) {
+      resetPlayer();
+      now().play(a, [a, b, c, b]);
+      now().toggleShuffle();
+      add([b]);
+      now().next();
+      assert.equal(unshuffled(), 4, 'the copy that was added');
+    }
+    resetPlayer();
+    now().play(a, [a, b, c]);
+    now().toggleShuffle();
+    now().play(b);
+    now().moveInQueue(3, 1);
+    assert.equal(unshuffled(), 3, 'the copy that was put on by itself');
+    resetPlayer();
+    now().play(b, [b, a, b], 2);
+    now().toggleShuffle();
+    now().moveInQueue(0, 2);
+    assert.equal(unshuffled(), 2, 'the copy that the other one was moved behind');
+    resetPlayer();
+    now().toggleShuffle();
+    now().play(b, [b, a, b, c], 2);
+    assert.equal(unshuffled(), 2, 'the copy that was put on');
+  }
+});
+
+check('copies read from the disk are not taken for one that was added since', () => {
+  const fromDisk = (tracks: Track[] | null): Track[] => JSON.parse(JSON.stringify(tracks));
+  now().play(a, [a, b, c, b]);
+  now().toggleShuffle();
+  const { queue, originalQueue } = now();
+  player.setState({ queue: fromDisk(queue), originalQueue: fromDisk(originalQueue) });
+  now().addToQueueNext([b]);
+  now().playFromQueue(names(now().queue).lastIndexOf(b.id));
+  now().toggleShuffle();
+  assert.equal(now().queueIndex, 3);
+});
+
+check('without the playing song shuffle is turned off at the place where it was', () => {
+  now().play(a, [a, b, c]);
+  now().toggleShuffle();
+  now().removeFromQueue(0);
+  now().toggleShuffle();
+  now().next();
+  assert.equal(now().currentTrack, b);
+});
+
+check('whatever is done to copies of a few songs, none is taken for another', () => {
+  for (let seed = 1; seed <= 300; seed++) {
+    resetPlayer();
+    const random = dice(seed);
+    const roll = (sides: number) => Math.floor(random() * sides);
+    let next = 1;
+    // The address is the mark of a row: news about the song do not change it.
+    const copy = () => ({ ...song(1 + roll(3)), permalink_url: `row ${next++}` });
+    const rows = (tracks: Track[] | null) => (tracks ?? []).map((it) => it.permalink_url);
+    const history: string[] = [];
+    const deeds: Record<string, () => void> = {
+      list: () => {
+        const list = Array.from({ length: 1 + roll(6) }, copy);
+        now().play(list[roll(list.length)], list);
+      },
+      alone: () => now().play(copy()),
+      add: () => now().addToQueue([copy(), copy()]),
+      playNext: () => now().addToQueueNext([copy()]),
+      news: () => now().replaceTrackMetadata(song(1 + roll(3))),
+      remove: () => {
+        const at = roll(now().queue.length || 1);
+        if (at !== now().queueIndex) now().removeFromQueue(at);
+      },
+      move: () => {
+        const { length } = now().queue;
+        if (length > 0) now().moveInQueue(roll(length), roll(length));
+      },
+      next: () => now().next(),
+      clear: () => now().clearUpcoming(),
+      shuffle: () => {
+        const playing = rows(now().queue)[now().queueIndex];
+        now().toggleShuffle();
+        assert.equal(rows(now().queue)[now().queueIndex], playing, `seed ${seed}: ${history}`);
+      },
+    };
+    for (let step = 0; step < 25; step++) {
+      const deed = Object.keys(deeds)[roll(Object.keys(deeds).length)];
+      history.push(deed);
+      deeds[deed]();
+      const { queue, originalQueue } = now();
+      if (!originalQueue) continue;
+      assert.deepEqual(rows(queue).sort(), rows(originalQueue).sort(), `seed ${seed}: ${history}`);
+    }
+  }
+});
+
 check('a row that is no longer there is not moved', () => {
   now().play(a, [a, b, c]);
-  now().moveInQueue(7, 1);
-  assert.deepEqual(names(now().queue), [1, 2, 3]);
+  for (const [from, to] of [
+    [7, 1],
+    [3, 0],
+    [-1, 1],
+    [0, 3],
+    [0, -1],
+  ]) {
+    now().moveInQueue(from, to);
+    assert.deepEqual(names(now().queue), [1, 2, 3], `${from} to ${to}`);
+    assert.equal(now().queueIndex, 0);
+  }
 });
 
 check('a row that is no longer there is not removed', () => {
