@@ -255,12 +255,14 @@ export const usePlayerStore = create<PlayerState>()(
             });
           }
         } else {
-          const { queue: currentQueue } = get();
+          const { queue: currentQueue, originalQueue } = get();
+          const [row] = ownRows([track], currentQueue);
           set({
             currentTrack: track,
-            queue: [...currentQueue, track],
+            queue: [...currentQueue, row],
             queueIndex: currentQueue.length,
             isPlaying: true,
+            originalQueue: originalQueue && [...originalQueue, row],
           });
         }
       },

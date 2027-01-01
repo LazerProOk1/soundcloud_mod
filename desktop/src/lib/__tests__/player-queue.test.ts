@@ -50,9 +50,6 @@ const ACTIONS: Record<string, { act: () => void; left: Track[] }> = {
 };
 
 const check = withKnownBugs({
-  'play() without a list does not add the song to originalQueue': [
-    'a song is put on by itself: nothing is lost when shuffle is turned off',
-  ],
   'moveInQueue puts a hole into the queue for a row that is not there': [
     'a row that is no longer there is not moved',
   ],
@@ -94,6 +91,7 @@ check('whatever is done in whatever order, the queue and its first order hold th
         const list = Array.from({ length: 1 + roll(6) }, () => song(next++));
         now().play(list[roll(list.length)], list);
       },
+      alone: () => now().play(song(next++)),
       add: () => now().addToQueue([song(next++), song(next++)]),
       playNext: () => now().addToQueueNext([song(next++)]),
       remove: () => {
@@ -159,6 +157,12 @@ check('a copy added, moved or renewed while shuffled goes on from its own place'
       assert.equal(unshuffled(), 4, 'the copy that was added');
     }
     resetPlayer();
+    now().play(a, [a, b, c]);
+    now().toggleShuffle();
+    now().play(b);
+    now().moveInQueue(3, 1);
+    assert.equal(unshuffled(), 3, 'the copy that was put on by itself');
+    resetPlayer();
     now().play(b, [b, a, b], 2);
     now().toggleShuffle();
     now().moveInQueue(0, 2);
@@ -206,6 +210,7 @@ check('whatever is done to copies of a few songs, none is taken for another', ()
         const list = Array.from({ length: 1 + roll(6) }, copy);
         now().play(list[roll(list.length)], list);
       },
+      alone: () => now().play(copy()),
       add: () => now().addToQueue([copy(), copy()]),
       playNext: () => now().addToQueueNext([copy()]),
       news: () => now().replaceTrackMetadata(song(1 + roll(3))),
