@@ -70,12 +70,12 @@ const OTHER: Partial<SettingsState> = {
     { id: 'zaycev', enabled: true },
   ],
   stuckSkipSecs: 15,
-  startupPage: 'library' as never,
-  discordRpcMode: 'text' as never,
+  startupPage: 'library',
+  discordRpcMode: 'artist',
   discordRpcStatus: 'track',
   soundwaveLanguages: ['ru', 'en'],
   soundwaveMode: 'diverse',
-  soundwaveVibe: 'calm' as never,
+  soundwaveVibe: 'chill',
   lyricsSize: 'l',
   lightStrength: 40,
   livingDim: 30,
@@ -97,41 +97,7 @@ const WRONG = (value: unknown): unknown[] => {
   return ['a', null, {}, 5];
 };
 
-const UNCHECKED = [
-  'uiScale',
-  'customFontName',
-  'customFontFile',
-  'accentColor',
-  'bgPrimary',
-  'themePreset',
-  'backgroundImage',
-  'backgroundOpacity',
-  'backgroundBlur',
-  'audioCacheLimitMB',
-  'language',
-  'eqGains',
-  'eqPreset',
-  'stuckSkipSecs',
-  'startupPage',
-  'discordRpcMode',
-  'soundwaveLanguages',
-  'soundwaveMode',
-  'soundwaveVibe',
-  'crossfadeDuration',
-  'panelStyle',
-  'normalizeVolume',
-  'eqEnabled',
-];
-
-const check = withKnownBugs({
-  'most settings of a backup are taken without a look at their kind': [
-    ...UNCHECKED.map((key) => `a wrong ${key} in a backup leaves the one in use`),
-    'an equalizer of a wrong size or loudness is not taken',
-  ],
-  'a backup takes a speed that the player cannot have': [
-    'a speed and a pitch from a backup are ones that the player can have',
-  ],
-});
+const check = withKnownBugs({});
 
 check('every setting that is saved is in a backup, but for those of this computer', () => {
   const { partialize } = settings.persist.getOptions();
@@ -300,6 +266,31 @@ for (const key of Object.keys(OTHER).concat('normalizeVolume', 'videoEnabled', '
       assert.deepEqual(now()[key], first[key], JSON.stringify(wrong));
     }
   });
+
+check('a value of the right kind that the app cannot have is not taken', () => {
+  for (const [key, ...values] of [
+    ['uiScale', 0, 1000, -100],
+    ['accentColor', 'red', '#12345', 'url(x)'],
+    ['backgroundOpacity', -0.1, 40],
+    ['backgroundBlur', -1, 4000],
+    ['audioCacheLimitMB', -1],
+    ['stuckSkipSecs', -5, 0.1 + 60],
+    ['crossfadeDuration', -1, 500],
+    ['themePreset', 'toString', ''],
+    ['startupPage', 'nowhere'],
+    ['discordRpcMode', 'text'],
+    ['soundwaveMode', 'same'],
+    ['soundwaveVibe', 'calm'],
+    ['soundwaveLanguages', [1], ['ru', null]],
+    ['panelStyle', 'paper'],
+  ] as [string, ...unknown[]][]) {
+    for (const value of values) {
+      fresh();
+      backup.restoreProfileBackupFromText(changed({ settings: { [key]: value } }));
+      assert.deepEqual(now()[key], first[key], `${key}: ${JSON.stringify(value)}`);
+    }
+  }
+});
 
 check('an equalizer of a wrong size or loudness is not taken', () => {
   for (const eqGains of [

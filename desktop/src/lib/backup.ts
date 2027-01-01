@@ -1,6 +1,11 @@
 import { changeAppLanguage } from '../i18n';
 import { useLibraryLocalStore } from '../stores/library-local';
-import { type Track, usePlayerStore } from '../stores/player';
+import {
+  clampPitchSemitones,
+  clampPlaybackRate,
+  type Track,
+  usePlayerStore,
+} from '../stores/player';
 import { nearestCacheLimitMB, type SettingsState, useSettingsStore } from '../stores/settings';
 import {
   buildProfileBackupPayload,
@@ -78,9 +83,12 @@ export function restoreProfileBackupFromText(jsonText: string): boolean {
     blockedArtists: backup.libraryLocal.blockedArtists,
   });
 
-  if (Object.keys(backup.playerPreferences).length > 0) {
-    usePlayerStore.setState(backup.playerPreferences);
+  const sound = backup.playerPreferences;
+  if (sound.playbackRate !== undefined) sound.playbackRate = clampPlaybackRate(sound.playbackRate);
+  if (sound.pitchSemitones !== undefined) {
+    sound.pitchSemitones = clampPitchSemitones(sound.pitchSemitones);
   }
+  usePlayerStore.setState(sound);
 
   return true;
 }
