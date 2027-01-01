@@ -14,7 +14,7 @@ import {
   seek,
   subscribe,
 } from '../../lib/audio';
-import { toggleDislike, useDislikeStatus } from '../../lib/dislikes';
+import { useDislikeStatus } from '../../lib/dislikes';
 import { formatTime } from '../../lib/formatters';
 import { useCurrentTrackHydration } from '../../lib/hooks';
 import { Heart, MicVocal, Moon, Pencil, slidersHorizontal16, ThumbsDown, X } from '../../lib/icons';
@@ -409,7 +409,6 @@ function LikeButton({ track }: { track: Track }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const trackData = useTrackReactions(trackUrn);
-  const disliked = useDislikeStatus(trackUrn);
 
   // The shared state, so this heart and the one in the list never disagree.
   const isLiked = useLiked(trackUrn);
@@ -419,12 +418,7 @@ function LikeButton({ track }: { track: Track }) {
   const ref = useRef<HTMLButtonElement>(null);
   useBurst(ref, isLiked);
 
-  const toggle = () => {
-    void setTrackLiked(qc, track, !isLiked);
-    if (!isLiked && disliked && trackData) {
-      toggleDislike(qc, trackData, false);
-    }
-  };
+  const toggle = () => void setTrackLiked(qc, track, !isLiked);
 
   return (
     <button

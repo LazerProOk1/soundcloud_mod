@@ -7,9 +7,9 @@ import { useAuthStore } from '../stores/auth';
 import { type Track, usePlayerStore } from '../stores/player';
 import { dropUnsent, keepUnsent, unsentLikes, useUnsentLikes } from '../stores/unsent-likes';
 import { api } from './api';
-import { toggleDislike } from './dislikes';
+import { isUrnDisliked, toggleDislike } from './dislikes';
 import { invalidateAllLikesCache } from './hooks';
-import { optimisticToggleLike, showInLikes } from './likes';
+import { isUrnLiked, optimisticToggleLike, showInLikes } from './likes';
 import { answerTo, type UnsentLike } from './unsent-likes';
 
 const TRY_AGAIN_MS = 60_000;
@@ -17,12 +17,14 @@ const TRY_AGAIN_MS = 60_000;
 /**
  * (Un)likes a track. The heart changes at once and stays so: without an answer from the server the
  * change waits on this device. False only when the server will not have it, and it is undone.
+ * A like takes the dislike back.
  */
 export async function setTrackLiked(
   qc: QueryClient,
   track: Track,
   liked: boolean,
 ): Promise<boolean> {
+  if (liked && isUrnDisliked(track.urn)) void toggleDislike(qc, track, false);
   optimisticToggleLike(qc, track, liked);
   invalidateAllLikesCache();
   const like = keepUnsent(track, liked);
@@ -99,7 +101,10 @@ export function useUnsentLikeSender() {
 
 /** Dislikes or un-dislikes a track. Disliking also unlikes it and skips it if it is playing. */
 export async function setTrackDisliked(qc: QueryClient, track: Track, disliked: boolean) {
-  if (disliked && track.user_favorite) void setTrackLiked(qc, track, false);
+  // A track read before it was liked does not know of the like.
+  if (disliked && (track.user_favorite || isUrnLiked(track.urn))) {
+    void setTrackLiked(qc, track, false);
+  }
   if (disliked) {
     const { currentTrack, next } = usePlayerStore.getState();
     if (currentTrack?.urn === track.urn) next();
