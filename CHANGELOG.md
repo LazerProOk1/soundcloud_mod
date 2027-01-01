@@ -9,6 +9,11 @@ In Russian, with every version since 2.0: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 - A like no longer goes out by itself when the server does not answer or there is no internet. It is kept on this
   computer, stays in the list of liked songs, also after a restart, and is sent once the server answers. Removed likes
   are kept the same way.
+- Downloaded songs, the lists kept for the time without internet and saved lyrics are no longer lost when another program,
+  such as an antivirus, holds their file for a moment. Lyrics that did not fit on the disk are saved again later.
+- The global shortcut that adds the song to a playlist no longer shortens a playlist that the server has not read to its
+  end. It also works for playlists with songs that are closed in your country, and says when the playlist is full.
+- Songs saved while the app was starting are marked as downloaded at once, and deleting one import never deletes another.
 - Songs of one album play without a pause between them. The next one is opened ahead, and the silence that every file has
   around the music is left out. It has to be downloaded by then: over a slow connection there can still be a pause.
 - The import of playlists tells a remix, a cover, a sped up or slowed song, a karaoke and an instrumental from the
