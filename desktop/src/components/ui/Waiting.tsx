@@ -1,6 +1,7 @@
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, RefreshCw, WifiOff } from '../../lib/icons';
+import type { Late } from '../../lib/list-sync';
 import { Button } from './Button';
 import { Skeleton } from './Skeleton';
 import './waiting.css';
@@ -67,13 +68,37 @@ export function PageWait({ round = false }: { round?: boolean }) {
  * The server is busy, or (`late`) has not read the list from SoundCloud yet, and is being asked
  * again: what is shown is the copy on the device, or blanks.
  */
-export function BusyNote({ late = false }: { late?: boolean }) {
+export function BusyNote({ late }: { late?: Late | null }) {
+  const { t } = useTranslation();
+  const words = late?.stopped ? 'errors.listStopped' : 'errors.listLate';
+  return (
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-3 text-[14px] text-white/70">
+      <p role="status" className="flex max-w-2xl items-center gap-2.5 leading-relaxed">
+        {!late?.stopped && <Loader2 size={16} className="shrink-0 animate-spin" />}
+        {late ? `${t(words)} ${t(`${words}Hint`)}` : t('errors.serverBusyWait')}
+      </p>
+      {late && <AskAgain late={late} />}
+    </div>
+  );
+}
+
+function AskAgain({ late }: { late: Late }) {
   const { t } = useTranslation();
   return (
-    <p role="status" className="flex items-center gap-2.5 text-[14px] text-white/70">
-      <Loader2 size={16} className="shrink-0 animate-spin" />
-      {t(late ? 'errors.listLate' : 'errors.serverBusyWait')}
-    </p>
+    <Button className="px-4" disabled={late.asking} onClick={late.ask}>
+      {t('common.retry')}
+    </Button>
+  );
+}
+
+/** The same in place of a list that looks empty because of it. */
+export function LateList({ icon, late }: { icon: React.ReactNode; late: Late }) {
+  const { t } = useTranslation();
+  const words = late.stopped ? 'errors.listStopped' : 'errors.listLate';
+  return (
+    <Nothing icon={icon} title={t(words)} desc={t(`${words}Hint`)}>
+      <AskAgain late={late} />
+    </Nothing>
   );
 }
 

@@ -42,6 +42,14 @@ In Russian, with every version since 2.0: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 - When shuffle is turned off, a song that stands in the queue twice goes on from the copy that plays, not from the first
   one, and a song started from a comment on its page stays in the queue. Dragging a song that has just left the queue no
   longer breaks the queue.
+- The songs of a public playlist, and the likes, playlists and followings on your own profile, are read straight from
+  SoundCloud while the server has not read them. Before, they could stay empty for hours. SoundCloud does not show private
+  playlists this way, so those wait for the server ([#53](https://github.com/LazerProOk1/soundcloud_mod/issues/53)).
+- When the server has not read a list yet, the app says how long that takes and has a "Retry" button. When it has
+  stopped asking by itself, it says that too, instead of loading for ever.
+- The playlist editor opens also while the server has not read the songs: the name, the description, the cover and the
+  access can be changed at once, and the songs as soon as the whole list is known. Before, it showed "0 tracks" and
+  nothing could be changed.
 
 ## 2.2.0
 

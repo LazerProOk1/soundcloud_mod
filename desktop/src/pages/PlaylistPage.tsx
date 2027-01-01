@@ -155,7 +155,7 @@ export const PlaylistPage = React.memo(() => {
     isLoading: tracksLoading,
     isError: tracksFailed,
     isSuccess: tracksReady,
-    partial,
+    late,
     refetch: refetchTracks,
     hasNextPage,
     isFetchingNextPage,
@@ -183,7 +183,7 @@ export const PlaylistPage = React.memo(() => {
     !playlistLoading &&
     !tracksLoading &&
     // The saved copy stays until the server has read more than it holds.
-    !(partial && (saved?.tracks.length ?? 0) > playlistTracks.length);
+    !(late && (saved?.tracks.length ?? 0) > playlistTracks.length);
   const isOwner = !!playlist && !!myUrn && playlist.user.urn === myUrn;
 
   const serverTracks: Track[] = React.useMemo(() => {
@@ -195,10 +195,10 @@ export const PlaylistPage = React.memo(() => {
 
   // Save the full list once every page is in, for the next (possibly offline) visit.
   useEffect(() => {
-    if (!onlineReady || !livePlaylist || hasNextPage || partial || tracksFailed) return;
+    if (!onlineReady || !livePlaylist || hasNextPage || late || tracksFailed) return;
     const list = playlistTracks.length > 0 ? playlistTracks : (livePlaylist.tracks ?? []);
     if (list.length > 0) void rememberPlaylist(livePlaylist, list);
-  }, [onlineReady, livePlaylist, playlistTracks, hasNextPage, partial, tracksFailed]);
+  }, [onlineReady, livePlaylist, playlistTracks, hasNextPage, late, tracksFailed]);
 
   // Local track order for DnD
   const [localTracks, setLocalTracks] = useState<Track[]>([]);
@@ -244,9 +244,9 @@ export const PlaylistPage = React.memo(() => {
     // The local order takes the new pages a moment later.
     tracks.length < serverTracks.length;
   const rest =
-    pagesCome && (onlineReady || !saved) ? 'soon' : pagesCome || partial ? 'later' : undefined;
+    pagesCome && (onlineReady || !saved) ? 'soon' : pagesCome || late ? 'later' : undefined;
   // Reorder/remove submits the entire list; partial results must remain read-only.
-  const canEditTracks = isOwner && onlineReady && tracksReady && !hasNextPage && !partial;
+  const canEditTracks = isOwner && onlineReady && tracksReady && !hasNextPage && !late;
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -367,8 +367,10 @@ export const PlaylistPage = React.memo(() => {
           }
           description={playlist.description ?? undefined}
           tracks={tracks}
-          late={partial}
-          totalCount={playlist.track_count ?? tracks.length}
+          isLoading={tracksLoading}
+          late={late}
+          // The server may not have counted the songs that came past it.
+          totalCount={Math.max(playlist.track_count ?? 0, tracks.length)}
           onRetry={tracksFailed && !isFetchNextPageError ? () => void refetchTracks() : undefined}
           onRetryMore={
             isFetchNextPageError && fetchStatus === 'idle'
@@ -397,7 +399,7 @@ export const PlaylistPage = React.memo(() => {
                   icon={<ListPlus size={22} />}
                   title={t('playlist.copyMine')}
                   aria-label={t('playlist.copyMine')}
-                  disabled={!onlineReady || hasNextPage || partial || createPlaylist.isPending}
+                  disabled={!onlineReady || hasNextPage || !!late || createPlaylist.isPending}
                   onClick={copyToMine}
                 />
               )}

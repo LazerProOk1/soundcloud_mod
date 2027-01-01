@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { art, durLong } from '../../lib/formatters';
 import { Clock, Music, Search, Shuffle, WifiOff } from '../../lib/icons';
 import { listSearch } from '../../lib/list-search';
+import type { Late } from '../../lib/list-sync';
 import { numbered } from '../../lib/playlist-list';
 import { getArtistDisplay } from '../../lib/track-display';
 import { type Track, usePlayerStore } from '../../stores/player';
@@ -13,7 +14,7 @@ import { PageTitle } from '../ui/PageTitle';
 import { PlayFab } from '../ui/PlayFab';
 import { SearchField } from '../ui/SearchField';
 import { VirtualList } from '../ui/VirtualList';
-import { BusyNote, Nothing, RowsWait } from '../ui/Waiting';
+import { BusyNote, LateList, Nothing, RowsWait } from '../ui/Waiting';
 import { type ListRest, OfflineDownloadButton } from './OfflineDownloadButton';
 import { TRACK_GRID, TRACK_GRID_NO_ALBUM, TrackTableRow, trackAlbum } from './TrackTableRow';
 
@@ -59,7 +60,7 @@ export const TrackListPage = React.memo(function TrackListPage({
   /** The server is too busy to give the list and is being asked again. */
   busy?: boolean;
   /** The server has not read the whole list from SoundCloud yet. */
-  late?: boolean;
+  late?: Late | null;
   /** Set when loading failed: the empty state then offers a retry instead of "nothing here". */
   onRetry?: () => void;
   /** Keep the existing rows visible when a later page failed. */
@@ -100,6 +101,7 @@ export const TrackListPage = React.memo(function TrackListPage({
   const keys = useMemo(() => numbered(shown.map((tr) => tr.urn)), [shown]);
   const totalMs = useMemo(() => tracks.reduce((sum, tr) => sum + (tr.duration || 0), 0), [tracks]);
   const waiting = !!isLoading && tracks.length === 0;
+  const onlyLate = !!late && !busy && !waiting && tracks.length === 0;
   // "0 tracks" would be a lie before the list is here; the blank keeps the line's place.
   const meta = waiting
     ? '\u00a0'
@@ -221,9 +223,9 @@ export const TrackListPage = React.memo(function TrackListPage({
         </p>
       )}
 
-      {(busy || late) && (
+      {(busy || late) && !onlyLate && (
         <div className="px-8 pb-4">
-          <BusyNote late={!busy} />
+          <BusyNote late={busy ? null : late} />
         </div>
       )}
       {banner && <div className="px-8 pb-4">{banner}</div>}
@@ -255,6 +257,8 @@ export const TrackListPage = React.memo(function TrackListPage({
 
         {waiting ? (
           <RowsWait count={10} />
+        ) : onlyLate ? (
+          <LateList icon={<Music size={40} />} late={late} />
         ) : shown.length === 0 && !(rowsWhenEmpty && renderRows && !query) ? (
           onRetry && !query ? (
             <Nothing

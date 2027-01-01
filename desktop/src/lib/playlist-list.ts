@@ -1,6 +1,8 @@
 import type { Track } from '../stores/player';
 import { lettersOf } from './plain-text.ts';
 
+export const isPlaylistUrn = (urn: string) => /^soundcloud:playlists:\d+$/.test(urn);
+
 /** A playlist may hold one song twice: its places are told apart by their number. */
 export interface Place {
   id: string;

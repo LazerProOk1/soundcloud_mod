@@ -42,6 +42,7 @@ import './playlist.css';
 
 const artistOf = (track: Track) => getArtistDisplay(track).primary;
 const NOTHING: ReadonlySet<string> = new Set();
+const NO_PLACES: PlaylistDraft['places'] = [];
 
 /**
  * An own playlist being edited. Nothing leaves the page until "save": the draft can be stepped back,
@@ -56,14 +57,14 @@ export function PlaylistEditor({
 }) {
   const { t } = useTranslation();
   const { urn } = playlist;
-  const { from, now, past } = usePlaylistDraftStore((s) => s.open[urn]);
+  const { from, now, songs, past } = usePlaylistDraftStore((s) => s.open[urn]);
   const { start, change, undo, close } = usePlaylistDraftStore(
     useShallow((s) => ({ start: s.start, change: s.change, undo: s.undo, close: s.close })),
   );
   const whole = useWholePlaylist(urn);
   const save = useSavePlaylist(urn);
   const ready =
-    whole.isSuccess && !whole.partial && !whole.hasNextPage && whole.fetchStatus === 'idle';
+    whole.isSuccess && !whole.late && !whole.hasNextPage && whole.fetchStatus === 'idle';
 
   const asLoaded = useMemo<PlaylistDraft>(
     () => ({
@@ -76,11 +77,12 @@ export function PlaylistEditor({
     [playlist, whole.items],
   );
   useEffect(() => {
-    if (ready && !from) start(urn, asLoaded);
-  }, [ready, from, start, urn, asLoaded]);
+    if (!from || (ready && !songs)) start(urn, asLoaded, ready);
+  }, [ready, from, songs, start, urn, asLoaded]);
 
   const draft = now ?? asLoaded;
-  const { places } = draft;
+  // A part of the list must not be picked from, moved or saved as if it were all of it.
+  const places = songs ? draft.places : NO_PLACES;
   const set = useCallback(
     (patch: Partial<PlaylistDraft>, by?: string) => change(urn, patch, by),
     [change, urn],
@@ -203,7 +205,9 @@ export function PlaylistEditor({
         <section className="min-w-0">
           <div className="pl-tools">
             <h2 className="mr-auto text-[17px] font-semibold tracking-[-0.02em] text-white">
-              {t('import.tracksCount', { count: places.length })}
+              {songs || playlist.track_count > 0
+                ? t('import.tracksCount', { count: songs ? places.length : playlist.track_count })
+                : t('search.tracks')}
             </h2>
             {copies.size > 0 && (
               <Button kind="quiet" className="px-3" onClick={() => remove(copies)}>
@@ -215,7 +219,7 @@ export function PlaylistEditor({
             )}
           </div>
 
-          {!now ? (
+          {!songs ? (
             whole.isError ? (
               <Nothing
                 icon={<WifiOff size={40} />}
@@ -228,7 +232,7 @@ export function PlaylistEditor({
               </Nothing>
             ) : (
               <>
-                {whole.partial && <BusyNote late />}
+                {whole.late && <BusyNote late={whole.late} />}
                 <RowsWait count={8} />
               </>
             )
@@ -263,7 +267,7 @@ export function PlaylistEditor({
             </DndContext>
           )}
         </section>
-        {now && <AddTracks places={places} onAdd={add} />}
+        {songs && <AddTracks places={places} onAdd={add} />}
       </div>
 
       <EditBar

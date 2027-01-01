@@ -50,6 +50,15 @@ export async function readSiteList<T extends { urn: string }>(
   return items;
 }
 
+/**
+ * The urns of all songs of an open playlist, read past the server. Fails for a private one, and where
+ * the site does not open.
+ */
+export async function readSitePlaylist(playlistUrn: string): Promise<string[]> {
+  if (useAppStatusStore.getState().offlineBypass) throw new Error('Offline mode');
+  return invoke<string[]>('site_playlist', { playlistUrn });
+}
+
 /** Until SoundCloud hears of a removal, its page still has the item: it must not come back. */
 export function noteTakenBack(list: SiteList, urn: string, takenBack: boolean, address?: string) {
   void changeList<TakenBack>(takenBackOf(list), (now) => [
