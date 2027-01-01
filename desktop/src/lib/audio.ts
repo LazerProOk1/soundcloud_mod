@@ -123,6 +123,8 @@ let silenceIntroGen = -1;
 let musicFrom = 0;
 /** Disliked tracks skipped in a row (see the player subscription). */
 let dislikedSkips = 0;
+/** What played before the first of them. */
+let skippedFrom: Track | null = null;
 /** The upcoming track's analysis was already requested for this current track. */
 let upcomingAnalyzedFor: string | null = null;
 
@@ -1351,16 +1353,14 @@ function followPlayer(state: PlayerState, prev: PlayerState) {
     lastEndedUrn = null;
 
     if (state.currentTrack) {
-      // Unwanted tracks are skipped without loading, but only when the queue moves on by itself
-      // (same queue, next index). One you pick yourself (from Dislikes, a list or the queue) plays:
-      // skipping it turned every pick into a chain of skips and froze the UI. The skip runs on the
-      // next tick, not inside this listener (it used to recurse until the stack overflowed), and a
-      // full lap of skips stops playback.
-      const advanced =
-        state.queue === prev.queue &&
-        (state.queueIndex === prev.queueIndex + 1 ||
-          (state.queueIndex === 0 && prev.queueIndex === state.queue.length - 1));
-      if (advanced && isUnwanted(state.currentTrack, prev.currentTrack)) {
+      // Unwanted tracks are skipped without loading, but only when the queue moves on by itself.
+      // One you pick yourself (from Dislikes, a list or the queue) plays: skipping it turned every
+      // pick into a chain of skips and froze the UI. The skip runs on the next tick, not inside this
+      // listener (it used to recurse until the stack overflowed), and a full lap of skips stops
+      // playback.
+      const before = dislikedSkips > 0 ? skippedFrom : prev.currentTrack;
+      if (state.steps !== prev.steps && isUnwanted(state.currentTrack, before)) {
+        skippedFrom = before;
         currentUrn = null;
         fallbackDuration = 0;
         cachedDuration = 0;

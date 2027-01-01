@@ -143,6 +143,8 @@ interface PlayerState {
   queue: Track[];
   originalQueue: Track[] | null;
   queueIndex: number;
+  /** Counts how often the queue went on to its next row. A row that was picked does not count. */
+  steps: number;
   isPlaying: boolean;
   volume: number;
   volumeBeforeMute: number;
@@ -216,6 +218,7 @@ export const usePlayerStore = create<PlayerState>()(
       queue: [],
       originalQueue: null,
       queueIndex: -1,
+      steps: 0,
       isPlaying: false,
       volume: 50,
       volumeBeforeMute: 50,
@@ -286,7 +289,7 @@ export const usePlayerStore = create<PlayerState>()(
       },
 
       next: () => {
-        const { queue, queueIndex, repeat } = get();
+        const { queue, queueIndex, repeat, steps } = get();
         if (queue.length === 0) return;
 
         let nextIdx = queueIndex + 1;
@@ -302,6 +305,7 @@ export const usePlayerStore = create<PlayerState>()(
         set({
           currentTrack: queue[nextIdx],
           queueIndex: nextIdx,
+          steps: steps + 1,
           isPlaying: true,
         });
       },
