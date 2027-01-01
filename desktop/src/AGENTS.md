@@ -23,7 +23,7 @@ What holds everywhere, from commands to commits, is in the [root rules](../../AG
   `--cover-glow`, `--cover-side`).
 - No frames around page areas; the player is a floating glass panel. Main buttons are white; the accent colour is only for
   likes, progress, the current track and active icons. Text is not dimmer than `text-white/55`, labels are not in capitals.
-- Support the `.no-glass` fallback and `prefers-reduced-motion`.
+- Support the `.no-glass` fallback and `prefers-reduced-motion`. Everything that can be clicked works from the keyboard too.
 - Three interface styles: `html.no-glass` (Plain), no class (Frosted), `html.liquid-glass`. Never animate `opacity` on a glass
   panel or its parent: Chromium drops the `backdrop-filter` until the animation ends. Write `-webkit-backdrop-filter` before
   `backdrop-filter`: the release build keeps only the last one, and with the prefixed one last there is no blur on Windows and
@@ -35,6 +35,15 @@ What holds everywhere, from commands to commits, is in the [root rules](../../AG
   `HoldButton`, `RollingNumber`, `useBurst`, `useHighlight`). Icons the kit lacks are added in `lib/ice-extra.ts` (`addIcons`).
   Update the copy from `desktop/` with `npx github:LazerProOk1/led-ui update`; the skill folders it also writes there stay out
   of the repository.
+
+## What must stay true
+
+- Likes and dislikes belong to an account: after a switch nothing of the previous one is shown, without a restart.
+- A request cancelled by leaving a page is no sign that the server is down.
+- The start of the wave ends in music, a cancel or a visible timeout. A source that returns nothing does not take away the
+  songs of another one.
+- A backup never holds anything of the sign-in, and an own equalizer preset travels with the choice of it. Settings and
+  profiles of older versions survive an update.
 
 ## Text and format
 
