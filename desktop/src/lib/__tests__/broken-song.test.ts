@@ -45,6 +45,7 @@ let seek: typeof import('../audio.ts').seek;
 let getCurrentTime: typeof import('../audio.ts').getCurrentTime;
 let settings: typeof import('../../stores/settings.ts').useSettingsStore;
 let useAppStatusStore: typeof import('../../stores/app-status.ts').useAppStatusStore;
+let library: typeof import('../../stores/library-local.ts').useLibraryLocalStore;
 
 before(async () => {
   Object.assign(globalThis, {
@@ -82,6 +83,7 @@ before(async () => {
   ({ usePlayerStore: player } = await server.ssrLoadModule('/src/stores/player.ts'));
   ({ useSettingsStore: settings } = await server.ssrLoadModule('/src/stores/settings.ts'));
   ({ useAppStatusStore } = await server.ssrLoadModule('/src/stores/app-status.ts'));
+  ({ useLibraryLocalStore: library } = await server.ssrLoadModule('/src/stores/library-local.ts'));
   ({ seek, getCurrentTime } = await server.ssrLoadModule('/src/lib/audio.ts'));
 });
 after(() => server?.close());
@@ -330,4 +332,141 @@ test('the sound an artist has exchanged is downloaded anew before it plays', asy
     ['track_remove_cached', 'audio_load_file'].includes(command),
   );
   assert.deepEqual(steps[0], ['track_remove_cached', { urn: other.urn }]);
+});
+
+/** These songs play from the first one on; nobody has moved to another place in it. */
+async function listen(...songs: Track[]) {
+  player.getState().play(songs[0], songs);
+  await loaded();
+  native.asked.length = 0;
+}
+
+test('a song that is over gives way to the next, and after the last one come related songs', async () => {
+  await listen(song(920), song(921));
+  ended(false);
+  assert.equal(playing(), 921);
+  await loaded();
+  native.fresh = { collection: [song(921), song(922)] };
+  ended(false);
+  while (playing() !== 922) await setTimeout(5);
+  native.fresh = null;
+  assert.equal(player.getState().isPlaying, true);
+});
+
+test('a song on repeat begins anew, and the queue stays where it is', async () => {
+  await listen(song(925), song(926));
+  player.setState({ repeat: 'one' });
+  ended(false);
+  await loaded();
+  assert.equal(playing(), 925);
+  assert.equal(askedFor('audio_load_file').length, 1);
+});
+
+test('a jump to the last second of a song ends in the next one', async () => {
+  await listen(song(930), song(931));
+  seek(1000);
+  // Not past the end: the engine would call the song over at once.
+  assert.deepEqual(askedFor('audio_seek'), [['audio_seek', { position: 59.85 }]]);
+  ended(false);
+  assert.equal(playing(), 930, 'the end came together with the jump: it is looked at once more');
+  while (playing() !== 931) await setTimeout(20);
+});
+
+test('a song that no source has is passed over, and the music stops at the last one', async (t) => {
+  const { answers } = native;
+  const { track_get_cache_info: saved } = answers;
+  Object.assign(answers, {
+    track_get_cache_info: null,
+    track_ensure_cached: Error('HTTP 404'),
+    track_cache_from_fallback: Error('Nothing was found'),
+  });
+  t.after(() => {
+    answers.track_get_cache_info = saved;
+    delete answers.track_ensure_cached;
+    delete answers.track_cache_from_fallback;
+  });
+  settings.setState({
+    musicSources: [
+      { id: 'soundcloud', enabled: true },
+      { id: 'youtube', enabled: true },
+    ],
+  });
+  const sourcesOf = (urn: string) =>
+    askedFor('track_ensure_cached', 'track_cache_from_fallback')
+      .filter(([, args]) => (args as { urn: string }).urn === urn)
+      .map(([command]) => command);
+  const [gone, last] = [song(940), song(941)];
+  native.asked.length = 0;
+  player.getState().play(gone, [gone, last]);
+  while (player.getState().isPlaying) await setTimeout(5);
+  assert.equal(playing(), last.id);
+  const all = ['track_ensure_cached', 'track_ensure_cached', 'track_cache_from_fallback'];
+  assert.deepEqual(sourcesOf(gone.urn), all, 'SoundCloud, its mirror, then another site');
+  // Both refused it a moment ago: the other site is asked first, and SoundCloud only once.
+  native.asked.length = 0;
+  player.getState().play(gone, [gone]);
+  while (player.getState().isPlaying) await setTimeout(5);
+  assert.deepEqual(sourcesOf(gone.urn), ['track_cache_from_fallback', 'track_ensure_cached']);
+});
+
+test('a transition begins once, and the end of the leaving song moves nothing', async (t) => {
+  const { crossfadeDuration } = settings.getState();
+  settings.setState({ crossfadeDuration: 5, crossfadeSmart: false });
+  t.after(() => settings.setState({ crossfadeDuration, crossfadeSmart: true }));
+  await listen(song(950), song(951), song(952));
+  await tickAt(54.9);
+  assert.equal(playing(), 950);
+  native.listeners.get('audio:tick')!({ payload: 55.1 });
+  native.listeners.get('audio:tick')!({ payload: 55.15 });
+  ended(false);
+  await loaded();
+  assert.equal(playing(), 951);
+  assert.deepEqual(
+    askedFor('audio_set_handoff_fade').map(([, args]) => (args as { ms: number }).ms),
+    [4900],
+  );
+  // The leaving song fades out by itself.
+  assert.deepEqual(askedFor('audio_stop'), []);
+});
+
+/** Songs by these artists, one after another; the artist `x` is not to be played unasked. */
+async function listenWithUnwanted(t: TestContext, first: number, ...artists: string[]) {
+  library.setState({ blockedArtists: [{ ids: ['x'], name: 'X' }] });
+  t.after(() => library.setState({ blockedArtists: [] }));
+  await listen(
+    ...artists.map((urn, i) => ({ ...song(first + i), user: { urn } }) as unknown as Track),
+  );
+}
+
+test('an unwanted song is passed over when it comes next and plays when it is picked', async (t) => {
+  await listenWithUnwanted(t, 960, 'a', 'x', 'a', 'x', 'x', 'x');
+  ended(false);
+  await loaded();
+  assert.equal(playing(), 962);
+  assert.equal(askedFor('audio_load_file').length, 1, 'the unwanted one is not even loaded');
+  player.getState().playFromQueue(4);
+  await loaded();
+  assert.equal(playing(), 964);
+  // Its artist was asked for, so the next song of theirs is wanted too: an album goes on.
+  ended(false);
+  await loaded();
+  assert.equal(playing(), 965);
+});
+
+test('two unwanted songs in a row are both passed over', {
+  todo: 'the one that was passed over counts as asked for',
+}, async (t) => {
+  await listenWithUnwanted(t, 970, 'a', 'x', 'x', 'a');
+  ended(false);
+  await loaded();
+  assert.equal(playing(), 973);
+});
+
+test('an unwanted song right behind the playing one plays when it is picked', {
+  todo: 'a step to the next row looks as if the queue had moved on by itself',
+}, async (t) => {
+  await listenWithUnwanted(t, 980, 'a', 'x', 'a');
+  player.getState().playFromQueue(1);
+  await loaded();
+  assert.equal(playing(), 981);
 });
