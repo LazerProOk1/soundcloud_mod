@@ -27,6 +27,9 @@ In Russian, with every version since 2.0: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 - After signing in to another account the app no longer skips the songs that the previous one disliked, and it loads the
   dislikes of the new account at once. Before, both needed a restart. The list of dislikes no longer shows those of
   another account either; dislikes kept by older versions have no account noted and stay visible in all of them.
+- When shuffle is turned off, a song that stands in the queue twice goes on from the copy that plays, not from the first
+  one, and a song started from a comment on its page stays in the queue. Dragging a song that has just left the queue no
+  longer breaks the queue.
 
 ## 2.2.0
 
