@@ -18,6 +18,8 @@ In Russian, with every version since 2.0: [CHANGELOG.ru.md](CHANGELOG.ru.md).
   such as an antivirus, holds their file for a moment. Lyrics that did not fit on the disk are saved again later.
 - The global shortcut that adds the song to a playlist no longer shortens a playlist that the server has not read to its
   end. It also works for playlists with songs that are closed in your country, and says when the playlist is full.
+- A backup with wrong values in it no longer breaks the settings: what the app cannot have is left out, and the setting
+  in use stays. Speed and pitch from a backup stay within what the player can do.
 - Songs saved while the app was starting are marked as downloaded at once, and deleting one import never deletes another.
 - Songs of one album play without a pause between them. The next one is opened ahead, and the silence that every file has
   around the music is left out. It has to be downloaded by then: over a slow connection there can still be a pause.

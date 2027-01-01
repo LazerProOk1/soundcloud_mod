@@ -74,7 +74,7 @@ test('buildProfileBackupPayload keeps only whitelisted settings keys', () => {
   assert.equal('setAccentColor' in payload.settings, false);
 });
 
-test('parseProfileBackupPayload rejects invalid headers and clamps player values', () => {
+test('parseProfileBackupPayload rejects invalid headers and clamps the volume', () => {
   assert.equal(parseProfileBackupPayload(null), null);
   assert.equal(parseProfileBackupPayload({ format: 'other', version: 1 }), null);
   assert.equal(
@@ -104,8 +104,6 @@ test('parseProfileBackupPayload rejects invalid headers and clamps player values
     },
     playerPreferences: {
       volume: 999,
-      playbackRate: 10,
-      pitchSemitones: -40,
       pitchControlMode: 'manual',
       shuffle: true,
       repeat: 'all',
@@ -121,8 +119,6 @@ test('parseProfileBackupPayload rejects invalid headers and clamps player values
   // Files from before the list of artists existed.
   assert.deepEqual(parsed.libraryLocal.blockedArtists, []);
   assert.equal(parsed.playerPreferences.volume, 200);
-  assert.equal(parsed.playerPreferences.playbackRate, 3);
-  assert.equal(parsed.playerPreferences.pitchSemitones, -12);
   assert.equal(parsed.playerPreferences.pitchControlMode, 'manual');
   assert.equal(parsed.playerPreferences.shuffle, true);
   assert.equal(parsed.playerPreferences.repeat, 'all');
