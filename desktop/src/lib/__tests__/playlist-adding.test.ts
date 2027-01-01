@@ -66,26 +66,14 @@ const WAYS: Record<string, (song: string) => Promise<Outcome>> = {
       'success: shortcuts.added': 'added',
       'success: shortcuts.alreadyAdded': 'already there',
       'error: shortcuts.actionFailed': 'failed',
+      'error: playlist.appendFull': 'failed',
       'error: shortcuts.playlistMissing': 'failed',
     };
     return said[app.toasts[shown]] ?? assert.fail(`said: ${app.toasts[shown]}`);
   },
 };
 
-const check = withKnownBugs({
-  'addToDestination does not ask for closed tracks and never adds to a playlist that has one': [
-    'shortcut: tracks that are closed here stay in the playlist',
-  ],
-  'addToDestination does not look whether the server has read the whole playlist, and cuts it': [
-    'shortcut: a playlist the server has not read to its end is left alone',
-  ],
-  'addToDestination does not know the limit of 500 tracks': [
-    'shortcut: 500 tracks are the most there can be',
-  ],
-  'addToDestination does not take part in the lock of playlist-append.ts': [
-    'two ways at once: no song is lost',
-  ],
-});
+const check = withKnownBugs({});
 
 for (const [way, add] of Object.entries(WAYS)) {
   for (const n of [0, 1, 199, 200, 201, 400, 499])
