@@ -49,7 +49,8 @@ cargo clippy --all-targets
 - [docs/licenses.md](docs/licenses.md) — every library in the app with the text of its license. Made by
   `node scripts/licenses.mjs`; run it after adding or updating a dependency. Code, fonts and models taken from elsewhere
   are in [NOTICE.md](NOTICE.md).
-- [docs/plan.md](docs/plan.md) and [docs/ideas.md](docs/ideas.md) — the public plan and ideas. Keep them short, without private notes.
+- [docs/plan.md](docs/plan.md) and [docs/ideas.md](docs/ideas.md) — the public plan and ideas. How to write in them:
+  [Plan and ideas](#plan-and-ideas).
 - [docs/research/](docs/research/take-report.md) — code, libraries and APIs of other projects that may be reused, with
   files and licenses. Check the license again at the source revision before copying.
 - `PLAN.md` and `NOTES.md` (repo root, local only — excluded via `.git/info/exclude`) — personal backlog and working
@@ -109,6 +110,23 @@ second copy of an existing helper is the most common mistake here. Known buildin
 - No speculative options, wrappers or abstractions with one caller; delete code that a change made unused.
 - Comments say *why*, never restate the code. No commented-out code, no TODO without an issue.
 - A new pure function in `lib/` gets a small test in `lib/__tests__/`.
+
+## Plan and ideas
+
+Both files are public and in Russian. They tell what is not done yet, so anything finished is deleted, never ticked and kept.
+
+- **The plan** is ordered by release, and every item has a place in it: a release, "Вне выпусков" or "Решает владелец". Work of more
+  than a day that nobody has agreed on is an idea, not an item of the plan.
+- **An item of the plan** is one `- [ ]` of two to four lines: what the listener gets in bold, what is wrong now or what to do, the file,
+  the sample code with a link and its license if there is one, and the size: `Малый`, `Средний` or `Большой`.
+- **An idea** has a number and the same fields as its neighbours: «Что даёт», «Где видел», «Как сделать здесь», «Образец», «Объём», «Риск».
+  Add it to the table at the top too. One line is enough in "Небольшое". Numbers are never changed or given again, reports refer to them.
+- **Done:** the pull request that finishes an item deletes it from both files, in the same commit as the line in the changelogs. An idea
+  that is taken into a release stays in `ideas.md` with the release in the table until it ships.
+- **Before adding,** search both files and "Не делаем", and check in the code that the app does not have it already. Extend the item that
+  is there instead of writing a second one. Say what was not checked.
+- Long findings go to `docs/research/`, copies of the same code to `docs/duplicates.md`; the plan only links to them. No private notes, no
+  dates that were not agreed on. Update the date at the top.
 
 ## Branches
 
