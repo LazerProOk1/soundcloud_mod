@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  appendShortcutTrack,
   normalizeShortcut,
   type ShortcutAction,
   ShortcutBindings,
@@ -89,19 +88,4 @@ test('a failed unregister rolls back the replacement and discards its callback',
   await assert.rejects(bindings.replace('toggle', 'Control+B'), { message: 'unregister' });
   assert.deepEqual([...registered.keys()], ['Control+KeyA']);
   assert.equal(bindings.active('toggle'), 'Control+KeyA');
-});
-
-test('does not produce a playlist replacement from incomplete or corrupt metadata', () => {
-  const track = 'soundcloud:tracks:22';
-  assert.throws(() => appendShortcutTrack(2, ['soundcloud:tracks:11'], track));
-  assert.throws(() => appendShortcutTrack(1, [''], track));
-  assert.throws(() => appendShortcutTrack(1, ['soundcloud:users:11'], track));
-});
-
-test('does not duplicate an existing track or reorder the playlist', () => {
-  const first = 'soundcloud:tracks:11';
-  const second = 'soundcloud:tracks:22';
-  const third = 'soundcloud:tracks:33';
-  assert.equal(appendShortcutTrack(2, [second, first], first), null);
-  assert.deepEqual(appendShortcutTrack(2, [second, first], third), [second, first, third]);
 });

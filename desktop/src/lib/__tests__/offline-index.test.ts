@@ -59,18 +59,7 @@ beforeEach(async () => {
   await running.signIn('anna');
 });
 
-const check = withKnownBugs({
-  'a file that cannot be read counts as an empty one, and the next save writes that over it': [
-    'an index that could not be read once is not written over',
-    'texts that could not be read once are not written over',
-  ],
-  'a broken index hides the whole file of texts, and the next text replaces it': [
-    'a broken index does not cost the texts, which have a file of their own',
-  ],
-  'lyricsChanged is taken back before the write, so a failed write of the texts is forgotten': [
-    'texts that did not fit on the disk are written with the next save',
-  ],
-});
+const check = withKnownBugs({});
 
 check('everything that was kept is there after a restart', async () => {
   const first = await restart();
@@ -326,6 +315,25 @@ for (const [what, file] of [
     assert.deepEqual(ids(await third.getOfflineLikedTracks()), [1]);
     assert.equal((await third.getOfflineLyrics(track(1).urn))?.plain, 'la la');
   });
+
+check('a file that opens again is there at once, and is saved again', async () => {
+  const first = await restart();
+  await first.rememberLikedTracks([track(1)]);
+  await first.rememberLyrics(track(1).urn, text('la la'));
+  await saved();
+  const second = await restart();
+  broken.read.add(LYRICS);
+  // The lists have a file of their own, and that one opens.
+  assert.deepEqual(ids(await second.getOfflineLikedTracks()), [1]);
+  assert.equal(await second.getOfflineLyrics(track(1).urn), null);
+  broken.read.clear();
+  assert.equal((await second.getOfflineLyrics(track(1).urn))?.plain, 'la la');
+  await second.rememberLikedTracks([track(1), track(2)]);
+  await saved();
+  const third = await restart();
+  assert.deepEqual(ids(await third.getOfflineLikedTracks()), [1, 2]);
+  assert.equal((await third.getOfflineLyrics(track(1).urn))?.plain, 'la la');
+});
 
 check('a broken index does not cost the texts, which have a file of their own', async () => {
   const first = await restart();

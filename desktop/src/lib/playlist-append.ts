@@ -125,6 +125,7 @@ export async function readOwnedTracks(playlistUrn: string): Promise<string[]> {
 async function rewrite(
   playlistUrn: string,
   next: (existing: string[]) => string[] | null,
+  stillWanted = () => true,
 ): Promise<boolean> {
   if (!/^soundcloud:playlists:\d+$/.test(playlistUrn) || writing.has(playlistUrn)) {
     throw new PlaylistAppendError('unverified');
@@ -146,6 +147,7 @@ async function rewrite(
       throw new PlaylistAppendError('unverified');
     }
     requireSession(session);
+    if (!stillWanted()) throw new PlaylistAppendError('unverified');
     // This check reduces races, not atomicity: this request is not a conditional update.
     await api(path, {
       method: 'PUT',
@@ -163,19 +165,22 @@ async function rewrite(
   }
 }
 
+/** `stillWanted` is asked right before the write: reading a long playlist takes a while. */
 export async function appendToOwnedPlaylist(
   playlistUrn: string,
   additions: readonly string[],
+  stillWanted?: () => boolean,
 ): Promise<'added' | 'already-added'> {
   if (additions.length === 0 || !additions.every(isTrackUrn)) {
     throw new PlaylistAppendError('unverified');
   }
-  const added = await rewrite(playlistUrn, (existing) => {
+  const withAdditions = (existing: string[]) => {
     // Keep existing order (including any intentional duplicates); only dedupe additions.
     const present = new Set(existing);
     const missing = [...new Set(additions)].filter((urn) => !present.has(urn));
     return missing.length === 0 ? null : [...existing, ...missing];
-  });
+  };
+  const added = await rewrite(playlistUrn, withAdditions, stillWanted);
   return added ? 'added' : 'already-added';
 }
 

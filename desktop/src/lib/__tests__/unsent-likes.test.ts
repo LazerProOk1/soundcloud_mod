@@ -44,7 +44,7 @@ const modules: Record<string, string> = {
   '../stores/auth': `export const useAuthStore=${store('{ownerUrn:t.owner,user:null}')}`,
   '../stores/player': 'export const usePlayerStore={}',
   './hooks': 'export const invalidateAllLikesCache=()=>{}',
-  './dislikes': 'export const toggleDislike=()=>{}',
+  './dislikes': 'export const toggleDislike=()=>{},isUrnDisliked=()=>false',
   './events': 'export const recordEvent=()=>{}',
   './site-lists': 'export const noteReached=()=>{},noteTakenBack=()=>{}',
   './api': `export const api=async(path,{method})=>{
@@ -102,7 +102,7 @@ after(async () => {
 });
 beforeEach(() => {
   Object.assign(state, { owner: 'me', offline: false, asked: [], toasts: 0, answer: () => 200 });
-  kept.useUnsentLikesStore.setState({ likes: [] });
+  kept.unsentSongs.useStore.setState({ likes: [] });
   for (const id of [1, 2, 3]) likes.setLikedUrn(song(id).urn, false);
 });
 
