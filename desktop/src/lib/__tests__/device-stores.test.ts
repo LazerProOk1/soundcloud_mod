@@ -28,9 +28,6 @@ const row = (artist: string, title: string, urn?: string) => ({ artist, title, u
 const job = (id: string) => imports.useImportsStore.getState().jobs.find((it) => it.id === id);
 
 const check = withKnownBugs({
-  'hydrate() of cached-urns replaces what was marked while the disk was being read': [
-    'a song saved while the disk is being read is known as saved',
-  ],
   'add() cuts spaces at the ends of "artist|title" only, not between the two': [
     'spaces around a name do not make another song of it',
   ],

@@ -29,7 +29,8 @@ export const useCachedUrnsStore = create<CachedUrnsState>((set, get) => ({
       hydratePromise = import('../lib/cache')
         .then(({ listCachedUrns }) => listCachedUrns())
         .then((list) => {
-          set({ urns: new Set(list), hydrated: true });
+          // Songs saved while the disk was being read are not in the list.
+          set((state) => ({ urns: new Set([...list, ...state.urns]), hydrated: true }));
         })
         .catch(() => {
           set({ hydrated: true });
