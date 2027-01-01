@@ -4,24 +4,22 @@ import { create } from 'zustand';
 import i18n from '../i18n';
 import { useAuthStore } from '../stores/auth';
 import { usePlayerStore } from '../stores/player';
-import { api } from './api';
 import {
-  appendShortcutTrack,
   normalizeShortcut,
   SHORTCUT_ACTIONS,
   type ShortcutAction,
   ShortcutBindings,
 } from './global-playback-shortcuts';
-import type { PagedResponse, Playlist } from './hooks';
+import type { Playlist } from './hooks';
 import { setTrackLiked } from './like-toggle';
 import { isUrnLiked } from './likes';
 import { getSessionRevision } from './live-session';
+import { appendToOwnedPlaylist, PlaylistAppendError } from './playlist-append';
 import { queryClient } from './query-client';
 
 type Assignments = Partial<Record<ShortcutAction, string>>;
 type Destination = { ownerUrn: string; urn: string; title: string };
 const STORAGE_KEY = 'sc-global-playback-shortcuts-v1';
-const MAX_PLAYLIST_PAGES = 30;
 
 function readSettings(): { keys: Assignments; destination: Destination | null } {
   const keys: Assignments = {};
@@ -185,85 +183,24 @@ async function perform(action: ShortcutAction) {
         toast.error(i18n.t('shortcuts.playlistMissing'));
         return;
       }
-      const added = await addToDestination(destination, currentTrack.urn, revision);
+      const added = await addToDestination(destination, currentTrack.urn);
       if (getSessionRevision() !== revision) return;
       toast.success(i18n.t(added ? 'shortcuts.added' : 'shortcuts.alreadyAdded'));
     }
-  } catch {
-    if (getSessionRevision() === revision) toast.error(i18n.t('shortcuts.actionFailed'));
+  } catch (error) {
+    if (getSessionRevision() !== revision) return;
+    const full = error instanceof PlaylistAppendError && error.reason === 'capacity';
+    toast.error(i18n.t(full ? 'playlist.appendFull' : 'shortcuts.actionFailed'));
   } finally {
     busy.delete(action);
   }
 }
 
-async function addToDestination(destination: Destination, trackUrn: string, revision: number) {
-  const path = `/playlists/${encodeURIComponent(destination.urn)}`;
-  const playlist = await api<Playlist>(path, { silent: true });
-  const expected = playlist.track_count;
-  if (
-    playlist.urn !== destination.urn ||
-    playlist.user?.urn !== destination.ownerUrn ||
-    !Number.isInteger(expected) ||
-    expected < 0 ||
-    expected > MAX_PLAYLIST_PAGES * 200
-  ) {
-    throw new Error('incomplete');
-  }
-  const assertCurrent = () => {
-    if (
-      getSessionRevision() !== revision ||
-      useGlobalShortcuts.getState().destination !== destination
-    ) {
-      throw new Error('stale');
-    }
-  };
-  const trackUrns: string[] = [];
-  if (expected > 0) {
-    for (let page = 0; ; page++) {
-      assertCurrent();
-      if (page >= MAX_PLAYLIST_PAGES) throw new Error('incomplete');
-      const data = await api<PagedResponse<{ urn: string }>>(
-        `${path}/tracks?limit=200&page=${page}`,
-        { silent: true },
-      );
-      if (
-        !Array.isArray(data.collection) ||
-        typeof data.has_more !== 'boolean' ||
-        data.page !== page ||
-        data.collection.some((track) => !track || typeof track.urn !== 'string')
-      ) {
-        throw new Error('incomplete');
-      }
-      trackUrns.push(...data.collection.map((track) => track.urn));
-      if (!data.has_more) break;
-      if (data.collection.length === 0 || trackUrns.length > expected)
-        throw new Error('incomplete');
-    }
-  }
-  const replacement = appendShortcutTrack(expected, trackUrns, trackUrn);
-  assertCurrent();
-  if (!replacement) return false;
-  // The API replaces the whole list, not just one entry. Abort if another editor changed it
-  // while pages were being read. The server does not expose a documented atomic append.
-  const latest = await api<Playlist>(path, { silent: true });
-  assertCurrent();
-  if (
-    latest.urn !== destination.urn ||
-    latest.user?.urn !== destination.ownerUrn ||
-    !playlist.last_modified ||
-    latest.last_modified !== playlist.last_modified ||
-    latest.track_count !== expected
-  ) {
-    throw new Error('incomplete');
-  }
-  await api(path, {
-    method: 'PUT',
-    body: JSON.stringify({ playlist: { tracks: replacement.map((urn) => ({ urn })) } }),
-    silent: true,
-  });
-  if (getSessionRevision() === revision) {
-    void queryClient.invalidateQueries({ queryKey: ['playlist', destination.urn] });
-    void queryClient.invalidateQueries({ queryKey: ['me', 'playlists'] });
-  }
+async function addToDestination(destination: Destination, trackUrn: string) {
+  const chosen = () => useGlobalShortcuts.getState().destination === destination;
+  const outcome = await appendToOwnedPlaylist(destination.urn, [trackUrn], chosen);
+  if (outcome !== 'added') return false;
+  void queryClient.invalidateQueries({ queryKey: ['playlist', destination.urn] });
+  void queryClient.invalidateQueries({ queryKey: ['me', 'playlists'] });
   return true;
 }

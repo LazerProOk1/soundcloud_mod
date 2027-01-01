@@ -99,19 +99,3 @@ export class ShortcutBindings {
     else this.registrations.delete(action);
   }
 }
-
-export function appendShortcutTrack(
-  expectedCount: number,
-  existing: readonly string[],
-  trackUrn: string,
-): string[] | null {
-  const valid = (urn: string) => /^soundcloud:tracks:[A-Za-z0-9_-]+$/.test(urn);
-  if (
-    existing.length !== expectedCount ||
-    !valid(trackUrn) ||
-    existing.some((urn) => !valid(urn))
-  ) {
-    throw new Error('incomplete');
-  }
-  return existing.includes(trackUrn) ? null : [...existing, trackUrn];
-}

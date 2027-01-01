@@ -451,6 +451,16 @@ fn is_corrupt_cached_file(path: &Path) -> bool {
     }
 }
 
+/// A song that cannot be opened now stays: another program may hold it for a moment.
+fn remove_if_corrupt(path: &Path) -> bool {
+    let corrupt = is_corrupt_cached_file(path);
+    if corrupt {
+        std::fs::remove_file(path).ok();
+        remove_cache_metadata(path);
+    }
+    corrupt
+}
+
 fn mark_used(path: &Path) {
     let Ok(file) = OpenOptions::new().write(true).open(path) else {
         return;
@@ -519,13 +529,8 @@ fn collect_cached_urns(
             continue;
         };
         let path = entry.path();
-        if is_valid_cached_file(&path) {
-            if seen.insert(urn.clone()) {
-                out.push(urn);
-            }
-        } else {
-            std::fs::remove_file(&path).ok();
-            remove_cache_metadata(&path);
+        if path.is_file() && !remove_if_corrupt(&path) && seen.insert(urn.clone()) {
+            out.push(urn);
         }
     }
 }
@@ -955,20 +960,14 @@ impl TrackCacheState {
             if is_valid_cached_file(&liked) {
                 return Some(liked);
             }
-            if is_corrupt_cached_file(&liked) {
-                std::fs::remove_file(&liked).ok();
-                remove_cache_metadata(&liked);
-            }
+            remove_if_corrupt(&liked);
         }
         let audio = self.file_path(urn);
         if audio.exists() {
             if is_valid_cached_file(&audio) {
                 return Some(audio);
             }
-            if is_corrupt_cached_file(&audio) {
-                std::fs::remove_file(&audio).ok();
-                remove_cache_metadata(&audio);
-            }
+            remove_if_corrupt(&audio);
         }
         None
     }
@@ -1687,15 +1686,7 @@ impl TrackCacheState {
 
     fn liked_has_file(&self, urn: &str) -> bool {
         let path = self.liked_file_path(urn);
-        if !path.exists() {
-            return false;
-        }
-        if is_valid_cached_file(&path) {
-            return true;
-        }
-        std::fs::remove_file(&path).ok();
-        remove_cache_metadata(&path);
-        false
+        path.is_file() && !remove_if_corrupt(&path)
     }
 
     /// If the track lives only in the regular audio cache, move it to the
@@ -1708,10 +1699,7 @@ impl TrackCacheState {
         }
         let audio = self.file_path(urn);
         if !is_valid_cached_file(&audio) {
-            if audio.exists() {
-                std::fs::remove_file(&audio).ok();
-                remove_cache_metadata(&audio);
-            }
+            remove_if_corrupt(&audio);
             return false;
         }
 
@@ -2355,6 +2343,8 @@ mod tests {
         assert!(!state.promote_to_liked(SONG).await);
         assert_eq!(std::fs::read(state.file_path(SONG)).unwrap(), audio(9_000, 1));
         assert!(state.is_cached(SONG));
+        std::fs::remove_file(state.file_path(SONG)).unwrap();
+        assert_eq!(state.list_cached_urns(), Vec::<String>::new());
     }
 
     #[tokio::test]
@@ -2568,7 +2558,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "liked_has_file, promote_to_liked and collect_cached_urns throw out a song they cannot open"]
     async fn a_song_that_cannot_be_read_for_a_moment_is_never_thrown_out() {
         let (_root, state) = folders("held-everywhere");
         let check = |what: &str, path: &Path| {
@@ -2577,11 +2566,11 @@ mod tests {
         let liked = state.liked_file_path(SONG);
         std::fs::write(&liked, audio(9_000, 1)).unwrap();
         let held = hold(&liked);
-        state.list_cached_urns();
+        assert_eq!(state.list_cached_urns(), [SONG]);
         drop(held);
         check("a list of the songs", &liked);
         let held = hold(&liked);
-        state.promote_to_liked(SONG).await;
+        assert!(state.promote_to_liked(SONG).await, "it is not downloaded once more");
         drop(held);
         check("all likes are being saved", &liked);
         let other = state.file_path("soundcloud:tracks:2");
