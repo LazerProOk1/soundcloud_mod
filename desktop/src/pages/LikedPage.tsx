@@ -128,7 +128,7 @@ export function LikedPage() {
       }
       isLoading={likes.isLoading}
       busy={likes.busy}
-      late={likes.partial}
+      late={likes.late}
       onRetry={likes.isError ? () => void likes.refetch() : undefined}
       onRetryMore={
         likes.isFetchNextPageError && likes.fetchStatus === 'idle'

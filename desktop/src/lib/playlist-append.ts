@@ -2,7 +2,8 @@ import { useAuthStore } from '../stores/auth';
 import { api } from './api';
 import { isListPartial, type ListSync } from './list-sync';
 import { getSessionId, getSessionRevision } from './live-session';
-import { mergeOrder } from './playlist-list';
+import { isPlaylistUrn, mergeOrder } from './playlist-list';
+import { readSitePlaylist } from './site-lists';
 
 const PAGE_SIZE = 200;
 const MAX_PAGES = 50;
@@ -69,8 +70,10 @@ async function read<T>(path: string, session: Session): Promise<T> {
   }
 }
 
-async function readStamp(path: string, urn: string, session: Session): Promise<PlaylistStamp> {
-  const stamp = await read<PlaylistStamp | null>(path, session);
+const pathOf = (playlistUrn: string) => `/playlists/${encodeURIComponent(playlistUrn)}`;
+
+async function readStamp(urn: string, session: Session): Promise<PlaylistStamp> {
+  const stamp = await read<PlaylistStamp | null>(pathOf(urn), session);
   if (
     stamp?.urn !== urn ||
     stamp.user?.urn !== session.ownerUrn ||
@@ -84,23 +87,53 @@ async function readStamp(path: string, urn: string, session: Session): Promise<P
   return stamp;
 }
 
-async function readAllTracks(path: string, count: number, session: Session): Promise<string[]> {
+/**
+ * The songs of a playlist that the server has not read yet, from SoundCloud itself. There must be as
+ * many as the owner has, since SoundCloud does not show a private song to others, and every song
+ * that the server does know of: it may have a change that SoundCloud has not got yet.
+ */
+async function readPastServer(
+  playlistUrn: string,
+  { sync, collection }: TrackPage,
+  count: number,
+  session: Session,
+): Promise<string[]> {
+  const urns = sync?.pendingOperations
+    ? null
+    : await readSitePlaylist(playlistUrn).catch(() => null);
+  requireSession(session);
+  const there = new Set(urns);
+  if (
+    urns?.length !== count ||
+    !urns.every(isTrackUrn) ||
+    !collection.every(({ urn }) => there.has(urn))
+  ) {
+    throw new PlaylistAppendError('unverified');
+  }
+  return urns;
+}
+
+async function readAllTracks(
+  playlistUrn: string,
+  count: number,
+  session: Session,
+): Promise<string[]> {
   const urns: string[] = [];
   for (let page = 0; page < MAX_PAGES; page++) {
     // Include unavailable entries: writing only playable rows would implicitly remove the rest.
     const result = await read<TrackPage | null>(
-      `${path}/tracks?limit=${PAGE_SIZE}&page=${page}&access=playable,preview,blocked`,
+      `${pathOf(playlistUrn)}/tracks?limit=${PAGE_SIZE}&page=${page}&access=playable,preview,blocked`,
       session,
     );
     if (
       result?.page !== page ||
-      isListPartial(result.sync) ||
       typeof result.has_more !== 'boolean' ||
       !Array.isArray(result.collection) ||
       result.collection.some((track) => !isTrackUrn(track?.urn))
     ) {
       throw new PlaylistAppendError('unverified');
     }
+    if (isListPartial(result.sync)) return readPastServer(playlistUrn, result, count, session);
 
     urns.push(...result.collection.map((track) => track.urn));
     if (!result.has_more && urns.length === count) return urns;
@@ -109,12 +142,11 @@ async function readAllTracks(path: string, count: number, session: Session): Pro
   throw new PlaylistAppendError('unverified');
 }
 
-/** Every track of an own playlist; throws while the server does not know them all. */
+/** Every track of an own playlist; throws while neither the server nor SoundCloud names them all. */
 export async function readOwnedTracks(playlistUrn: string): Promise<string[]> {
   const session = requireSession();
-  const path = `/playlists/${encodeURIComponent(playlistUrn)}`;
-  const { track_count } = await readStamp(path, playlistUrn, session);
-  return readAllTracks(path, track_count, session);
+  const { track_count } = await readStamp(playlistUrn, session);
+  return readAllTracks(playlistUrn, track_count, session);
 }
 
 /**
@@ -127,29 +159,28 @@ async function rewrite(
   next: (existing: string[]) => string[] | null,
   stillWanted = () => true,
 ): Promise<boolean> {
-  if (!/^soundcloud:playlists:\d+$/.test(playlistUrn) || writing.has(playlistUrn)) {
+  if (!isPlaylistUrn(playlistUrn) || writing.has(playlistUrn)) {
     throw new PlaylistAppendError('unverified');
   }
   const session = requireSession();
-  const path = `/playlists/${encodeURIComponent(playlistUrn)}`;
   writing.add(playlistUrn);
   try {
-    const first = await readStamp(path, playlistUrn, session);
-    const existing = await readAllTracks(path, first.track_count, session);
+    const first = await readStamp(playlistUrn, session);
+    const existing = await readAllTracks(playlistUrn, first.track_count, session);
     const tracks = next(existing);
     if (!tracks) return false;
     if (tracks.length > Math.max(PLAYLIST_LIMIT, existing.length)) {
       throw new PlaylistAppendError('capacity');
     }
 
-    const latest = await readStamp(path, playlistUrn, session);
+    const latest = await readStamp(playlistUrn, session);
     if (latest.track_count !== first.track_count || latest.last_modified !== first.last_modified) {
       throw new PlaylistAppendError('unverified');
     }
     requireSession(session);
     if (!stillWanted()) throw new PlaylistAppendError('unverified');
     // This check reduces races, not atomicity: this request is not a conditional update.
-    await api(path, {
+    await api(pathOf(playlistUrn), {
       method: 'PUT',
       silent: true,
       body: JSON.stringify({ playlist: { tracks: tracks.map((urn) => ({ urn })) } }),

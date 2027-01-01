@@ -115,6 +115,8 @@ function Collection() {
   const lists = [own, liked, follows];
   const loading = lists.some((list) => list.isLoading);
   const failed = lists.filter((list) => list.isError);
+  const busy = lists.some((list) => list.busy);
+  const late = lists.flatMap((list) => list.late ?? []);
 
   const items = useMemo(() => {
     const out: Item[] = [];
@@ -265,9 +267,21 @@ function Collection() {
 
       {sections && <Shortcuts />}
 
-      {lists.some((list) => list.busy || list.partial) && (
+      {(busy || late.length > 0) && (
         <div className="mt-8 mb-6">
-          <BusyNote late={!lists.some((list) => list.busy)} />
+          <BusyNote
+            late={
+              busy
+                ? null
+                : {
+                    stopped: late.every((it) => it.stopped),
+                    asking: late.some((it) => it.asking),
+                    ask: () => {
+                      for (const it of late) it.ask();
+                    },
+                  }
+            }
+          />
         </div>
       )}
 

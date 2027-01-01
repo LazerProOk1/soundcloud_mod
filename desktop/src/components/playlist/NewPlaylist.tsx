@@ -40,7 +40,7 @@ export function NewPlaylist({
         onSuccess: (made) => {
           setOpen(false);
           setTitle('');
-          if (!made?.urn) {
+          if (!made) {
             // SoundCloud has taken it in its queue: it comes to the list by itself.
             toast.success(t('playlist.createdSoon'));
             return;

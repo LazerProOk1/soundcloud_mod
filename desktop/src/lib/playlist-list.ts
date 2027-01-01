@@ -1,6 +1,11 @@
 import type { Track } from '../stores/player';
 import { lettersOf } from './plain-text.ts';
 
+export const isPlaylistUrn = (urn: string) => /^soundcloud:playlists:\d+$/.test(urn);
+
+/** Until SoundCloud has made a playlist, the server lists it under a number of its own. */
+export const isBeingMade = (urn: string) => urn.startsWith('new:');
+
 /** A playlist may hold one song twice: its places are told apart by their number. */
 export interface Place {
   id: string;

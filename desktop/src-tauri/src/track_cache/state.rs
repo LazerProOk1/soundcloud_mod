@@ -1185,6 +1185,11 @@ impl TrackCacheState {
         self.anon.site_list(user_id, list).await
     }
 
+    /// The urns of the songs of an open playlist, read from SoundCloud itself.
+    pub async fn site_playlist(&self, id: u64) -> Result<Vec<String>, String> {
+        self.anon.site_playlist(id).await
+    }
+
     pub async fn cache_from_fallback(
         &self,
         urn: &str,

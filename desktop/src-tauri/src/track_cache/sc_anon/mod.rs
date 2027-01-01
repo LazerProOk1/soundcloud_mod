@@ -6,6 +6,7 @@
 //! SoundCloud directly, we save a round trip to our infra.
 
 mod hls;
+mod playlist;
 mod profile;
 
 use bytes::Bytes;

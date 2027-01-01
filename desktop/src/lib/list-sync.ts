@@ -10,6 +10,16 @@ export interface ListSync {
   errorCode?: string | null;
   retryAfterSeconds?: number | null;
   syncedItems?: number | null;
+  /** Changes made in the app that SoundCloud has not got yet: its own list is the older one. */
+  pendingOperations?: number | null;
+}
+
+/** A list that the server has not read to its end yet, and what the listener can do about it. */
+export interface Late {
+  /** The server was asked in vain so many times that the app has given up. */
+  stopped: boolean;
+  asking: boolean;
+  ask: () => void;
 }
 
 const readAt = (sync: ListSync) => sync.lastCompletedAt ?? sync.observedAt ?? null;

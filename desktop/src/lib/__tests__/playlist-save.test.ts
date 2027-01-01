@@ -28,17 +28,18 @@ beforeEach(async () => {
   drafts.setState({ open: {} });
   const { edit, start } = drafts.getState();
   edit(LIST);
-  start(LIST, {
-    title: 'Mine',
-    description: '',
-    sharing: 'private',
-    cover: null,
-    places: places(1, 2, 3, 4, 5),
-  });
+  start(LIST, MINE, true);
 });
 
 const places = (...ids: number[]) =>
   ids.map((id) => ({ id: `${urn(id)}#0`, track: { id, urn: urn(id) } })) as PlaylistDraft['places'];
+const MINE: PlaylistDraft = {
+  title: 'Mine',
+  description: '',
+  sharing: 'private',
+  cover: null,
+  places: places(1, 2, 3, 4, 5),
+};
 const open = () => drafts.getState().open[LIST];
 const change = (patch: Partial<PlaylistDraft>) => drafts.getState().change(LIST, patch);
 /** The way the page does it: every part that went through is taken off the draft. */
@@ -190,6 +191,38 @@ check('what is typed while the draft is being saved is sent with the next save',
   await save();
   assert.equal(cloud.about.title, 'Newer');
   assert.deepEqual(ids(), [1, 2]);
+});
+
+check('a new name is saved before the songs are known, and the songs stay', async () => {
+  const { edit, start, close } = drafts.getState();
+  close(LIST);
+  edit(LIST);
+  start(LIST, { ...MINE, places: [] }, false);
+  change({ title: 'New' });
+  await save();
+  assert.equal(cloud.about.title, 'New');
+  assert.deepEqual(ids(), [1, 2, 3, 4, 5]);
+  assert.equal(app.asked.length, 1);
+});
+
+check('songs that come later are not a change, and do not take away what was typed', async () => {
+  const { edit, start, close, undo } = drafts.getState();
+  close(LIST);
+  edit(LIST);
+  start(LIST, { ...MINE, title: 'Old', places: [] }, false);
+  change({ title: 'New' });
+  start(LIST, MINE, true);
+  const { from, now, songs } = open();
+  assert.ok(songs);
+  assert.equal(now?.title, 'New');
+  assert.equal(now?.places, from?.places);
+  assert.equal(from?.places.length, 5);
+  undo(LIST);
+  assert.equal(open().now?.places.length, 5);
+  // Once the songs are in, a list that is read anew does not touch the draft.
+  change({ places: places(1) });
+  start(LIST, MINE, true);
+  assert.equal(open().now?.places.length, 1);
 });
 
 check('a failure is told in words that fit it', async () => {

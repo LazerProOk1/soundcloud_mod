@@ -20,12 +20,19 @@ import { unsentLikes, useUnsentLikes } from '../stores/unsent-likes';
 import { api } from './api';
 import { isTrackBlocked } from './blocked-artists';
 import { initLikedUrns } from './likes';
-import { hasListMoved, isListComing, isListPartial, type ListSync, listPause } from './list-sync';
+import {
+  hasListMoved,
+  isListComing,
+  isListPartial,
+  type Late,
+  type ListSync,
+  listPause,
+} from './list-sync';
 import { getSessionRevision, subscribeSession } from './live-session';
 import { rememberFollowingTracks, rememberTracks } from './offline-index';
 import { joinOwnList } from './own-list';
 import { appendToOwnedPlaylist, saveOwnedOrder } from './playlist-append';
-import type { PlaylistDraft } from './playlist-list';
+import { isPlaylistUrn, type PlaylistDraft } from './playlist-list';
 import { savePlaylist } from './playlist-save';
 import { isBusy, untilFree } from './server-busy';
 import {
@@ -34,6 +41,7 @@ import {
   keptList,
   noteTakenBack,
   readSiteList,
+  readSitePlaylist,
   type SiteList,
 } from './site-lists';
 import { tracksByUrn } from './tracks-by-urn';
@@ -189,6 +197,8 @@ interface PagedQueryOptions<T> {
   retry?: number | boolean | typeof untilFree;
   /** Request timeout in ms (default 60 000). Set lower for interactive queries. */
   timeoutMs?: number;
+  /** Reads the whole list from SoundCloud itself, for as long as the server has not read it. */
+  site?: () => Promise<T[]>;
 }
 
 type PagedQueryResult<T> = UseInfiniteQueryResult<
@@ -198,6 +208,8 @@ type PagedQueryResult<T> = UseInfiniteQueryResult<
   items: T[];
   /** The server has not read the list from SoundCloud to its end yet. */
   partial: boolean;
+  /** Set while something may be missing: the server is late, and SoundCloud itself was not read either. */
+  late: Late | null;
 };
 
 // A partial failure marks the cache stale. Mount/reconnect must not replace the
@@ -218,10 +230,12 @@ function useListWait(
   url: string,
   list: { sync: ListSync | null | undefined; readAt: number; reload: () => unknown },
 ) {
+  const qc = useQueryClient();
   const { sync, readAt, reload } = list;
   const coming = isListComing(sync);
-  const { data, dataUpdatedAt, errorUpdatedAt } = useQuery({
-    queryKey: ['list-wait', ...queryKey, sync],
+  const waitKey = ['list-wait', ...queryKey, sync];
+  const { data, dataUpdatedAt, errorUpdatedAt, isFetching } = useQuery({
+    queryKey: waitKey,
     queryFn: async ({ signal }) =>
       (await api<PagedResponse<unknown>>(url, { signal, silent: true })).sync ?? null,
     initialData: sync,
@@ -237,7 +251,15 @@ function useListWait(
   useEffect(() => {
     if (moved) void reloadRef.current();
   }, [moved]);
-  return { partial: isListPartial(sync), waited: Math.max(dataUpdatedAt, errorUpdatedAt) - readAt };
+  const asked = qc.getQueryState(waitKey);
+  return {
+    partial: isListPartial(sync),
+    waited: Math.max(dataUpdatedAt, errorUpdatedAt) - readAt,
+    stopped: !!asked && listPause(asked.dataUpdateCount + asked.errorUpdateCount, sync) === false,
+    asking: isFetching,
+    /** Asks now, and then from the shortest pause again. */
+    ask: () => void qc.resetQueries({ queryKey: waitKey, exact: true }),
+  };
 }
 
 /**
@@ -289,19 +311,55 @@ function usePagedQuery<T>(opts: PagedQueryOptions<T>): PagedQueryResult<T> {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query.data]);
 
-  const { partial, waited } = useListWait(opts.queryKey, opts.url(0, 1), {
-    sync: query.data?.pages[0]?.sync,
+  const sync = query.data?.pages[0]?.sync;
+  const { partial, waited, stopped, asking, ask } = useListWait(opts.queryKey, opts.url(0, 1), {
+    sync,
     readAt: query.dataUpdatedAt,
     reload: () => !isFetchNextPageError && query.refetch({ cancelRefetch: false }),
   });
+  const pastServer = !!opts.site && partial && !sync?.pendingOperations;
+  const site = useQuery({
+    queryKey: [...opts.queryKey, 'site'],
+    queryFn: async () => ({ pages: [{ collection: await opts.site!() }] }),
+    enabled: pastServer,
+    staleTime: opts.staleTime,
+    gcTime: opts.gcTime ?? INFINITE_GC_MS,
+    // Where the site is blocked, every page that opens would wait for it again.
+    retry: false,
+    retryOnMount: false,
+  });
+  const fromSite = pastServer ? site.data?.pages[0].collection : undefined;
   const firstRead = partial && items.length === 0 && waited < FIRST_READ_MS;
 
   return {
     ...query,
-    items,
+    items: fromSite ?? items,
     partial,
-    isLoading: query.isLoading || firstRead,
+    late:
+      partial && !fromSite
+        ? {
+            stopped,
+            asking: asking || site.isFetching,
+            ask: () => {
+              ask();
+              if (pastServer) void site.refetch();
+            },
+          }
+        : null,
+    hasNextPage: query.hasNextPage && !fromSite,
+    isLoading: query.isLoading || (firstRead && !fromSite),
   } as PagedQueryResult<T>;
+}
+
+/** Own lists that everybody sees on the profile; those of other people can be far too long. */
+function useOwnSite<T extends { urn: string }>(list: SiteList, userUrn: string | undefined) {
+  const owner = useAuthStore((s) => s.ownerUrn);
+  if (!owner || owner !== userUrn) return undefined;
+  return async () => {
+    const items = await readSiteList<T>(list, owner);
+    if (items.length === 0) throw new Error('A closed profile looks empty too');
+    return items;
+  };
 }
 
 /** The server has turned the request away more than once and is being asked again. */
@@ -379,6 +437,17 @@ function useOwnList<T extends { urn: string }>(
     complete: settled && whole,
     /** Every item is known: the server gave them all, or the copy has them. */
     full: whole || items.length > loaded.length,
+    // SoundCloud shows everybody all of a list but the private playlists: only those still wait.
+    late:
+      site.data?.pages[0].collection.length && list !== 'playlists'
+        ? null
+        : query.late && {
+            ...query.late,
+            ask: () => {
+              query.late?.ask();
+              if (site.isError) void site.refetch();
+            },
+          },
     busy: askedAgain(query),
     isLoading: query.isLoading && empty,
     isPending: query.isPending && empty,
@@ -819,6 +888,11 @@ export function usePlaylistCover(
   return artwork ?? data ?? null;
 }
 
+const playlistSite = (urn: string | undefined) =>
+  urn && isPlaylistUrn(urn)
+    ? async () => tracksByUrn(await readSitePlaylist(urn), true)
+    : undefined;
+
 export function usePlaylistTracks(playlistUrn: string | undefined) {
   const query = usePagedQuery<Track>({
     queryKey: ['playlist', playlistUrn, 'tracks'],
@@ -828,6 +902,7 @@ export function usePlaylistTracks(playlistUrn: string | undefined) {
     staleTime: MEDIUM_CACHE_MS,
     enabled: !!playlistUrn,
     autoFetchAll: true,
+    site: playlistSite(playlistUrn),
   });
 
   return { tracks: query.items, ...query };
@@ -902,6 +977,7 @@ export function useUserPlaylists(userUrn: string | undefined) {
   const query = usePagedQuery<Playlist>({
     queryKey: ['user', userUrn, 'playlists'],
     url: (page, limit) => pagedUrl(`/users/${encodeURIComponent(userUrn!)}/playlists`, page, limit),
+    site: useOwnSite<Playlist>('playlists', userUrn),
     limit: 30,
     staleTime: SHORT_CACHE_MS,
     maxPages: 8,
@@ -922,6 +998,7 @@ export function useUserLikedTracks(userUrn: string | undefined) {
         limit,
         'access=playable,preview,blocked',
       ),
+    site: useOwnSite<Track>('likes', userUrn),
     limit: 30,
     staleTime: SHORT_CACHE_MS,
     maxPages: 8,
@@ -937,6 +1014,7 @@ export function useUserFollowings(userUrn: string | undefined) {
     queryKey: ['user', userUrn, 'followings'],
     url: (page, limit) =>
       pagedUrl(`/users/${encodeURIComponent(userUrn!)}/followings`, page, limit),
+    site: useOwnSite<SCUser>('followings', userUrn),
     limit: 30,
     staleTime: SHORT_CACHE_MS,
     maxPages: 8,
@@ -1034,6 +1112,7 @@ export function useWholePlaylist(playlistUrn: string) {
     staleTime: 0,
     gcTime: 0,
     autoFetchAll: true,
+    site: playlistSite(playlistUrn),
   });
 }
 
@@ -1047,7 +1126,7 @@ export function useSavePlaylist(playlistUrn: string) {
     retry: false,
     mutationFn: ({ from, to }: { from: PlaylistDraft; to: PlaylistDraft }) =>
       savePlaylist(playlistUrn, from, to, (part) => settle(playlistUrn, part)),
-    onSuccess: (_, { to }) => {
+    onSuccess: (_, { from, to }) => {
       const key = ['playlist', playlistUrn];
       const old = qc.getQueryData<Playlist>(key);
       qc.setQueryData<Playlist>(
@@ -1058,7 +1137,8 @@ export function useSavePlaylist(playlistUrn: string) {
             title: to.title,
             description: to.description,
             sharing: to.sharing,
-            track_count: to.places.length,
+            // While the songs are not read yet, the draft does not know how many there are.
+            track_count: to.places === from.places ? it.track_count : to.places.length,
             artwork_url: to.cover ?? it.artwork_url,
           },
       );
@@ -1099,11 +1179,19 @@ export function useAddToPlaylist() {
   });
 }
 
+/** When to look whether SoundCloud has made a new playlist. */
+const MADE_CHECKS_MS = [5_000, 20_000, 60_000];
+
+/** Returns null while SoundCloud is still making the playlist: nothing can be done with it until then. */
 export function useCreatePlaylist() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (params: { title: string; sharing?: 'public' | 'private'; trackUrns?: string[] }) =>
-      api<Playlist>('/playlists', {
+    mutationFn: async (params: {
+      title: string;
+      sharing?: 'public' | 'private';
+      trackUrns?: string[];
+    }) => {
+      const made = await api<Playlist | null>('/playlists', {
         method: 'POST',
         body: JSON.stringify({
           playlist: {
@@ -1114,11 +1202,15 @@ export function useCreatePlaylist() {
               : {}),
           },
         }),
-      }),
+      });
+      return made?.urn && isPlaylistUrn(made.urn) ? made : null;
+    },
     onSuccess: (made) => {
+      const reread = () => qc.invalidateQueries({ queryKey: ['me', 'playlists'] });
+      void reread();
       // Its page opens at once; the server may be a moment behind.
-      if (made?.urn && made.title) qc.setQueryData(['playlist', made.urn], made);
-      qc.invalidateQueries({ queryKey: ['me', 'playlists'] });
+      if (made?.title) qc.setQueryData(['playlist', made.urn], made);
+      if (!made) for (const ms of MADE_CHECKS_MS) setTimeout(reread, ms);
     },
   });
 }

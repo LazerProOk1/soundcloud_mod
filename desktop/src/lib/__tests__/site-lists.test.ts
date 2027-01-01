@@ -160,6 +160,13 @@ test('likes that SoundCloud has got are remembered, each once', async () => {
   assert.deepEqual((await lists.likesReached()).sort(), ['a', 'c']);
 });
 
+test('a playlist that is still being made does not stay on the device', async () => {
+  const kept = lists.keptList<{ urn: string }>('playlists');
+  kept.write([{ urn: 'new:5f3c' }, { urn: 'b' }], []);
+  await settled();
+  assert.deepEqual((await kept.read()).items, [{ urn: 'b' }]);
+});
+
 test('the copy on the device is given without what was removed since', async () => {
   const kept = lists.keptList<{ urn: string }>('playlists');
   kept.write([{ urn: 'a' }, { urn: 'b' }], ['b']);

@@ -10,6 +10,7 @@ import {
   rememberList,
 } from './offline-index';
 import { type SiteEntry, type TakenBack, withoutTakenBack } from './own-list';
+import { isBeingMade } from './playlist-list';
 
 /** The lists of the listener that everybody sees on an open profile. */
 export type SiteList = 'likes' | 'playlists' | 'liked-playlists' | 'followings';
@@ -48,6 +49,15 @@ export async function readSiteList<T extends { urn: string }>(
   const { items } = withoutTakenBack(entries, await getOfflineList<TakenBack>(name));
   void changeList<TakenBack>(name, (now) => withoutTakenBack(entries, now).left);
   return items;
+}
+
+/**
+ * The urns of all songs of an open playlist, read past the server. Fails for a private one, and where
+ * the site does not open.
+ */
+export async function readSitePlaylist(playlistUrn: string): Promise<string[]> {
+  if (useAppStatusStore.getState().offlineBypass) throw new Error('Offline mode');
+  return invoke<string[]>('site_playlist', { playlistUrn });
 }
 
 /** Until SoundCloud hears of a removal, its page still has the item: it must not come back. */
@@ -91,7 +101,8 @@ const keptCopy = <T extends { urn: string }>(
     return { items: items.filter((item) => !gone.has(item.urn)), onlySite };
   },
   write: (items, onlySite) => {
-    void writeItems(items);
+    // The number of a playlist that is still being made is gone as soon as it has a real one.
+    void writeItems(items.filter((item) => !isBeingMade(item.urn)));
     void rememberList(onlySiteOf(list), onlySite);
   },
 });

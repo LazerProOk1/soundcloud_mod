@@ -6,7 +6,12 @@ const playlist = 'soundcloud:playlists:8';
 const user = 'soundcloud:users:42';
 const urn = (id: number) => `soundcloud:tracks:${id}`;
 type Api = (path: string, init?: RequestInit) => Promise<unknown>;
-const transport = { owner: user, revision: 1, send: null as Api | null };
+const transport = {
+  owner: user,
+  revision: 1,
+  send: null as Api | null,
+  site: async (): Promise<string[]> => [],
+};
 const writes: string[][] = [];
 
 function fixture(existing: string[]) {
@@ -51,6 +56,7 @@ before(async () => {
   Object.assign(globalThis, { __playlistFixture: transport });
   const boundaries: Record<string, string> = {
     './api': 'export const api=(...args)=>t.send(...args)',
+    './site-lists': 'export const readSitePlaylist=(urn)=>t.site(urn)',
     './live-session': "export const getSessionRevision=()=>t.revision, getSessionId=()=> 'fixture'",
     '../stores/auth':
       "export const useAuthStore={getState:()=>({sessionId:'fixture',user:{urn:t.owner}})}",
@@ -141,4 +147,45 @@ test('a saved order keeps the tracks that the page could not show', async () => 
   fixture([urn(1), urn(9), urn(2), urn(3)]);
   await saveOrder(playlist, [urn(1), urn(2), urn(3)], [urn(3), urn(1), urn(4)]);
   assert.deepEqual(writes, [[urn(3), urn(1), urn(9), urn(4)]]);
+});
+
+/** The server has not read the playlist: it gives the first songs of it and says so. */
+function unread(existing: string[], known: number, sync: object = {}) {
+  fixture(existing);
+  const send = transport.send!;
+  transport.send = async (path, init) => {
+    const answer = (await send(path, init)) as { collection?: unknown[] };
+    if (!answer.collection) return answer;
+    return {
+      ...answer,
+      collection: answer.collection.slice(0, known),
+      sync: { status: 'refreshing', lastCompletedAt: null, ...sync },
+    };
+  };
+}
+
+test('a playlist that the server has not read is saved over the list of SoundCloud', async () => {
+  unread([1, 2, 3].map(urn), 1);
+  transport.site = async () => [1, 2, 3].map(urn);
+  assert.equal(await append(playlist, [urn(4)]), 'added');
+  await saveOrder(playlist, [1, 2, 3].map(urn), [urn(3), urn(1)]);
+  assert.deepEqual(writes, [[1, 2, 3, 4].map(urn), [3, 1].map(urn)]);
+});
+
+test('nothing is written when the list of SoundCloud may lack a song', async () => {
+  const songs = [1, 2, 3].map(urn);
+  const refused = async (why: string) => {
+    await assert.rejects(append(playlist, [urn(4)]), /complete playlist/, why);
+    assert.deepEqual(writes, [], why);
+  };
+  unread(songs, 1);
+  transport.site = () => Promise.reject('HTTP 404');
+  await refused('SoundCloud does not show the playlist');
+  transport.site = async () => songs.slice(0, 2);
+  await refused('one song is private');
+  transport.site = async () => [2, 3, 5].map(urn);
+  await refused('the server knows of a song that is not there yet');
+  transport.site = async () => songs;
+  unread(songs, 1, { pendingOperations: 1 });
+  await refused('SoundCloud has not got the last change');
 });
