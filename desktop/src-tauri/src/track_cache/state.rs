@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::error::Error as _;
+use std::future::Future;
 use std::fs::{FileTimes, Metadata, OpenOptions};
 use std::io::Read as _;
 use std::path::Path;
@@ -14,7 +15,7 @@ use reqwest::{Client, StatusCode, Url};
 use tauri::Emitter;
 use tokio::fs::File;
 use tokio::io::{AsyncWriteExt, BufWriter};
-use tokio::sync::{Mutex, Notify, OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{Mutex, OnceCell, OwnedSemaphorePermit, Semaphore};
 
 use crate::app::diagnostics::log_native;
 use crate::network::outside::Outside;
@@ -208,11 +209,8 @@ fn format_reqwest_error(err: reqwest::Error) -> String {
     message
 }
 
-/// Tracks active downloads so duplicate requests coalesce.
-struct ActiveDownload {
-    notify: Arc<Notify>,
-    result: Arc<Mutex<Option<Result<PathBuf, String>>>>,
-}
+/// Where a download puts its result for everybody who asked for the song.
+type ActiveDownload = Arc<OnceCell<Result<PathBuf, String>>>;
 
 /// Mirrors anon download bytes into a live `.part` file and reports progress.
 struct AnonSink<'a> {
@@ -1123,59 +1121,39 @@ impl TrackCacheState {
 
         let target_dir = self.folder_for(urn, liked);
 
-        // Coalesce concurrent requests for the same URN
-        let mut active = self.active.lock().await;
-        if let Some(existing) = active.get(urn) {
-            #[cfg(debug_assertions)]
-            println!("[TrackCache] coalescing request for {urn}");
-            let notify = existing.notify.clone();
-            let result_slot = existing.result.clone();
-            drop(active);
-            notify.notified().await;
-            let res = result_slot.lock().await;
-            return match res.as_ref() {
-                Some(Ok(path)) => {
-                    if liked {
-                        let _ = self.promote_to_liked(urn).await;
-                    }
-                    let final_path = self.resolve_path(urn).unwrap_or_else(|| path.clone());
-                    mark_used(&final_path);
-                    Ok(TrackCacheEntry::from_path_and_meta(
-                        &final_path,
-                        read_cache_metadata(&final_path),
-                    ))
-                }
-                Some(Err(e)) => Err(e.clone()),
-                None => Err("download completed without result".into()),
-            };
+        let path = self
+            .download_once(urn, || {
+                self.download_with_fallback(target_dir, urn, urls, storage_urls, session_id, best)
+            })
+            .await?;
+        // The download may have been begun for somebody who does not keep the song for good.
+        if liked {
+            let _ = self.promote_to_liked(urn).await;
         }
+        let path = self.resolve_path(urn).unwrap_or(path);
+        mark_used(&path);
+        Ok(TrackCacheEntry::from_path_and_meta(&path, read_cache_metadata(&path)))
+    }
 
-        let notify = Arc::new(Notify::new());
-        let result_slot: Arc<Mutex<Option<Result<PathBuf, String>>>> = Arc::new(Mutex::new(None));
-        active.insert(
-            urn.to_string(),
-            ActiveDownload {
-                notify: notify.clone(),
-                result: result_slot.clone(),
-            },
-        );
-        drop(active);
-
-        let download_result = self
-            .download_with_fallback(target_dir, urn, urls, storage_urls, session_id, best)
-            .await;
-
-        {
-            let mut slot = result_slot.lock().await;
-            *slot = Some(download_result.clone());
+    /// Downloads a song once, however many ask for it at the same time: the first one does it and
+    /// the others wait. If the first one is called off, one of those who wait goes on in its place.
+    async fn download_once<F>(
+        &self,
+        urn: &str,
+        download: impl FnOnce() -> F,
+    ) -> Result<PathBuf, String>
+    where
+        F: Future<Output = Result<PathBuf, String>>,
+    {
+        let active: ActiveDownload =
+            self.active.lock().await.entry(urn.to_string()).or_default().clone();
+        let result = active.get_or_init(download).await.clone();
+        let mut all = self.active.lock().await;
+        // Another download of the song may have begun since this one ended.
+        if all.get(urn).is_some_and(|it| Arc::ptr_eq(it, &active)) {
+            all.remove(urn);
         }
-        notify.notify_waiters();
-        self.active.lock().await.remove(urn);
-
-        download_result.map(|path| {
-            mark_used(&path);
-            TrackCacheEntry::from_path_and_meta(&path, read_cache_metadata(&path))
-        })
+        result
     }
 
     /// For tracks SoundCloud won't serve: find the same song on Zaycev.net (fast, direct
@@ -2463,6 +2441,70 @@ mod tests {
         drop(file);
         state.enforce_limit(1, &[]);
         assert_eq!(names(&state.audio_dir), ["b.2.part"]);
+    }
+
+    const SOON: Duration = Duration::from_secs(10);
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn whoever_asks_for_a_song_that_is_just_downloaded_gets_it() {
+        let (_root, state) = folders("together");
+        for round in 0..2_000 {
+            let asked: Vec<_> = (0..4)
+                .map(|_| {
+                    let state = state.clone();
+                    tokio::spawn(async move {
+                        state.download_once(SONG, || async { Ok(PathBuf::from(FILE)) }).await
+                    })
+                })
+                .collect();
+            for answer in asked {
+                let answer = tokio::time::timeout(SOON, answer).await;
+                let answer = answer.unwrap_or_else(|_| panic!("round {round}: one waits for ever"));
+                assert_eq!(answer.unwrap(), Ok(PathBuf::from(FILE)));
+            }
+        }
+        assert!(state.active.lock().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_download_is_shared_and_its_failure_is_not_kept() {
+        let (_root, state) = folders("shared");
+        let (begun, downloads) = (AtomicU64::new(0), 3);
+        let ask = || {
+            state.download_once(SONG, || async {
+                begun.fetch_add(1, Ordering::Relaxed);
+                tokio::task::yield_now().await;
+                Err("no stream".to_string())
+            })
+        };
+        for _ in 0..downloads {
+            let (one, two, three) = tokio::join!(ask(), ask(), ask());
+            for answer in [one, two, three] {
+                assert_eq!(answer, Err("no stream".to_string()));
+            }
+        }
+        assert_eq!(begun.load(Ordering::Relaxed), downloads);
+    }
+
+    #[tokio::test]
+    async fn a_download_that_is_called_off_holds_nobody_up() {
+        let (_root, state) = folders("called-off");
+        let first = tokio::spawn({
+            let state = state.clone();
+            async move { state.download_once(SONG, std::future::pending).await }
+        });
+        while state.active.lock().await.is_empty() {
+            tokio::task::yield_now().await;
+        }
+        let waits = tokio::spawn({
+            let state = state.clone();
+            async move { state.download_once(SONG, || async { Ok(PathBuf::from(FILE)) }).await }
+        });
+        tokio::task::yield_now().await;
+        first.abort();
+        let answer = tokio::time::timeout(SOON, waits).await.expect("it still waits");
+        assert_eq!(answer.unwrap(), Ok(PathBuf::from(FILE)));
+        assert!(state.active.lock().await.is_empty());
     }
 
     #[tokio::test]

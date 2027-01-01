@@ -20,6 +20,9 @@ In Russian, with every version since 2.0: [CHANGELOG.ru.md](CHANGELOG.ru.md).
   end. It also works for playlists with songs that are closed in your country, and says when the playlist is full.
 - A backup with wrong values in it no longer breaks the settings: what the app cannot have is left out, and the setting
   in use stays. Speed and pitch from a backup stay within what the player can do.
+- "Mute" and the volume act on both songs during a transition. Before, the one that was ending played on as loud as it
+  was, also while the next one was still loading.
+- A song that was asked for twice at the same moment, by the player and by the download ahead, no longer loads for ever.
 - Songs saved while the app was starting are marked as downloaded at once, and deleting one import never deletes another.
 - Songs of one album play without a pause between them. The next one is opened ahead, and the silence that every file has
   around the music is left out. It has to be downloaded by then: over a slow connection there can still be a pause.
