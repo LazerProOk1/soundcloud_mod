@@ -96,7 +96,8 @@ second copy of an existing helper is the most common mistake here. Known buildin
   build keeps only the last one, and with the prefixed one last there is no blur on Windows and Linux.
 - **Data**: `api()` (`lib/api.ts`), React Query hooks in `lib/hooks.ts` (`useLikedTracks`, `useHistory`,
   `useMyPlaylists`…) and `lib/discover.ts`; dislikes in `lib/dislikes.ts`. A like is changed only with `setTrackLiked`
-  (`lib/like-toggle.ts`): it is kept on the device until the server takes it.
+  (`lib/like-toggle.ts`), a follow or the like of a playlist with `setMark` (`lib/marks.ts`): they are kept on the device
+  until the server takes them.
 - **Covers**: `CoverArt` for a card, `Avatar` / `LetterAvatar` for a person; a missing picture is printed by `Sleeve`,
   never left as an empty box.
 - **Playlist edits**: `stores/playlist-draft.ts` holds the draft, `lib/playlist-save.ts` writes it to SoundCloud at once.
