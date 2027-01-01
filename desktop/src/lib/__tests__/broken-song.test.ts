@@ -453,20 +453,32 @@ test('an unwanted song is passed over when it comes next and plays when it is pi
   assert.equal(playing(), 965);
 });
 
-test('two unwanted songs in a row are both passed over', {
-  todo: 'the one that was passed over counts as asked for',
-}, async (t) => {
+test('two unwanted songs in a row are both passed over', async (t) => {
   await listenWithUnwanted(t, 970, 'a', 'x', 'x', 'a');
   ended(false);
   await loaded();
   assert.equal(playing(), 973);
 });
 
-test('an unwanted song right behind the playing one plays when it is picked', {
-  todo: 'a step to the next row looks as if the queue had moved on by itself',
-}, async (t) => {
+test('an unwanted song right behind the playing one plays when it is picked', async (t) => {
   await listenWithUnwanted(t, 980, 'a', 'x', 'a');
   player.getState().playFromQueue(1);
   await loaded();
   assert.equal(playing(), 981);
+  // The same list, clicked on its page and not in the queue.
+  await listenWithUnwanted(t, 985, 'a', 'x', 'a');
+  const { queue } = player.getState();
+  player.getState().play(queue[1], queue);
+  await loaded();
+  assert.equal(playing(), 986);
+});
+
+test('an unwanted artist who was asked for goes on behind a song that is disliked', async (t) => {
+  await listenWithUnwanted(t, 990, 'x', 'x', 'x');
+  const { queue } = player.getState();
+  const { setDislikedUrn } = await server.ssrLoadModule('/src/lib/dislikes.ts');
+  setDislikedUrn(queue[1].urn, true);
+  ended(false);
+  await loaded();
+  assert.equal(playing(), 992);
 });

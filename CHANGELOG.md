@@ -9,6 +9,8 @@ In Russian, with every version since 2.0: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 - A like no longer goes out by itself when the server does not answer or there is no internet. It is kept on this
   computer, stays in the list of liked songs, also after a restart, and is sent once the server answers. Removed likes
   are kept the same way.
+- An artist you asked not to play is passed over also when several of their songs stand in a row. A song of theirs, or one
+  you dislike, plays when you pick it yourself, even if it is the very next one.
 - Songs of one album play without a pause between them. The next one is opened ahead, and the silence that every file has
   around the music is left out. It has to be downloaded by then: over a slow connection there can still be a pause.
 - The import of playlists tells a remix, a cover, a sped up or slowed song, a karaoke and an instrumental from the
