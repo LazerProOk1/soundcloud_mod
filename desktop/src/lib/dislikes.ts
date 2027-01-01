@@ -12,6 +12,11 @@ const _dislikedUrns = new Map<string, boolean>();
 const _inflightStatus = new Map<string, Promise<boolean>>();
 let _bulkLoaded = false;
 const _listeners = new Set<() => void>();
+/** Songs whose change is on its way, one at a time: two would reach the server in any order. */
+const _sending = new Set<string>();
+/** When a dislike was last changed here, by a count of the changes. */
+const _changed = new Map<string, number>();
+let _changes = 0;
 
 function notify() {
   for (const l of _listeners) l();
@@ -22,8 +27,16 @@ subscribeSession(() => {
   _dislikedUrns.clear();
   _inflightStatus.clear();
   _bulkLoaded = false;
+  _sending.clear();
+  _changed.clear();
   notify();
 });
+
+const noteChange = (urn: string) => _changed.set(urn, ++_changes);
+
+/** Whether an answer that was asked for after so many changes still says something of a song. */
+const isFresh = (urn: string, asked: number) =>
+  !_sending.has(urn) && (_changed.get(urn) ?? 0) <= asked;
 
 export function setDislikedUrn(urn: string, disliked: boolean) {
   if (disliked) {
@@ -72,8 +85,9 @@ export function useDislikedTracks() {
   const query = useInfiniteQuery({
     queryKey: ['me', 'dislikes', revision],
     queryFn: async ({ pageParam }) => {
+      const asked = _changes;
       const page = await api<DislikesPage>(`/dislikes${pageParam}`);
-      for (const track of page.collection) _dislikedUrns.set(track.urn, true);
+      for (const { urn } of page.collection) if (isFresh(urn, asked)) _dislikedUrns.set(urn, true);
       if (page.collection.length > 0) notify();
       return page;
     },
@@ -98,10 +112,11 @@ export async function fetchDislikeStatus(urn: string): Promise<boolean> {
   if (_dislikedUrns.has(urn)) return true;
   const existing = _inflightStatus.get(urn);
   if (existing) return existing;
+  const asked = _changes;
   const p = api<{ disliked: boolean }>(`/dislikes/status/${encodeURIComponent(urn)}`)
     .then((r) => {
-      if (r.disliked) setDislikedUrn(urn, true);
-      return r.disliked;
+      if (r.disliked && isFresh(urn, asked)) setDislikedUrn(urn, true);
+      return isUrnDisliked(urn);
     })
     .catch(() => false)
     .finally(() => {
@@ -134,13 +149,14 @@ export async function loadAllDislikedIds(): Promise<void> {
   if (_bulkLoaded) return;
   try {
     const revision = getSessionRevision();
+    const asked = _changes;
     const r = await untilAnswered(
       () => api<{ ids: string[] }>('/dislikes/ids'),
       () => revision === getSessionRevision(),
     );
     for (const id of r.ids) {
       const urn = id.startsWith('soundcloud:tracks:') ? id : `soundcloud:tracks:${id}`;
-      _dislikedUrns.set(urn, true);
+      if (isFresh(urn, asked)) _dislikedUrns.set(urn, true);
     }
     _bulkLoaded = true;
     notify();
@@ -149,30 +165,49 @@ export async function loadAllDislikedIds(): Promise<void> {
   }
 }
 
+/** Shows the change at once. What the server will not have is undone, unless a newer press came. */
 export async function toggleDislike(
   qc: QueryClient,
   track: Track,
   nowDisliked: boolean,
 ): Promise<void> {
+  const { urn } = track;
   const revision = getSessionRevision();
   const { ownerUrn } = useAuthStore.getState();
   const { rememberDislike } = useLibraryLocalStore.getState();
-  setDislikedUrn(track.urn, nowDisliked);
+  setDislikedUrn(urn, nowDisliked);
   rememberDislike(track, nowDisliked, ownerUrn);
-  if (nowDisliked) recordEvent('dislike', track.urn);
+  noteChange(urn);
+  if (nowDisliked) recordEvent('dislike', urn);
+  // The press before this one is still on its way, and sends this one after it.
+  if (_sending.has(urn)) return;
+  _sending.add(urn);
 
-  try {
-    if (nowDisliked) {
-      await api(`/dislikes/${encodeURIComponent(track.urn)}`, {
-        method: 'POST',
-        body: JSON.stringify(track),
+  let onServer = !nowDisliked;
+  for (;;) {
+    const press = _changed.get(urn);
+    const disliked = isUrnDisliked(urn);
+    try {
+      await api(`/dislikes/${encodeURIComponent(urn)}`, {
+        method: disliked ? 'POST' : 'DELETE',
+        body: disliked ? JSON.stringify(track) : undefined,
       });
-    } else {
-      await api(`/dislikes/${encodeURIComponent(track.urn)}`, { method: 'DELETE' });
+      onServer = disliked;
+      if (isUrnDisliked(urn) === onServer) break;
+    } catch {
+      if (revision !== getSessionRevision()) {
+        rememberDislike(track, onServer, ownerUrn);
+        return;
+      }
+      // Without an answer nobody knows what the server has: a newer press goes in any case.
+      if (_changed.get(urn) === press) {
+        setDislikedUrn(urn, onServer);
+        rememberDislike(track, onServer, ownerUrn);
+        break;
+      }
     }
-    qc.invalidateQueries({ queryKey: ['me', 'dislikes'] });
-  } catch {
-    if (revision === getSessionRevision()) setDislikedUrn(track.urn, !nowDisliked);
-    rememberDislike(track, !nowDisliked, ownerUrn);
   }
+  _sending.delete(urn);
+  noteChange(urn);
+  qc.invalidateQueries({ queryKey: ['me', 'dislikes'] });
 }

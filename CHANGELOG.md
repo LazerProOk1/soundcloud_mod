@@ -9,6 +9,11 @@ In Russian, with every version since 2.0: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 - A like no longer goes out by itself when the server does not answer or there is no internet. It is kept on this
   computer, stays in the list of liked songs, also after a restart, and is sent once the server answers. Removed likes
   are kept the same way.
+- A like takes the dislike back and a dislike takes the like back, wherever you press them: in the menu, on the page of
+  the song, in the wave and by the shortcut. Before, only the heart in the player at the bottom did so.
+- Following somebody and liking a playlist no longer go out by themselves when there is no answer from the server. They
+  are kept on this computer and sent later, like the likes of songs, also after a restart.
+- Quick presses on a dislike end as you left it: a late answer from the server no longer undoes the last press.
 - Downloaded songs, the lists kept for the time without internet and saved lyrics are no longer lost when another program,
   such as an antivirus, holds their file for a moment. Lyrics that did not fit on the disk are saved again later.
 - The global shortcut that adds the song to a playlist no longer shortens a playlist that the server has not read to its

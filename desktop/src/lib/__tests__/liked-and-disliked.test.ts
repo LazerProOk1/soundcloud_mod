@@ -68,17 +68,7 @@ beforeEach(async () => {
   };
 });
 
-const check = withKnownBugs({
-  'setTrackDisliked asks the song it was given and not the hearts of the app': [
-    'a dislike takes the like back, also when the song does not say that it is liked',
-  ],
-  'setTrackLiked leaves the dislike; only the heart in the bar takes it back': [
-    'a like takes the dislike back',
-  ],
-  'SoundWavePage calls toggleDislike, which leaves the like': [
-    'a dislike is given from one place only',
-  ],
-});
+const check = withKnownBugs({});
 
 check('a like and an unlike are seen at once and reach the server', async () => {
   const track = song();

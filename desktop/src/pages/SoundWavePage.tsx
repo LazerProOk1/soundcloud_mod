@@ -24,7 +24,6 @@ import { IceIcon } from '../components/ui/IceIcon';
 import { Segmented } from '../components/ui/Segmented';
 import { api } from '../lib/api';
 import { isTrackBlocked } from '../lib/blocked-artists';
-import { toggleDislike } from '../lib/dislikes';
 import { recordEvent } from '../lib/events';
 import { dur } from '../lib/formatters';
 import { useLikedTracks, useRecommendedTracks, useRelatedPool } from '../lib/hooks';
@@ -36,6 +35,7 @@ import {
   ThumbsDown,
   ThumbsUp,
 } from '../lib/icons';
+import { setTrackDisliked } from '../lib/like-toggle';
 import { isUrnLiked } from '../lib/likes';
 import { matchOnSoundCloud } from '../lib/link-import';
 import { getSessionRevision } from '../lib/live-session';
@@ -172,7 +172,6 @@ export function SoundWavePage() {
   const queue = usePlayerStore((s) => s.queue);
   const queueIndex = usePlayerStore((s) => s.queueIndex);
   const openLyricsPanel = useLyricsStore((s) => s.openPanel);
-  const playerNext = usePlayerStore((s) => s.next);
   const queryClient = useQueryClient();
   const [tuneOpen, setTuneOpen] = useState(false);
   const [stage, setStage] = useState<HTMLElement | null>(null);
@@ -418,9 +417,8 @@ export function SoundWavePage() {
   /** "Not this": remember the dislike and move on. */
   const handleNotThis = () => {
     if (!displayTrack) return;
-    void toggleDislike(queryClient, displayTrack, true);
     useWaveTasteStore.getState().notThis(displayTrack);
-    playerNext();
+    void setTrackDisliked(queryClient, displayTrack, true);
   };
   /** "More like this": a positive signal for recommendations (doesn't touch your likes). */
   const handleMoreLikeThis = () => {
