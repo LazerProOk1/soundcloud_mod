@@ -31,9 +31,6 @@ const check = withKnownBugs({
   'hydrate() of cached-urns replaces what was marked while the disk was being read': [
     'a song saved while the disk is being read is known as saved',
   ],
-  'the id of an import is the millisecond it was added in': [
-    'two imports added at the same moment do not share anything',
-  ],
   'add() cuts spaces at the ends of "artist|title" only, not between the two': [
     'spaces around a name do not make another song of it',
   ],
