@@ -705,6 +705,7 @@
     "searchEmpty": "Ничего не нашлось",
     "checkUpdates": "Проверить обновления",
     "upToDate": "Стоит последняя версия (v{{version}})",
+    "updateCheckFailed": "Не удалось узнать, есть ли новая версия. Проверь интернет или попробуй позже.",
     "streamingStatus": "Серверы стриминга",
     "streamServer": "Сервер {{n}}",
     "hostCooldown": "Пауза",

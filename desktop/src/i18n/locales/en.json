@@ -665,6 +665,7 @@
     "searchEmpty": "Nothing found",
     "checkUpdates": "Check for updates",
     "upToDate": "You are on the latest version (v{{version}})",
+    "updateCheckFailed": "Couldn't find out whether there is a new version. Check the connection or try later.",
     "streamingStatus": "Streaming endpoints",
     "streamServer": "Server {{n}}",
     "hostCooldown": "Cooldown",

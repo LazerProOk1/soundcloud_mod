@@ -245,6 +245,11 @@ export const ProgressSlider = React.memo(() => {
       step={0.1}
       onValueChange={onValueChange}
       onValueCommit={onValueCommit}
+      onKeyDown={(e) => {
+        // The slider knows only where it was clicked last, not where the song is now: a step of its
+        // own would throw the song back there. The keys of the window move it from the right place.
+        if (/^(Arrow|Page)/.test(e.key)) e.preventDefault();
+      }}
     >
       <Slider.Track className="relative h-1 grow overflow-hidden rounded-full bg-white/[0.16] group-hover:h-1.5 transition-[height] duration-200">
         {isBuffering && (
