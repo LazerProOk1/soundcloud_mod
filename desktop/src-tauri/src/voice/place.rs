@@ -94,7 +94,7 @@ pub struct Again {
     pub placed: Placed,
 }
 
-#[derive(Serialize, Debug)]
+#[derive(Serialize, Clone, Debug)]
 pub struct Place {
     /// Which of the texts it is.
     pub text: usize,
@@ -140,6 +140,12 @@ fn is_foreign(heard: &Heard, lines: &[Line]) -> bool {
 pub fn early(heard: &Heard, lines: &[Line]) -> Option<Place> {
     let (pace, lines) = place(heard, lines, false)?;
     Some(Place { text: 0, pace, lines, again: vec![] })
+}
+
+/// What the beginning of a song is looked up by: nothing while the text may still be the right one.
+pub fn other_words(heard: &Heard, text: Option<&Vec<Line>>) -> Vec<String> {
+    let other = text.is_none_or(|lines| is_foreign(heard, lines));
+    if other { phrases(heard) } else { vec![] }
 }
 
 /// The text of the song among several, or the only one, if the voice confirms it.

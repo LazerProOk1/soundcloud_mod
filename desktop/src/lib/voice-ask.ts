@@ -2,8 +2,12 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import type { SungLine, VoicePlace } from './voice-lines';
 
-/** A place and how many seconds of the song were heard by then. */
-export type EarlyPlace = [number, VoicePlace];
+/** What is known before the whole song was heard. */
+export type Early =
+  /** A place and how many seconds of the song were heard by then. */
+  | { place: [number, VoicePlace] }
+  /** What to look the song up by: it has no text, or that of another one. */
+  | { phrases: string[] };
 
 export interface VoiceAnswer {
   place: VoicePlace | null;
@@ -18,7 +22,7 @@ export interface VoiceAnswer {
 interface Way {
   /** The song does not play yet. */
   ahead?: boolean;
-  early?: (told: EarlyPlace) => void;
+  early?: (told: Early) => void;
 }
 
 /** Which of the texts is sung in this file and where. Without texts: only what is heard. */

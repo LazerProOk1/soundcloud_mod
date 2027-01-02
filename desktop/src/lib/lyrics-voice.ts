@@ -20,7 +20,8 @@ import { getOfflineLyrics, noteLyrics, rememberLyrics } from './offline-index';
 import { queryClient } from './query-client';
 import { songsByWords } from './song-by-words';
 import { soon } from './soon';
-import { askVoice, type EarlyPlace, type VoiceAnswer } from './voice-ask';
+import { useUpcoming } from './useLyricsPrefetch';
+import { askVoice, type Early, type VoiceAnswer } from './voice-ask';
 import { useVoiceFiles } from './voice-files';
 import { agrees, heardLines, type SungLine, sungLines } from './voice-lines';
 
@@ -49,12 +50,21 @@ const TITLE_MS = 2_500;
 /** The search by words asks one server after another. */
 const WORDS_MS = 8_000;
 
+/** Asks by the title and by the words at once: a song with a foreign name must not wait twice. */
+const askServers = (track: Track, phrases: string[]) => ({
+  phrases,
+  byTitle: soon(askByTitle(track), null, TITLE_MS),
+  answers: askEverywhere(track).map((answer) => soon(answer, [], TITLE_MS)),
+  byWords: soon(songsByWords(phrases), [], WORDS_MS),
+});
+
 /**
  * The text of the song among all that the servers have for its title, or for what is heard in it;
- * `ask` lets the voice choose.
+ * `ask` lets the voice choose. They were `asked` by the beginning of the song when `phrases`, the
+ * clearest of the whole, were not known yet.
  */
 async function otherText(
-  track: Track,
+  asked: ReturnType<typeof askServers>,
   phrases: string[],
   ask: (texts: SungLine[][]) => Promise<VoiceAnswer>,
 ): Promise<LyricsResult | null> {
@@ -65,16 +75,13 @@ async function otherText(
     const text = texts[place.text];
     return { ...text, voice: { by: VOICE, lines: heardLines(sung[place.text], place, text) } };
   };
-  // Asked at once, so that a song with a foreign name does not wait twice.
-  const byWords = soon(songsByWords(phrases), [], WORDS_MS);
-  const [byTitle, ...answers] = await Promise.all([
-    soon(askByTitle(track), null, TITLE_MS),
-    ...askEverywhere(track).map((answer) => soon(answer, [], TITLE_MS)),
-  ]);
+  const [byTitle, ...answers] = await Promise.all([asked.byTitle, ...asked.answers]);
   const { own = [], others = [] } = byTitle ?? {};
+  const clearer = phrases.filter((phrase) => !asked.phrases.includes(phrase));
   const found =
     (await choose([...answers.flat(), ...own, ...others.slice(0, MOST_NAMESAKES)])) ??
-    (await choose((await byWords).map(({ text }) => text)));
+    (await choose((await asked.byWords).map(({ text }) => text))) ??
+    (await choose((await soon(songsByWords(clearer), [], WORDS_MS)).map(({ text }) => text)));
   // Asked again at the next play: silence says nothing about the song.
   if (!found && !byTitle) throw new Error('the server gave no answer');
   return found;
@@ -100,7 +107,14 @@ async function listen(track: Track, shown: LyricsResult | null, ahead: boolean):
   const own = shown?.source === 'local';
   const sung = shown ? sungLines(shown) : [];
   let last = shown;
-  const early = ([secs, place]: EarlyPlace) => {
+  const isMine = () => !!shown && (shown.chosen || !!markOf(urn, shown));
+  let asked: ReturnType<typeof askServers> | undefined;
+  const early = (told: Early) => {
+    if ('phrases' in told) {
+      if (!isMine()) asked = askServers(track, told.phrases);
+      return;
+    }
+    const [secs, place] = told.place;
     const plays = usePlayerStore.getState().currentTrack?.urn === urn;
     // Told once, as soon as the part that plays was heard.
     if (!shown || own || last !== shown || onPage() !== shown) return;
@@ -111,8 +125,11 @@ async function listen(track: Track, shown: LyricsResult | null, ahead: boolean):
   };
   const said = await askVoice(path, sung.length ? [sung] : [], { ahead, early });
   const { place: here, other: foreign, silent, phrases } = said;
-  const stays = here || (shown && (shown.chosen || markOf(urn, shown)));
-  const findOther = () => otherText(track, phrases, (texts) => askVoice(path, texts, { ahead }));
+  const stays = here || isMine();
+  const findOther = () =>
+    otherText(asked ?? askServers(track, phrases), phrases, (texts) =>
+      askVoice(path, texts, { ahead }),
+    );
   // Servers give an instrumental the text of the song it was made of.
   const wordless = { ...WORDLESS, voice: { by: VOICE, lines: null } };
   const other = stays ? null : silent ? wordless : await findOther();
@@ -211,13 +228,13 @@ const isMadeFor = ({ duration }: Track, text: LyricsResult) =>
   Math.abs((text.duration ?? 0) - duration / 1000) <= SAME_LENGTH_SECS;
 
 /**
- * Listens to the song that plays as soon as its file is here, and then to the next one, so that the
- * words of both are ready before they are looked at. Mounted once in AppShell.
+ * Listens to the song that plays as soon as its file is here, and then to those after it, so that
+ * their words are ready before they are looked at. Mounted once in AppShell.
  */
 export function useVoiceAhead() {
   const on = useVoiceOn();
   const current = usePlayerStore((s) => s.currentTrack) ?? undefined;
-  const next = usePlayerStore((s) => (s.isPlaying ? s.queue[s.queueIndex + 1] : undefined));
+  const [next, second] = [useUpcoming(1), useUpcoming(2)];
   const onDisk = useCachedUrnsStore((s) => !!current && s.urns.has(current.urn));
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the same track may come as a new object
@@ -225,17 +242,27 @@ export function useVoiceAhead() {
     if (on && onDisk && current) void hear(current, false);
   }, [on, onDisk, current?.urn]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the same track may come as a new object
+  useHeardAhead(next);
+  useHeardAhead(second);
+
+  // One after another, the nearest song first.
+  const { listening } = useListening(current, useFoundText(current));
+  const after = useListening(listening ? undefined : next, useFoundText(next), true);
+  useListening(listening || after.listening ? undefined : second, useFoundText(second), true);
+}
+
+function useHeardAhead(track: Track | undefined) {
+  const on = useVoiceOn();
+  const current = usePlayerStore((s) => s.currentTrack?.urn);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another song that plays stops the listening
   useEffect(() => {
-    if (!on || !next) return;
+    if (!on || !track) return;
     const timer = setInterval(async () => {
-      if (await hear(next, true)) clearInterval(timer);
+      if (await hear(track, true)) clearInterval(timer);
     }, AHEAD_MS);
     return () => clearInterval(timer);
-  }, [on, current?.urn, next?.urn]);
-
-  const { listening } = useListening(current, useFoundText(current));
-  useListening(listening ? undefined : next, useFoundText(next), true);
+  }, [on, current, track?.urn]);
 }
 
 /** Has the song heard before its text is here. False: its file is not here yet. */
