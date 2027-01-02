@@ -21,6 +21,7 @@ import { LiquidSwitch } from '../../ui/LiquidSwitch';
 import { MenuItem } from '../../ui/MenuItem';
 import { RANGE_CLS } from '../../ui/rangeClass';
 import { Segmented } from '../../ui/Segmented';
+import { MotionChoice } from './MotionChoice';
 import { useCanShowVideo, useVideoStatus, VIDEO_FILES } from './TrackVideo';
 import type { LyricsState } from './useLyrics';
 import type { useOwnVideo } from './useOwnVideo';
@@ -50,11 +51,18 @@ function TextPart({ lyrics, onDone }: { lyrics: LyricsState; onDone: () => void 
   const { t } = useTranslation();
   const wordMode = useSettingsStore((s) => s.lyricsWordMode);
   const setWordMode = useSettingsStore((s) => s.setLyricsWordMode);
+  const quiet = useSettingsStore((s) => s.lyricsMotion === 'quiet');
   const source =
     lyrics.source === 'self_gen' ? t('track.selfGenerated') : SOURCE_LABELS[lyrics.source];
   return (
     <>
-      {lyrics.timedWords && (
+      {lyrics.synced && (
+        <div className="px-2.5 pt-1.5 pb-2">
+          <p className="mb-2 text-[14px] text-white/90">{t('settings.lyricsMotion')}</p>
+          <MotionChoice />
+        </div>
+      )}
+      {lyrics.timedWords && !quiet && (
         <Row label={t('track.lyricsWordMode')}>
           <LiquidSwitch
             checked={wordMode}

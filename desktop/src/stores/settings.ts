@@ -7,6 +7,7 @@ import {
   customPresetId,
   normalizePresetName,
 } from '../lib/eq-presets';
+import type { LyricMotion } from '../lib/lyric-motion';
 import type { ProxyChoice } from '../lib/proxy';
 import { tauriStorage } from '../lib/tauri-storage';
 import type { WaveVibeId } from '../lib/wave-vibes';
@@ -125,6 +126,14 @@ export interface SettingsState {
   voiceLyrics: boolean;
   lyricsSize: LyricsSize;
   setLyricsSize: (v: LyricsSize) => void;
+  lyricsMotion: LyricMotion;
+  setLyricsMotion: (v: LyricMotion) => void;
+  /** How far the words move, 0–100 %; 50 is as they were made. */
+  lyricsForce: number;
+  setLyricsForce: (v: number) => void;
+  /** How much of its time a word is lit ahead of the voice, 0–40 %. */
+  lyricsAhead: number;
+  setLyricsAhead: (v: number) => void;
   /** Lines that are not sung now are out of focus. */
   lyricsSoft: boolean;
   setLyricsSoft: (v: boolean) => void;
@@ -267,6 +276,9 @@ const DEFAULTS = {
   lyricsFindWords: true,
   voiceLyrics: false,
   lyricsSize: 'm' as LyricsSize,
+  lyricsMotion: 'normal' as LyricMotion,
+  lyricsForce: 50,
+  lyricsAhead: 20,
   lyricsSoft: true,
   lightStrength: 100,
   livingDim: 0,
@@ -360,6 +372,9 @@ export const useSettingsStore = create<SettingsState>()(
       setLyricsFindWords: (lyricsFindWords) => set({ lyricsFindWords }),
       setVoiceLyrics: (voiceLyrics) => set({ voiceLyrics }),
       setLyricsSize: (lyricsSize) => set({ lyricsSize }),
+      setLyricsMotion: (lyricsMotion) => set({ lyricsMotion }),
+      setLyricsForce: (lyricsForce) => set({ lyricsForce }),
+      setLyricsAhead: (lyricsAhead) => set({ lyricsAhead }),
       setProxy: (change) => set((s) => ({ proxy: { ...s.proxy, ...change } })),
       setLyricsSoft: (lyricsSoft) => set({ lyricsSoft }),
       setLightStrength: (lightStrength) => set({ lightStrength }),
@@ -490,6 +505,9 @@ export const useSettingsStore = create<SettingsState>()(
         lyricsFindWords: s.lyricsFindWords,
         voiceLyrics: s.voiceLyrics,
         lyricsSize: s.lyricsSize,
+        lyricsMotion: s.lyricsMotion,
+        lyricsForce: s.lyricsForce,
+        lyricsAhead: s.lyricsAhead,
         lyricsSoft: s.lyricsSoft,
         lightStrength: s.lightStrength,
         livingDim: s.livingDim,

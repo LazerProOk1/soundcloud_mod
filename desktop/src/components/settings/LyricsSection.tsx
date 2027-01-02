@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { type LyricsSize, useSettingsStore } from '../../stores/settings';
+import { MotionChoice } from '../music/lyrics/MotionChoice';
 import { Segmented } from '../ui/Segmented';
 import { SettingRow, SettingsGroup, SettingsSection, SliderRow, SwitchRow } from './SettingsKit';
 import { VoiceRows } from './VoiceRows';
@@ -8,7 +9,7 @@ import { VoiceRows } from './VoiceRows';
 /** Three lines sung over and over, the way the lyrics page draws them. */
 function Stage() {
   const { t } = useTranslation();
-  const { lyricsWordMode, lyricsSize, lyricsSoft } = useSettingsStore();
+  const { lyricsWordMode, lyricsSize, lyricsSoft, lyricsMotion, lyricsForce } = useSettingsStore();
   const lines = t('settings.lyricsSample', { returnObjects: true }) as string[];
   return (
     <div
@@ -16,7 +17,9 @@ function Stage() {
       className="lyric-sample"
       data-size={lyricsSize}
       data-soft={lyricsSoft || undefined}
-      data-words={lyricsWordMode || undefined}
+      data-words={(lyricsWordMode && lyricsMotion !== 'quiet') || undefined}
+      data-motion={lyricsMotion}
+      style={{ '--force': lyricsMotion === 'quiet' ? 0 : lyricsForce / 50 } as React.CSSProperties}
     >
       {lines.map((line, i) => (
         <p key={line} style={{ '--line': i } as React.CSSProperties}>
@@ -39,12 +42,44 @@ export const LyricsSection = React.memo(function LyricsSection() {
   return (
     <SettingsSection id="lyrics" title={t('settings.lyrics')} stage={<Stage />}>
       <SettingsGroup title={t('settings.lyricsGroupText')}>
-        <SwitchRow
-          title={t('settings.lyricsWords')}
-          desc={t('settings.lyricsWordsDesc')}
-          checked={s.lyricsWordMode}
-          onChange={s.setLyricsWordMode}
-        />
+        <SettingRow
+          title={t('settings.lyricsMotion')}
+          desc={t(`settings.lyricsMotionDesc_${s.lyricsMotion}`)}
+        >
+          <MotionChoice />
+        </SettingRow>
+        {s.lyricsMotion !== 'quiet' && (
+          <SwitchRow
+            title={t('settings.lyricsWords')}
+            desc={t('settings.lyricsWordsDesc')}
+            checked={s.lyricsWordMode}
+            onChange={s.setLyricsWordMode}
+          />
+        )}
+        {s.lyricsMotion !== 'quiet' && s.lyricsWordMode && (
+          <SliderRow
+            title={t('settings.lyricsForce')}
+            desc={t('settings.lyricsForceDesc')}
+            value={s.lyricsForce}
+            shown={`${s.lyricsForce}%`}
+            min={0}
+            max={100}
+            step={5}
+            onChange={s.setLyricsForce}
+          />
+        )}
+        {s.lyricsMotion !== 'quiet' && s.lyricsWordMode && (
+          <SliderRow
+            title={t('settings.lyricsAhead')}
+            desc={t('settings.lyricsAheadDesc')}
+            value={s.lyricsAhead}
+            shown={`${s.lyricsAhead}%`}
+            min={0}
+            max={40}
+            step={5}
+            onChange={s.setLyricsAhead}
+          />
+        )}
         <SwitchRow
           title={t('settings.lyricsFindWords')}
           desc={t('settings.lyricsFindWordsDesc')}

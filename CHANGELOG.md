@@ -4,6 +4,17 @@ In Russian, with every version since 2.0: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
 ## Unreleased
 
+### New
+
+- Choose how the lyrics move: "Normal", "Soft", "Quiet" (the whole line lights up) or "Large" (one big line, its words come
+  out of a blur). The choice is in Settings → Lyrics and in the menu of the lyrics screen. Two sliders in the settings
+  set how strongly the words move and how much earlier than the voice they light up.
+
+### Changed
+
+- The lyrics move more softly: lines and words rise less and settle without a bounce. A word is white a little before it
+  has been sung, and a long one lights up as a whole and no longer letter by letter.
+
 ### Fixed
 
 - A like no longer goes out by itself when the server does not answer or there is no internet. It is kept on this

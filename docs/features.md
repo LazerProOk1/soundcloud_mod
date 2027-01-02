@@ -138,7 +138,7 @@ already.
 - **Words light up one by one**, without any model, when their times are known: from the Lyrics+ server or from an LRC
   text with stamps of words. Without them the whole line fills with light. `src/lib/lyricsplus.ts`,
   `src/lib/lyric-timing.ts`
-- **Backing vocals and duets** stand apart from the main line, long notes move through the letters.
+- **Backing vocals and duets** stand apart from the main line, a long note glows.
   `src/components/music/lyrics/SyncedLyrics.tsx`
 - **The text is moved to the voice by the sound**, also for sped up and slowed versions. `src/lib/lyrics-fit.ts`
 - **Lyrics corrected by hand**: "By voice", pointing at the line that is sung, shift and speed.
@@ -208,6 +208,8 @@ already.
 
 In `dev`, not released yet:
 
+- **Four ways the lyrics move**: normal, soft, quiet and large, with the strength of the movement and how far the light
+  is ahead of the voice. `src/lib/lyric-motion.ts`, `src/components/music/lyrics/MotionChoice.tsx`
 - **Time of every word from LRCLIB** too, where Lyrics+ has none. With the voice model the heard words go first.
   `src/lib/lyrics-file.ts`, `src/lib/lrclib.ts`
 - **Texts of the next two songs ready** while the lyrics are open, otherwise of one. `src/lib/useLyricsPrefetch.ts`

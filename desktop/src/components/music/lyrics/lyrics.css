@@ -10,6 +10,12 @@
   inherits: true;
   initial-value: 0.42;
 }
+/* How far the waiting words of the one large line are hidden. */
+@property --veil {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
 
 .lyrics-scroll {
   position: relative;
@@ -26,29 +32,33 @@
 .lyric-line {
   --sung: 0.42;
   --rest: 0.42;
+  --away: 0.97;
+  --haze: 0.75px;
+  --fade: 0.45s;
   max-width: 100%;
   margin-bottom: 8px;
   padding: 11px 0;
   cursor: pointer;
-  font-size: calc(clamp(28px, 1.9vw + 13px, 58px) * var(--lyric-scale, 1));
+  font-size: calc(clamp(28px, 1.9vw + 13px, 58px) * var(--lyric-scale, 1) * var(--large, 1));
   font-weight: 800;
   line-height: 1.2;
   letter-spacing: -0.03em;
   color: rgb(255 255 255 / var(--sung));
-  transform: scale(0.95);
+  transform: scale(var(--away));
   transform-origin: left center;
   /* --d: distance from the sung line (0-6): deeper lines are softer and dimmer. */
-  filter: blur(calc(var(--d, 3) * 0.75px));
+  filter: blur(calc(var(--d, 3) * var(--haze)));
   opacity: calc(1.12 - var(--d, 3) * 0.1);
   /* The lines glide by a Web Animation (SyncedLyrics `wave`). No linear() curve on `transform`: with
      one WebKit moves the line on the page's own thread, the glide too, and on battery that is half
      as often. */
   transition:
-    --sung 0.45s ease,
-    --rest 0.45s ease,
-    transform 0.6s cubic-bezier(0.2, 1.18, 0.35, 1),
-    filter 0.45s ease,
-    opacity 0.45s ease;
+    --sung var(--fade) ease,
+    --rest var(--fade) ease,
+    --veil var(--fade) ease,
+    transform 0.72s cubic-bezier(0.3, 0.7, 0.2, 1),
+    filter var(--fade) ease,
+    opacity var(--fade) ease;
   -webkit-font-smoothing: antialiased;
   user-select: none;
   -webkit-user-select: none;
@@ -149,10 +159,6 @@
   white-space: nowrap;
   transform-origin: 50% 70%;
 }
-.lyric-letter {
-  display: inline-block;
-  transform-origin: 50% 85%;
-}
 .lyric-line:dir(rtl) .lyric-segment {
   --side: 270deg;
 }
@@ -164,12 +170,12 @@
   max-width: calc(100% + 0.12em);
 }
 /* Foreign words inside a line written right to left keep their place only as plain text. */
-.lyric-line[data-flow="backwards"] :is(.lyric-w, .lyric-letter) {
+.lyric-line[data-flow="backwards"] .lyric-w {
   display: inline;
 }
 .lyric-segment {
   --side: 90deg;
-  --edge: 30%;
+  --edge: 45%;
   /* The light is painted into the box of the letters: tails ("у", "g") and slanted edges that
      hang out of it were cut off. */
   padding: 0.12em 0.06em 0.2em;
@@ -190,6 +196,95 @@
     -webkit-background-clip: text;
     background-clip: text;
   }
+}
+
+/* A long word brightens nearly as a whole: an edge that crept through it drew the eye. */
+.lyric-held .lyric-segment {
+  --edge: 170%;
+}
+
+/* ── Other ways to move (settings, `lyricsMotion`) ────────────── */
+.lyrics-scroll:not([data-motion="normal"]) .lyric-line {
+  --away: 1;
+  --haze: 0.5px;
+  --fade: 0.7s;
+}
+.lyrics-scroll[data-motion="soft"] .lyric-w:not(.lyric-held) .lyric-segment {
+  --edge: 80%;
+}
+
+/* Quiet: the line brightens as a whole. */
+.lyrics-scroll[data-motion="quiet"] .lyric-line[data-state="active"] {
+  --fade: 0.55s;
+}
+.lyrics-scroll[data-motion="quiet"] .lyric-line .lyric-segment {
+  color: inherit;
+  background: none;
+}
+.lyrics-scroll[data-motion="quiet"] .lyric-behind .lyric-part {
+  transition: opacity 0.6s ease;
+}
+.lyrics-scroll[data-motion="quiet"]
+  .lyric-line[data-state="active"]
+  .lyric-behind
+  .lyric-part:not([data-sung]) {
+  opacity: 0.5;
+}
+
+/* Big: one large line with the next one small under it. While the listener scrolls or shows which
+   line is sung, the text is a list again. Lines keep their large size on the page and are only drawn
+   smaller, or their words would wrap anew on the way. */
+.lyrics-scroll[data-motion="big"]:not(.is-browsed, [data-picking], [data-still]) .lyric-line {
+  --away: 0.46;
+  --fade: 0.5s;
+  --large: 1.45;
+  line-height: 1.12;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+  transform-origin: left top;
+  filter: none;
+  opacity: 0;
+  pointer-events: none;
+}
+.lyrics-scroll[data-motion="big"]:not(.is-browsed, [data-picking], [data-still])
+  .lyric-line:is([data-side="right"], :dir(rtl)) {
+  transform-origin: right top;
+}
+.lyrics-scroll[data-motion="big"]:not(.is-browsed, [data-picking], [data-still])
+  .lyric-line[data-state^="past"] {
+  --away: 1;
+}
+.lyrics-scroll[data-motion="big"]:not(.is-browsed, [data-picking], [data-still])
+  .lyric-line[data-state="next-near"]:not(.lyric-gap) {
+  opacity: 0.45;
+  pointer-events: auto;
+}
+.lyrics-scroll[data-motion="big"]:not(.is-browsed, [data-picking], [data-still])
+  .lyric-line[data-state="active"] {
+  --veil: 1;
+  opacity: 1;
+  pointer-events: auto;
+}
+.lyrics-scroll[data-motion="big"]:not(.is-browsed, [data-picking], [data-still])
+  .lyric-line
+  .lyric-segment {
+  --hidden: calc(var(--veil) * (1 - var(--lit, 0)));
+  color: #fff;
+  background: none;
+  filter: blur(calc(var(--hidden) * 0.055em));
+  opacity: calc(1 - var(--hidden) * 0.68);
+}
+.lyrics-scroll[data-motion="big"]:not(.is-browsed, [data-picking], [data-still]) .lyric-behind {
+  font-size: 0.4em;
+  transition: opacity 0.4s ease;
+}
+.lyrics-scroll[data-motion="big"]:not(.is-browsed, [data-picking], [data-still])
+  .lyric-line:not([data-state="active"])
+  .lyric-behind {
+  opacity: 0;
+}
+.lyrics-scroll[data-motion="big"][data-sharp] .lyric-line .lyric-segment.lyric-segment {
+  filter: none;
 }
 
 /* ── Instrumental break: three dots fill up, seconds count down ── */
@@ -246,12 +341,12 @@
 }
 @keyframes gap-breathe {
   50% {
-    transform: scale(1.1);
+    transform: scale(1.06);
   }
 }
 @keyframes gap-leave {
   45% {
-    transform: scale(1.3);
+    transform: scale(1.12);
   }
   to {
     transform: scale(0);
@@ -273,6 +368,11 @@
     transform: none;
     filter: none;
     transition: none;
+  }
+  /* Its next line is small by this alone. */
+  .lyrics-scroll[data-motion="big"]:not(.is-browsed, [data-picking], [data-still])
+  .lyric-line[data-state="next-near"] {
+    transform: scale(var(--away));
   }
   .lyric-gap .lyric-gap-dots,
   .lyrics-scroll[data-still] .lyric-line {

@@ -361,7 +361,31 @@
   animation-name: sample-line-soft;
 }
 .lyric-sample > p > span {
+  display: inline-block;
   animation: sample-word var(--cycle) calc(var(--line) * 3s) infinite both;
+}
+/* The other ways to move: as in lyrics.css, in short. */
+.lyric-sample:is([data-motion="soft"], [data-motion="quiet"]) > p {
+  scale: none;
+  animation-name: none;
+}
+.lyric-sample[data-soft]:is([data-motion="soft"], [data-motion="quiet"]) > p {
+  animation-name: sample-line-still;
+}
+.lyric-sample:is([data-motion="soft"], [data-motion="quiet"]) > p > span {
+  animation-name: sample-word-soft;
+}
+.lyric-sample[data-motion="big"] > p {
+  grid-area: 1 / 1;
+  font-size: 1.35em;
+  text-wrap: balance;
+  animation-name: sample-line-big;
+}
+.lyric-sample[data-motion="big"] > p > span {
+  animation-name: sample-word-big;
+}
+.lyric-sample[data-motion="big"][data-soft] {
+  --blur: 1;
 }
 .lyric-sample[data-words] > p > span {
   animation-delay: calc(var(--line) * 3s + var(--word) * 0.42s);
@@ -390,15 +414,73 @@
     scale: 1;
   }
 }
+@keyframes sample-line-still {
+  0%,
+  33%,
+  to {
+    filter: blur(1.5px);
+  }
+  5%,
+  28% {
+    filter: none;
+  }
+}
+@keyframes sample-line-big {
+  0%,
+  34%,
+  to {
+    opacity: 0;
+    translate: 0 0.3em;
+  }
+  4%,
+  30% {
+    opacity: 1;
+    translate: none;
+  }
+}
 @keyframes sample-word {
   0%,
   33%,
   to {
     color: rgba(255, 255, 255, 0.42);
   }
+  3% {
+    translate: 0 calc(var(--force) * -0.045em);
+    scale: calc(1 + var(--force) * 0.022);
+  }
   4%,
   24% {
     color: #fff;
+  }
+  7%,
+  24% {
+    translate: 0 calc(var(--force) * -0.03em);
+  }
+}
+@keyframes sample-word-soft {
+  0%,
+  33%,
+  to {
+    color: rgba(255, 255, 255, 0.42);
+  }
+  6%,
+  25% {
+    color: #fff;
+    translate: 0 calc(var(--force) * -0.03em);
+  }
+}
+@keyframes sample-word-big {
+  0%,
+  to {
+    opacity: 0.32;
+    filter: blur(calc(var(--blur, 0) * 0.055em));
+    translate: 0 calc(var(--force) * 0.08em);
+  }
+  5%,
+  90% {
+    opacity: 1;
+    filter: none;
+    translate: none;
   }
 }
 

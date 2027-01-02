@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cutAtBrackets, layOutLyrics, nameSingers, retimeLyrics } from '../lyric-lines.ts';
+import {
+  arrivals,
+  cutAtBrackets,
+  layOutLyrics,
+  nameSingers,
+  retimeLyrics,
+} from '../lyric-lines.ts';
 
 const line = (time: number, text: string) => ({ time, text });
 const cut = (text: string) => cutAtBrackets(text).map((p) => (p.behind ? `(${p.text})` : p.text));
@@ -222,4 +228,22 @@ test('of two lines with one time both are seen, and the same words only once', (
     ],
   );
   assert.ok(items[0].lead.end > 0.5, 'the line has its own time to be sung');
+});
+
+test('a line takes its place before its voice, but not while the one above is sung', () => {
+  const line = (time: number, end: number) => ({
+    time,
+    text: 'word',
+    words: [{ text: 'word', start: 0, end }],
+  });
+  const at = (lines: Parameters<typeof layOutLyrics>[0]) =>
+    arrivals(layOutLyrics(lines, true)).map((secs) => Number(secs.toFixed(2)));
+  // Room before it, sung to the next line, a break above it.
+  assert.deepEqual(at([line(1, 0.5), line(2, 1), line(3, 1)]), [0.7, 1.7, 3]);
+  assert.deepEqual(at([line(5, 1)]), [0, 5]);
+  const plain = [
+    { time: 1, text: 'one' },
+    { time: 2, text: 'two' },
+  ];
+  assert.deepEqual(at(plain), [0.85, 1.85]);
 });

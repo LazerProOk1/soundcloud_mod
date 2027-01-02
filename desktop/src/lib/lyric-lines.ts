@@ -5,6 +5,10 @@ import { lettersOf } from './plain-text.ts';
 
 /** An instrumental break at least this long gets countdown dots. */
 export const GAP_MIN_SECS = 3;
+/** A line without word times lights up so much earlier: on time it would seem late. */
+export const LEAD_SECS = 0.15;
+/** A line with word times takes its place so much before its voice. */
+const EARLY_SECS = 0.3;
 /** Words in brackets farther than this from the line before them stand on their own. */
 const BEHIND_SECS = 10;
 
@@ -358,6 +362,17 @@ export function layOutLyrics(lines: LyricLine[], byWord: boolean): LyricItem[] {
     });
   }
   return out;
+}
+
+/** When each row takes its place: before its voice, but not while the row above is still sung. */
+export function arrivals(items: LyricItem[]): number[] {
+  return items.map((item, i) => {
+    const above = items[i - 1];
+    if (item.gap) return item.time;
+    if (!item.timed && !above?.timed) return item.time - LEAD_SECS;
+    const sungTill = above?.gap ? above.end : above && above.time + above.lead.end;
+    return Math.max(item.time - EARLY_SECS, Math.min(item.time, sungTill ?? 0));
+  });
 }
 
 /** The same text at another start and pace: a re-upload that begins later or runs faster. */

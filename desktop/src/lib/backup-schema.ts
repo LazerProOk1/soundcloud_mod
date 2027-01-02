@@ -10,6 +10,7 @@ import { type BlockedArtist, readBlocked } from './blocked-artists.ts';
 import type { DiscordRpcMode, DiscordRpcStatus } from './discord-card.ts';
 import { normalizePresetName } from './eq-presets.ts';
 import { EQ_BAND_COUNT, EQ_MAX_GAIN, EQ_MIN_GAIN } from './equalizer.ts';
+import { LYRIC_MOTIONS } from './lyric-motion.ts';
 import { WAVE_VIBES, type WaveMode } from './wave-vibes.ts';
 
 export const BACKUP_FORMAT = 'soundcloud-mod-backup' as const;
@@ -99,6 +100,9 @@ const SETTING_CHECKS = {
   lyricsWordMode: isFlag,
   lyricsFindWords: isFlag,
   lyricsSize: oneOf<LyricsSize>('s', 'm', 'l'),
+  lyricsMotion: oneOf(...LYRIC_MOTIONS),
+  lyricsForce: between(0, 100),
+  lyricsAhead: between(0, 40),
   lyricsSoft: isFlag,
   lightStrength: between(0, 100),
   livingDim: between(0, 90),
