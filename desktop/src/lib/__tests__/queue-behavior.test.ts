@@ -124,3 +124,29 @@ test('a stale click on a queue row removed since rendering does not start playba
   assert.equal(player.getState().currentTrack?.urn, a.urn);
   assert.equal(player.getState().isPlaying, false);
 });
+
+test('My Wave keeps its order, and shuffling waits for the next list', () => {
+  const urns = () => player.getState().queue.map((t) => t.urn);
+  player.setState({ shuffle: true });
+  player.getState().playWave(a, [a, b, c]);
+  player.getState().addToQueue([d, e]);
+  assert.deepEqual(
+    urns(),
+    [a, b, c, d, e].map((t) => t.urn),
+  );
+  player.getState().toggleShuffle();
+  player.getState().toggleShuffle();
+  assert.deepEqual(
+    urns(),
+    [a, b, c, d, e].map((t) => t.urn),
+  );
+  assert.equal(player.getState().originalQueue, null);
+
+  player.getState().play(b, [a, b, c]);
+  assert.equal(player.getState().wave, false);
+  assert.equal(player.getState().queue[0].urn, b.urn);
+  assert.deepEqual(
+    player.getState().originalQueue?.map((t) => t.urn),
+    [a, b, c].map((t) => t.urn),
+  );
+});

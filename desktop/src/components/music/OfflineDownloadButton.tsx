@@ -102,7 +102,8 @@ export function OfflineDownloadButton({ tracks, rest }: { tracks: Track[]; rest?
 
   const waiting = wanted && !running;
   const lastFailed = getLastRunFailed();
-  const done = !running && !wanted && rest !== 'soon' && missing === 0 && tracks.length > 0;
+  // Another list may still be on its way: what is here needs nothing more.
+  const done = !wanted && rest !== 'soon' && missing === 0 && tracks.length > 0;
   const partly = !running && !!missing && lastFailed > 0 && missing <= lastFailed;
   const start = () => {
     if (running) void cancelCacheLikes().catch(() => {});
@@ -114,12 +115,12 @@ export function OfflineDownloadButton({ tracks, rest }: { tracks: Track[]; rest?
     setWanted(true);
   };
 
-  const label = running
-    ? t('trackList.cancelDownload')
-    : waiting
-      ? t('trackList.downloadWaits')
-      : done
-        ? t('trackList.downloaded')
+  const label = done
+    ? t(tracks.length === 1 ? 'track.saved' : 'trackList.downloaded')
+    : running
+      ? t('trackList.cancelDownload')
+      : waiting
+        ? t('trackList.downloadWaits')
         : partly
           ? t('trackList.downloadedExcept', { count: missing })
           : t('trackList.download');

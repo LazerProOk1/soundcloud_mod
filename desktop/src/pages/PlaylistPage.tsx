@@ -239,6 +239,9 @@ export const PlaylistPage = React.memo(() => {
   );
 
   const tracks = isOwner ? localTracks : serverTracks;
+  // An answer without songs for a playlist that has them is a failure, not an empty playlist.
+  const tracksMissing =
+    tracksReady && !late && playlistTracks.length === 0 && !!livePlaylist?.track_count;
   const pagesCome =
     playlistLoading ||
     tracksLoading ||
@@ -380,7 +383,11 @@ export const PlaylistPage = React.memo(() => {
           }
           // The server may not have counted the songs that came past it.
           totalCount={Math.max(playlist.track_count ?? 0, tracks.length)}
-          onRetry={tracksFailed && !isFetchNextPageError ? () => void refetchTracks() : undefined}
+          onRetry={
+            (tracksFailed && !isFetchNextPageError) || tracksMissing
+              ? () => void refetchTracks()
+              : undefined
+          }
           onRetryMore={
             isFetchNextPageError && fetchStatus === 'idle'
               ? () => void fetchNextPage({ cancelRefetch: false })

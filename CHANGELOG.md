@@ -9,11 +9,16 @@ In Russian, with every version since 2.0: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 - Choose how the lyrics move: "Normal", "Soft", "Quiet" (the whole line lights up) or "Large" (one big line, its words come
   out of a blur). The choice is in Settings → Lyrics and in the menu of the lyrics screen. Two sliders in the settings
   set how strongly the words move and how much earlier than the voice they light up.
+- The page of a song says that it is downloaded and can download it for offline. Saving the song as a file is a button of
+  its own there, and the menu of a song calls it so too.
+- On Windows and Linux the mini player opens with a button in the title bar, as on macOS.
 
 ### Changed
 
 - The lyrics move more softly: lines and words rise less and settle without a bounce. A word is white a little before it
   has been sung, and a long one lights up as a whole and no longer letter by letter.
+- On the lyrics screen the name of the song opens its page, and the name of the artist theirs.
+- "Shuffle" cannot be pressed in My Wave, which picks its own order. The choice stays for the next list.
 
 ### Fixed
 
@@ -74,6 +79,8 @@ In Russian, with every version since 2.0: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 - A song whose name leads to no text or to another one is recognised by its words much sooner: the search begins with the
   first words that are heard, and the text is shown as soon as they match it, not after the whole song.
 - While the lyrics are open, the texts of the next two songs are got ready, not of one.
+- On Windows the sound no longer breaks off for a moment when the processor is fully busy.
+- A playlist whose songs the server could not read says so and offers to try again. It no longer says that it is empty.
 
 ## 2.2.0
 

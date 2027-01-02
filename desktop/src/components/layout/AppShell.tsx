@@ -332,7 +332,7 @@ export const AppShell = React.memo(() => {
           handlePrev();
           break;
         case 'KeyS':
-          player.toggleShuffle();
+          if (!player.wave) player.toggleShuffle();
           break;
         case 'KeyR':
           player.toggleRepeat();

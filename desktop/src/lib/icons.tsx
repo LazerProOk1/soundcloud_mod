@@ -61,6 +61,7 @@ export const Download = ice('download');
 export const Ellipsis = ice('ellipsis');
 export const ExternalLink = ice('external');
 export const Eye = ice('eye');
+export const Folder = ice('folder');
 export const Fullscreen = ice('expand');
 export const Globe = ice('globe');
 export const GripVertical = ice('grip');

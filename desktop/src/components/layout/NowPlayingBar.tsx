@@ -496,13 +496,15 @@ const PlayPauseBtn = React.memo(() => {
 export const ShuffleBtn = React.memo(() => {
   const { t } = useTranslation();
   const shuffle = usePlayerStore((s) => s.shuffle);
+  const wave = usePlayerStore((s) => s.wave);
   const toggleShuffle = usePlayerStore((s) => s.toggleShuffle);
   return (
     <button
       type="button"
+      disabled={wave}
       onClick={toggleShuffle}
-      className={btnClass(shuffle, 'sm')}
-      {...named(t('kb.shuffle'))}
+      className={`${btnClass(shuffle && !wave, 'sm')} disabled:opacity-40 disabled:cursor-default`}
+      {...named(t(wave ? 'player.waveOrder' : 'kb.shuffle'))}
     >
       <IceIcon name="shuffle" size={18} />
     </button>

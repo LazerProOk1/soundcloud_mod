@@ -462,7 +462,7 @@ export function SoundWavePage() {
     clearStartIntent();
     _waveUrns.clear();
     _registerWave(allTracks.map((tr) => tr.urn));
-    usePlayerStore.getState().play(allTracks[0], allTracks);
+    usePlayerStore.getState().playWave(allTracks[0], allTracks);
   }, [allTracks, clearStartIntent]);
 
   const handleStartWave = useCallback(() => {
@@ -575,7 +575,7 @@ export function SoundWavePage() {
       }
       _waveUrns.clear();
       _registerWave(allTracks.map((tr) => tr.urn));
-      usePlayerStore.getState().play(track, allTracks);
+      usePlayerStore.getState().playWave(track, allTracks);
     },
     [allTracks],
   );

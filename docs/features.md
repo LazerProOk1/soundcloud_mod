@@ -208,6 +208,9 @@ already.
 
 In `dev`, not released yet:
 
+- **Button for the mini player** in the title bar on every system. `src/components/layout/Titlebar.tsx`
+- **Downloading for offline from the page of a song**, apart from saving it as a file. `src/components/track/TrackHero.tsx`
+- **High priority for the thread of the sound** on Windows, against stutter on a busy computer. `Cargo.toml`
 - **Four ways the lyrics move**: normal, soft, quiet and large, with the strength of the movement and how far the light
   is ahead of the voice. `src/lib/lyric-motion.ts`, `src/components/music/lyrics/MotionChoice.tsx`
 - **Time of every word from LRCLIB** too, where Lyrics+ has none. With the voice model the heard words go first.
@@ -219,7 +222,6 @@ In `dev`, not released yet:
 
 ## Limits worth knowing
 
-- On Windows and Linux the mini player opens only from Settings → Interface. macOS has a button in the title bar.
 - The button for a dislike in the bar is hidden in windows narrower than 900 px, and the right-click menu has none.
 - The own order of likes cannot be reset.
 - The five themes are only in the command palette and change only the accent colour.

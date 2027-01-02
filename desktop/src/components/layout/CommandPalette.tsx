@@ -73,6 +73,7 @@ export const CommandPalette = React.memo(function CommandPalette({
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const shuffle = usePlayerStore((s) => s.shuffle);
+  const wave = usePlayerStore((s) => s.wave);
   const repeat = usePlayerStore((s) => s.repeat);
 
   const eqEnabled = useSettingsStore((s) => s.eqEnabled);
@@ -220,7 +221,10 @@ export const CommandPalette = React.memo(function CommandPalette({
         icon: <SkipBack size={15} />,
         run: () => handlePrev(),
       },
-      {
+    );
+    // My Wave keeps its own order.
+    if (!wave) {
+      list.push({
         id: 'play-shuffle',
         group: 'playback',
         title: t('kb.shuffle'),
@@ -229,7 +233,9 @@ export const CommandPalette = React.memo(function CommandPalette({
         shortcut: 'S',
         icon: <Shuffle size={15} />,
         run: () => player.toggleShuffle(),
-      },
+      });
+    }
+    list.push(
       {
         id: 'play-repeat',
         group: 'playback',
@@ -396,6 +402,7 @@ export const CommandPalette = React.memo(function CommandPalette({
     isPlaying,
     currentTrack,
     shuffle,
+    wave,
     repeat,
     onOpenQueue,
     eqEnabled,

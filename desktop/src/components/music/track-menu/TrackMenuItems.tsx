@@ -10,7 +10,7 @@ import {
   ArrowUpToLine,
   ClipboardCopy,
   Disc3,
-  Download,
+  Folder,
   Heart,
   LinkIcon,
   ListEnd,
@@ -66,7 +66,7 @@ export function TrackMenuItems({ target }: { target: TrackMenuTarget }) {
   const download = async () => {
     try {
       await saveTrackFile(track);
-      toast.success(t('track.downloaded'));
+      toast.success(t('track.fileSaved'));
     } catch (e: unknown) {
       if (e instanceof Error && e.message === 'cancelled') return;
       toast.error(String(e));
@@ -143,8 +143,8 @@ export function TrackMenuItems({ target }: { target: TrackMenuTarget }) {
         playable && (
           <MenuItem
             key="download"
-            icon={<Download size={15} />}
-            label={t('trackMenu.download')}
+            icon={<Folder size={15} />}
+            label={t('track.download')}
             onSelect={run(() => void download())}
           />
         ),

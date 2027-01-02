@@ -153,8 +153,6 @@ SoundCloud, вход и прямая отправка лайков, и чтоб�
   [Audion](https://github.com/dupitydumb/Audion/blob/1a8871eb3095c046a2101727255deaa1da5c59c7/src/lib/stores/player/smartShuffle.ts) (GPL-3.0-or-later). Малый.
 - [ ] **Вежливость к SoundCloud.** На «слишком много запросов» ждать до времени, которое он назвал. Сначала проверить, присылает ли
   его `api-v2`. `track_cache/sc_anon`. Образец: [sctui](https://github.com/Illogicalll/sctui/blob/c1bbf023ff55411118fc76d4c7f49e2082ca1e1a/src/api/rate_limit.rs#L1-L105) (MIT). Малый.
-- [ ] **Меньше треска на занятом компьютере.** Высокий приоритет звуковому потоку, флаг `realtime` в `cpal`. Сначала замер: сколько
-  заиканий под нагрузкой до и после. На Linux добавляет зависимость, нужно согласие. Малый.
 - [ ] **Кнопки «назад», «пауза», «вперёд» на панели задач Windows.** № 10. Рядом с `app/tray.rs`. Образец:
   [SoundCloud-Desktop](https://github.com/zxcloli666/SoundCloud-Desktop/blob/b600f4618a1fe74b8ffbeb9a1aaaea8a4ff31d0d/utils/scd-tray/src/taskbar/toolbar.rs) (MIT). Малый.
 
@@ -275,7 +273,7 @@ SoundCloud, вход и прямая отправка лайков, и чтоб�
   третьей версии. Иначе пишем сами. То же решить для Metrolist и списка стратегий ByeByeDPI: там просто «GPL-3.0».
 - [ ] **Где хранить очередь в 3.0.** Вместо хранилища окна файл `sc-player.json` в том же виде, потом так же лайки, ждущие отправки:
   [core.md](core.md#где-живёт-состояние).
-- [ ] **Новые библиотеки:** `signalsmith-stretch` для скорости, `realtime-dbus` для звука на Linux.
+- [ ] **Новые библиотеки:** `signalsmith-stretch` для скорости.
 - [ ] **Подпись для Windows** у SignPath: бесплатно, заявку подаёт только владелец.
 - [ ] **CodeRabbit:** установить приложение на GitHub, настройки уже лежат в репозитории.
 

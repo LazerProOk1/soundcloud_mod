@@ -22,6 +22,7 @@
     "playlistTracks_other": "Плейлист · {{count}} треков"
   },
   "player": {
+    "waveOrder": "«Моя волна» сама подбирает порядок",
     "queue": "Очередь",
     "nowPlaying": "Сейчас играет",
     "nothingPlaying": "Ничего не играет",
@@ -190,8 +191,10 @@
     "resizeLayout": "Изменить размер",
     "viewArtwork": "Открыть",
     "selfGenerated": "ИИ транскрипция",
-    "download": "Скачать",
-    "downloaded": "Скачано",
+    "download": "Сохранить файлом",
+    "fileSaved": "Файл сохранён",
+    "saved": "Скачана",
+    "cached": "В кэше",
     "loadError": "Не удалось загрузить трек",
     "stuckSkipped": "Трек не запустился, включаю следующий",
     "dislike": "Не рекомендовать",
@@ -1220,7 +1223,6 @@
     "like": "Нравится",
     "unlike": "Убрать из любимых",
     "addToPlaylist": "Добавить в плейлист",
-    "download": "Скачать",
     "goToTrack": "Открыть трек",
     "goToArtist": "Перейти к артисту",
     "copyLink": "Копировать ссылку",

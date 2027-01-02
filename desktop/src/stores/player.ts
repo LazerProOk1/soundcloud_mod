@@ -143,6 +143,8 @@ interface PlayerState {
   queue: Track[];
   originalQueue: Track[] | null;
   queueIndex: number;
+  /** The queue is My Wave. Its order is its own, so shuffling waits for the next list. */
+  wave: boolean;
   /** Counts how often the queue went on to its next row. A row that was picked does not count. */
   steps: number;
   isPlaying: boolean;
@@ -159,6 +161,7 @@ interface PlayerState {
 
   /** `at`: the row that was clicked, for a list where one song stands twice. */
   play: (track: Track, queue?: Track[], at?: number) => void;
+  playWave: (track: Track, queue: Track[]) => void;
   playFromQueue: (index: number) => void;
   pause: () => void;
   resume: () => void;
@@ -218,6 +221,7 @@ export const usePlayerStore = create<PlayerState>()(
       queue: [],
       originalQueue: null,
       queueIndex: -1,
+      wave: false,
       steps: 0,
       isPlaying: false,
       volume: 50,
@@ -247,6 +251,7 @@ export const usePlayerStore = create<PlayerState>()(
               queueIndex: 0,
               isPlaying: true,
               originalQueue: original,
+              wave: false,
             });
           } else {
             set({
@@ -255,6 +260,7 @@ export const usePlayerStore = create<PlayerState>()(
               queueIndex: realIdx,
               isPlaying: true,
               originalQueue: null,
+              wave: false,
             });
           }
         } else {
@@ -269,6 +275,16 @@ export const usePlayerStore = create<PlayerState>()(
           });
         }
       },
+
+      playWave: (track, queue) =>
+        set({
+          currentTrack: track,
+          queue,
+          queueIndex: Math.max(0, placeOf(queue, track)),
+          isPlaying: true,
+          originalQueue: null,
+          wave: true,
+        }),
 
       playFromQueue: (index) => {
         const { queue } = get();
@@ -360,7 +376,7 @@ export const usePlayerStore = create<PlayerState>()(
       addToQueue: (tracks) =>
         set((s) => {
           const rows = ownRows(tracks, s.queue);
-          if (s.shuffle && s.queueIndex >= 0) {
+          if (s.shuffle && !s.wave && s.queueIndex >= 0) {
             // Insert new tracks at random positions after current index
             const queue = [...s.queue];
             for (const track of rows) {
@@ -425,12 +441,13 @@ export const usePlayerStore = create<PlayerState>()(
           const kept = s.queue.slice(0, s.queueIndex + 1);
           // Only the played prefix survives, in the order it was heard. Filtering by
           // URN could bring back another occurrence or move played songs into Up Next.
-          return { queue: kept, originalQueue: s.shuffle ? kept : null };
+          return { queue: kept, originalQueue: s.shuffle && !s.wave ? kept : null };
         }),
 
       toggleShuffle: () => {
-        const { shuffle, queue, queueIndex, currentTrack } = get();
-        if (!shuffle) {
+        const { shuffle, queue, queueIndex, currentTrack, wave } = get();
+        if (wave) set({ shuffle: !shuffle });
+        else if (!shuffle) {
           // ON: save original order, shuffle everything after current track
           const original = ownRows(queue);
           const after = original.slice(queueIndex + 1);
@@ -507,6 +524,7 @@ export const usePlayerStore = create<PlayerState>()(
         queue: state.queue,
         originalQueue: state.originalQueue,
         queueIndex: state.queueIndex,
+        wave: state.wave,
         shuffle: state.shuffle,
         repeat: state.repeat,
         playbackRate: state.playbackRate,

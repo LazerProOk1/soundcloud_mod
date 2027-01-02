@@ -207,7 +207,7 @@ const SettingsButton = React.memo(() => {
   );
 });
 
-function MacMiniPlayerButton() {
+function MiniPlayerButton() {
   const { t } = useTranslation();
   const enter = useMiniPlayerStore((state) => state.enter);
   const entering = useMiniPlayerStore((state) => state.busy);
@@ -249,7 +249,7 @@ export const Titlebar = React.memo(() => {
 
       <div className="flex items-center h-full shrink-0">
         <ImportButton />
-        {win && mac && <MacMiniPlayerButton />}
+        {win && <MiniPlayerButton />}
         <SettingsButton />
         {win && !mac && (
           <>

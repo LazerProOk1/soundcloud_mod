@@ -1,14 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
+import { useCacheKind } from '../../lib/cache-kind';
 import { dateFormatted, fc, formOf } from '../../lib/formatters';
 import {
   Check,
-  Download,
   Ellipsis,
   ExternalLink,
+  Folder,
   Heart,
   ListPlus,
   Loader2,
@@ -31,6 +32,8 @@ import { useAuthStore } from '../../stores/auth';
 import { useLyricsStore } from '../../stores/lyrics';
 import type { Track } from '../../stores/player';
 import { AddToPlaylistDialog } from '../music/AddToPlaylistDialog';
+import { CacheBadge } from '../music/CacheBadge';
+import { OfflineDownloadButton } from '../music/OfflineDownloadButton';
 import { trackAlbum } from '../music/TrackTableRow';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
@@ -75,14 +78,15 @@ const LikeAction = React.memo(function LikeAction({ track }: { track: Track }) {
   );
 });
 
-const DownloadAction = React.memo(function DownloadAction({ track }: { track: Track }) {
+/** A copy of the song as a file, apart from the one the app keeps for itself. */
+const SaveFileAction = React.memo(function SaveFileAction({ track }: { track: Track }) {
   const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
   const download = async () => {
     setLoading(true);
     try {
       await saveTrackFile(track);
-      toast.success(t('track.downloaded'));
+      toast.success(t('track.fileSaved'));
     } catch (e) {
       if (e instanceof Error && e.message === 'cancelled') return;
       console.error('Download failed:', e);
@@ -98,7 +102,7 @@ const DownloadAction = React.memo(function DownloadAction({ track }: { track: Tr
       onClick={download}
       title={t('track.download')}
       aria-label={t('track.download')}
-      icon={loading ? <Loader2 size={20} className="animate-spin" /> : <Download size={20} />}
+      icon={loading ? <Loader2 size={20} className="animate-spin" /> : <Folder size={20} />}
     />
   );
 });
@@ -169,6 +173,8 @@ export const TrackHero = React.memo(function TrackHero({
   const artist = useArtistDisplay(track);
   const cover = useTrackCover(track, 't500x500');
   const kind = artist.uploadKind;
+  const kept = useCacheKind(track.urn);
+  const alone = useMemo(() => [track], [track]);
   const mine = useAuthStore((s) => s.user?.urn === track.user.urn);
 
   useEffect(() => {
@@ -241,6 +247,12 @@ export const TrackHero = React.memo(function TrackHero({
           )}
           {track.genre && <span>{track.genre}</span>}
           {track.created_at && <span>{dateFormatted(track.created_at)}</span>}
+          {kept && (
+            <span className="inline-flex items-center gap-1.5">
+              <CacheBadge urn={track.urn} size={16} />
+              {t(kept === 'liked' ? 'track.saved' : 'track.cached')}
+            </span>
+          )}
         </p>
         <div className="mt-6 flex flex-wrap items-center gap-2.5">
           <Button
@@ -272,7 +284,8 @@ export const TrackHero = React.memo(function TrackHero({
               />
             </AddToPlaylistDialog>
             {mine && <EditOwnTrack track={track} />}
-            <DownloadAction track={track} />
+            <OfflineDownloadButton tracks={alone} />
+            <SaveFileAction track={track} />
             <CopyIconAction url={track.permalink_url} variant="round" />
             {track.permalink_url && (
               <Button

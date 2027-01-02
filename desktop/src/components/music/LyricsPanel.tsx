@@ -24,7 +24,7 @@ import type { LyricsVideo } from '../../lib/local-lyrics-video';
 import { plainVerses } from '../../lib/lyrics-pick';
 import { isMac } from '../../lib/platform';
 import { useTrackCover } from '../../lib/track-cover';
-import { useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
+import { getArtistTarget, useArtistDisplay, useDisplayTitle } from '../../lib/track-display';
 import {
   clampLyricsSplit,
   LYRICS_SPLIT_DEFAULT,
@@ -97,11 +97,20 @@ const Transport = React.memo(() => {
   );
 });
 
+/** Opens a page of the app, which lies under this screen. */
+function useLeaveTo() {
+  const navigate = useNavigate();
+  const close = useLyricsStore((s) => s.close);
+  return (path: string) => {
+    close();
+    navigate(path);
+  };
+}
+
 const QuietRow = React.memo(({ track }: { track: Track }) => {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const navigate = useNavigate();
-  const close = useLyricsStore((s) => s.close);
+  const leaveTo = useLeaveTo();
   const disliked = useDislikeStatus(track.urn);
   const quiet = `${QUIET} text-white/60 hover:text-white`;
   return (
@@ -121,10 +130,7 @@ const QuietRow = React.memo(({ track }: { track: Track }) => {
       </AddToPlaylistDialog>
       <button
         type="button"
-        onClick={() => {
-          close();
-          navigate(`/track/${encodeURIComponent(track.urn)}`);
-        }}
+        onClick={() => leaveTo(`/track/${encodeURIComponent(track.urn)}`)}
         title={t('track.openTrackPage')}
         className={quiet}
       >
@@ -215,6 +221,8 @@ const TrackColumn = React.memo(
     const artwork200 = useTrackCover(track, 't200x200');
     const artistDisplay = useArtistDisplay(track);
     const displayTitle = useDisplayTitle(track);
+    const artistTarget = getArtistTarget(track);
+    const leaveTo = useLeaveTo();
     const [loaded, setLoaded] = useState(false);
     const [isSwitching, setIsSwitching] = useState(false);
     const [showFullArt, setShowFullArt] = useState(false);
@@ -313,13 +321,22 @@ const TrackColumn = React.memo(
 
         <div className="flex w-full items-center gap-3">
           <div className="min-w-0 flex-1">
-            <p className="truncate pb-0.5 text-[26px] font-bold leading-tight tracking-[-0.035em]">
+            <button
+              type="button"
+              onClick={() => leaveTo(`/track/${encodeURIComponent(track.urn)}`)}
+              className="block max-w-full cursor-pointer truncate pb-0.5 text-left text-[26px] font-bold leading-tight tracking-[-0.035em] hover:underline"
+            >
               {displayTitle}
-            </p>
-            <p className="truncate text-[16px] text-white/65">
+            </button>
+            <button
+              type="button"
+              disabled={!artistTarget}
+              onClick={() => artistTarget && leaveTo(artistTarget)}
+              className="block max-w-full truncate text-left text-[16px] text-white/65 enabled:cursor-pointer enabled:hover:text-white enabled:hover:underline"
+            >
               {track.access === 'preview' && <span className="text-amber-400">Preview </span>}
               {artistDisplay.primary}
-            </p>
+            </button>
           </div>
           <LikeButton
             key={track.urn}

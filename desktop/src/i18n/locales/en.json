@@ -20,6 +20,7 @@
     "playlistTracks_other": "Playlist · {{count}} tracks"
   },
   "player": {
+    "waveOrder": "My Wave picks its own order",
     "queue": "Queue",
     "nowPlaying": "Now Playing",
     "nothingPlaying": "Nothing playing",
@@ -186,8 +187,10 @@
     "resizeLayout": "Resize layout",
     "viewArtwork": "View",
     "selfGenerated": "AI Transcribed",
-    "download": "Download",
-    "downloaded": "Saved",
+    "download": "Save as a file",
+    "fileSaved": "File saved",
+    "saved": "Downloaded",
+    "cached": "In the cache",
     "loadError": "Failed to load track",
     "stuckSkipped": "The track didn't start, playing the next one",
     "dislike": "Don't recommend",
@@ -1162,7 +1165,6 @@
     "like": "Like",
     "unlike": "Remove from likes",
     "addToPlaylist": "Add to playlist",
-    "download": "Download",
     "goToTrack": "Go to track",
     "goToArtist": "Go to artist",
     "copyLink": "Copy link",
