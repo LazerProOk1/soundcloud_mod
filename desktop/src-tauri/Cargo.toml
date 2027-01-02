@@ -60,6 +60,10 @@ tauri-plugin-updater = "2"
 [target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
 tauri-plugin-global-shortcut = "2"
 
+# The thread that feeds the sound card gets the priority Windows keeps for audio, or a busy computer stutters.
+[target.'cfg(windows)'.dependencies]
+cpal = { version = "0.18", features = ["realtime"] }
+
 [profile.release]
 lto = true
 
