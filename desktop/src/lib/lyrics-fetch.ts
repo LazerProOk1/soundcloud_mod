@@ -15,6 +15,7 @@ import { fitsLength, placeThrough, relate } from './lyrics-agree';
 import {
   canImprove,
   hasWords,
+  isRichest,
   isTranscribed,
   richness,
   SEARCH,
@@ -134,7 +135,7 @@ const ASK_AGAIN_MS = 4_000;
  * The text with word times, asked for by the names of the track and then by the names lrclib has.
  * Undefined when the server gave no answer at all: that says nothing about the song.
  */
-async function findWords(asked: Asked, glued: SongNames | null) {
+async function askForWords(asked: Asked, glued: SongNames | null) {
   const ask = (song: typeof asked) =>
     findWordLyrics(song).catch(async () => {
       if (isPaused()) return undefined;
@@ -151,6 +152,14 @@ async function findWords(asked: Asked, glued: SongNames | null) {
     best ??= found;
   }
   return best;
+}
+
+/** The same; where that server has no words for the song, lrclib may have them. */
+async function findWords(asked: Asked, glued: SongNames | null) {
+  const found = await askForWords(asked, glued);
+  if (hasWords(found)) return found;
+  const rough = await lrclibSearch(asked);
+  return hasWords(rough) ? rough : found;
 }
 
 interface Found {
@@ -204,14 +213,15 @@ async function findLyrics(track: Track, words: boolean): Promise<Found> {
     const found = await Promise.race([texts, wordsFirst, until]);
     const known = found && (await soon(firstSynced(lrclib), null, WORDS_WAIT_MS));
     if (!known || known.wordless) return known || found;
-    return readable(known) && fitsLength(length, known, found) ? known : found;
+    const isBetter = richness(known) > richness(found) || fitsLength(length, known, found);
+    return readable(known) && isBetter ? known : found;
   };
   const synced1 = await first([urnP], [lrcP, lrcCleanP], exactEnd);
   if (synced1?.wordless) return wordless;
   if (synced1) {
-    const best = hasWords(synced1) ? synced1 : await soon(wordsP, null, WORDS_WAIT_MS);
-    const isBetter = best && hasWords(best) && readable(best) && !fitsLength(length, synced1, best);
-    return done(isBetter ? best : synced1);
+    const best = isRichest(synced1) ? synced1 : await soon(wordsP, null, WORDS_WAIT_MS);
+    const isBetter = best && richness(best) > richness(synced1) && readable(best);
+    return done(isBetter && !fitsLength(length, synced1, best) ? best : synced1);
   }
 
   // Round 2: backend fuzzy + lrclib fuzzy — full title + cleaned title + title-only
@@ -431,7 +441,7 @@ export async function fetchLyricsForTrack(
   }
   const text: LyricsResult = { ...best, search: SEARCH };
   void rememberLyrics(track.urn, words ? { ...text, askedAt: Date.now() } : text);
-  if (words && !hasWords(text)) inBackground(track, awaitWords(track, found.words));
+  if (words && !isRichest(text)) inBackground(track, awaitWords(track, found.words));
   return text;
 }
 

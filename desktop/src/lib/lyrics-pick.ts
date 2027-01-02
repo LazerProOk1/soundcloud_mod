@@ -1,13 +1,17 @@
+import type { LyricsSource } from './lyrics.ts';
 import { placeThrough, type Relation, relate } from './lyrics-agree.ts';
 import { titleKey } from './same-song.ts';
 
-/** Synced before plain, then closest in length; null when nothing is within `maxDiff`. */
-export function pickByDuration<T extends { duration: number; syncedLyrics: string | null }>(
-  list: T[],
-  durationSec: number | undefined,
-  maxDiff: number,
-  looseFallback: boolean,
-): T | null {
+/** Lengths this close are of one recording. */
+const SAME_LENGTH_SECS = 1;
+
+/**
+ * Synced before plain, then closest in length, and of those as close one with the time of its words;
+ * null when nothing is within `maxDiff`.
+ */
+export function pickByDuration<
+  T extends { duration: number; syncedLyrics: string | null; hasWordSync?: boolean },
+>(list: T[], durationSec: number | undefined, maxDiff: number, looseFallback: boolean): T | null {
   if (!list.length) return null;
   if (durationSec == null || durationSec <= 0) {
     return list.find((t) => t.syncedLyrics) ?? list[0];
@@ -16,7 +20,10 @@ export function pickByDuration<T extends { duration: number; syncedLyrics: strin
   const near = list.filter((t) => diff(t) <= maxDiff).sort((a, b) => diff(a) - diff(b));
   if (near.length === 0)
     return looseFallback ? (list.find((t) => t.syncedLyrics) ?? list[0]) : null;
-  return near.find((t) => t.syncedLyrics) ?? near[0];
+  const best = near.find((t) => t.syncedLyrics);
+  if (!best) return near[0];
+  const reach = diff(best) + SAME_LENGTH_SECS;
+  return near.find((t) => t.hasWordSync && t.syncedLyrics && diff(t) <= reach) ?? best;
 }
 
 /** Whether two timed texts are copies of one: as many lines, and the ends at the same times. */
@@ -68,18 +75,25 @@ export const timedLines = <
 export interface Timed {
   plain: string | null;
   synced: { time: number; text: string; words?: unknown[] }[] | null;
+  source?: LyricsSource;
 }
 
 /** Whether a text gives the time of the words, not only of the lines. */
 export const hasWords = (text: Timed | null | undefined) =>
   !!text?.synced?.some((line) => line.words?.length);
 
-/** How much a text can show: words, lines, no times at all, nothing. */
+/**
+ * How much a text can show: words, words whose times come from lrclib and are only roughly right,
+ * lines, no times at all, nothing.
+ */
 export function richness(text: Timed | null | undefined): number {
-  if (hasWords(text)) return 3;
+  if (hasWords(text)) return text?.source === 'lrclib' ? 3 : 4;
   if (text?.synced?.length) return 2;
   return text?.plain ? 1 : 0;
 }
+
+/** Whether no server can have a better text. */
+export const isRichest = (text: Timed | null | undefined) => richness(text) === 4;
 
 /** How far a place can be trusted: `guess` only fits better than the rest, `likely` needs an ear. */
 export type Trust = 'guess' | 'likely' | 'sure';
@@ -207,9 +221,10 @@ const LOOK_AGAIN_MS = 3 * 24 * 60 * 60 * 1000;
  * Texts of an earlier search are looked at once more: the first took other songs with a similar
  * title, the second gave up on the time of the words when the server was slow, the third took
  * another artist's song of the same name and length, the fourth gave words to songs without any, the
- * fifth took the text of another version for its words although there was one of the right length.
+ * fifth took the text of another version for its words although there was one of the right length,
+ * the sixth did not know that lrclib has the time of words too.
  */
-export const SEARCH = 6;
+export const SEARCH = 7;
 
 /** Whether a stored text is worth another search. One the listener chose or aligned stays. */
 export function canImprove(
@@ -225,7 +240,7 @@ export function canImprove(
   // Where no voice was heard, no server knows better.
   if (text.chosen || (text.wordless && text.voice)) return false;
   if (text.search !== SEARCH) return true;
-  return richness(text) < 3 && now - (text.askedAt ?? 0) > LOOK_AGAIN_MS;
+  return !isRichest(text) && now - (text.askedAt ?? 0) > LOOK_AGAIN_MS;
 }
 
 /**

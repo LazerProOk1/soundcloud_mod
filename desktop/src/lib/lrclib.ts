@@ -1,7 +1,9 @@
 import { fetchWithTimeout } from './api-client';
 import { type LyricLine, type LyricsResult, parseLRC, WORDLESS } from './lyrics';
 import { usualLength, type Version } from './lyrics-agree';
-import { pickByDuration, richness, sameTimes, timedLines } from './lyrics-pick';
+import { parseLyricsFile } from './lyrics-file';
+import { hasWords, pickByDuration, richness, sameTimes, timedLines } from './lyrics-pick';
+import { queryClient } from './query-client';
 import {
   isSameSong,
   isWordless,
@@ -32,17 +34,26 @@ interface LrclibTrack {
   instrumental: boolean;
   plainLyrics: string | null;
   syncedLyrics: string | null;
+  /** Whether the file below has the time of every word. */
+  hasWordSync?: boolean;
+  lyricsfile?: string | null;
 }
 
 /** Some write it down instead of setting the mark: "[Instrumental Only]". */
 const isMarked = ({ instrumental, plainLyrics }: LrclibTrack) =>
   instrumental || /^\W*instrumental(\s\w+)?\W*$/i.test(plainLyrics ?? '');
 
+function timesOf({ syncedLyrics, hasWordSync, lyricsfile }: LrclibTrack): LyricLine[] | null {
+  const words = hasWordSync && lyricsfile ? timedLines(parseLyricsFile(lyricsfile)) : null;
+  if (words?.some((line) => line.words)) return words;
+  return syncedLyrics ? timedLines(parseLRC(syncedLyrics)) : null;
+}
+
 function toResult(track: LrclibTrack | null): LyricsResult | null {
   if (!track) return null;
   return {
     plain: track.plainLyrics ?? null,
-    synced: track.syncedLyrics ? timedLines(parseLRC(track.syncedLyrics)) : null,
+    synced: timesOf(track),
     source: 'lrclib',
     language: null,
     duration: track.duration > 0 ? track.duration : undefined,
@@ -74,13 +85,23 @@ export async function lrclibGet(
   }
 }
 
+/** One search asks the same thing in several places, and the server allows only so many questions. */
+const SAME_SEARCH_MS = 60_000;
+
 /** Rejects when the server gives no answer: that says nothing about the song. */
-async function request(params: Record<string, string>): Promise<LrclibTrack[]> {
-  const res = await get(`search?${new URLSearchParams(params)}`);
-  if (!res.ok) throw new Error(`lrclib answered ${res.status}`);
-  // Anyone can add a text there: one entry without names must not end the whole search.
-  return ((await res.json()) as LrclibTrack[]).filter((hit) => hit.trackName && hit.artistName);
-}
+const request = (params: Record<string, string>): Promise<LrclibTrack[]> =>
+  queryClient.fetchQuery({
+    queryKey: ['lrclib', params],
+    queryFn: async () => {
+      const res = await get(`search?${new URLSearchParams(params)}`);
+      if (!res.ok) throw new Error(`lrclib answered ${res.status}`);
+      // Anyone can add a text there: one entry without names must not end the whole search.
+      return ((await res.json()) as LrclibTrack[]).filter((hit) => hit.trackName && hit.artistName);
+    },
+    staleTime: SAME_SEARCH_MS,
+    gcTime: SAME_SEARCH_MS,
+    retry: false,
+  });
 
 const ask = (artist: string, title: string) =>
   request({ q: `${leadArtist(artist)} ${plainTitle(title)}`.trim() });
@@ -127,8 +148,10 @@ function versionsOf(hits: LrclibTrack[]): LyricsVersion[] {
     if (!text?.synced) continue;
     const { synced } = text;
     const copy = versions.find((other) => sameTimes(other.synced, synced));
-    if (copy) copy.lengths.push(hit.duration);
-    else versions.push({ ...text, synced, lines: synced, lengths: [hit.duration] });
+    if (copy) {
+      copy.lengths.push(hit.duration);
+      if (!hasWords(copy)) copy.synced = synced;
+    } else versions.push({ ...text, synced, lines: synced, lengths: [hit.duration] });
   }
   return versions.map((version) => ({
     ...version,

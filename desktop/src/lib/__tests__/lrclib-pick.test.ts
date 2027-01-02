@@ -12,6 +12,13 @@ test('pickByDuration prefers the closest synced hit', () => {
   assert.equal(pickByDuration(list, 180, 20, true)?.duration, 179);
 });
 
+test('pickByDuration takes the time of words when the recording is the same', () => {
+  const withWords = (duration: number) => ({ ...hit(duration), hasWordSync: true });
+  const [near, same, far] = [hit(180), withWords(181), withWords(184)];
+  assert.equal(pickByDuration([near, far, same], 180, 20, true), same);
+  assert.equal(pickByDuration([near, far], 180, 20, true), near);
+});
+
 test('pickByDuration rejects far hits in strict mode only', () => {
   const list = [hit(240)];
   assert.equal(pickByDuration(list, 180, 4, false), null);

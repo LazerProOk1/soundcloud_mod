@@ -69,6 +69,8 @@ test('searches again for a text without words, but never exchanges a chosen one'
   assert.ok(!canImprove({ ...wordless, voice: {} }, now), 'nobody was heard there');
   const words = [{ time: 0, text: 'la', words: [{ text: 'la', start: 0 }] }];
   assert.ok(!canImprove({ plain: null, synced: words, search: SEARCH }, now));
+  // The times of words in lrclib are rough: the better ones are asked for again.
+  assert.ok(canImprove({ plain: null, synced: words, source: 'lrclib', search: SEARCH }, now));
   // What the earlier search took for the song is looked at once more, chosen texts are not.
   assert.ok(canImprove({ plain: null, synced: words, askedAt: now }, now));
   assert.ok(!canImprove({ plain: null, synced: words, chosen: true }, now));

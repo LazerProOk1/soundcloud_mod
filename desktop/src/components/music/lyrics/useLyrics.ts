@@ -9,7 +9,7 @@ import { fetchLyricsForTrack, lyricsQueryKey, useLyricsSearch } from '../../../l
 import { useFittedLyrics } from '../../../lib/lyrics-fit';
 import {
   addTap,
-  hasWords,
+  isRichest,
   lineToMark,
   placedAfter,
   sameWords,
@@ -137,7 +137,7 @@ export function useLyrics(track: Track) {
       useTrackOverridesStore.getState().getOverride(urn),
     ];
     const [shown, marked] = stands();
-    const better = hasWords(text) ? null : await wordsOf(song);
+    const better = isRichest(text) ? null : await wordsOf(song);
     if (!better || !sameWords(text, better.text)) return;
     // Meanwhile the listener may have taken another text or moved this one.
     const now = stands();
