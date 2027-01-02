@@ -14,14 +14,14 @@ import { getCacheInfo, isOlderUpload } from './cache';
 import { type LyricsResult, WORDLESS } from './lyrics';
 import { askByTitle, askEverywhere, lyricsQueryKey } from './lyrics-fetch';
 import { HEARING } from './lyrics-fit';
-import { SEARCH } from './lyrics-pick';
+import { SEARCH, sameWords } from './lyrics-pick';
 import { MOST_NAMESAKES } from './lyrics-tune';
 import { getOfflineLyrics, noteLyrics, rememberLyrics } from './offline-index';
 import { queryClient } from './query-client';
 import { songsByWords } from './song-by-words';
 import { soon } from './soon';
 import { useUpcoming } from './useLyricsPrefetch';
-import { askVoice, type Early, type VoiceAnswer } from './voice-ask';
+import { askVoice, type Early, type EarlyPlace, type VoiceAnswer } from './voice-ask';
 import { useVoiceFiles } from './voice-files';
 import { agrees, heardLines, type SungLine, sungLines } from './voice-lines';
 
@@ -50,21 +50,44 @@ const TITLE_MS = 2_500;
 /** The search by words asks one server after another. */
 const WORDS_MS = 8_000;
 
-/** Asks by the title and by the words at once: a song with a foreign name must not wait twice. */
-const askServers = (track: Track, phrases: string[]) => ({
-  phrases,
-  byTitle: soon(askByTitle(track), null, TITLE_MS),
-  answers: askEverywhere(track).map((answer) => soon(answer, [], TITLE_MS)),
-  byWords: soon(songsByWords(phrases), [], WORDS_MS),
-});
+async function textsByName(track: Track) {
+  const [byTitle, ...answers] = await Promise.all([
+    soon(askByTitle(track), null, TITLE_MS),
+    ...askEverywhere(track).map((answer) => soon(answer, [], TITLE_MS)),
+  ]);
+  const { own = [], others = [] } = byTitle ?? {};
+  return {
+    texts: [...answers.flat(), ...own, ...others.slice(0, MOST_NAMESAKES)],
+    silent: !byTitle,
+  };
+}
+
+/** The search for the text of a song. It begins while the song is still listened to. */
+function searchFor(track: Track) {
+  let named: ReturnType<typeof textsByName> | undefined;
+  const asked = new Set<string>();
+  const found: Promise<LyricsResult[]>[] = [];
+  return {
+    byName: () => {
+      named ??= textsByName(track);
+      return named;
+    },
+    /** The texts of the songs that these and all earlier phrases are from. */
+    byWords: async (phrases: string[]) => {
+      const fresh = phrases.filter((phrase) => !asked.has(phrase) && asked.add(phrase));
+      const songs = fresh.length ? soon(songsByWords(fresh), [], WORDS_MS) : null;
+      if (songs) found.push(songs.then((all) => all.map(({ text }) => text)));
+      return (await Promise.all(found)).flat();
+    },
+  };
+}
 
 /**
  * The text of the song among all that the servers have for its title, or for what is heard in it;
- * `ask` lets the voice choose. They were `asked` by the beginning of the song when `phrases`, the
- * clearest of the whole, were not known yet.
+ * `ask` lets the voice choose.
  */
 async function otherText(
-  asked: ReturnType<typeof askServers>,
+  search: ReturnType<typeof searchFor>,
   phrases: string[],
   ask: (texts: SungLine[][]) => Promise<VoiceAnswer>,
 ): Promise<LyricsResult | null> {
@@ -75,15 +98,12 @@ async function otherText(
     const text = texts[place.text];
     return { ...text, voice: { by: VOICE, lines: heardLines(sung[place.text], place, text) } };
   };
-  const [byTitle, ...answers] = await Promise.all([asked.byTitle, ...asked.answers]);
-  const { own = [], others = [] } = byTitle ?? {};
-  const clearer = phrases.filter((phrase) => !asked.phrases.includes(phrase));
-  const found =
-    (await choose([...answers.flat(), ...own, ...others.slice(0, MOST_NAMESAKES)])) ??
-    (await choose((await asked.byWords).map(({ text }) => text))) ??
-    (await choose((await soon(songsByWords(clearer), [], WORDS_MS)).map(({ text }) => text)));
+  // Asked at once, so that a song with a foreign name does not wait twice.
+  const byWords = search.byWords(phrases);
+  const { texts, silent } = await search.byName();
+  const found = (await choose(texts)) ?? (await choose(await byWords));
   // Asked again at the next play: silence says nothing about the song.
-  if (!found && !byTitle) throw new Error('the server gave no answer');
+  if (!found && silent) throw new Error('the server gave no answer');
   return found;
 }
 
@@ -108,28 +128,45 @@ async function listen(track: Track, shown: LyricsResult | null, ahead: boolean):
   const sung = shown ? sungLines(shown) : [];
   let last = shown;
   const isMine = () => !!shown && (shown.chosen || !!markOf(urn, shown));
-  let asked: ReturnType<typeof askServers> | undefined;
-  const early = (told: Early) => {
-    if ('phrases' in told) {
-      if (!isMine()) asked = askServers(track, told.phrases);
-      return;
-    }
-    const [secs, place] = told.place;
+  const search = searchFor(track);
+  let isOther = false;
+  /** Shows a text before the whole song is heard, once, as soon as the part that plays was. */
+  const put = (text: LyricsResult, [secs, place]: EarlyPlace) => {
     const plays = usePlayerStore.getState().currentTrack?.urn === urn;
-    // Told once, as soon as the part that plays was heard.
-    if (!shown || own || last !== shown || onPage() !== shown) return;
+    if (own || last !== shown || onPage() !== shown) return;
     if (!plays || getCurrentTime() > secs) return;
-    const voice = { by: EARLY, lines: heardLines(sung, place, shown) };
-    queryClient.setQueryData(key, { ...shown, voice });
+    const voice = { by: EARLY, lines: heardLines(sungLines(text), place, text) };
+    if (text !== shown) {
+      // Another copy of the words on the page is no reason to exchange them.
+      if (shown && sameWords(shown, text)) return;
+      isOther = true;
+      text = { ...text, search: SEARCH, askedAt: Date.now() };
+      void rememberLyrics(urn, text);
+    }
+    queryClient.setQueryData(key, { ...text, voice });
     last = onPage();
   };
+  const tried = new Set<LyricsResult>();
+  /** Compares the texts with what was heard so far, and goes on as more is heard. */
+  const tryOn = async (answer: Promise<LyricsResult[]>) => {
+    const texts = (await answer).filter((text) => !tried.has(text) && tried.add(text));
+    if (!texts.length || last !== shown) return;
+    const early = (told: Early) => 'place' in told && put(texts[told.place[1].text], told.place);
+    await askVoice(path, texts.map(sungLines), { ahead, early });
+  };
+  const early = (told: Early) => {
+    if ('place' in told) return shown && put(shown, told.place);
+    if (isMine() || last !== shown) return;
+    const named = search.byName().then(({ texts }) => texts);
+    // What fails here is asked again when the whole song was heard.
+    for (const answer of [named, search.byWords(told.phrases)]) tryOn(answer).catch(() => {});
+  };
   const said = await askVoice(path, sung.length ? [sung] : [], { ahead, early });
+  // The text that was found meanwhile is listened to on its own.
+  if (isOther) return null;
   const { place: here, other: foreign, silent, phrases } = said;
   const stays = here || isMine();
-  const findOther = () =>
-    otherText(asked ?? askServers(track, phrases), phrases, (texts) =>
-      askVoice(path, texts, { ahead }),
-    );
+  const findOther = () => otherText(search, phrases, (texts) => askVoice(path, texts, { ahead }));
   // Servers give an instrumental the text of the song it was made of.
   const wordless = { ...WORDLESS, voice: { by: VOICE, lines: null } };
   const other = stays ? null : silent ? wordless : await findOther();

@@ -9,25 +9,29 @@ use super::helper::{self, Heard, ROW_SECS};
 use super::install::{self, Files};
 use super::place::{self, Answer, Line, Place};
 
+/// The file of a song and what was heard in it.
+type Song = (PathBuf, Arc<Heard>);
+
 /// The songs heard last, the newest at the end: the one that plays, the two after it, and the one
 /// before, which the listener may go back to.
-static HEARD: Mutex<Vec<(PathBuf, Arc<Heard>)>> = Mutex::const_new(Vec::new());
+static HEARD: LazyLock<watch::Sender<Vec<Song>>> = LazyLock::new(watch::Sender::default);
 const KEPT: usize = 4;
-/// So much of a song tells other words from the right ones that are only sung unclearly.
-const ENOUGH_SECS: f64 = 60.0;
+/// One song is listened to at a time.
+static LISTENING: Mutex<()> = Mutex::const_new(());
+/// So often the words to look a song up by are told: later ones hardly find what these did not.
+const TOLD: usize = 3;
 /// The song that plays. Listening to another one stops when it changes.
 static WANTED: LazyLock<watch::Sender<PathBuf>> = LazyLock::new(watch::Sender::default);
 /// What was heard so far of the song that is being listened to.
-static SO_FAR: LazyLock<watch::Sender<(PathBuf, Arc<Heard>)>> =
-    LazyLock::new(watch::Sender::default);
+static SO_FAR: LazyLock<watch::Sender<Song>> = LazyLock::new(watch::Sender::default);
 
 /// What is known before the whole song was heard.
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Early {
-    /// Where the text is sung, and how many seconds of the song were heard by then.
+    /// Which text is sung and where, and how many seconds of the song were heard by then.
     Place(f64, Place),
-    /// The words the song may be looked up by: it has no text, or that of another one. Told once.
+    /// The words the song may be looked up by: it has no text, or that of another one.
     Phrases(Vec<String>),
 }
 
@@ -45,8 +49,8 @@ pub async fn voice_install(app: AppHandle) -> Result<(), String> {
 pub async fn voice_remove(app: AppHandle) -> Result<(), String> {
     // A library in use cannot be deleted everywhere.
     WANTED.send_replace(PathBuf::new());
-    let mut heard = HEARD.lock().await;
-    heard.clear();
+    let _turn = LISTENING.lock().await;
+    HEARD.send_modify(Vec::clear);
     install::remove(&app).await
 }
 
@@ -57,8 +61,8 @@ pub async fn voice_hear(path: PathBuf, ahead: bool, app: AppHandle) -> Result<()
 }
 
 /// Finds which of the texts is sung in this file, and where its words are. A single text is only
-/// looked for, not compared; `early` is told its place as soon as the beginning of the song gives
-/// it. `ahead`: the song does not play yet.
+/// looked for, not compared; `early` is told as soon as the beginning of the song gives something.
+/// `ahead`: the song does not play yet.
 #[tauri::command]
 pub async fn voice_place_lyrics(
     path: PathBuf,
@@ -78,30 +82,29 @@ pub async fn voice_place_lyrics(
         .map_err(|e| e.to_string())
 }
 
-/// Tells the place of a single text by what was heard so far, piece after piece: the part that
-/// plays may come later in the song. Never comes back.
+/// Tells what is known by what was heard so far, piece after piece: the part that plays may come
+/// later in the song. Never comes back.
 async fn tell_early(path: &Path, texts: &Arc<Vec<Vec<Line>>>, early: &Channel<Early>) {
     let mut so_far = SO_FAR.subscribe();
     so_far.mark_changed();
-    let mut told = false;
-    while texts.len() <= 1 && so_far.changed().await.is_ok() {
+    let mut told = 0;
+    while so_far.changed().await.is_ok() {
         let (song, heard) = so_far.borrow_and_update().clone();
         if song != path {
             continue;
         }
         let texts = Arc::clone(texts);
         let secs = heard.len() as f64 * ROW_SECS;
-        let look = !told && secs >= ENOUGH_SECS;
+        let look = texts.len() <= 1 && told < TOLD;
         let said = tauri::async_runtime::spawn_blocking(move || {
-            let text = texts.first();
-            if let Some(place) = text.and_then(|lines| place::early(&heard, lines)) {
+            if let Some(place) = place::early(&heard, &texts) {
                 return Some(Early::Place(secs, place));
             }
-            let phrases = if look { place::other_words(&heard, text) } else { vec![] };
+            let phrases = if look { place::other_words(&heard, texts.first()) } else { vec![] };
             (!phrases.is_empty()).then_some(Early::Phrases(phrases))
         });
         if let Ok(Some(said)) = said.await {
-            told |= matches!(said, Early::Phrases(_));
+            told += usize::from(matches!(said, Early::Phrases(_)));
             let _ = early.send(said);
         }
     }
@@ -111,11 +114,26 @@ async fn tell_early(path: &Path, texts: &Arc<Vec<Vec<Line>>>, early: &Channel<Ea
 async fn hear(app: &AppHandle, song: PathBuf, ahead: bool) -> Result<Arc<Heard>, String> {
     let mut wanted = WANTED.subscribe();
     if !ahead {
-        WANTED.send_replace(song.clone());
+        // Asked about another text, the song that plays does not stop the listening to the next one.
+        WANTED.send_if_modified(|plays| {
+            let other = *plays != song;
+            plays.clone_from(&song);
+            other
+        });
     }
-    let mut kept = HEARD.lock().await;
-    if let Some((_, heard)) = kept.iter().find(|(path, _)| *path == song) {
-        return Ok(Arc::clone(heard));
+    let kept = || {
+        let kept = HEARD.borrow();
+        kept.iter().find(|(path, _)| *path == song).map(|(_, heard)| Arc::clone(heard))
+    };
+    // Others may be waiting for their turn: what was heard meanwhile needs none.
+    let mut changes = HEARD.subscribe();
+    let _turn = tokio::select! {
+        biased;
+        _ = changes.wait_for(|kept| kept.iter().any(|(path, _)| *path == song)) => None,
+        turn = LISTENING.lock() => Some(turn),
+    };
+    if let Some(heard) = kept() {
+        return Ok(heard);
     }
     let dir = install::folder(app).ok_or("not installed")?;
     let tell = |heard: &Heard| {
@@ -126,10 +144,12 @@ async fn hear(app: &AppHandle, song: PathBuf, ahead: bool) -> Result<Arc<Heard>,
         () = left(&mut wanted, &song) => return Err("another song".into()),
         heard = helper::hear(&dir, &song, tell) => Arc::new(heard?),
     };
-    if kept.len() == KEPT {
-        kept.remove(0);
-    }
-    kept.push((song, Arc::clone(&heard)));
+    HEARD.send_modify(|kept| {
+        if kept.len() == KEPT {
+            kept.remove(0);
+        }
+        kept.push((song, Arc::clone(&heard)));
+    });
     Ok(heard)
 }
 

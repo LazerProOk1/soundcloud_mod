@@ -135,11 +135,12 @@ fn is_foreign(heard: &Heard, lines: &[Line]) -> bool {
     !pieces.is_empty() && text.words() >= FEW && text.cost(&pieces) > OTHER
 }
 
-/// Where a text belongs, by the beginning of the song alone. What comes later stands where the
-/// times of the text put it, without words.
-pub fn early(heard: &Heard, lines: &[Line]) -> Option<Place> {
-    let (pace, lines) = place(heard, lines, false)?;
-    Some(Place { text: 0, pace, lines, again: vec![] })
+/// Where the only text belongs, or the one among several that is sung, by the beginning of the song
+/// alone. What comes later stands where the times of the text put it, without words.
+pub fn early(heard: &Heard, texts: &[Vec<Line>]) -> Option<Place> {
+    let text = if texts.len() == 1 { 0 } else { find(heard, texts)?.text };
+    let (pace, lines) = place(heard, &texts[text], false)?;
+    Some(Place { text, pace, lines, again: vec![] })
 }
 
 /// What the beginning of a song is looked up by: nothing while the text may still be the right one.
@@ -951,12 +952,17 @@ mod tests {
     fn the_first_lines_tell_where_the_rest_will_be() {
         let whole: Vec<&str> = TEXT.iter().cycle().take(60).copied().collect();
         let heard = song(&TEXT[..10], 25).part(0, 260);
-        let place = early(&heard, &timed(&whole, 1.0, 0.0)).unwrap();
+        let place = early(&heard, &[timed(&whole, 1.0, 0.0)]).unwrap();
         assert_eq!(times(&place), (1..61).map(|s| Some(s as f64)).collect::<Vec<_>>());
         // The last line was not heard to its end.
         let with_words = place.lines.iter().flatten().filter(|line| !line.words.is_empty()).count();
         assert_eq!(with_words, 9);
-        assert!(early(&song(&TEXT[..4], 25), &timed(&whole, 1.0, 0.0)).is_none());
+        assert!(early(&song(&TEXT[..4], 25), &[timed(&whole, 1.0, 0.0)]).is_none());
+        // The same for the one among several texts that is sung.
+        let other = ["совсем другая песня", "про море и корабли"].repeat(6);
+        let texts = [timed(&other, 1.0, 0.0), timed(&whole, 1.0, 0.0)];
+        assert_eq!(early(&heard, &texts).unwrap().text, 1);
+        assert!(early(&heard, &texts[..1]).is_none());
     }
 
     #[test]

@@ -60,8 +60,8 @@ In Russian, with every version since 2.0: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 - Backing vocals in brackets no longer flash by: every word of them stays long enough to be read, and may sound together
   with the line above.
 - Words light up one by one in more songs: where Lyrics+ has no times for them, LRCLIB often does.
-- A song whose name leads to another text is recognised by its words a few seconds sooner: the search begins after the first
-  minute that was heard, not after the whole song.
+- A song whose name leads to no text or to another one is recognised by its words much sooner: the search begins with the
+  first words that are heard, and the text is shown as soon as they match it, not after the whole song.
 - While the lyrics are open, the texts of the next two songs are got ready, not of one.
 
 ## 2.2.0
