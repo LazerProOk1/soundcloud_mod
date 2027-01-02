@@ -55,6 +55,14 @@ In Russian, with every version since 2.0: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 - After a click on the progress bar the arrow keys move from where the song is playing, and change the volume without a
   jump. Before, the first arrow threw the song back to where you had clicked.
 - "Check for updates" no longer says that you are on the latest version when it could not find that out.
+- With the voice model on, a text that belongs to the song keeps all its lines. Before, lines that were heard badly were cut
+  out. A line that had slipped away from its place goes back to those around it, and numbers are heard too.
+- Backing vocals in brackets no longer flash by: every word of them stays long enough to be read, and may sound together
+  with the line above.
+- Words light up one by one in more songs: where Lyrics+ has no times for them, LRCLIB often does.
+- A song whose name leads to another text is recognised by its words a few seconds sooner: the search begins after the first
+  minute that was heard, not after the whole song.
+- While the lyrics are open, the texts of the next two songs are got ready, not of one.
 
 ## 2.2.0
 

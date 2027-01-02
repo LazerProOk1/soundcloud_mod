@@ -144,8 +144,6 @@ SoundCloud, вход и прямая отправка лайков, и чтоб�
   перевести сохранённое значение, иначе у всех станет тише. `volume_to_rodio` в `audio/engine.rs`. Образец:
   [pear-desktop](https://github.com/pear-devs/pear-desktop/blob/a9ef709f09d9b4dc7401bfcaf2a05f98dd5e0efb/src/plugins/exponential-volume/index.ts#L29-L62) (MIT). Малый.
 - [ ] **Поиск с забытой раскладкой.** «ghbdtn» находит «привет». `lib/list-search.ts`. Образец: [Nemora](https://github.com/Nikenmar/Nemora/blob/2e51e062650ed5f0b4f59882a3bd72c3640663bc/crates/nemora-core/src/search/fold.rs) (MIT). Малый.
-- [ ] **Слова песни сразу из LRCLIB.** Готовое время слов лежит в поле `lyricsfile`, его мы не читаем. Из 16 известных песен нашлось
-  у 14. `lib/lrclib.ts`. Образец: [SoundCloud-Core](https://github.com/zxcloli666/SoundCloud-Core/blob/3c89f99a98298c42fa7fe72551c2367ebfccc96f/crates/sc-lyrics/src/yaml/mod.rs) (MIT). Малый.
 - [ ] **Без мусора посреди текста.** Имена авторов перед первой строкой мы уже убираем. Остались «Текст недоступен» и чужие вставки в
   середине и в конце, например просьба LRCLIB подправить время. `withoutCredits` в `lib/lyrics-pick.ts`. Образец:
   [LyricsDB](https://github.com/Anson10124/LyricsDB/blob/8263c6bef5cbe18cd2d3478909ffe363e334de9c/packages/lyrics/src/utils/info-lines.ts) (MIT). Малый.

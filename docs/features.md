@@ -208,6 +208,9 @@ already.
 
 In `dev`, not released yet:
 
+- **Time of every word from LRCLIB** too, where Lyrics+ has none. With the voice model the heard words go first.
+  `src/lib/lyrics-file.ts`, `src/lib/lrclib.ts`
+- **Texts of the next two songs ready** while the lyrics are open, otherwise of one. `src/lib/useLyricsPrefetch.ts`
 - **Songs of one album play without a pause** between them. `rust/audio/engine.rs`
 - **Songs of an open playlist read straight from SoundCloud** while the app's server has not read them, and so are the
   lists on your own profile. Private playlists wait for the server. `rust/track_cache/sc_anon/playlist.rs`
@@ -232,5 +235,4 @@ Searched for in the code and not found:
 - Last.fm and ListenBrainz;
 - translation of lyrics;
 - your own audio files, casting to other devices, a card for OBS;
-- playback buttons on the Windows taskbar;
-- reading of the `lyricsfile` field of LRCLIB. It would be one more source of word times, not a new feature.
+- playback buttons on the Windows taskbar.
