@@ -3,6 +3,7 @@
 use std::ops::Range;
 
 use super::helper::{Heard, LETTERS, ROW_SECS, SIGNS};
+use super::numbers::read;
 
 const SPACE: u8 = 0;
 const APOSTROPHE: u8 = 1;
@@ -20,7 +21,7 @@ const BEFORE: f64 = 0.25;
 const LETTER: f64 = 0.08;
 /// Every row that a line takes outside of the time the text gives it costs this much.
 const ASTRAY: f32 = 0.3;
-/// A line nobody sings may be left out, for this price.
+/// A line nobody sings may be left out, for this price. An echo behind a line never costs more.
 pub const SKIP: f32 = 10.0;
 const NEVER: f32 = -1e9;
 
@@ -52,6 +53,8 @@ pub struct Spelled {
     words: Vec<Spelling>,
     /// Where the parts that may be left out begin, in signs: lines, and what is in brackets.
     begins: Vec<usize>,
+    /// Which of them are only an echo behind their line.
+    echoes: Vec<bool>,
 }
 
 struct Spelling {
@@ -60,26 +63,81 @@ struct Spelling {
     signs: Range<usize>,
 }
 
+/// Letters the model does not know, and how it writes their sound.
+const FOREIGN: [(&str, char); 21] = [
+    ("’", '\''),
+    ("áàâäãåąā", 'a'),
+    ("çćč", 'c'),
+    ("éèêëęěē", 'e'),
+    ("ğ", 'g'),
+    ("íìîïıī", 'i'),
+    ("ł", 'l'),
+    ("ñńň", 'n'),
+    ("óòôöõøőō", 'o'),
+    ("ř", 'r'),
+    ("śšşß", 's'),
+    ("úùûüůűū", 'u'),
+    ("ýÿ", 'y'),
+    ("źżž", 'z'),
+    ("ә", 'а'),
+    ("ґғ", 'г'),
+    ("ёє", 'е'),
+    ("ії", 'и'),
+    ("қ", 'к'),
+    ("ө", 'о'),
+    ("ўұү", 'у'),
+];
+
 fn sign(c: char) -> Option<u8> {
-    let c = match c {
-        'ё' => 'е',
-        '’' => '\'',
-        c => c,
-    };
+    let known = FOREIGN.iter().find(|(others, _)| others.contains(c));
+    let c = known.map_or(c, |(_, known)| *known);
     (c != '\u{2581}').then(|| LETTERS.chars().position(|l| l == c)).flatten().map(|i| i as u8)
+}
+
+/// The signs of a word, with its numbers read out. A digit inside a word, as in "s1mple", stands
+/// for a letter.
+fn signs(word: &str, russian: bool) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::new();
+    let mut rest = word;
+    while let Some(first) = rest.chars().next() {
+        let is_number = first.is_ascii_digit();
+        let end = rest.find(|c: char| c.is_ascii_digit() != is_number).unwrap_or(rest.len());
+        let (run, next) = rest.split_at(end);
+        let inside = || {
+            let before = word[..word.len() - rest.len()].chars().next_back();
+            before.is_some_and(char::is_alphabetic) && next.starts_with(char::is_alphabetic)
+        };
+        if !is_number {
+            out.extend(run.chars().flat_map(char::to_lowercase).filter_map(sign));
+        } else if !inside() {
+            for said in read(run, russian) {
+                if !out.is_empty() {
+                    out.push(SPACE);
+                }
+                out.extend(said.chars().filter_map(sign));
+            }
+            if next.contains(char::is_alphabetic) {
+                out.push(SPACE);
+            }
+        }
+        rest = next;
+    }
+    out
 }
 
 pub fn spell<'a>(lines: impl IntoIterator<Item = &'a str>) -> Spelled {
     let mut text = Spelled::default();
     for (row, line) in lines.into_iter().enumerate() {
-        let mut begun = false;
+        let russian = line.chars().any(|c| ('\u{400}'..='\u{4ff}').contains(&c));
+        let (mut begun, mut behind) = (false, false);
+        let first_part = text.begins.len();
         for part in line.split_whitespace() {
             // An echo or a shout behind the line is often too quiet to be heard.
             if part.starts_with('(') {
                 begun = false;
+                behind = true;
             }
-            let signs: Vec<u8> =
-                part.chars().flat_map(char::to_lowercase).filter_map(sign).collect();
+            let signs = signs(part, russian);
             // Quotation marks around a word are not sung.
             let Some(first) = signs.iter().position(|&s| s != APOSTROPHE) else { continue };
             let last = signs.iter().rposition(|&s| s != APOSTROPHE).unwrap_or(first);
@@ -87,6 +145,8 @@ pub fn spell<'a>(lines: impl IntoIterator<Item = &'a str>) -> Spelled {
                 text.signs.push(SPACE);
             } else {
                 text.begins.push(text.signs.len());
+                // What stands before the line tells when it begins.
+                text.echoes.push(behind && text.echoes.len() > first_part);
                 begun = true;
             }
             let from = part.as_ptr() as usize - line.as_ptr() as usize;
@@ -97,8 +157,9 @@ pub fn spell<'a>(lines: impl IntoIterator<Item = &'a str>) -> Spelled {
                 text: from..from + part.len(),
                 signs: start..text.signs.len(),
             });
-            if part.ends_with(')') {
+            if part.contains(')') {
                 begun = false;
+                behind = false;
             }
         }
     }
@@ -164,8 +225,14 @@ impl Spelled {
         let mut jumps = vec![0u16; heard.len() * gates.len()];
         let mut best = vec![NEVER; count];
         let mut next = vec![NEVER; count];
+        // What it costs to leave out these parts.
+        let price = |parts: &[bool]| match parts {
+            [] => 0.0,
+            _ if parts.iter().all(|&echo| echo) => skip.min(SKIP),
+            _ => skip,
+        };
         for (i, &gate) in gates.iter().enumerate() {
-            best[gate] = if i == 0 { 0.0 } else { -skip };
+            best[gate] = -price(&self.echoes[..i]);
         }
         for (t, row) in heard.rows().enumerate() {
             let steps = &mut steps[t * count..][..count];
@@ -180,16 +247,24 @@ impl Spelled {
                     }
                     (next[s], steps[s]) = top;
                 }
-                let mut top = (NEVER, 0);
+                // The best gates to jump from: over anything, and over echoes alone.
+                let (mut far, mut near) = ((NEVER, 0), (NEVER, 0));
                 for (i, &gate) in gates.iter().enumerate() {
-                    let own = next[gate];
-                    if top.0 - skip > own {
-                        next[gate] = top.0 - skip;
-                        steps[gate] = JUMP;
-                        jumps[t * gates.len() + i] = top.1;
+                    if i > 0 && !self.echoes[i - 1] {
+                        near = (NEVER, 0);
                     }
-                    if own >= top.0 {
-                        top = (own, i as u16);
+                    let own = next[gate];
+                    let ways = [(far.0 - skip, far.1), (near.0 - skip.min(SKIP), near.1)];
+                    let way = if ways[1].0 > ways[0].0 { ways[1] } else { ways[0] };
+                    if way.0 > own {
+                        next[gate] = way.0;
+                        steps[gate] = JUMP;
+                        jumps[t * gates.len() + i] = way.1;
+                    }
+                    for top in [&mut far, &mut near] {
+                        if own >= top.0 {
+                            *top = (own, i as u16);
+                        }
                     }
                 }
                 std::mem::swap(&mut best, &mut next);
@@ -205,7 +280,7 @@ impl Spelled {
             }
         }
         let last = gates.len() - 1;
-        let end = |i: usize| best[gates[i]] - if i == last { 0.0 } else { skip };
+        let end = |i: usize| best[gates[i]] - price(&self.echoes[i..]);
         let mut state = gates[(0..=last).max_by(|&a, &b| end(a).total_cmp(&end(b))).unwrap_or(last)];
         // The first and the last row of every sign, and how likely it is at its best.
         let mut spans: Vec<Option<(usize, usize, f32)>> = vec![None; self.signs.len()];
@@ -311,14 +386,6 @@ fn free(piece: &Heard) -> f32 {
     piece.rows().map(|row| likeliest(row).1).sum()
 }
 
-/// How sure the model is of what it hears in a piece, from 0 to 1. A language it does not know
-/// sounds like a mumble.
-pub fn clear(piece: &Heard) -> f32 {
-    let sung = piece.rows().map(|row| likeliest(row)).filter(|(sign, _)| *sign != BLANK as usize);
-    let (sum, count) = sung.fold((0.0, 0.0), |(sum, count), (_, p)| (sum + p.exp(), count + 1.0));
-    sum / f32::max(count, 1.0)
-}
-
 /// How many letters are heard in a piece without any text.
 pub fn letters(piece: &Heard) -> usize {
     let mut before = usize::MAX;
@@ -408,6 +475,23 @@ pub mod tests {
         let text = spell(["(эй, да) тихо падает", "снег (он падает, ай) идет"]);
         let found = text.align(&sung("..тихо падает...снег..идет.."), SKIP);
         assert_eq!(starts(&found), [[2, 7], [16, 22]]);
+    }
+
+    #[test]
+    fn what_follows_an_echo_is_not_left_out_with_it() {
+        let text = spell(["тихо падает (он падает, ай), белый снег"]);
+        let found = text.align(&sung("..тихо падает..белый снег.."), 40.0);
+        assert_eq!(starts(&found), [[2, 7, 15, 21]]);
+    }
+
+    #[test]
+    fn numbers_and_letters_of_other_languages_are_heard() {
+        let found = spell(["47-АК, s1mple"]).align(&sung("..сорок семь ак..smple.."), SKIP);
+        assert_eq!(starts(&found), [[2, 17]]);
+        assert_eq!(found[0][0].text, 0.."47-АК,".len());
+        assert!(found[0].iter().all(|word| word.sure > 0.9));
+        let found = spell(["мені für"]).align(&sung("..мени..fur.."), SKIP);
+        assert!(found[0].iter().all(|word| word.sure > 0.9));
     }
 
     #[test]

@@ -152,22 +152,54 @@ test('small words nobody heard are sung one by one after the word before them', 
   assert.deepEqual(behind([word('раз ', 0, 1), word("два (тс-с) (don't stop)", 1, 2)]), [
     ['раз ', 0, 1],
     ['два ', 1, 2],
-    ['(тс-с) ', 2, 2.3],
-    ["(don't ", 2.3, 2.6],
-    ['stop)', 2.6, 2.9],
+    ['(тс-с) ', 2, 2.25],
+    ["(don't ", 2.25, 2.56],
+    ['stop)', 2.56, 2.88],
   ]);
-  // Before a word that was heard there is less room, and what follows the brackets is not small.
+  // They begin under the last word if they would not be over before the next line.
+  assert.deepEqual(behind([word('раз ', 0, 2), word("два (don't stop)", 2, 2.9)]), [
+    ['раз ', 0, 2],
+    ['два ', 2, 2.9],
+    ["(don't ", 2.38, 2.69],
+    ['stop)', 2.69, 3],
+  ]);
+  // What is in brackets does not take the time of the words behind it.
   assert.deepEqual(behind([word('раз (эй, эй), на-на ', 0, 1), word('два', 1.6, 2)]), [
     ['раз ', 0, 1],
     ['(эй, ', 1, 1.2],
     ['эй), ', 1.2, 1.4],
-    ['на-на ', 1.4, 1.6],
+    ['на-на ', 1, 1.31],
     ['два', 1.6, 2],
   ]);
-  assert.deepEqual(behind([word('дай 100 — ', 0, 1), word('сто', 1, 2)]), [
-    ['дай 100 — ', 0, 1],
+  // Words that were not heard have no room: they share the time of the one before them.
+  assert.deepEqual(behind([word('дай на — ', 0, 1), word('сто', 1, 2)]), [
+    ['дай ', 0, 0.56],
+    ['на — ', 0.56, 1],
     ['сто', 1, 2],
   ]);
+  // An echo before the line stands alone, without a length.
+  assert.deepEqual(behind([word('(эй) ', 0, 0), word('раз', 0, 1)]), [
+    ['(эй) ', 0, 0.2],
+    ['раз', 0, 1],
+  ]);
+});
+
+test('of word times that anyone can add only those of words nobody heard are taken', () => {
+  const own = [word('раз ', 0, 0.9), word('два ', 0.9, 1.2), word('(эй)', 1.6, 1.9)];
+  const synced = [{ time: 10, text: 'раз два (эй)', words: own }];
+  const place: VoicePlace = {
+    text: 0,
+    pace: 1,
+    lines: [placed(12.1, [word('раз ', 0, 0.5), word('два (эй)', 0.5, 1)], 12)],
+    again: [],
+  };
+  const of = (source: 'lrclib' | 'lyricsplus') => {
+    const text = { synced, plain: null, source };
+    const [line] = heardLines(sungLines(text), place, text);
+    return [line.time, line.words?.map(({ start }) => Number(start.toFixed(2)))];
+  };
+  assert.deepEqual(of('lrclib'), [12.1, [0, 0.5, 1.5]]);
+  assert.deepEqual(of('lyricsplus'), [12, [0, 0.9, 1.6]]);
 });
 
 test('a line that was not heard waits for its turn between its neighbours', () => {
